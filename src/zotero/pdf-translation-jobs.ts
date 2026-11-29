@@ -111,6 +111,7 @@ export class PDFTaskQueue {
 export class PDFTranslationJobs {
   private tasks = new Map<string, PDFTranslationTask>()
   private controllers = new Map<string, AbortController>()
+  private reflows = new Set<string>()
   private requests = new Map<string, AbortController>()
   private observers = new Set<() => void>()
   private queue = new PDFTaskQueue()
@@ -308,6 +309,42 @@ export class PDFTranslationJobs {
     if (task.status === 'complete' || task.status === 'partial') { task.status = 'interrupted'; task.error = uiText('翻译文件缺失', 'Translation files are missing') }
   }
   hasOutput(task: PDFTranslationTask) { return Boolean(task.artifact) || (task.status === 'complete' && !task.strategy) }
+  /** 显式重排沿用原任务段落身份，只在新版文件对原子提交后刷新 Reader。 */
+  async reflow(id: string) {
+    assertStorageIdle(this.host, 'pdf')
+    const task = this.tasks.get(id)
+    if (!task || task.status !== 'complete' || this.controllers.has(id) || this.stopped) return
+    const previous = task.artifact
+    const missing = () => new Error(uiText('本地译文缓存不足以还原完整译文，仍可阅读已有 PDF。', 'The local passages cannot restore the complete translation. The saved PDF is still available.'))
+    if (!previous?.coverage?.translated || !task.strategy) throw missing()
+    const controller = new AbortController(), directory = pdfTaskDirectory(id, this.host)
+    this.controllers.set(id, controller); this.reflows.add(id)
+    const run = this.queue.enqueue(controller.signal, async () => {
+      const { IOUtils: io, PathUtils: paths } = pdfPlatform()
+      await ensureEngineStorageAvailable(this.host, 'pdf')
+      if (!await io.exists(paths.join(directory, 'paragraphs-v3.json'))) throw missing()
+      await validateDocument(this.host, task.source)
+      const origin = await pdfSource(this.host, task.source.itemID)
+      if (origin.fingerprint !== task.fingerprint) throw new Error(uiText('原 PDF 已变化，无法使用这份译文缓存重新排版。', 'The source PDF changed, so its saved passages cannot be reflowed.'))
+      // 仅检查本地引擎。重新排版不读取当前翻译服务或模型设置。
+      await checkPDFEngine(this.host, controller.signal, () => {})
+      await runPDFWorker(this.host, { source: origin.path, layoutIdentity: [task.source.libraryID, task.source.itemKey],
+        directory, fingerprint: task.fingerprint, configuration: task.configuration, ...task.languages,
+        machine: task.machine ?? task.strategy === 'readable-v3', mode: task.mode ?? 'full', strategy: task.strategy,
+        formulaPolicy: task.formulaPolicy, ...(task.budget ? { budget: task.budget } : {}), renderOnly: true, reflowRevision: previous.revision,
+      }, controller.signal, async message => message.type === 'translate' ? { id: message.id, error: { code: 'PDF_RENDER_ONLY', stop: true } } : undefined)
+      const artifact = await this.artifact(task)
+      if (!artifact || artifact.revision === previous.revision) throw missing()
+      task.artifact = artifact; task.coverage = artifact.coverage
+      await this.save(task)
+    }).catch(error => {
+      if (error?.code === 'PDF_REFLOW_CACHE' || error?.code === 'PDF_CACHE_UNREADABLE') throw missing()
+      throw error
+    })
+      .finally(() => { this.controllers.delete(id); this.reflows.delete(id); this.runs.delete(id); this.emit() })
+    this.runs.set(id, run); this.emit()
+    await run
+  }
   private outputPath(task: PDFTranslationTask, kind: 'mono' | 'dual') {
     return pdfPlatform().PathUtils.join(pdfTaskDirectory(task.id, this.host), `${task.artifact ? task.artifact.revision + '-' : ''}${kind}.pdf`)
   }
@@ -320,6 +357,7 @@ export class PDFTranslationJobs {
     }
   }
   cancel(id: string) {
+    if (this.reflows.has(id)) { this.controllers.get(id)?.abort(); return }
     const task = this.tasks.get(id)
     if (task) {
       task.desiredState = 'paused'; task.recovery = undefined

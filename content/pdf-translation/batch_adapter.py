@@ -46,17 +46,6 @@ def json_object(pairs):
     return value
 
 
-def reduce_chinese_font_size(paragraph, language):
-    """中文译文使用原字号的 85%；复制文字样式，避免影响原文与公式共享样式。"""
-    if language.lower().replace('_', '-').split('-')[0] != 'zh':
-        return
-    for composition in paragraph.pdf_paragraph_composition:
-        text = composition.pdf_same_style_unicode_characters
-        if text is not None and text.pdf_style is not None and text.pdf_style.font_size:
-            text.pdf_style = copy.copy(text.pdf_style)
-            text.pdf_style.font_size *= 0.85
-
-
 class ProviderFailure(Exception):
     """宿主已分类的请求失败；不表示本地排版必须终止。"""
     def __init__(self, code='PROVIDER_FAILED', stop=False):
@@ -858,6 +847,7 @@ def install_adapter(high_level, config, emit):
                     raise
             # 原段在成功回填之前保持不变；不完整自然段全部保留原文。
             translated = failed = 0
+            typeset_sources = {}
             for page_index, page, paragraph, source_parts, tracker, prepared, parts in originals:
                 if not parts or not all(valid_output(part['text'], self.cache.get(part['id'])) for part in parts):
                     failed += 1
@@ -870,7 +860,6 @@ def install_adapter(high_level, config, emit):
                     continue
                 try:
                     self.base.post_translate_paragraph(paragraph, tracker, prepared, text)
-                    reduce_chinese_font_size(paragraph, self.language)
                 except Exception:
                     failed += 1
                     failures['layout_mapping'] = failures.get('layout_mapping', 0) + 1
@@ -880,11 +869,13 @@ def install_adapter(high_level, config, emit):
                 removed = {id(value) for value in source_parts}
                 page.pdf_paragraph = [value for value in page.pdf_paragraph if id(value) not in removed]
                 page.pdf_paragraph.insert(first, paragraph)
+                typeset_sources[id(paragraph)] = source_parts
                 translated += 1
             coverage = dict(total=len(originals), translated=translated, failed=failed, preserved=kept,
                             failedPages=sorted(failed_pages), rawBlocks=raw_count, organized=organized,
                             fragments=len(rows), deduplicated=deduplicated, failures=failures)
             config['coverage'] = coverage
+            config['_typesetSources'] = typeset_sources
             if not render_only:
                 pending = sum(not valid_output(row['text'], self.cache.get(row['id'])) for row in rows)
                 emit(type='translation_summary', strategy=strategy, **self.stats, pending=pending, coverage=coverage)

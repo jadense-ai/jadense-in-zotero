@@ -53,7 +53,7 @@ const staticResources = {
     'licenses/NOTICE.md', 'licenses/Apache-2.0.txt', 'licenses/CDLA-Permissive-2.0.txt',
   ],
   'content/pdf-translation': [
-    'pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py',
+    'pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'chinese_typesetting.py',
     'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1',
     'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'LICENSE',
   ],

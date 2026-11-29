@@ -64,6 +64,7 @@ class ProgressiveEngineTests(unittest.TestCase):
                           sourceLanguage='en', targetLanguage='zh-CN', machine=True, workers=1)
 
             def execute(mode):
+                expect_failure = mode in ('crash', 'render-fail', 'reflow-missing')
                 # 统计真正解析入口，而非依靠 UI 阶段字符串推断是否重复解析。
                 code = (f"import sys; sys.path.insert(0, {str(WORKER.parent)!r}); import worker; "
                         f"worker.setup_cache({str(root)!r}, {config['assetRoot']!r}); "
@@ -102,17 +103,17 @@ class ProgressiveEngineTests(unittest.TestCase):
                                     else: send(dict(id=event['id'], error=dict(code='PROVIDER_FAILED', stop=True)))
                                 else:
                                     parts = re.split(r'(<[^>]+>|\{[^}]+\})', event['text'])
-                                    translated = ''.join(part if part.startswith(('<', '{')) else re.sub(r'[A-Za-z][A-Za-z ,.]+', 'TranslatedEvidence.', part) for part in parts)
+                                    translated = ''.join(part if part.startswith(('<', '{')) else re.sub(r'[A-Za-z][A-Za-z ,.]+', 'TranslatedEvidence.科学', part) for part in parts)
                                     send(dict(id=event['id'], text=translated))
                         code = child.wait(timeout=10)
-                        if mode not in ('crash', 'render-fail'):
+                        if not expect_failure:
                             self.assertEqual(code, 0, (root / f'{mode}.log').read_text(encoding='utf-8')[-3000:])
                         else:
                             self.assertNotEqual(code, 0)
                     finally:
                         if child.poll() is None: child.kill(); child.wait()
                         child.stdin.close(); child.stdout.close()
-                if mode not in ('crash', 'render-fail'): self.assertTrue(any(e['type'] == 'complete' for e in events))
+                if not expect_failure: self.assertTrue(any(e['type'] == 'complete' for e in events))
                 self.assertEqual(source.read_bytes(), original)
                 return events, requests
 
@@ -143,6 +144,26 @@ class ProgressiveEngineTests(unittest.TestCase):
             repaired, requests = execute('corrupt')
             self.assertEqual(sum(e['type'] == 'test_parse' for e in repaired), 1)
             self.assertEqual(requests, [])
+
+            folder = Path(config['directory'])
+            artifact = folder / 'artifact.json'
+            config['reflowRevision'] = json.loads(artifact.read_text())['revision']
+            _, requests = execute('reflow')
+            self.assertEqual(requests, [])
+            committed = artifact.read_bytes()
+            revision = json.loads(committed)['revision']
+            self.assertNotEqual(revision, config['reflowRevision'])
+            with pymupdf.open(folder / f'{revision}-mono.pdf') as mono, pymupdf.open(folder / f'{revision}-dual.pdf') as dual:
+                self.assertIn('科学', mono[0].get_text())
+                right = pymupdf.Rect(mono[0].rect.width, 0, dual[0].rect.width, dual[0].rect.height)
+                self.assertEqual(mono[0].get_pixmap().samples, dual[0].get_pixmap(clip=right).samples)
+            config['reflowRevision'] = revision
+            (folder / 'paragraphs-v3.json').write_text('{}')
+            events, requests = execute('reflow-missing')
+            self.assertEqual(requests, [])
+            self.assertFalse(any(e['type'] == 'artifact' for e in events))
+            self.assertEqual(artifact.read_bytes(), committed)
+            del config['reflowRevision']
 
             for fault in ('zero', 'crash', 'render-fail'):
                 config['directory'] = str(root / fault)

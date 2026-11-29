@@ -29,7 +29,7 @@ def main():
     build = Path(tempfile.mkdtemp(prefix='jadense-pdf-engine-build-'))
     project = build / 'project'
     project.mkdir()
-    for name in ('pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py'):
+    for name in ('pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'chinese_typesetting.py'):
         shutil.copy2(source / name, project / name)
     env = {**os.environ, 'UV_PROJECT_ENVIRONMENT': str(project / '.venv'), 'PYTHONNOUSERSITE': '1'}
     for name in ('PYTHONPATH', 'PYTHONHOME'):

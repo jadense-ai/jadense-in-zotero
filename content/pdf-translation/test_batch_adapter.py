@@ -70,21 +70,6 @@ class BatchingTests(unittest.TestCase):
         self.assertEqual(parse_outputs('[{"translation":"第一段"},{"translation":"第二段"}]', rows), {'p1': '第一段', 'p2': '第二段'})
         self.assertEqual(parse_outputs('[{"id":"foreign","output":"别篇"},{"id":"p2","output":"第二段"}]', rows), {'p2': '第二段'})
 
-    def test_chinese_font_reduction_preserves_shared_source_and_formula_styles(self):
-        from batch_adapter import reduce_chinese_font_size
-        from babeldoc.format.pdf.document_il.il_version_1 import PdfParagraphComposition, PdfSameStyleUnicodeCharacters
-        for language, expected in [('zh-CN', 8.5), ('zh-TW', 8.5), ('en', 10)]:
-            with self.subTest(language=language):
-                target = paragraph('Source')
-                source_style = target.pdf_style
-                original = target.pdf_paragraph_composition[0]
-                translated = PdfSameStyleUnicodeCharacters(unicode='中文译文', pdf_style=source_style)
-                target.pdf_paragraph_composition.append(PdfParagraphComposition(pdf_same_style_unicode_characters=translated))
-                reduce_chinese_font_size(target, language)
-                self.assertEqual(translated.pdf_style.font_size, expected)
-                self.assertEqual(source_style.font_size, 10)
-                self.assertIs(original.pdf_line.pdf_character[0].pdf_style, source_style)
-
     def test_machine_capacity_preserves_legacy_prompt_boundary(self):
         row = dict(id='legacy', text='Original content.', label='text')
         output = measure(row['text']) * 3 + 512 + measure(json.dumps([{'id': row['id'], 'output': ''}]))

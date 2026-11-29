@@ -3301,7 +3301,7 @@ async function main() {
       await mkdir(target, { recursive: true })
       const portable = await access(path.join(path.resolve(pdfRuntime), 'runtime', 'bundle.json')).then(() => true, () => false)
       for (const name of portable ? ['runtime'] : ['.venv', 'assets']) await symlink(path.join(path.resolve(pdfRuntime), name), path.join(target, name), process.platform === 'win32' ? 'junction' : 'dir')
-      for (const name of ['worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'pyproject.toml', 'uv.lock', 'install.ps1', 'install.sh']) await copyFile(path.join('content/pdf-translation', name), path.join(target, name))
+      for (const name of ['worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'chinese_typesetting.py', 'pyproject.toml', 'uv.lock', 'install.ps1', 'install.sh']) await copyFile(path.join('content/pdf-translation', name), path.join(target, name))
       await copyFile(path.join(path.resolve(pdfRuntime), 'babeldoc-0.6.4-v1'), path.join(target, 'babeldoc-0.6.4-v1'))
     }
     await mkdir(dataDir, { recursive: true })
@@ -3344,6 +3344,7 @@ async function main() {
       },
       machineOnly: argv.includes('--machine-only'), machineLive: argv.includes('--machine-live'),
       jadenseModeOnly: argv.includes('--jadense-mode-only'),
+      pdfReflowOnly: argv.includes('--pdf-reflow-only'),
       translationFilesOnly: argv.includes('--translation-files-only'), pdfTranslationOnly: argv.includes('--pdf-translation-only'), pdfStatusOnly: argv.includes('--pdf-status-only'), pdfAI: argv.includes('--pdf-ai'), pdfPartial: argv.includes('--pdf-partial'), pdfViewerFixture: argValue(argv, '--pdf-viewer-fixture') ? path.resolve(argValue(argv, '--pdf-viewer-fixture')) : undefined, pdfEngineArchive: argValue(argv, '--pdf-engine-archive') ? path.resolve(argValue(argv, '--pdf-engine-archive')) : undefined, pdfEngineSettingsCheck: argv.includes('--pdf-engine-settings-check'), pdfEngineOnly: argv.includes('--pdf-engine-only'), pdfEngineSetupOnly: argv.includes('--pdf-engine-setup-only'),
       sidebarRecoveryOnly: argv.includes('--sidebar-recovery-only'), sidebarHostCollapseOnly: argv.includes('--sidebar-host-collapse-only'), sidebarUIOnly: argv.includes('--sidebar-ui-only'),
       classificationOnly: argv.includes('--classification-only'),

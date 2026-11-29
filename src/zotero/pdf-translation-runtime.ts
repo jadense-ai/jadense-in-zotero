@@ -187,7 +187,7 @@ async function deployPDFResources(host: ZoteroLike, signal: AbortSignal, root = 
   const window = host.getMainWindow?.()
   if (!window) throw new Error('Zotero window unavailable')
   const network = window.fetch.bind(window)
-  for (const name of ['pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-environment.ps1', 'install-stage.ps1', 'native-probe.py', 'install-network.ps1', 'bundles.json']) {
+  for (const name of ['pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'chinese_typesetting.py', 'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-environment.ps1', 'install-stage.ps1', 'native-probe.py', 'install-network.ps1', 'bundles.json']) {
     checkCancelled(signal)
     const response = await network(`chrome://jadense-in-zotero/content/pdf-translation/${name}`, { signal })
     if (!response.ok) throw new Error(`Cannot load PDF engine resource: ${name}`)

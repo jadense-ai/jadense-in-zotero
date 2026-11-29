@@ -119,6 +119,32 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     compare.click()
     let panel = await waitFor(() => doc.querySelector('.jdx-pdf-translation'), 'PDF translation panel')
     const homePanel = panel
+    if (config.pdfReflowOnly) {
+      const jobs = Zotero.__jadensePDFTranslationJobs
+      const task = await waitFor(() => jobs.get(panel.dataset.pdfTaskId), 'PDF task')
+      await waitFor(() => !jobs.isActive(task.id) && task.status === 'complete'
+        && panel.dataset.pdfArtifactRevision === task.artifact?.revision, 'completed synthetic translation', 600000)
+      const pdf = panel.querySelector('iframe').contentWindow.wrappedJSObject.JadensePDFView
+      nativeWindow.dispatchEvent(new nativeWindow.Event('wheel'))
+      const second = native.getPageView(1).div
+      native.container.scrollTop = second.offsetTop + second.offsetHeight * .12
+      await waitFor(() => pdf.state().page === 2, 'reader scrolled to page two')
+      const anchor = JSON.parse(pdf.stateJSON()), oldRevision = task.artifact.revision, before = requests
+      control(panel, 'more-toggle').click()
+      const reflow = control(panel, 'reflow')
+      assert(!reflow.hidden && !reflow.disabled, 'Completed PDF must offer local reflow')
+      reflow.click()
+      await waitFor(() => !jobs.isActive(task.id) && task.artifact.revision !== oldRevision
+        && panel.dataset.pdfArtifactRevision === task.artifact.revision, 'locally reflowed PDF', 180000)
+      const current = JSON.parse(pdf.stateJSON())
+      assert(current.page === anchor.page && Math.abs(current.fraction - anchor.fraction) < .05, 'Local reflow lost reading position')
+      assert(before > 0 && requests === before && task.status === 'complete', 'Reflow dispatched translation or changed completion')
+      report.checks.push('pdf-reflow-cached-complete-no-requests-and-restore-position')
+      await screenshot('pdf-reflow-complete', reader._iframeWindow)
+      Zotero.Prefs.set('extensions.jadenseInZotero.pdfSmokeAttachment', reader.itemID, true)
+      globalThis.Services.prefs.savePrefFile(null)
+      return
+    }
     if (config.pdfViewerFixture) {
       await new Promise(resolve => main.setTimeout(resolve, 150))
       assert(panel.querySelector('iframe').hidden && !panel.querySelector('[data-pdf-control="view"] [role="option"][aria-selected="true"]')?.textContent.includes('仅显示译文'), 'Source-only PDF enabled translated views')

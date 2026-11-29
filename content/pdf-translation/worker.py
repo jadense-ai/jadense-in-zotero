@@ -122,6 +122,8 @@ async def run_in_workspace(config, staged):
     directory = Path(config["directory"])
     directory.mkdir(parents=True, exist_ok=True)
     digest = fingerprint(source)
+    if config.get('reflowRevision'):
+        config['renderOnly'] = True
     if digest != config["fingerprint"] or fingerprint(staged) != digest:
         raise ValueError("Source PDF changed")
     with fitz.open(source) as pdf:
@@ -268,6 +270,14 @@ async def run_in_workspace(config, staged):
     if fingerprint(source) != digest:
         raise ValueError("Source PDF changed during translation")
     coverage = config.get('coverage', dict(total=0, translated=0, failed=0, preserved=0, failedPages=[]))
+    if config.get('reflowRevision'):
+        previous = json.loads((directory / 'artifact.json').read_text(encoding='utf-8'))
+        old = previous.get('coverage') or {}
+        if (previous.get('revision') != config['reflowRevision'] or previous.get('fingerprint') != digest
+                or previous.get('configuration') != config['configuration']
+                or not coverage['translated'] or coverage['failed'] or coverage['translated'] != old.get('translated')
+                or coverage['total'] != old.get('total')):
+            raise LocalCheckpointError('PDF_REFLOW_CACHE', 'Local passages could not restore the complete translation.')
     publish_snapshot(output, coverage)
     artifact = json.loads((directory / 'artifact.json').read_text(encoding='utf-8'))
     emit(type="complete", pages=artifact['pages'], skipped=skipped, artifact=artifact, coverage=coverage)

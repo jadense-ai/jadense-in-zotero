@@ -140,13 +140,21 @@ def install_pipeline(high_level, config, emit, publish_snapshot):
                 if coverage['translated'] == 0:
                     output = config['source']
                 else:
-                    high_level.Typesetting(parameters).typesetting_document(document)
+                    if parameters.lang_out.lower().replace('_', '-').split('-')[0] == 'zh':
+                        from chinese_typesetting import ChineseTypesetting
+                        typesetter = ChineseTypesetting(parameters)
+                        typesetter.sources = config.get('_typesetSources')
+                        typesetter.coverage = coverage
+                    else:
+                        typesetter = high_level.Typesetting(parameters)
+                    typesetter.typesetting_document(document)
                     result = SnapshotPDFCreator(prepared, document, parameters, mediabox).write(parameters)
                     result.original_pdf_path = parameters.input_file
                     high_level.fix_cmap(result, parameters)
                     last_result = result
                     output = result.mono_pdf_path
-                publish_snapshot(output, coverage)
+                if not config.get('reflowRevision'):
+                    publish_snapshot(output, coverage)
             except Exception as error:
                 raise LocalCheckpointError('PDF_RENDER_FAILED', 'PDF rendering could not finish; saved translations will be rendered again without new translation requests.') from error
 
@@ -170,7 +178,8 @@ def install_pipeline(high_level, config, emit, publish_snapshot):
         config['_snapshot'] = snapshot
         # 先发布原文占位，即使恢复缓存译文的排版失败也有可读原页。
         total = sum(bool(p.unicode and any(c.isalpha() for c in p.unicode)) for page in docs.page for p in page.pdf_paragraph)
-        publish_snapshot(config['source'], dict(total=total, translated=0, failed=total, preserved=0, failedPages=[]))
+        if not config.get('reflowRevision'):
+            publish_snapshot(config['source'], dict(total=total, translated=0, failed=total, preserved=0, failedPages=[]))
         working = clone_document(docs)
         try:
             translator.translate(working, render_only=bool(config.get('renderOnly')))

@@ -25,7 +25,7 @@ it('persists the default mode in the Zotero global preference branch', () => {
 vi.mock('@/chat/machine-translation', () => ({ translateMachineText: vi.fn(async () => 'translated') }))
 vi.mock('@/chat/temporary-account', () => ({ resolveTemporaryAccount: vi.fn(async () => ({ account: 'synthetic-owner-source', verified: true })) }))
 vi.mock('./ai-settings', () => ({ featureModelState: () => ({ ready: true, selection: {}, route: 'jadense' }) }))
-vi.mock('./pdf-translation-runtime', async original => ({ ...await original<typeof import('./pdf-translation-runtime')>(), preparePDFEngine: vi.fn(async () => {}), runPDFWorker: vi.fn() }))
+vi.mock('./pdf-translation-runtime', async original => ({ ...await original<typeof import('./pdf-translation-runtime')>(), preparePDFEngine: vi.fn(async () => {}), checkPDFEngine: vi.fn(async () => {}), runPDFWorker: vi.fn() }))
 const files = new Map<string, string>()
 let bytes = new Uint8Array([37, 80, 68, 70, 1])
 let service = 'google'
@@ -259,6 +259,30 @@ it('retries PDF rendering locally after failure without allowing another transla
   expect(translateMachineText).toHaveBeenCalledTimes(1)
   expect(resolveTemporaryAccount).not.toHaveBeenCalled()
   jobs.stop()
+})
+
+it('reflows a completed PDF offline using the frozen task and publishes only the new revision', async () => {
+  const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
+  await vi.waitFor(() => expect(jobs.isActive(task.id)).toBe(false))
+  const previous = task.artifact!, directory = pdfTaskDirectory(task.id)
+  kind = 'ai'
+  vi.mocked(runPDFWorker).mockImplementationOnce(async (_host, config, _signal, onMessage) => {
+    expect(config).toMatchObject({ renderOnly: true, reflowRevision: previous.revision, machine: true, directory })
+    expect(await onMessage({ type: 'translate', id: 'forbidden' })).toMatchObject({ error: { code: 'PDF_RENDER_ONLY' } })
+    expect(task.artifact).toBe(previous)
+    const manifest = path.posix.join(directory, 'artifact.json')
+    files.set(manifest, JSON.stringify({ ...JSON.parse(files.get(manifest)!), revision: 'b'.repeat(32) }))
+    await onMessage({ type: 'complete' })
+  })
+  await Promise.all([jobs.reflow(task.id), jobs.reflow(task.id)])
+  expect(task.artifact?.revision).toBe('b'.repeat(32))
+  expect(translateMachineText).not.toHaveBeenCalled()
+  expect(resolveTemporaryAccount).not.toHaveBeenCalled()
+  vi.mocked(runPDFWorker).mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'PDF_REFLOW_CACHE' }))
+  await expect(jobs.reflow(task.id)).rejects.toThrow(/缓存|passages/u)
+  expect(task.artifact?.revision).toBe('b'.repeat(32))
+  expect(task.status).toBe('complete')
+  await jobs.stop()
 })
 
 it('automatically retries an atomic task-save failure before any worker or paid request is dispatched', async () => {

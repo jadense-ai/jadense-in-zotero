@@ -269,6 +269,9 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
   buttonGroup = saveGroup
   const mono = button(uiText('保存译文', 'Save PDF'), () => { if (task) void jobs.export(task.id, 'mono', win).catch(error) }, 'save-pdf')
   const dual = button(uiText('保存对照', 'Save bilingual'), () => { if (task) void jobs.export(task.id, 'dual', win).catch(error) }, 'save-bilingual')
+  const reflow = button(uiText('重新排版', 'Reflow translation'), () => { if (task) void jobs.reflow(task.id).catch(error) }, 'reflow')
+  reflow.title = uiText('使用已保存的译文重新生成 PDF', 'Generate a new PDF from saved passages')
+  reflow.hidden = true
   mono.className = dual.className = 'jdx-pdf-save'
   buttonGroup = configGroup
   let translationMode: PDFTranslationMode = savedTaskID ? jobs.get(savedTaskID)?.mode ?? 'full' : readPDFTranslationMode(host)
@@ -475,6 +478,9 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
     const busy = task.status === 'queued' || task.status === 'running' || task.status === 'waiting'
     const hasOutput = jobs.hasOutput(task), resumeNeeded = !busy && task.status !== 'complete', needsRetranslation = pdfTranslationNeedsRetranslation(task)
     scope.setDisabled(busy); regenerate.disabled = busy; repair.hidden = hasOutput; cancel.hidden = !busy; retry.hidden = !resumeNeeded || hasOutput && !needsRetranslation; retry.disabled = jobs.isActive(task.id); mono.disabled = dual.disabled = !hasOutput
+    reflow.hidden = !hasOutput || task.status !== 'complete' || !/^zh(?:[-_]|$)/iu.test(task.languages?.targetLanguage ?? 'zh-CN')
+    reflow.disabled = jobs.isActive(task.id)
+    reflow.textContent = reflow.disabled && !reflow.hidden ? uiText('正在重新排版…', 'Reflowing…') : uiText('重新排版', 'Reflow translation')
     retry.textContent = needsRetranslation ? regenerate.textContent : uiText('重试', 'Retry')
     retryUnknown.hidden = busy || !task.unconfirmed
     if (task.stage === 'finishing' && busy) cancel.disabled = true; else cancel.disabled = false

@@ -601,10 +601,13 @@ Text-layer extraction remains the default. Enable OCR only for the desired use; 
 3. 打开 PDF，在阅读操作中选择 **对照翻译**；窗口较窄时从 **•••** 菜单进入。译文逐步出现，可与原文并排阅读、切换整页译文、同步滚动或进入多屏模式。运行中的图标显示进度。
 4. 使用 **保存译文 / 保存对照** 导出 PDF，原附件不被覆盖。部分失败时可阅读和导出已有结果，再点击 **补译未完成部分**；补译会产生新的翻译请求，可能继续计费。
 5. 扫描页保持原文；复杂公式、表格与版面应人工核对。旧历史不会自动重译；旧版未完成任务可能以新分片策略重启，界面会提示。
+6. 中文译文按段匹配原文字号，较密的段落会局部缩小。已完成的中文任务可从 **更多 → 保存 → 重新排版** 使用本地译文缓存生成新版 PDF，无需再次调用翻译服务。若缓存不足，已有 PDF 仍可阅读和导出。
 
 ### English
 
 Configure the translation service, model, target language and concise/full scope under **Settings → Feature settings → Full translation**. Follow the dependency link to prepare the [PDF engine](pdf-engine.en.md), then open **Parallel translation** from PDF reading actions. Read progressively completed output side by side, full-width or on another screen; toggle synchronized scrolling and save translated-only or bilingual PDFs. Partial results remain available, and **Translate remaining passages** reuses completed segments but may incur further translation charges. Scanned pages remain original. Review formulas, tables and layout against the source. Existing history is not automatically translated again; unfinished legacy tasks may restart using the new batching strategy with a visible notice.
+
+For a completed Chinese translation, choose **More → Save → Reflow translation** to rebuild both PDFs from saved passages. Each paragraph fits its own available space. Reflow runs locally and keeps the previous PDF available if the cache is incomplete.
 
 ### 0.6.0 常规设置
 
