@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 0.6.23 — 2026-11-30
+
+- 入门教学新增功能介绍。AI 配置和文档引擎安装均可按需跳过，攻玉账号可在系统浏览器授权。
+- 攻玉模型选择接入原生 Auto。旧标准和高阶路由迁为 Auto，默认选项、指定模型和 BYOK 沿用原配置。
+- 中文 PDF 译文按段调整字号。已完成的中文译文可用本地缓存重新排版，无需再次调用翻译服务。
+
+- The getting-started guide introduces the workbench and lets you skip AI setup or document engine installation. Authorize your Jadense account in your browser.
+- The model picker supports native Auto. Saved standard and premium routes migrate to Auto, while default, specific model, and BYOK selections are preserved.
+- Chinese PDF translations fit each paragraph individually. Reflow completed translations using cached passages without calling the translation service again.
+
 ## 0.6.22 — 2026-11-29
 
 完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。 在「发现前沿 → 更多」可回放 36 条演示书目并查看 16 条入选结果。

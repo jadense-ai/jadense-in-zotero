@@ -20,7 +20,7 @@ Jadense in Zotero 是一款免费开源的 Zotero 电脑桌面端插件。无论
 
 **完整客户端免费开源（Apache-2.0） · 内置 6 种免密钥机器翻译 · 支持自备任意兼容 API 密钥（BYOK） · 聊天与笔记默认保存在本地**
 
-**[下载 v0.6.22 插件安装包 (.xpi)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22.xpi)** · [下载 Windows x64 完整离线套装 (.zip)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22-windows-x64-offline.zip) · [功能全览](#features) · [三步快速上手](#quick-start) · [安装前准备](#requirements)
+**[下载 v0.6.23 插件安装包 (.xpi)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23.xpi)** · [下载 Windows x64 完整离线套装 (.zip)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23-windows-x64-offline.zip) · [功能全览](#features) · [三步快速上手](#quick-start) · [安装前准备](#requirements)
 
 ---
 
@@ -58,21 +58,21 @@ Jadense in Zotero 是一款免费开源的 Zotero 电脑桌面端插件。无论
 | **使用自己的 AI 密钥（BYOK，主流推荐）** | 你自己在 DeepSeek、OpenAI、Anthropic、硅基流动、阿里百炼、智谱等任意兼容平台申请的接口地址和 API Key | 提问、翻译或看图时，选中的内容由插件**直接发送给你自己填写的服务商**，费用由该服务商按你的实际用量结算，中间不经过任何第三方中转。「文献分类」与「发现前沿」初筛也可直接填写你自己的 TypeSafe 密钥使用。 |
 | **可选配套云端连接** | 默认关闭，普通用户无需配置 | 插件设置中保留了开发者维护的可选云端账号连接入口，仅在你主动授权开启时才会按所点功能通信（详见[使用指南](docs/usage-guide.md#connect)）；平时使用免密钥翻译或自己的 API Key 时忽略即可。 |
 
-**关于完整开源代码（v0.6.22）**：当前完整插件客户端（包含发现前沿、论文解析、各类翻译、同步与本地引擎适配）已全部开放源代码，自有客户端代码采用宽松的 Apache-2.0 开源协议。如果你想从源码自行打包验证，安装 Node 24 与 pnpm 10.19.0 后在仓库根目录依次执行 `pnpm install --frozen-lockfile` 和 `pnpm run build`，再到 Zotero 插件管理器中从文件安装生成的 `release/zotero/v0.6.22/jadense-in-zotero-v0.6.22.xpi` 即可。Windows x64 完整离线套装内附有一份一步步配好截图的 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>)。
+**关于完整开源代码（v0.6.22）**：当前完整插件客户端（包含发现前沿、论文解析、各类翻译、同步与本地引擎适配）已全部开放源代码，自有客户端代码采用宽松的 Apache-2.0 开源协议。如果你想从源码自行打包验证，安装 Node 24 与 pnpm 10.19.0 后在仓库根目录依次执行 `pnpm install --frozen-lockfile` 和 `pnpm run build`，再到 Zotero 插件管理器中从文件安装生成的 `release/zotero/v0.6.23/jadense-in-zotero-v0.6.23.xpi` 即可。Windows x64 完整离线套装内附有一份一步步配好截图的 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>)。
 
 <!-- release-summary:start -->
 ## 最近版本
 
+- [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) — 重做入门教学，接入原生 Auto，并支持使用本地缓存重新排版中文 PDF 译文。
 - [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22) — 完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。
 - [v0.6.21](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21) — 更新提示和手动检查提供百度网盘、夸克网盘和 GitHub 下载入口。手动检查失败时仍可打开这些渠道。
 - [v0.6.20](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.20) — 支持在浏览器中一次确认完成可选账号授权，并改进 BYOK 提供商和模型配置界面。
 - [v0.6.19](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.19) — 修复证据角标旁的重复页码，阅读器可切换解析版本，工作台改进条目与 PDF 核对体验。
-- [v0.6.18](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.18) — 免密钥机器翻译扩展至六种服务，选文与对照翻译可分别配置。
 
 [完整版本历史](CHANGELOG.md)
 <!-- release-summary:end -->
 
-开发验证环境与兼容性说明见 [v0.6.22 发布页面](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)。官方发布的安装包包含完整客户端功能，一键完整离线套装目前适用于 Windows x64 电脑。
+开发验证环境与兼容性说明见 [v0.6.23 发布页面](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23)。官方发布的安装包包含完整客户端功能，一键完整离线套装目前适用于 Windows x64 电脑。
 
 ---
 
@@ -93,11 +93,11 @@ Jadense in Zotero 是一款免费开源的 Zotero 电脑桌面端插件。无论
 
 | 下载与安装渠道 | 具体操作方法 | 补充说明 |
 | --- | --- | --- |
-| [GitHub Release 发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | 下载最新正式版 `.xpi` 文件，打开 Zotero「工具 → 插件 → 右上角齿轮 → 从文件安装插件…」选中它即可 | 当前最新正式版为 [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)，附带离线包与 SHA-256 校验值 |
+| [GitHub Release 发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | 下载最新正式版 `.xpi` 文件，打开 Zotero「工具 → 插件 → 右上角齿轮 → 从文件安装插件…」选中它即可 | 当前最新正式版为 [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23)，附带离线包与 SHA-256 校验值 |
 | 国内网盘与内置检查更新 | 已安装用户可在工作台「帮助 → 检查更新」获取百度网盘、夸克网盘与 GitHub 下载入口，或在 Zotero 插件管理器点击「Check for Updates」 | 网盘提取码支持一键复制；若自动检查暂未刷出最新版本，手动下载 `.xpi` 覆盖安装即可 |
 | 从开源代码自己打包 | 按[贡献与维护指南](CONTRIBUTING.md#开发与本机验证)在本地运行构建命令并导入生成的 `.xpi` | 适合开发者或希望自行审计构建的用户 |
 
-> **避坑提醒**：Zotero 插件安装文件的后缀一定是 **`.xpi`**。在 GitHub 下载时，请下载附件列表里的 `jadense-in-zotero-v0.6.22.xpi`（网络不好想连离线组件一起下的 Windows 用户可下载 `-windows-x64-offline.zip` 解压），**千万不要把最底下的 `Source code (zip)` 源码包当成插件直接往 Zotero 里装**。如果你电脑上装过非常早期的旧版插件，请先看一眼文末的[升级说明](#upgrade)。
+> **避坑提醒**：Zotero 插件安装文件的后缀一定是 **`.xpi`**。在 GitHub 下载时，请下载附件列表里的 `jadense-in-zotero-v0.6.23.xpi`（网络不好想连离线组件一起下的 Windows 用户可下载 `-windows-x64-offline.zip` 解压），**千万不要把最底下的 `Source code (zip)` 源码包当成插件直接往 Zotero 里装**。如果你电脑上装过非常早期的旧版插件，请先看一眼文末的[升级说明](#upgrade)。
 
 <a id="ocr-installation"></a>
 
@@ -117,14 +117,14 @@ Jadense in Zotero 是一款免费开源的 Zotero 电脑桌面端插件。无论
 这个组件**只在使用「PDF 对照与原位翻译」（保留原论文排版生成双语 PDF）时才需要**，和上面的 OCR 互不影响，不装它也完全不影响划词翻译、简阅模式、侧栏全文翻译和论文提问。
 
 1. **在线自动准备**：打开 **设置 → 外置依赖配置 → 版面解析引擎 → 准备 PDF 翻译引擎**，插件会自动帮你下载配置好所需环境（Windows 64 位电脑会优先下载打包好的完整引擎包）。
-2. **离线包直接导入（国内网络或校园网最推荐）**：如果在线下载慢或者老是断，Windows 64 位用户可以直接去 [v0.6.22 发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)（或通过更新弹窗里的百度/夸克网盘）下载同版本的完整离线包，再回到这个页面点击 **导入离线包** 即可，不需要管理员权限，也不用预装任何编程环境。
+2. **离线包直接导入（国内网络或校园网最推荐）**：如果在线下载慢或者老是断，Windows 64 位用户可以直接去 [v0.6.23 发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23)（或通过更新弹窗里的百度/夸克网盘）下载同版本的完整离线包，再回到这个页面点击 **导入离线包** 即可，不需要管理员权限，也不用预装任何编程环境。
 3. **脚本手动准备**：进阶用户也可以使用[仓库内置安装脚本](content/pdf-translation/)手动安装依赖，完成后点 **检测已安装引擎**（这种方式依然需要联网下载依赖包）。
 
 更多系统兼容说明与报错排查，请参考 [PDF 版面引擎安装指南](docs/pdf-engine.md)。
 
 ### 国内网络、校园网或单位电脑安装小贴士
 
-- **Windows 电脑网络不稳时，直接用「完整离线套装」最省心**：下载 [v0.6.22 Windows x64 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22-windows-x64-offline.zip)（压缩包里自带图文版 PDF 教程），解压后先安装里面的 `.xpi` 插件，再在「外置依赖配置」里把附带的 PDF 引擎包和 OCR 引擎包分别点「导入离线包」导进去就大功告成了（也可以只单独下载约 433 MiB 的 PDF 引擎包）。全程不需要管理员权限，完整套装建议预留约 6 GiB 硬盘空间。注意离线包要和当前插件版本配套，不要拿以前旧版本的同名压缩包混装。
+- **Windows 电脑网络不稳时，直接用「完整离线套装」最省心**：下载 [v0.6.23 Windows x64 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23-windows-x64-offline.zip)（压缩包里自带图文版 PDF 教程），解压后先安装里面的 `.xpi` 插件，再在「外置依赖配置」里把附带的 PDF 引擎包和 OCR 引擎包分别点「导入离线包」导进去就大功告成了（也可以只单独下载约 433 MiB 的 PDF 引擎包）。全程不需要管理员权限，完整套装建议预留约 6 GiB 硬盘空间。注意离线包要和当前插件版本配套，不要拿以前旧版本的同名压缩包混装。
 - **为什么我浏览器能打开网页、AI 也能聊天，在线安装引擎却失败？**：因为在线安装器需要从后台直接下载 GitHub 发布附件（以及 Python 和模型文件）。很多浏览器代理扩展只管浏览器自己，不会替后台的 Windows PowerShell 安装程序走代理。如果你需要在线安装，请确保开启了系统级 HTTP 代理（手动在命令行安装时的设置方法见[代理配置步骤](docs/pdf-engine.md#network-environment)，改完环境变量后需要彻底关掉并重新打开 Zotero 才会生效）。
 - **看到报错 `install.ps1:41 Invoke-WebRequest 无法连接到远程服务器` 怎么办？**：这只是说明在线下载安装小工具时连不上服务器，并不是你的翻译模型填错了。直接换成上面的「导入离线包」方式就能绕开这个问题。
 - **单位或实验室受管控的电脑**：插件默认只在你自己的个人账户目录下安装组件，不需要右键“以管理员身份运行”。如果单位电脑装了严格的安全管控软件（如组策略、AppLocker 或杀毒拦截）禁止运行 PowerShell 脚本或写入 Zotero 文件夹，请找单位 IT 管理员为当前账户放行该目录即可，不要关闭系统防火墙或安全校验。目前完整离线套装仅提供 Windows x64 版本，macOS、Linux 与 Windows ARM64 暂未提供离线大包。
@@ -165,9 +165,9 @@ Jadense in Zotero 是一款免费开源的 Zotero 电脑桌面端插件。无论
 
 ### 1. 安装与打开工作台
 
-1. 下载最新的 [v0.6.22 XPI 插件安装包](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22.xpi)（以前装过老版本的同学请留意文末[升级说明](#upgrade)）。
+1. 下载最新的 [v0.6.23 XPI 插件安装包](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23.xpi)（以前装过老版本的同学请留意文末[升级说明](#upgrade)）。
 2. 打开电脑上的 Zotero，点击顶部菜单「工具 → 插件」，再点窗口右上角的小齿轮图标，选择「从文件安装插件…」，找到刚才下载的 `.xpi` 文件装进去。
-3. 从顶部菜单「工具 → Jadense」或点击 PDF 阅读器右上角的插件图标即可打开工作台。你也可以点「帮助 → 入门教学」，跟着内置的三步互动引导走一遍。
+3. 从顶部菜单「工具 → Jadense」或点击 PDF 阅读器右上角的插件图标即可打开工作台。你也可以点「帮助 → 入门教学」，跟着内置的四步互动引导走一遍。
 
 <a id="ai-connection"></a>
 <a id="使用-byok"></a>
@@ -301,7 +301,7 @@ Jadense in Zotero 是一款免费开源的 Zotero 电脑桌面端插件。无论
 
 ### 从旧版怎样升级？
 
-- **绝大多数用户（直接覆盖安装即可）**：如果你之前装的是 `0.4.x`、`0.5.x` 或 `0.6.x` 版本（插件 ID 为 `jadense-in-zotero@jadense.cn`），直接在原来的 Zotero 里「从文件安装插件…」导入最新的 `v0.6.22` `.xpi` 文件即可自动覆盖升级。你之前配好的 BYOK 密钥、装好的本地引擎以及所有聊天、笔记和翻译历史都会原封不动保留下来，以前翻好的文章也不会重新扣费再翻一遍。
+- **绝大多数用户（直接覆盖安装即可）**：如果你之前装的是 `0.4.x`、`0.5.x` 或 `0.6.x` 版本（插件 ID 为 `jadense-in-zotero@jadense.cn`），直接在原来的 Zotero 里「从文件安装插件…」导入最新的 `v0.6.23` `.xpi` 文件即可自动覆盖升级。你之前配好的 BYOK 密钥、装好的本地引擎以及所有聊天、笔记和翻译历史都会原封不动保留下来，以前翻好的文章也不会重新扣费再翻一遍。
 - **极早期版本用户（`0.3.2` 等旧身份版本）**：非常早期的版本使用的是旧身份 `jadense-in-zotero@jadense.com`，Zotero 不会拿新插件自动覆盖它。如果你在插件列表里看到两个同名插件，请**先把旧版插件禁用或移除，再安装最新正式版 `.xpi`**，千万不要两个同时开着，也不要去删你电脑上的 Zotero 数据文件夹。
 
 每个版本具体改了什么，可以随时查看 [完整更新日志（CHANGELOG.md）](CHANGELOG.md)。

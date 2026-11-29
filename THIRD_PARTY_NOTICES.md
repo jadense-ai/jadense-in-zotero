@@ -67,9 +67,10 @@ SOFTWARE.
 The separately installed PDF layout engine is BabelDOC 0.6.4 (AGPL-3.0),
 https://github.com/funstory-ai/BabelDOC. Its dependencies are pinned in
 `content/pdf-translation/uv.lock` and retain their upstream licenses (including
-PyMuPDF). The Python adapters `worker.py`, `batch_adapter.py` and `progressive_pipeline.py` in `content/pdf-translation/` are provided as
-source under AGPL-3.0-or-later; the complete license is in that directory's
-`LICENSE`, overriding the root license for that adapter. BabelDOC's engine,
+PyMuPDF). The Python adapters `worker.py`, `batch_adapter.py`, `progressive_pipeline.py`
+and `chinese_typesetting.py` in `content/pdf-translation/` are provided as
+source under AGPL-3.0-or-later. That directory's `LICENSE` contains their license.
+BabelDOC's engine,
 models and fonts are downloaded during explicit setup, not bundled in the XPI.
 The reference project https://github.com/guaguastandup/zotero-pdf2zh was studied
 for its task and mono/dual output design; its plugin/server code is not copied.
