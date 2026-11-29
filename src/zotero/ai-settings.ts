@@ -320,8 +320,12 @@ const migrationFailures = new WeakSet<ZoteroLike>()
 
 /** 目录只用于显式保存时的默认值；缺目录不阻断调用，也不在展示时偷偷改偏好。 */
 function catalogIdentity(host: ZoteroLike) { const { baseUrl, token } = readConnection(host); return JSON.stringify([baseUrl, token]) }
-function currentModelCatalog(host: ZoteroLike) { const cache = modelCatalogs.get(host); return cache?.identity === catalogIdentity(host) ? cache.catalog : undefined }
-export function rememberAiModelCapabilities(host: ZoteroLike, catalog: JadenseChatModelCatalog) { modelCatalogs.set(host, { identity: catalogIdentity(host), catalog }) }
+function currentModelCatalog(host: ZoteroLike) { const cache = host.__jadenseAiModelCatalogs ?? modelCatalogs.get(host); return cache?.identity === catalogIdentity(host) ? cache.catalog : undefined }
+export function rememberAiModelCapabilities(host: ZoteroLike, catalog: JadenseChatModelCatalog) {
+  const entry = { identity: catalogIdentity(host), catalog }
+  modelCatalogs.set(host, entry)
+  try { host.__jadenseAiModelCatalogs = entry } catch { /* 测试用冻结宿主对象回退到模块级 WeakMap。 */ }
+}
 export function aiModelMigrationFailed(host: ZoteroLike) { return migrationFailures.has(host) }
 export function featureFollowsChat(host: ZoteroLike, feature: AiFeature) {
   return feature === 'figure' || feature === 'analysis' && readAutoFollowChatModel(host)

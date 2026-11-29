@@ -81,6 +81,7 @@ export async function verifySidebarUI({ Zotero, reader, parent, attachment, asse
   const jobs = new previousJobs.constructor(Zotero, main.fetch.bind(main), previousJobs.store)
   Zotero.__jadenseDocumentJobs = jobs; await jobs.ready
   Zotero.Prefs.set(pref('paperAnalysisHistory'), JSON.stringify({ version: 1, records }))
+  if (Zotero.__jadenseAnalysisHistoryStore) await Zotero.__jadenseAnalysisHistoryStore.migrateFromPreferences()
   const hasOlderBibliography = panel => {
     const citationsShown = [...(panel?.querySelectorAll('.jdx-reference-raw') ?? [])].filter(visible).map(node => node.textContent)
     return citationsShown.length === 1 && citationsShown[0] === citations[0]

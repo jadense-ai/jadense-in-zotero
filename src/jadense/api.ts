@@ -329,6 +329,27 @@ function isFormDataBody(value: unknown) {
   return Object.prototype.toString.call(value) === "[object FormData]"
 }
 
+const EXTENSION_API_OPERATIONS: Record<string, string> = {
+  "/api/extension/profile/me": "profile_me",
+  "/api/extension/points/status": "points_status",
+  "/api/extension/points/check-in": "points_check_in",
+  "/api/extension/chat/models": "chat_models",
+  "/api/extension/favorite/folders": "favorite_folders",
+  "/api/extension/favorite/items": "favorite_items",
+  "/api/extension/favorite/import-zotero-items": "favorite_import_items",
+  "/api/extension/favorite/import-page-pdf": "favorite_import_pdf",
+  "/api/extension/favorite/import-pdf": "favorite_import_pdf",
+  "/api/extension/zotero/ai/capabilities": "zotero_ai_capabilities",
+  "/api/extension/zotero/ai/operations": "zotero_ai_operations",
+  "/api/extension/zotero/ai/decision": "zotero_ai_decision",
+  "/api/extension/zotero/ai/ocr": "zotero_ai_ocr",
+}
+
+function extensionApiOperation(path: string): string | undefined {
+  const pathname = path.split("?", 1)[0] ?? ""
+  return EXTENSION_API_OPERATIONS[pathname]
+}
+
 function defaultFetch(input: RequestInfo | URL, init?: RequestInit) {
   // Gecko 140 要求 Window.fetch 保留原始 Window 接收者。
   return globalThis.fetch(input, init)
@@ -390,7 +411,8 @@ export class JadenseApiClient {
   }
 
   private async requestJson<T>(path: string, init: RequestInit = {}, payloadLabel?: string): Promise<T> {
-    return traceRequest({ signal: init.signal ?? undefined, diagnostic: undefined as import("@/zotero/diagnostics").RequestDiagnostic | undefined }, { feature: path.includes('/import') || path.includes('/upload') ? 'upload' : 'account' }, async input => {
+    const clientOperation = extensionApiOperation(path)
+    return traceRequest({ signal: init.signal ?? undefined, clientOperation, diagnostic: undefined as import("@/zotero/diagnostics").RequestDiagnostic | undefined }, { feature: path.includes('/import') || path.includes('/upload') ? 'upload' : 'account', ...(clientOperation ? { operation: clientOperation } : {}) }, async input => {
     const headers = new Headers(init.headers)
     headers.set("authorization", `Bearer ${this.token}`)
     if (init.body && !isFormDataBody(init.body) && !headers.has("content-type")) {

@@ -6,6 +6,7 @@ import { mountDocumentResults, resultLabels, resultStatus, sameAttachment, type 
 import type { AnalysisDetailTab, AnalysisRunView } from './analysis-workspace'
 import { pdfTranslationJobs } from './pdf-translation-jobs'
 import { simpleReadingJobs } from './simple-reading-jobs'
+import { analysisHistoryStore } from './analysis-history-store'
 import { openSavedSimpleReading } from './simple-reading'
 import { mountSimpleReadingHistory } from './simple-reading-history'
 import { mountPDFTranslationFiles, pdfFileStatus } from './pdf-translation-files'
@@ -228,9 +229,11 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
   }
   attachments.onChange(value => { const next = current?.attachments.find(item => paperKey(item) === value); if (next) { source = next; feedback.textContent = ''; updateDetail(); show(active === 'source' ? 'history' : active) } })
   search.addEventListener('input', refresh)
-  const cleanups = [bindTabs(tabs, index => show(modes[index])), jobs.subscribe(refresh), pdfs.subscribe(refresh), readings.subscribe(refresh)]
+  const history = analysisHistoryStore(host)
+  const cleanups = [bindTabs(tabs, index => show(modes[index])), jobs.subscribe(refresh), pdfs.subscribe(refresh), readings.subscribe(refresh), history.subscribe(refresh)]
   for (const key of [TRANSLATION_HISTORY_PREF_KEY, PAPER_ANALYSIS_HISTORY_PREF_KEY]) try { const id = host.Prefs?.registerObserver?.(key, refresh); if (id !== undefined) cleanups.push(() => host.Prefs?.unregisterObserver?.(id)) } catch { /* 显式刷新仍可读取。 */ }
   void jobs.ready.then(refresh)
+  void history.ready.then(refresh)
   // 简阅和对照文件独立加载；单个来源失败时其余已取得的文献继续可读。
   function loadHistory(read: () => Promise<void>, failure: string) {
     const warning = element(doc, 'div', 'jdx-literature-load-warning', failure)

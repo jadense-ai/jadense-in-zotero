@@ -357,6 +357,31 @@ describe("append-only native analysis annotations", () => {
     expect(fixture.annotationItems).toHaveLength(2)
   })
 
+  it("batches pending key checkpoints by 8 and emits per-annotation progress heartbeats", async () => {
+    const sentences = Array.from({ length: 18 }, (_, idx) => `Sentence number ${idx + 1} provides distinct experimental verification.`).join(" ")
+    const fixture = host([page(sentences)])
+    const snapshot = await readPdfForAnalysis(fixture.zotero, 11)
+    expect(snapshot.passages).toHaveLength(18)
+    const ledger: AnalysisAnnotationLedger = {}
+    const checkpoint = vi.fn(async () => {})
+    const onProgress = vi.fn()
+    const suggestions = snapshot.passages.map(p => ({
+      passageId: p.id,
+      category: "evidence" as const,
+      comment: `Evidence comment for ${p.id}`,
+    }))
+    const result = await saveAnalysisAnnotations(fixture.zotero, snapshot, suggestions, {
+      ledger,
+      checkpoint,
+      onProgress,
+    })
+    expect(result).toMatchObject({ created: 18, skipped: 0, failed: 0, unprocessed: 0 })
+    // 18 条批注分为 8 + 8 + 2 共 3 组，每组 1 次 pending 检查点 + 1 次 saved 检查点 = 6 次（原逐条模式需 36 次）
+    expect(checkpoint).toHaveBeenCalledTimes(6)
+    expect(onProgress).toHaveBeenCalledTimes(18)
+    expect(onProgress).toHaveBeenLastCalledWith(18, 18)
+  })
+
   it("isolates missing local geometry without accepting model-supplied coordinates", async () => {
     const fixture = host()
     const snapshot = await readPdfForAnalysis(fixture.zotero, 11)

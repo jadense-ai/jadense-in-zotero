@@ -10,6 +10,7 @@ import { mountReferenceDetails, type ReferencePreparation } from "./reference-wo
 import type { ZoteroLike } from "./runtime"
 import { getUiLocale, uiText } from "./ui-preferences"
 import { actionIcon, action, badge, bindTabs, element, notice } from "./ui/controls"
+import { analysisHistoryStore } from './analysis-history-store'
 import { analysisRuntime } from './analysis-runtime'
 import { readAnalysisNoteOrigins } from './analysis-note-origins'
 
@@ -84,7 +85,14 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     const target = detail.notes
     target.replaceChildren()
     detail.loadOrigins = undefined
-    if (!record?.notes) { target.append(element(doc, "p", "jdx-result-empty", uiText("这条记录没有解析笔记。", "This record has no analysis notes."))); return }
+    if (!record?.notes) {
+      if (record?.hasNotes) {
+        target.append(element(doc, "p", "jdx-result-empty", uiText("正在加载解析笔记…", "Loading analysis notes…")))
+        void analysisHistoryStore(host).ensureNotes(record.id)
+        return
+      }
+      target.append(element(doc, "p", "jdx-result-empty", uiText("这条记录没有解析笔记。", "This record has no analysis notes."))); return
+    }
     const anchors: { note: { pageLabel: string; category: string; quote: string }; meta: HTMLElement }[] = []
     for (const block of parseResearchPresentation(record.notes)) {
       if (block.type === "heading") { if (block.level !== 1) target.append(element(doc, "h3", "jdx-note-heading", noteLabel(block.text))); continue }
@@ -182,6 +190,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   }
   function updateDetail(paper: AnalysisPaper, detail: Detail) {
     const run = runs.get(paper.key), record = paper.record
+    if (record?.hasNotes && record.notes === undefined) void analysisHistoryStore(host).ensureNotes(record.id)
     detail.title.textContent = paper.source.title; detail.meta.textContent = [metadataText(paper.source), paper.source.doi ? `DOI ${paper.source.doi}` : ""].filter(Boolean).join(" · ")
     detail.meta.hidden = !detail.meta.textContent
     detail.date.textContent = [record ? uiText(`解析于 ${timeText(record.createdAt)}`, `Analyzed ${timeText(record.createdAt)}`) : uiText("尚未生成解析总结", "No analysis summary yet"), uiText("本地保存", "Stored locally")].join(" · ")
@@ -283,11 +292,14 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     selectTab(detail, tab || detail.active, false)
     if (!options.hideTabs) detail.tabs[tabNames.indexOf(detail.active)].focus({ preventScroll: true })
   }
+  const history = analysisHistoryStore(host)
   const stop = jobs.subscribe(refresh)
+  const stopHistory = history.subscribe(refresh)
   void jobs.ready.then(refresh)
+  void history.ready.then(refresh)
   return {
     refresh, open, back,
     setRun(run: AnalysisRunView) { runs.set(paperKey(run.source), run); refresh() },
-    remove() { disposed = true; stop(); for (const detail of details.values()) detail.cleanup() },
+    remove() { disposed = true; stop(); stopHistory(); for (const detail of details.values()) detail.cleanup() },
   }
 }

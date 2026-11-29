@@ -3,11 +3,11 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { build as esbuild } from "esbuild"
-import { existsSync } from 'node:fs'
 import JSZip from "jszip"
 import { syncBrandAssets } from './brand-assets.mjs'
 
 import {
+  archiveBytes,
   buildArtifactChecksum,
   buildDir,
   buildReleaseMetadata,
@@ -26,16 +26,8 @@ import {
 // 打包入口自行同步，直接调用 release:package 也不会漏掉任何品牌派生资源。
 await syncBrandAssets()
 const { facts, version, manifest } = await loadReleaseContext()
-// 可选模块只从本机私有目录装配；公开源码仍可独立构建基础发行。
-const optionalEntry = path.join(projectRoot, 'private/entry.ts')
-const optionalManifest = path.join(projectRoot, 'private/features.json')
-const hasOptional = existsSync(optionalEntry)
-if (process.env.JADENSE_REQUIRE_FULL === '1' && !hasOptional) throw new Error('Official distribution requires local optional modules.')
-const features = hasOptional ? JSON.parse(await readFile(optionalManifest, 'utf8')) : []
-const build = options => esbuild({ minify: hasOptional, ...options, plugins: [...(options.plugins || []), {
-  name: 'local-optional-modules', setup(builder) {
-    if (hasOptional) builder.onResolve({ filter: /(?:^|\/)optional-features$/ }, () => ({ path: optionalEntry }))
-  } }] })
+// 工作台和启动入口直接导入雷达，依赖缺失会由构建器报告。
+const build = options => esbuild({ minify: true, ...options })
 const builtAt = resolveBuiltAt()
 const buildID = `${version}-${builtAt.replace(/[^0-9]/g, '')}`
 const releasePaths = buildReleasePaths(facts, version)
@@ -44,13 +36,29 @@ await rm(releasePaths.versionDir, { recursive: true, force: true })
 await mkdir(buildDir, { recursive: true })
 await mkdir(releasePaths.versionDir, { recursive: true })
 
-for (const directory of ["content", "locale", "_locales", "icons"]) {
-  await cp(path.join(projectRoot, directory), path.join(buildDir, directory), { recursive: true,
-    filter: source => (!source.startsWith(path.join(projectRoot, 'content', 'ocr') + path.sep) || ['pyproject.toml', 'uv.lock', 'server.py', 'install.ps1', 'install.sh', 'bundles.json', 'install-bundle.ps1'].includes(path.basename(source)))
-      && (!source.startsWith(path.join(projectRoot, 'content', 'pdf-translation') + path.sep) || ['pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1', 'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'LICENSE'].includes(path.basename(source))) })
+// 只拷贝本地引擎的安装输入和适用声明，避免包含本机 Python 环境及缓存。
+const engineResources = {
+  ocr: new Set([
+    'pyproject.toml', 'uv.lock', 'server.py', 'install.ps1', 'install.sh', 'bundles.json', 'install-bundle.ps1',
+    'licenses', 'licenses/NOTICE.md', 'licenses/Apache-2.0.txt', 'licenses/CDLA-Permissive-2.0.txt',
+  ]),
+  'pdf-translation': new Set([
+    'pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py',
+    'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1',
+    'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'LICENSE',
+  ]),
 }
-if (features.includes('literature-tracking')) {
-  await cp(path.join(projectRoot, 'private/literature-tracking/icons'), path.join(buildDir, 'content/source-icons'), { recursive: true })
+for (const directory of ["content", "locale", "_locales", "icons"]) {
+  const sourceDir = path.join(projectRoot, directory)
+  await cp(sourceDir, path.join(buildDir, directory), {
+    recursive: true,
+    filter(source) {
+      if (directory !== 'content') return true
+      const [engine, ...parts] = path.relative(sourceDir, source).split(path.sep)
+      const resources = Object.hasOwn(engineResources, engine) && engineResources[engine]
+      return !resources || !parts.length || resources.has(parts.join('/'))
+    },
+  })
 }
 
 // PDF 文字解析完全离线，模块、worker、CJK 字符表和标准字体随 XPI 分发。
@@ -108,6 +116,13 @@ await build({
   legalComments: "none",
 })
 
+// 在计算缓存键之前固定文本字节，使 Windows 与 LF 检出得到相同的界面引用。
+for (const file of await listFiles(buildDir)) {
+  const bytes = await readFile(file.fullPath)
+  const normalized = archiveBytes(file.archivePath, bytes)
+  if (!bytes.equals(normalized)) await writeFile(file.fullPath, normalized)
+}
+
 // Chrome 样式缓存按资源地址复用；内容摘要让热升级和同版本重建都加载匹配的 CSS/JS。
 // @import 独立缓存，不能只刷新外层 preferences.css 的地址。
 const settingsRevision = sha256(await readFile(path.join(buildDir, 'content/settings.css'))).slice(0, 12)
@@ -144,6 +159,11 @@ for (const file of bundled) {
   zip.file(file.archivePath, await readFile(file.fullPath), { date: zipDate })
 }
 
+// JSZip 自动创建的父目录使用当前时间；目录和文件都使用发行事实中的固定时间。
+for (const entry of Object.values(zip.files)) {
+  if (entry.dir) entry.date = zipDate
+}
+
 const xpi = await zip.generateAsync({
   type: "nodebuffer",
   compression: "DEFLATE",
@@ -163,8 +183,8 @@ const metadata = buildReleaseMetadata({
   bundledFiles: bundled.map((file) => file.archivePath),
 })
 metadata.buildID = buildID
-metadata.distribution = hasOptional ? 'full' : 'base'
-metadata.features = features
+metadata.distribution = 'full'
+metadata.features = facts.release.features
 await writeFile(releasePaths.metadataPath, stringifyJson(metadata))
 
 console.log(`Built ${releasePaths.artifactRelativePath}`)

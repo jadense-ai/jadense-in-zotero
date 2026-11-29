@@ -144,10 +144,24 @@ describe("paper analysis history", () => {
 
     const serialized = String(fixture.values.get(PAPER_ANALYSIS_HISTORY_PREF_KEY))
     const history = readPaperAnalysisHistory(fixture.store)
-    expect(serialized.length).toBeLessThanOrEqual(1_000_000)
+    expect(new TextEncoder().encode(serialized).byteLength).toBeLessThanOrEqual(768_000)
     expect(history.records.length).toBeLessThanOrEqual(200)
     expect(history.records[0].id).toBe("analysis-999")
     expect(history.records.some(({ id }) => id === "analysis-0")).toBe(false)
+  })
+
+  it("bounds multibyte Chinese preference fallback strictly below Gecko 1 MiB UTF-8 byte limit", () => {
+    const fixture = preferences()
+    const chineseNotes = "学术长文解析笔记章节内容验证。".repeat(6_000)
+    for (let index = 0; index < 12; index++) {
+      appendPaperAnalysisRecord(fixture.store, record(index, {
+        summary: "中文核心研究总结。".repeat(120),
+        notes: chineseNotes,
+      }))
+    }
+    const serialized = String(fixture.values.get(PAPER_ANALYSIS_HISTORY_PREF_KEY))
+    expect(new TextEncoder().encode(serialized).byteLength).toBeLessThanOrEqual(768_000)
+    expect(readPaperAnalysisHistory(fixture.store).records[0].id).toBe("analysis-11")
   })
 
   it("does not persist a record whose attachment identity is unsafe", () => {

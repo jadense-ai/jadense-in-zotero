@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('suite', ROOT / 'scripts/build-offline-suite.py')
@@ -28,14 +30,48 @@ def prepare_catalog(kind, entry, directory, repository, tag):
     return {**entry, 'published': True, 'urls': [f'https://github.com/{repository}/releases/download/{tag}/{name}']}
 
 
+def package_verified_xpi(version, output, engine_directory=None):
+    """用已验证 XPI 的固定引擎构建离线制品，保留客户端源码清单和 XPI 字节。"""
+    xpi = output / f'jadense-in-zotero-v{version}.xpi'
+    packages = {}
+    with zipfile.ZipFile(xpi) as plugin:
+        for kind in ('pdf-translation', 'ocr'):
+            entry = json.loads(plugin.read(f'content/{kind}/bundles.json'))['windows-x64']
+            name = entry['file']
+            if Path(name).name != name or '/' in name or chr(92) in name:
+                raise ValueError('Invalid engine filename')
+            archive = output / name
+            if engine_directory:
+                shutil.copyfile(engine_directory / name, archive)
+            else:
+                with urlopen(entry['urls'][0], timeout=180) as response, archive.open('wb') as target:
+                    shutil.copyfileobj(response, target)
+            packages[kind] = archive
+    offline = suite.build(xpi, packages, output)
+    write_distribution(version, output, {'xpi': xpi, 'offline': offline, **packages})
+
+
+def write_distribution(version, output, assets):
+    """两个组装入口共用摘要格式和既有发行校验。"""
+    metadata = {'version': version, 'assets': {kind: {'file': file.name, 'size': file.stat().st_size, 'sha256': suite.digest(file)} for kind, file in assets.items()}}
+    (output / 'distribution-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
+    (output / 'DISTRIBUTION-SHA256SUMS').write_text(''.join(f'{entry["sha256"]}  {entry["file"]}\n' for entry in metadata['assets'].values()), encoding='utf-8')
+    subprocess.run(['node', '.github/scripts/distribution.mjs', str(output), version], cwd=ROOT, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--repository', required=True)
+    parser.add_argument('--from-xpi', action='store_true')
+    parser.add_argument('--engine-directory', type=Path)
     args = parser.parse_args()
     version = json.loads((ROOT / 'package.json').read_text())['version']
     output = ROOT / 'release/zotero' / f'v{version}'
     if (output / f'jadense-in-zotero-v{version}-windows-x64-offline.zip').exists():
         raise FileExistsError('Existing offline release must not be overwritten; use a fresh checkout')
+    if args.from_xpi:
+        package_verified_xpi(version, output, args.engine_directory)
+        return
     engines = ROOT / 'release/engines' / f'v{version}'
     engines.mkdir(parents=True, exist_ok=True)
     for script in ('build-pdf-engine.py', 'build-ocr-engine.py'):
@@ -64,10 +100,7 @@ def main():
             destination = output / archive.name
             shutil.move(str(archive), destination)
             assets[kind] = destination
-        metadata = {'version': version, 'assets': {kind: {'file': file.name, 'size': file.stat().st_size, 'sha256': suite.digest(file)} for kind, file in assets.items()}}
-        (output / 'distribution-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
-        (output / 'DISTRIBUTION-SHA256SUMS').write_text(''.join(f'{entry["sha256"]}  {entry["file"]}\n' for entry in metadata['assets'].values()), encoding='utf-8')
-        subprocess.run(['node', '.github/scripts/distribution.mjs', str(output), version], cwd=ROOT, check=True)
+        write_distribution(version, output, assets)
     finally:
         for file, original in originals.items():
             file.write_bytes(original)

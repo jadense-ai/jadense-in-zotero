@@ -2,7 +2,7 @@
 import { uploadFingerprint, uploadRequestId } from './pdf-upload-platform'
 export const PDF_UPLOAD_ATTEMPTS_PREF = 'extensions.jadenseInZotero.pdfUploadAttempts'
 export type PdfUploadAttempt = { scopeKey: string; inputFingerprint: string; requestId: string; filename: string;
-  sha256?: string; size?: number; attachmentIdentity?: string; assetFileId?: string; retryAssociationOnly?: boolean;
+  folderId?: string; sha256?: string; size?: number; attachmentIdentity?: string; assetFileId?: string; retryAssociationOnly?: boolean;
   stage: 'prepared' | 'preflight' | 'uploading' | 'association'; updatedAt: string }
 type Prefs = { get(key:string,global?:boolean):unknown; set(key:string,value:unknown,global?:boolean):void; clear(key:string,global?:boolean):void }
 type Shared = { records: Record<string,PdfUploadAttempt>; locks: Set<string>; persistent: boolean }
@@ -18,6 +18,7 @@ export class PdfUploadAttempts {
           const r = raw as Partial<PdfUploadAttempt> | null
           if (r && typeof r.requestId==='string' && typeof r.inputFingerprint==='string' && typeof r.filename==='string') {
             records[key] = { scopeKey:key, requestId:r.requestId, inputFingerprint:r.inputFingerprint, filename:r.filename,
+              folderId:typeof r.folderId==='string'?r.folderId:undefined,
               sha256:typeof r.sha256==='string'?r.sha256:undefined, attachmentIdentity:typeof r.attachmentIdentity==='string'?r.attachmentIdentity:undefined,
               size:typeof r.size==='number'?r.size:undefined,
               assetFileId:typeof r.assetFileId==='string'?r.assetFileId:undefined,retryAssociationOnly:r.retryAssociationOnly===true,
@@ -30,6 +31,7 @@ export class PdfUploadAttempts {
     this.shared=host.__jadensePdfUploadAttempts
   }
   get(scopeKey:string) { return this.shared.records[scopeKey] }
+  list(): PdfUploadAttempt[] { return Object.values(this.shared.records) }
   lock(scopeKey:string) { if(this.shared.locks.has(scopeKey))return false; this.shared.locks.add(scopeKey); return true }
   unlock(scopeKey:string) { this.shared.locks.delete(scopeKey) }
   begin(input: Omit<PdfUploadAttempt,'requestId'|'stage'|'updatedAt'>, createId=uploadRequestId): PdfUploadAttempt {

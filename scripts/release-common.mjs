@@ -277,3 +277,9 @@ export function buildReleaseMetadata(input) {
     manifest: manifestSummary(manifest),
   }
 }
+
+/** Git 检出可使用 CRLF，发行文本统一使用 LF，以便不同工作目录重建相同 XPI。 */
+export function archiveBytes(name, bytes) {
+  if (!/(?:^|\/)(?:LICENSE[^/]*|[^/]+\.(?:css|js|mjs|json|ftl|xhtml|html|svg|py|ps1|sh|toml|lock|md|txt))$/i.test(name) || !bytes.includes(13)) return bytes
+  return Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'))
+}

@@ -41,7 +41,8 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   // 隔离夹具绕过账号探针，但任务存储、暂停/恢复与实际原生 UI 均使用生产实现。
   runtime.options.context = async () => ({ account: 'synthetic-native-owner', configuration: 'synthetic-native-model', route: 'jadense' })
   const completedAnalysis = input => {
-    const record = { ...JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.paperAnalysisHistory')).records[0],
+    const base = Zotero.__jadenseAnalysisHistoryStore?.records()[0] ?? JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.paperAnalysisHistory') || '{"records":[]}').records[0]
+    const record = { ...base,
       id: input.task.id, createdAt: input.task.createdAt, warnings: [...coverageWarnings] }
     input.task.generation = 'complete'; input.task.response = JSON.stringify({ summary: record.summary, annotations: [] }); input.task.stage = 'complete'
     return { record, historySaved: true, annotations: { created: 0, skipped: 0, failed: 0, unprocessed: 0 } }
@@ -93,6 +94,7 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
     report.checks.push('analysis-background-no-layout-change', 'analysis-real-toolbar-progress', 'analysis-deduplicated', 'analysis-explicit-sidebar-result', 'analysis-coverage-success-toolbar', 'analysis-coverage-notices-hidden', 'analysis-coverage-diagnostics-retained')
     if (runtimeOnly) {
       const pref = 'extensions.jadenseInZotero.paperAnalysisHistory', saved = Zotero.Prefs.get(pref)
+      const savedStoreRecords = Zotero.__jadenseAnalysisHistoryStore ? Zotero.__jadenseAnalysisHistoryStore.records().map(r => ({ ...r })) : null
       finishAnalysis = undefined
       runtime.run = async input => { input.onProgress('AI 正在解析 · 已收到 2,560 字符'); await new Promise(resolve => { finishAnalysis = resolve }); input.signal.throwIfAborted(); throw new Error('Synthetic provider failure') }
       readerDoc.querySelector('[data-jadense-action="analyze"]').click()
@@ -177,7 +179,8 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
         assertCoverageSuccess(brand, 'explicit reanalysis')
         report.checks.push('analysis-reanalyze-confirmation', 'analysis-reanalyze-fresh-identity', 'analysis-reanalyze-durable-abandonment', 'analysis-toolbar-continue-label')
       } finally { main.confirm = originalConfirm }
-      Zotero.Prefs.set(pref, saved)
+      if (savedStoreRecords) await Zotero.__jadenseAnalysisHistoryStore.replaceAll(savedStoreRecords)
+      else if (saved !== undefined) Zotero.Prefs.set(pref, saved)
       report.checks.push('analysis-pending-retains-results', 'analysis-user-pause-persisted', 'analysis-same-task-resume', 'analysis-resume-keyboard-focus', 'analysis-pause-narrow-150-light-dark', 'analysis-failure', 'analysis-error-outline-no-spin', 'analysis-retry-status')
     }
   } finally { runtime.run = originalRun; runtime.options.context = originalContext; jobs.start = originalStart }
@@ -339,9 +342,10 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   report.checks.push('panel-gutters', 'transparent-source-toolbar', 'empty-toolbar-hidden', 'flat-analysis-tabs', 'no-saved-completion-banner')
   // 旧解析仍有笔记、新解析只有总结时，跨页签必须保留用户选择的解析版本。
   const analysisPref = 'extensions.jadenseInZotero.paperAnalysisHistory'
-  const savedAnalysis = Zotero.Prefs.get(analysisPref), analysisHistory = JSON.parse(savedAnalysis)
-  analysisHistory.records.unshift({ ...analysisHistory.records[0], id: 'analysis-summary-only', createdAt: new Date(Date.now() + 1000).toISOString(), summary: 'NEW_SUMMARY_ONLY', notes: undefined })
-  Zotero.Prefs.set(analysisPref, JSON.stringify(analysisHistory))
+  const historyStore = Zotero.__jadenseAnalysisHistoryStore, savedAnalysis = Zotero.Prefs.get(analysisPref)
+  const savedStoreRecords = historyStore ? await Promise.all(historyStore.records().map(async row => ({ ...row, ...(row.hasNotes && row.notes === undefined ? { notes: await historyStore.ensureNotes(row.id) } : {}) }))) : JSON.parse(savedAnalysis).records
+  const updatedRecords = [{ ...savedStoreRecords[0], id: 'analysis-summary-only', createdAt: new Date(Date.now() + 1000).toISOString(), summary: 'NEW_SUMMARY_ONLY', notes: undefined, hasNotes: undefined }, ...savedStoreRecords]
+  if (historyStore) await historyStore.replaceAll(updatedRecords); else Zotero.Prefs.set(analysisPref, JSON.stringify({ version: 1, records: updatedRecords }))
   md.getElementById('jadense-analysis-history-refresh').click()
   md.getElementById('jdx-literature-tab-history').click()
   const oldEvent = await waitFor(() => [...md.querySelectorAll('.jdx-literature-event')].find(row => row.textContent.includes('ANALYSIS_RESULT_VISIBLE')), 'old analysis event')
@@ -357,7 +361,8 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   md.getElementById('jdx-literature-tab-notes').click()
   await waitFor(() => notesPanel()?.textContent.includes(isEnglish ? 'This record has no analysis notes.' : '这条记录没有解析笔记。'), 'summary-only version stays empty')
   assert(!notesPanel().textContent.includes('保留可读解析笔记。'), 'Notes leaked from a different analysis version')
-  Zotero.Prefs.set(analysisPref, savedAnalysis)
+  if (historyStore) await historyStore.replaceAll(savedStoreRecords)
+  else Zotero.Prefs.set(analysisPref, savedAnalysis)
   md.getElementById('jadense-analysis-history-refresh').click()
   report.checks.push('analysis-version-shared-between-summary-and-notes')
   // 详情状态会保留；切换主页面后同时核对 hidden 与实际布局，防止 CSS 将旧页重新显示。
@@ -421,7 +426,7 @@ export async function verifyAnalysisRestart({ Zotero, assert, waitFor, report })
   await runtime.ready
   const task = await waitFor(() => [...runtime.tasks.values()].find(row => row.id === fixture.taskID), 'original analysis task after cold restart')
   await waitFor(() => task.status === 'complete', 'automatic local annotation continuation', 60_000)
-  assert(task.itemID === fixture.itemID && task.requestID === fixture.requestID && task.snapshot.itemKey === fixture.itemKey, 'Cold restart changed analysis identity')
+  assert(task.itemID === fixture.itemID && task.requestID === fixture.requestID && (task.sourcePreview?.itemKey ?? task.snapshot?.itemKey) === fixture.itemKey, 'Cold restart changed analysis identity')
   assert(task.generation === 'complete' && task.record.summary === 'COLD_RESTART_RETAINED_ANALYSIS', 'Cold restart lost retained model output')
   const attachment = Zotero.Items.get(fixture.itemID), annotations = attachment.getAnnotations()
   assert(annotations.length === fixture.annotationCount + 1, 'Cold restart duplicated or skipped a native annotation')

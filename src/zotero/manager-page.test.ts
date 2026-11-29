@@ -3,14 +3,14 @@ import { JSDOM } from "jsdom"
 
 import { describe, expect, it, vi } from "vitest"
 
-import { accountErrorMessage, accountRefreshIsDisabled, activeAiState, appendReaderFigureToCurrentChatSession, buildFigureInterpretationRequest, buildJadenseChatModelSelectOptions, buildJadensePointsView, buildManagerState, canAccountRefreshRestoreConnection, classifyJadenseAccountError, createReaderChatSession, createReaderFigureChatSession, friendlyChatError, isChatSessionActive, jadenseAppUrl, jadenseChatModelSelectionIssue, MANAGER_BOOT_MESSAGE, MANAGER_OPERATION_PREF_KEYS, observeManagerOperationPreferences, openPaperAnalysisHistoryRecord, openTranslationHistoryRecord, pointsRefreshErrorMessage, readChatPanelCollapsed, readSidebarCollapsed, readThemeDark, renderManagerConnectionStatus, runJadenseAccountRequest, waitForSourceRead, zoteroDraggedItemIDs } from "./manager-page"
+import { accountErrorMessage, accountRefreshIsDisabled, activeAiState, appendReaderFigureToCurrentChatSession, buildFigureInterpretationRequest, buildJadenseChatModelSelectOptions, buildJadensePointsView, buildManagerState, canAccountRefreshRestoreConnection, classifyJadenseAccountError, createReaderChatSession, createReaderFigureChatSession, friendlyChatError, isChatSessionActive, jadenseAppUrl, jadenseChatModelSelectionIssue, MANAGER_BOOT_MESSAGE, MANAGER_OPERATION_PREF_KEYS, observeManagerOperationPreferences, openPaperAnalysisHistoryRecord, openTranslationHistoryRecord, pointsRefreshErrorMessage, readChatPanelCollapsed, readJadenseAccountSnapshot, readSidebarCollapsed, readThemeDark, renderManagerConnectionStatus, runJadenseAccountRequest, waitForSourceRead, zoteroDraggedItemIDs } from "./manager-page"
 import { addLocalChatSources, appendLocalChatMessage, createLocalChatSession, readLocalChatState } from "@/chat/local-chat-store"
 import type { PaperAnalysisRecord } from "@/chat/paper-analysis-history"
 import { normalizeChatSources } from "@/chat/research-context"
 import type { TranslationRecord } from "@/chat/translation-history"
 import { JadenseApiClient, JadenseApiError, type JadenseChatModelCatalog } from "@/jadense/api"
 import type { ZoteroLike } from "./runtime"
-import { refreshJadenseAccount, refreshUploadSelection, renderNewChatNavigation, wireGuideNavigation } from "./manager-page"
+import { refreshJadenseAccount, refreshUploadSelection, renderNewChatNavigation, scheduleInitialManagerRefreshes, MANAGER_DEFERRED_INITIAL_REFRESH_MS, wireGuideNavigation } from "./manager-page"
 
 describe("built-in getting started guide", () => {
   it("switches one chapter at a time with clicks and vertical keyboard navigation without a host", () => {
@@ -551,8 +551,9 @@ describe("manager connection indicator", () => {
   it("keeps account projections independent and exposes only web check-in", () => {
     const source = readFileSync(new URL("./manager-page.ts", import.meta.url), "utf8")
     expect(source).toContain("Promise.all([profileRequest, pointsRequest])")
-    expect(source).toContain("elements.accountProfileStatus")
-    expect(source).toContain("elements.accountStatus")
+    expect(source).toContain("accountProfileError")
+    expect(source).toContain("accountPointsError")
+    expect(source).toContain("syncConnectionPanel")
     expect(source).not.toContain("checkInJadenseAccount")
     expect(source).not.toContain("checkInPoints(")
     expect(source).not.toContain("accountCheckInBusy")
@@ -560,11 +561,7 @@ describe("manager connection indicator", () => {
 
   it.each(["profile", "points"] as const)("retries only the failed %s projection and keeps its sibling visible", async area => {
     const doc = new JSDOM().window.document
-    const keys = ["accountName", "accountPlan", "accountBalance", "accountSource", "accountReward", "accountStreak", "accountProfileStatus", "accountStatus", "connectionStatus"]
-    const elements = Object.fromEntries(keys.map(key => [key, doc.createElement("div")])) as Parameters<typeof refreshJadenseAccount>[0]
-    elements.profileRetry = doc.createElement("button")
-    elements.pointsRetry = doc.createElement("button")
-    elements.accountRefresh = doc.createElement("button")
+    const elements = { connectionStatus: doc.createElement("div") }
     const profile = vi.spyOn(JadenseApiClient.prototype, "getCurrentProfile").mockResolvedValue({
       userId: "p", displayName: "Reader", avatarUrl: null, avatarSrc: null, subscription: { code: "basic", label: "Basic" },
     })
@@ -572,7 +569,6 @@ describe("manager connection indicator", () => {
       billing: { sourceKind: "personal", balancePoints: 16 }, checkIn: { signedToday: true, currentStreakDays: 1, todayReward: { grantedPoints: 8 } },
     })
     const failed = area === "profile" ? profile : points
-    const retry = area === "profile" ? elements.profileRetry : elements.pointsRetry
     failed.mockRejectedValueOnce(new JadenseApiError({ status: 401, code: "unauthorized", body: "", message: "unauthorized" }))
     const checkIdentity = vi.fn().mockResolvedValue(Response.json({ source: "jadense-in-zotero", sub: "reader", link_id: "link", site: "cn" }))
     vi.stubGlobal("window", { fetch: checkIdentity })
@@ -582,10 +578,20 @@ describe("manager connection indicator", () => {
       expect(checkIdentity).toHaveBeenCalledTimes(1)
       expect(elements.connectionStatus.dataset.reason).not.toBe("invalid-token")
       expect(buildManagerState(zotero).connected).toBe(true)
-      expect(retry.hidden).toBe(false)
-      expect(area === "profile" ? elements.accountBalance.textContent : elements.accountName.textContent).toMatch(/16|Reader/)
+      const afterFirst = readJadenseAccountSnapshot()
+      if (area === "profile") {
+        expect(afterFirst.profileError).not.toBe("")
+        expect(afterFirst.points?.billing?.balancePoints).toBe(16)
+      } else {
+        expect(afterFirst.pointsError).not.toBe("")
+        expect(afterFirst.profile?.displayName).toBe("Reader")
+      }
       await refreshJadenseAccount(elements, zotero, area)
-      expect(retry.hidden).toBe(true)
+      const afterRetry = readJadenseAccountSnapshot()
+      expect(afterRetry.profileError).toBe("")
+      expect(afterRetry.pointsError).toBe("")
+      expect(afterRetry.profile?.displayName).toBe("Reader")
+      expect(afterRetry.points?.billing?.balancePoints).toBe(16)
       expect(profile).toHaveBeenCalledTimes(area === "profile" ? 2 : 1)
       expect(points).toHaveBeenCalledTimes(area === "points" ? 2 : 1)
     } finally {
@@ -609,6 +615,8 @@ describe("manager connection indicator", () => {
     expect(jadenseAppUrl("https://jadense.cn/", "/app/check-in")).toBe("https://jadense.cn/app/check-in")
     expect(jadenseAppUrl("http://localhost:3000", "/app?settings=billing")).toBe("http://localhost:3000/app?settings=billing")
     expect(jadenseAppUrl("https://jadense.cn", "/app?settings=integrations.zotero")).toBe("https://jadense.cn/app?settings=integrations.zotero")
+    expect(jadenseAppUrl("https://jadense.cn/", "/app/personal/favorite")).toBe("https://jadense.cn/app/personal/favorite")
+    expect(jadenseAppUrl("https://jadense.cn", "/app/personal/favorite?folderId=f-1")).toBe("https://jadense.cn/app/personal/favorite?folderId=f-1")
   })
 
   it.each([
@@ -660,7 +668,7 @@ describe("manager page state", () => {
     expect(xhtml).not.toContain("html:head")
     expect(xhtml).not.toContain("html:body")
     expect(xhtml).not.toContain("局内对话")
-    expect(xhtml).toContain('<h2 data-ui-en="Jadense academic">攻玉学术</h2>')
+    expect(xhtml).toContain('<h2 data-ui-en="Literature sync">文献同步</h2>')
     expect(xhtml).toContain("上传到攻玉")
     expect(xhtml).not.toContain("Import Jadense folder")
   })
@@ -677,7 +685,7 @@ describe("manager page state", () => {
 
     expect(xhtml).toContain('id="jadense-manager-sidebar-toggle"')
     expect(xhtml).toContain('aria-controls="jadense-manager-sidebar"')
-    expect(xhtml.match(/data-jdx-icon-id="(?:message-square-plus|history|clipboard-list|library|theme|settings)"/g)).toHaveLength(6)
+    expect(xhtml.match(/data-jdx-icon-id="(?:message-square-plus|history|clipboard-list|folder-sync|theme|settings)"/g)).toHaveLength(6)
     expect(xhtml.match(/class="jdx-manager-nav-label"/g)).toHaveLength(4)
     const helpMenu = xhtml.match(/<div id="jadense-help-menu"[\s\S]*?<\/div>/)?.[0]
     expect(helpMenu).toContain('id="jadense-manager-nav-guide"')
@@ -686,10 +694,12 @@ describe("manager page state", () => {
     expect(xhtml).toContain('id="jadense-manager-section-translations"')
     expect(xhtml).toContain('id="jadense-manager-nav-analysis"')
     expect(xhtml).toContain('id="jadense-manager-section-analysis"')
-    const connectionNav = xhtml.match(/<button id="jadense-manager-nav-migrate"[\s\S]*?<\/button>/)?.[0] ?? ""
-    expect(connectionNav).toContain("攻玉学术")
-    expect(connectionNav).toContain('data-jdx-icon-id="library"')
-    expect(connectionNav).not.toContain(">上传<")
+    const syncNav = xhtml.match(/<button id="jadense-manager-nav-migrate"[\s\S]*?<\/button>/)?.[0] ?? ""
+    expect(syncNav).toContain("文献同步")
+    expect(syncNav).toContain('data-ui-en="Literature sync"')
+    expect(syncNav).toContain('data-jdx-icon-id="folder-sync"')
+    expect(syncNav).not.toContain("攻玉学术")
+    expect(syncNav).not.toContain(">上传<")
   })
 
   it("declares the SVG namespace on every inline icon so they render in the XHTML document", () => {
@@ -790,28 +800,44 @@ describe("manager page state", () => {
     expect(css).toContain('@media (max-width: 820px)')
   })
 
-  it("groups the connection page into accessible config/account/sync tabs without storage jargon", () => {
+  it("opens Literature sync directly without legacy account tabs and preserves sync contracts", () => {
     const xhtml = readFileSync(new URL("../../content/manager.xhtml", import.meta.url), "utf8")
     const manager = readFileSync(new URL("./manager-page.ts", import.meta.url), "utf8")
-    const connection = xhtml.match(/<section id="jadense-manager-section-migrate"[\s\S]*?<section id="jadense-manager-section-settings"/)?.[0] ?? ""
+    const syncSection = xhtml.match(/<section id="jadense-manager-section-migrate"[\s\S]*?<section id="jadense-manager-section-settings"/)?.[0] ?? ""
 
-    expect(connection).toContain('role="tablist"')
-    for (const name of ["account", "sync"]) {
-      expect(connection).toContain(`id="jadense-connection-tab-${name}"`)
-      expect(connection).toContain(`id="jadense-connection-panel-${name}"`)
+    expect(syncSection).not.toContain('role="tablist"')
+    expect(syncSection).not.toContain('id="jadense-connection-tabs"')
+    expect(syncSection).not.toContain('id="jadense-connection-tab-account"')
+    expect(syncSection).not.toContain('id="jadense-connection-tab-sync"')
+    expect(syncSection).not.toContain('id="jadense-connection-panel-account"')
+    expect(syncSection).toContain('id="jadense-connection-panel-sync"')
+    expect(syncSection).not.toMatch(/id="jadense-connection-panel-sync"[^>]*hidden/)
+    expect(syncSection).toContain("文献同步")
+    expect(syncSection).not.toContain("用户信息")
+    expect(syncSection).not.toContain("连接配置")
+    expect(syncSection.match(/data-connection-section=/g)).toHaveLength(3)
+    for (const id of [
+      "jadense-sync-overview",
+      "jadense-sync-auth-banner",
+      "jadense-sync-open-favorites",
+      "jadense-sync-link-list",
+      "jadense-sync-link-editor",
+      "jadense-sync-result-card",
+      "jadense-manager-folder-select",
+      "jadense-manager-include-pdf",
+      "jadense-manager-migrate-load-folders",
+      "jadense-manager-export-items",
+      "jadense-manager-export-collection",
+      "jadense-manager-preview-collection",
+      "jadense-manager-migration-status",
+    ]) {
+      expect(syncSection).toContain(`id="${id}"`)
     }
-    expect(connection).not.toContain("连接配置")
-    expect(connection).toContain("攻玉学术")
-    expect(connection).toContain("用户信息")
-    expect(connection).toContain("文献同步")
-    expect(connection).toContain('aria-selected="true"')
-    expect(connection.match(/data-connection-section=/g)).toHaveLength(3)
-    expect(connection).not.toContain("Zotero profile")
-    expect(connection).not.toContain("chat:temporary")
-    expect(manager).toContain("setConnectionTab")
-    expect(manager).toContain("CONNECTION_TABS")
-    // tab 切换不依赖 Zotero 运行时，在 disableForMissingZotero 之前完成接线。
-    expect(manager.indexOf("wireConnectionTabs(elements, zotero)")).toBeLessThan(manager.indexOf("disableForMissingZotero(elements)"))
+    expect(syncSection).not.toContain("Zotero profile")
+    expect(syncSection).not.toContain("chat:temporary")
+    expect(manager).not.toContain("setConnectionTab")
+    expect(manager).not.toContain("CONNECTION_TABS")
+    expect(manager).toContain("createSyncWorkspaceController")
   })
 
   it("renders translation titles as native accessible buttons backed by local Reader navigation", () => {
@@ -956,14 +982,18 @@ describe("manager page state", () => {
     expect(xhtml).toContain('id="jadense-manager-byok-model-name"')
     expect(xhtml).toContain('id="jadense-manager-byok-thinking-levels"')
     expect(xhtml).toContain('id="jadense-manager-byok-context-window"')
-    for (const id of ["account-name", "account-plan", "account-balance", "account-source", "account-reward", "account-streak"]) {
-      expect(xhtml).toContain(`id="jadense-manager-${id}"`)
+    for (const removedId of ["account-name", "account-plan", "account-balance", "account-source", "account-reward", "account-streak", "open-jadense", "open-check-in", "open-billing"]) {
+      expect(xhtml).not.toContain(`id="jadense-manager-${removedId}"`)
     }
     expect(xhtml).not.toContain('id="jadense-manager-account-check-in"')
-    expect(xhtml).toContain('id="jadense-manager-open-jadense"')
-    expect(xhtml).toContain('id="jadense-manager-open-check-in"')
-    expect(xhtml).toContain('id="jadense-manager-open-billing"')
+    expect(xhtml).toContain('id="jadense-conn-card"')
+    expect(xhtml).toContain('id="jadense-manager-account-label"')
+    expect(xhtml).toContain('id="jadense-conn-metric-points"')
+    expect(xhtml).toContain('id="jadense-conn-open-checkin"')
+    expect(xhtml).toContain('id="jadense-conn-open-billing"')
+    expect(xhtml).toContain('id="jadense-conn-open-sync"')
     expect(xhtml).toContain('id="jadense-manager-open-integrations"')
+    expect(css).toContain(".jdx-sync-overview")
     expect(css).toMatch(/\.jdx-manager-connection-grid[\s\S]*?grid-template-columns: 1fr/)
     expect(css).toMatch(/@media \(max-width: 1050px\)[\s\S]*?\.jdx-manager-connection-grid \{ grid-template-columns: 1fr; \}/)
   })
@@ -1081,5 +1111,30 @@ describe("manager page state", () => {
     expect(smoke).toContain('"manager-ai-settings-byok"')
     expect(smoke).toContain('"shortcut-settings-light-dark-compact"')
     expect(smoke).toContain('"manager-account-points-web-actions"')
+  })
+
+  it("defers optional peripheral refreshes when opened with initial actions and cleans up timer on cancel", () => {
+    vi.useFakeTimers()
+    try {
+      const immediateRun = vi.fn()
+      scheduleInitialManagerRefreshes({ hasInitialActions: false, run: immediateRun })
+      expect(immediateRun).toHaveBeenCalledTimes(1)
+
+      const deferredRun = vi.fn()
+      scheduleInitialManagerRefreshes({ hasInitialActions: true, run: deferredRun })
+      expect(deferredRun).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(MANAGER_DEFERRED_INITIAL_REFRESH_MS - 1)
+      expect(deferredRun).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(deferredRun).toHaveBeenCalledTimes(1)
+
+      const cancelledRun = vi.fn()
+      const cancel = scheduleInitialManagerRefreshes({ hasInitialActions: true, run: cancelledRun })
+      cancel()
+      vi.advanceTimersByTime(MANAGER_DEFERRED_INITIAL_REFRESH_MS * 2)
+      expect(cancelledRun).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

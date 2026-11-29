@@ -18,7 +18,9 @@ const LOCAL_CHAT_VERSION = 1 as const
 const MAX_LOCAL_SESSIONS = 20
 const MAX_MESSAGES_PER_SESSION = 200
 const MAX_MESSAGE_TEXT_LENGTH = 20_000
-const MAX_SERIALIZED_LENGTH = 1_000_000
+const MAX_SERIALIZED_UTF8_BYTES = 768_000
+const utf8Encoder = new TextEncoder()
+const utf8ByteLength = (value: string) => utf8Encoder.encode(value).byteLength
 
 export type LocalChatMessageStatus = "complete" | "streaming" | "failed"
 
@@ -197,7 +199,7 @@ function fitSerializedState(state: LocalChatState) {
   for (const session of next.sessions) for (const message of session.messages) Object.assign(message, localMessageBodies.project(message))
   for (const session of next.sessions) for (const source of session.sources) Object.assign(source, localMessageBodies.project(source))
   let serialized = JSON.stringify(next)
-  while (serialized.length > MAX_SERIALIZED_LENGTH) {
+  while (utf8ByteLength(serialized) > MAX_SERIALIZED_UTF8_BYTES) {
     const oldestSession = next.sessions[next.sessions.length - 1]
     if (!oldestSession) return JSON.stringify(emptyState())
     const messageWithResearch = oldestSession.messages.find((message) => message.research || message.reading || message.evidence?.entries.length)

@@ -171,7 +171,7 @@ export class DocumentJobs {
     if (!model.ready) throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
     const connection = readConnection(this.host)
     const createClient = (network: typeof fetch) => model.route === "byok" ? new ByokChatClient({ config: feature === 'translation' ? model.config! : { ...model.config!, maxOutputTokens: Math.min(model.config!.maxOutputTokens, outputTokens ?? Math.max(512, estimateTokens(prompt) * 3 + 512)) }, fetchImpl: network }, this.requests)
-      : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network }, this.requests)
+      : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network, host: this.host }, this.requests)
     if (!task.models.includes(model.label)) task.models.push(model.label)
     const requestID = identity?.requestId ?? crypto.randomUUID()
     diagnostic?.identify({ clientRequestId: requestID, taskId: task.id, operationId: identity?.id, operation: feature === "translation" ? "full_translation" : "reference_identification" })

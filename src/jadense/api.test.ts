@@ -412,4 +412,76 @@ describe("JadenseApiClient", () => {
     const headers = fetchImpl.mock.calls[1]?.[1]?.headers as Headers
     expect(headers.has("content-type")).toBe(false)
   })
+
+  it("records exact operation names and response requestId/diagnosticId headers in diagnostics", async () => {
+    const { diagnostics, stopDiagnostics } = await import("@/zotero/diagnostics")
+    const host = {}
+    const store = diagnostics(host)!
+    try {
+      const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
+        const target = String(url)
+        if (target.endsWith("/api/extension/profile/me")) {
+          return Response.json({
+            userId: "user-1",
+            displayName: "Tester",
+            avatarUrl: null,
+            avatarSrc: null,
+            subscription: { code: "free", label: "Free" },
+          })
+        }
+        if (target.endsWith("/api/extension/points/status")) {
+          return Response.json({
+            billing: { sourceKind: "personal", balancePoints: 10 },
+            checkIn: { signedToday: false, currentStreakDays: 0, todayReward: { grantedPoints: 5 } },
+          })
+        }
+        if (target.endsWith("/api/extension/chat/models")) {
+          return Response.json(
+            { code: "INTERNAL_ERROR", error: "Catalog temporarily unavailable" },
+            { status: 500, headers: { "x-request-id": "req-models-500", "x-diagnostic-id": "diag-models-500" } },
+          )
+        }
+        if (target.endsWith("/api/extension/favorite/folders")) {
+          return Response.json({ defaultFolderId: null, folders: [] })
+        }
+        return Response.json({}, { status: 404 })
+      })
+      const client = new JadenseApiClient({
+        baseUrl: "https://jadense.cn",
+        token: "jdx_ext_secret",
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      })
+
+      await client.getCurrentProfile()
+      await client.getPointsStatus()
+      await client.listFavoriteFolders()
+      await expect(client.getChatModels()).rejects.toMatchObject({
+        status: 500,
+        code: "INTERNAL_ERROR",
+        requestId: "req-models-500",
+        diagnosticId: "diag-models-500",
+      })
+
+      const records = store.list()
+      const byOperation = new Map(records.map(record => [record.context.operation, record]))
+      expect(byOperation.has("profile_me")).toBe(true)
+      expect(byOperation.has("points_status")).toBe(true)
+      expect(byOperation.has("favorite_folders")).toBe(true)
+      expect(byOperation.get("chat_models")).toMatchObject({
+        category: "error",
+        context: expect.objectContaining({
+          feature: "account",
+          operation: "chat_models",
+          requestId: "req-models-500",
+          diagnosticId: "diag-models-500",
+        }),
+        firstError: expect.objectContaining({
+          status: 500,
+          code: "INTERNAL_ERROR",
+        }),
+      })
+    } finally {
+      stopDiagnostics(host)
+    }
+  })
 })

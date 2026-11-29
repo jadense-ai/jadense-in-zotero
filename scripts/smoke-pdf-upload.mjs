@@ -52,8 +52,7 @@ async function nativeHarness(config) {
     await delay(1000)
     const doc=manager.document
     doc.querySelector('.jdx-quick-start-dialog[open]')?.close()
-    doc.getElementById('jadense-settings-tab-connection').click()
-    doc.getElementById('jadense-connection-tab-sync').click()
+    doc.getElementById('jadense-manager-nav-migrate').click()
     const refresh=doc.getElementById('jadense-manager-migrate-load-folders');refresh.click()
     const button=doc.getElementById('jadense-manager-export-collection'),status=doc.getElementById('jadense-manager-migration-status'),include=doc.getElementById('jadense-manager-include-pdf')
     await wait(()=>!refresh.disabled&&!button.disabled,'upload ready')

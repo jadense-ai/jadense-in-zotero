@@ -418,7 +418,7 @@ export function createJdxSelect(host: HTMLElement, input: {
     if (selected?.sourcePriceLabel) trigger.title += ` · ${selected.sourcePriceLabel}`
     if (!effortBadge.hidden) trigger.title += ` · ${uiText("思考", "Thinking")}: ${modelControl!.label}`
     valueLabel.dataset.placeholder = String(state.value === "")
-    if (input.ariaLabel) trigger.setAttribute("aria-label", `${input.ariaLabel}：${trigger.title || uiText("未选择", "Not selected")}`)
+    if (input.ariaLabel) trigger.setAttribute("aria-label", `${input.ariaLabel}${uiText("：", ": ")}${trigger.title || uiText("未选择", "Not selected")}`)
     trigger.disabled = state.disabled
     trigger.setAttribute("aria-expanded", String(state.open))
     search?.setAttribute("aria-expanded", String(state.open))

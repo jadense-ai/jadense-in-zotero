@@ -1,5 +1,12 @@
 import { checkJadenseCredential } from "./account-authorization"
-import { disconnectWithStatus, renderAccountButton, wireAccountButton } from "./ui/account-connection"
+import { disconnectWithStatus, renderAccountButton, resolveConnectionViewState, wireAccountButton } from "./ui/account-connection"
+import { createConnectionPanelController, type ConnectionPanelController } from "./ui/connection-panel"
+import {
+  buildFavoriteFolderSelectOptions,
+  createSyncWorkspaceController,
+  type SyncWorkspaceActiveRun,
+  type SyncWorkspaceController,
+} from "./ui/sync-workspace"
 import { createModelSelect } from './ui/model-select'
 import { createByokThinkingEditor, type ByokThinkingEditor } from './ui/byok-thinking-editor'
 import { createChevron } from './ui/chevron'
@@ -16,6 +23,7 @@ import { mountOptionalFeatures } from './optional-features'
 import { createManagerNavigationIcon, initializeManagerNavigationIcons } from './manager-navigation-icons'
 import { wireFeatureSettings } from './feature-settings'
 import { wireJadenseMode } from './jadense-mode-ui'
+import { analysisHistoryStore } from './analysis-history-store'
 import { analysisRuntime } from './analysis-runtime'
 import { diagnostics, markDiagnosticAbort } from "./diagnostics"
 import { wireDiagnosticsPanel } from "./diagnostics-panel"
@@ -50,7 +58,7 @@ import {
   type ByokProtocol,
 } from "@/chat/byok-chat"
 import { renderMessage, followMessageUpdate, nearLatest, updateLatestButton } from "./chat-message-ui"
-import { appendPaperAnalysisRecord, type PaperAnalysisRecord, type PaperAnalysisSource } from "@/chat/paper-analysis-history"
+import { type PaperAnalysisRecord, type PaperAnalysisSource } from "@/chat/paper-analysis-history"
 import { readTranslationHistory, type TranslationRecord } from "@/chat/translation-history"
 import { createQuoteSource, groupChatSources, type ChatSource } from "@/chat/research-context"
 
@@ -67,7 +75,7 @@ import { type FigureInterpretationAction, type ReaderAction } from "./reader-too
 import { formatReaderShortcut, readReaderShortcut, readerShortcutFromEvent, READER_SHORTCUT_DEFAULTS, saveReaderShortcut } from "./reader-shortcuts"
 import { createJdxSelect, type JdxSelect } from "./custom-select"
 import {
-  favoriteFolderOptionLabel,
+  countPendingPdfUploadAttempts,
   previewSelectedCollectionUpload,
   pushSelectedCollectionToJadense,
   pushSelectedItemsToJadense,
@@ -79,8 +87,25 @@ import {
   saveDefaultFolderId,
   SYNC_PANEL_PREF_KEYS,
   type FavoriteFolderOption,
+  type ZoteroCollectionUploadItemResult,
   type ZoteroLike,
+  type ZoteroUploadProgress,
 } from "./runtime"
+import {
+  deleteCollectionSyncLink,
+  evaluateCollectionSyncLinkHealth,
+  formatFavoriteFolderPath,
+  jadenseFavoriteFolderUrl,
+  listZoteroCollections,
+  readCollectionSyncLinks,
+  recordCollectionSyncLinkSync,
+  resolveZoteroCollection,
+  storageKeyFromRawZoteroCollection,
+  upsertCollectionSyncLink,
+  type CollectionSyncLink,
+  type CollectionSyncLinkDraft,
+  type ZoteroCollectionOption,
+} from "./sync-links"
 import { maskToken } from "./connection-display"
 import {
   AI_SETTINGS_FEATURES as AI_FEATURES, AI_MODEL_SETTINGS_PREF_KEY, featureFollowsChat,
@@ -108,9 +133,8 @@ import {
   type ByokProvider,
 } from "./ai-settings"
 import { bindModelSelectToast, buildFeatureModelSelectOptions, configureFeatureModelThinking, jadenseChatModelSelectionIssue, shouldRefreshModelCatalog } from "./ai-model-select"
-import { rememberModelCatalog } from "./model-catalog"
+import { cachedModelCatalog, hasFreshModelCatalog, rememberModelCatalog } from "./model-catalog"
 export { buildJadenseChatModelSelectOptions, jadenseChatModelSelectionIssue } from "./ai-model-select"
-import { formatJadenseSyncResult } from "./sync-result"
 import { readUploadSelection, summarizeZoteroSelection } from "./sync-panel"
 import type { ManagerContext, ManagerSection } from "./manager-window"
 import {} from "./document-ui"
@@ -236,10 +260,6 @@ type ManagerElements = {
   translationHistory: HTMLElement
   translationHistoryRefresh: HTMLButtonElement
   translationHistoryStatus: HTMLElement
-  connectionTabs: HTMLElement
-  connectionTabAccount: HTMLButtonElement
-  connectionTabSync: HTMLButtonElement
-  connectionPanelAccount: HTMLElement
   connectionPanelSync: HTMLElement
   analysisStatus: HTMLElement
   analysisStop: HTMLButtonElement
@@ -250,23 +270,6 @@ type ManagerElements = {
   includePdf: HTMLInputElement
   uploadLoadFolders: HTMLButtonElement
   disconnect: HTMLButtonElement
-  accountName: HTMLElement
-  accountPlan: HTMLElement
-  accountBalance: HTMLElement
-  accountSource: HTMLElement
-  accountReward: HTMLElement
-  accountStreak: HTMLElement
-  accountProfileStatus: HTMLElement
-  accountStatus: HTMLElement
-  accountRefresh: HTMLButtonElement
-  profileRetry: HTMLButtonElement
-  pointsRetry: HTMLButtonElement
-  accountEmpty: HTMLElement
-  accountDetails: HTMLElement
-  accountConnect: HTMLButtonElement
-  openJadense: HTMLButtonElement
-  openCheckIn: HTMLButtonElement
-  openBilling: HTMLButtonElement
   openIntegrations: HTMLButtonElement
   byokProviderSelect: HTMLElement
   byokProviderName: HTMLInputElement
@@ -374,10 +377,6 @@ const IDS = {
   translationHistory: "jadense-translation-history",
   translationHistoryRefresh: "jadense-translation-history-refresh",
   translationHistoryStatus: "jadense-translation-history-status",
-  connectionTabs: "jadense-connection-tabs",
-  connectionTabAccount: "jadense-connection-tab-account",
-  connectionTabSync: "jadense-connection-tab-sync",
-  connectionPanelAccount: "jadense-connection-panel-account",
   connectionPanelSync: "jadense-connection-panel-sync",
   analysisStatus: "jadense-analysis-status",
   analysisStop: "jadense-analysis-stop",
@@ -388,23 +387,6 @@ const IDS = {
   includePdf: "jadense-manager-include-pdf",
   uploadLoadFolders: "jadense-manager-migrate-load-folders",
   disconnect: "jadense-manager-disconnect",
-  accountName: "jadense-manager-account-name",
-  accountPlan: "jadense-manager-account-plan",
-  accountBalance: "jadense-manager-account-balance",
-  accountSource: "jadense-manager-account-source",
-  accountReward: "jadense-manager-account-reward",
-  accountStreak: "jadense-manager-account-streak",
-  accountProfileStatus: "jadense-manager-account-profile-status",
-  accountStatus: "jadense-manager-account-status",
-  accountRefresh: "jadense-manager-account-refresh",
-  profileRetry: "jadense-manager-account-profile-retry",
-  pointsRetry: "jadense-manager-account-points-retry",
-  accountEmpty: "jadense-manager-account-empty",
-  accountDetails: "jadense-manager-account-details",
-  accountConnect: "jadense-manager-account-connect",
-  openJadense: "jadense-manager-open-jadense",
-  openCheckIn: "jadense-manager-open-check-in",
-  openBilling: "jadense-manager-open-billing",
   openIntegrations: "jadense-manager-open-integrations",
   byokProviderSelect: "jadense-manager-byok-provider-select",
   byokProviderName: "jadense-manager-byok-provider-name",
@@ -447,6 +429,17 @@ let accountRefreshGeneration = 0
 let invalidConnectionToken: string | null = null
 let invalidConnectionRevision = 0
 let accountRefreshBusy = false
+let accountProfileSnapshot: JadenseProfile | null = null
+let accountPointsSnapshot: JadensePointsStatus | null = null
+let accountProfileError = ""
+let accountPointsError = ""
+let accountUpdatedAt: string | null = null
+let connectionPanelController: ConnectionPanelController | null = null
+let syncWorkspaceController: SyncWorkspaceController | null = null
+let cachedZoteroCollections: ZoteroCollectionOption[] = []
+let foldersLoading = false
+let syncAbortController: AbortController | null = null
+let activeSyncRun: SyncWorkspaceActiveRun | null = null
 let uploadBusy = false
 let displayedUploadSelection: ReturnType<typeof readUploadSelection> = { items: [], collections: [] }
 const accountRequestControllers = new Set<AbortController>()
@@ -560,10 +553,76 @@ export function accountRefreshIsDisabled(refreshBusy: boolean) {
   return refreshBusy
 }
 
-function syncAccountRefreshDisabled(elements: ManagerElements) {
-  elements.accountRefresh.disabled = accountRefreshIsDisabled(accountRefreshBusy)
-  elements.profileRetry.disabled = accountRefreshBusy
-  elements.pointsRetry.disabled = accountRefreshBusy
+export function readJadenseAccountSnapshot() {
+  return {
+    profile: accountProfileSnapshot,
+    points: accountPointsSnapshot,
+    profileError: accountProfileError,
+    pointsError: accountPointsError,
+    busy: accountRefreshBusy,
+    updatedAt: accountUpdatedAt,
+  }
+}
+
+function syncConnectionPanel(zotero: ZoteroLike | null) {
+  connectionPanelController?.render({
+    zotero,
+    invalidToken: invalidConnectionToken,
+    profile: accountProfileSnapshot,
+    points: accountPointsSnapshot,
+    profileError: accountProfileError,
+    pointsError: accountPointsError,
+    accountBusy: accountRefreshBusy,
+    updatedAt: accountUpdatedAt,
+    modelCatalog: chatModelCatalog,
+    modelCatalogStatus: chatModelCatalogStatus,
+    includePdfDefault: zotero ? readCollectionUploadIncludePdfDefault(zotero) : false,
+  })
+}
+
+function syncSyncWorkspace(zotero: ZoteroLike | null) {
+  if (!syncWorkspaceController) return
+  const view = resolveConnectionViewState(zotero, { invalidToken: invalidConnectionToken })
+  const connection = zotero ? readConnection(zotero) : { baseUrl: "https://jadense.cn", token: "", defaultFolderId: "" }
+  const cached = zotero ? readFavoriteFoldersCache(zotero) : null
+  const links = zotero ? readCollectionSyncLinks(zotero) : []
+  const currentCollectionKey = displayedUploadSelection.collections.length === 1
+    ? storageKeyFromRawZoteroCollection(displayedUploadSelection.collections[0], zotero?.Libraries?.userLibraryID ?? 1)
+    : null
+  const pendingPdfCountsByFolder: Record<string, number> = {}
+  if (zotero) {
+    const folderIds = new Set(links.map(link => link.jadenseFolderId))
+    for (const folderId of folderIds) {
+      pendingPdfCountsByFolder[folderId] = countPendingPdfUploadAttempts(zotero, folderId)
+    }
+  }
+  syncWorkspaceController.render({
+    authState: view.state,
+    hostLabel: view.hostLabel,
+    links,
+    zoteroCollections: cachedZoteroCollections,
+    jadenseFolders: cached?.folders ?? [],
+    foldersLoaded: Boolean(cached),
+    foldersLoading,
+    defaultFolderId: connection.defaultFolderId || cached?.defaultFolderId || "",
+    includePdfDefault: zotero ? readCollectionUploadIncludePdfDefault(zotero) : false,
+    currentZoteroCollectionKey: currentCollectionKey,
+    pendingPdfCountsByFolder,
+    totalPendingPdfCount: zotero ? countPendingPdfUploadAttempts(zotero) : 0,
+    activeRun: activeSyncRun,
+    hostUnavailable: !zotero,
+  })
+}
+
+async function refreshZoteroCollections(zotero: ZoteroLike) {
+  try {
+    const collections = await listZoteroCollections(zotero)
+    if (window.closed) return
+    cachedZoteroCollections = collections
+  } catch {
+    // 目录枚举失败时保留上一份快照，不阻断快捷上传或已有配置展示。
+  }
+  if (!window.closed) syncSyncWorkspace(zotero)
 }
 
 function managerArguments() {
@@ -669,37 +728,19 @@ function readElements(): ManagerElements {
     translationHistory: element(IDS.translationHistory),
     translationHistoryRefresh: element(IDS.translationHistoryRefresh),
     translationHistoryStatus: element(IDS.translationHistoryStatus),
-    connectionTabs: element(IDS.connectionTabs),
-    connectionTabAccount: element(IDS.connectionTabAccount),
-    connectionTabSync: element(IDS.connectionTabSync),
-    connectionPanelAccount: element(IDS.connectionPanelAccount),
     connectionPanelSync: element(IDS.connectionPanelSync),
     analysisStatus: element(IDS.analysisStatus),
     analysisStop: element(IDS.analysisStop),
     analysisHistory: element(IDS.analysisHistory),
     analysisHistoryRefresh: element(IDS.analysisHistoryRefresh),
     authorize: element<HTMLButtonElement>(IDS.authorize),
-    folderSelect: createJdxSelect(element(IDS.folderSelect)),
+    folderSelect: createJdxSelect(element(IDS.folderSelect), {
+      ariaLabel: uiText("默认攻玉收藏夹", "Default Jadense folder"),
+      searchPlaceholder: uiText("搜索攻玉收藏夹…", "Search Jadense folders…"),
+    }),
     includePdf: element(IDS.includePdf),
     uploadLoadFolders: element(IDS.uploadLoadFolders),
     disconnect: element(IDS.disconnect),
-    accountName: element(IDS.accountName),
-    accountPlan: element(IDS.accountPlan),
-    accountBalance: element(IDS.accountBalance),
-    accountSource: element(IDS.accountSource),
-    accountReward: element(IDS.accountReward),
-    accountStreak: element(IDS.accountStreak),
-    accountProfileStatus: element(IDS.accountProfileStatus),
-    accountStatus: element(IDS.accountStatus),
-    accountRefresh: element(IDS.accountRefresh),
-    profileRetry: element(IDS.profileRetry),
-    pointsRetry: element(IDS.pointsRetry),
-    accountEmpty: element(IDS.accountEmpty),
-    accountDetails: element(IDS.accountDetails),
-    accountConnect: element(IDS.accountConnect),
-    openJadense: element(IDS.openJadense),
-    openCheckIn: element(IDS.openCheckIn),
-    openBilling: element(IDS.openBilling),
     openIntegrations: element(IDS.openIntegrations),
     byokProviderSelect: element(IDS.byokProviderSelect),
     byokProviderName: element(IDS.byokProviderName),
@@ -934,8 +975,9 @@ function linkAnalysisReference(zotero: ZoteroLike, recordID: string, task: Docum
   if (!latest || paperKey(latest.source) !== paperKey(task.source)) return
   const linked = { ...latest, referenceTaskID: task.id }
   if (unsavedPaperAnalyses.has(recordID)) { unsavedPaperAnalyses.set(recordID, linked); return }
-  try { if (zotero.Prefs) appendPaperAnalysisRecord(zotero.Prefs, linked) }
-  catch { /* 可选关联失败不降级已保存的核心结果；本次窗口仍可按同附件读取引用。 */ }
+  void analysisHistoryStore(zotero).append(linked).catch(() => {
+    // 可选关联失败不降级已保存的核心结果；本次窗口仍可按同附件读取引用。
+  })
 }
 
 function stopPaperAnalysis(zotero: ZoteroLike, source?: PaperAnalysisSource) {
@@ -1022,7 +1064,10 @@ export function buildManagerState(zotero: ZoteroLike, invalidToken = invalidConn
     collectionLabel: selection.hasSelectedCollection
       ? uiText(`已选择：${selection.collectionName ?? uiText("未命名收藏夹", "Untitled collection")}`, `Selected: ${selection.collectionName ?? "Untitled collection"}`)
       : uiText("未选择收藏夹", "No collection selected"),
-    itemLabel: selection.selectedItemCount > 0 ? uiText(`已选择 ${selection.selectedItemCount} 个条目`, `${selection.selectedItemCount.toLocaleString(getUiLocale())} items selected`) : uiText("未选择条目", "No items selected"),
+    itemLabel: selection.selectedItemCount > 0 ? uiText(
+      `已选择 ${selection.selectedItemCount} 个条目`,
+      `${selection.selectedItemCount.toLocaleString(getUiLocale())} ${selection.selectedItemCount === 1 ? "item" : "items"} selected`,
+    ) : uiText("未选择条目", "No items selected"),
     uploadIssues,
     canPreviewCollection: selection.hasSelectedCollection,
     canExportItems: connected && hasDefaultFolder && selection.selectedItemCount > 0,
@@ -1056,7 +1101,6 @@ function setActiveSection(elements: ManagerElements, section: ManagerSection | s
   elements.translationsSection.hidden = !isTranslations
   elements.analysisSection.hidden = !isAnalysis
   elements.uploadSection.hidden = !isUpload
-  if (section === "migrate-sync") setConnectionTab(elements, "sync", true)
   elements.guideSection.hidden = section !== "guide"
   elements.settingsSection.hidden = !isSettings
   const diagnosticSection = document.getElementById('jadense-manager-section-diagnostics')
@@ -1095,48 +1139,6 @@ export function wireGuideNavigation(section: HTMLElement) {
 }
 
 
-const CONNECTION_TABS = ["account", "sync"] as const
-type ConnectionTab = (typeof CONNECTION_TABS)[number]
-
-function connectionTabParts(elements: ManagerElements, tab: ConnectionTab): [HTMLButtonElement, HTMLElement] {
-  if (tab === "account") return [elements.connectionTabAccount, elements.connectionPanelAccount]
-  return [elements.connectionTabSync, elements.connectionPanelSync]
-}
-
-function setConnectionTab(elements: ManagerElements, tab: ConnectionTab, focus = false) {
-  for (const name of CONNECTION_TABS) {
-    const [tabButton, panel] = connectionTabParts(elements, name)
-    const active = name === tab
-    tabButton.setAttribute("aria-selected", String(active))
-    tabButton.tabIndex = active ? 0 : -1
-    panel.hidden = !active
-  }
-  if (focus) connectionTabParts(elements, tab)[0].focus()
-}
-
-/** 切换连接页 tab 是纯界面行为，与侧边栏/主题一样不依赖 Zotero 运行时；仅账号刷新需要运行时。 */
-function wireConnectionTabs(elements: ManagerElements, zotero: ZoteroLike | null) {
-  elements.connectionTabAccount.addEventListener("click", () => {
-    setConnectionTab(elements, "account")
-    if (zotero) void refreshJadenseAccount(elements, zotero)
-  })
-  elements.connectionTabSync.addEventListener("click", () => {
-    setConnectionTab(elements, "sync")
-    if (zotero) refreshUploadSelection(elements, zotero)
-  })
-  elements.connectionTabs.addEventListener("keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
-    const current = CONNECTION_TABS.findIndex((name) => connectionTabParts(elements, name)[0] === document.activeElement)
-    if (current < 0) return
-    const next = event.key === "Home" ? 0 : event.key === "End" ? CONNECTION_TABS.length - 1
-      : (current + (event.key === "ArrowRight" ? 1 : -1) + CONNECTION_TABS.length) % CONNECTION_TABS.length
-    event.preventDefault()
-    const nextTab = connectionTabParts(elements, CONNECTION_TABS[next]!)[0]
-    nextTab.focus()
-    nextTab.click()
-  })
-}
-
 type SettingsTab = "ocr" | "general" | "features" | "shortcuts" | "connection" | "byok"
 const SETTINGS_TABS: SettingsTab[] = ["general", "features", "ocr", "shortcuts", "connection", "byok"]
 
@@ -1153,7 +1155,15 @@ function wireSettingsTabs(elements: ManagerElements, zotero: ZoteroLike | null, 
     if (focus) tabs[index].focus()
   }
   setTab(Math.max(0, SETTINGS_TABS.indexOf(initialTab)))
-  tabs.forEach((tab, i) => tab.addEventListener("click", () => setTab(i)))
+  tabs.forEach((tab, i) => tab.addEventListener("click", () => {
+    setTab(i)
+    if (SETTINGS_TABS[i] === "connection" && zotero) {
+      syncConnectionPanel(zotero)
+      if (readConnection(zotero).token && !accountRefreshBusy && (!accountProfileSnapshot || !accountPointsSnapshot || accountProfileError || accountPointsError)) {
+        void refreshJadenseAccount(elements, zotero)
+      }
+    }
+  }))
   elements.settingsTabs.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
     const index = tabs.indexOf(event.target as HTMLButtonElement)
@@ -1305,11 +1315,7 @@ function applyThemeDark(elements: Pick<ManagerElements, "themeToggle">, dark: bo
 }
 
 function renderFolderOptions(target: JdxSelect, folders: FavoriteFolderOption[], selectedId: string) {
-  target.setOptions([
-    { value: "", label: folders.length > 0 ? uiText("选择攻玉收藏夹", "Choose a Jadense folder") : uiText("尚未加载攻玉收藏夹", "Jadense folders not loaded") },
-    ...folders.map((folder) => ({ value: folder.id, label: favoriteFolderOptionLabel(folder) })),
-    ...(selectedId && !folders.some(folder => folder.id === selectedId) ? [{ value: selectedId, label: uiText(`已保存的收藏夹（${selectedId}）`, `Saved folder (${selectedId})`) }] : []),
-  ], selectedId)
+  target.setOptions(buildFavoriteFolderSelectOptions(folders, selectedId), selectedId)
 }
 
 
@@ -1568,9 +1574,7 @@ function refreshManagerState(elements: ManagerElements, zotero: ZoteroLike) {
   } else {
     renderManagerConnectionStatus(elements.connectionStatus, "success")
   }
-  elements.accountEmpty.hidden = Boolean(readConnection(zotero).token)
-  elements.accountDetails.hidden = !elements.accountEmpty.hidden
-  renderAccountButton(elements.authorize, zotero)
+  renderAccountButton(elements.authorize, zotero, { invalidToken: invalidConnectionToken, primaryClass: "jdx-manager-primary" })
   elements.includePdf.checked = state.includePdfDefault
   // 缓存先行:工作台打开即有列表可看,后台刷新(loadFolders)会再走一遍这里。
   const cachedFolders = cached?.folders ?? []
@@ -1578,6 +1582,8 @@ function refreshManagerState(elements: ManagerElements, zotero: ZoteroLike) {
   renderFolderOptions(elements.folderSelect, cachedFolders, selectedFolderId)
   renderJadenseChatModel(elements, zotero)
   updateComposerState(elements, zotero)
+  syncConnectionPanel(zotero)
+  syncSyncWorkspace(zotero)
 }
 
 /** 生成时仍可起草下一条消息；发送始终串行，停止与键盘提示保持可见。 */
@@ -2310,6 +2316,8 @@ function syncFolderSelection(elements: ManagerElements, zotero: ZoteroLike, fold
   if (folderId) {
     saveDefaultFolderId(zotero, folderId)
     refreshUploadSelection(elements, zotero)
+    syncConnectionPanel(zotero)
+    syncSyncWorkspace(zotero)
     setStatus(elements.folderStatus, uiText("已保存目标攻玉收藏夹。", "Jadense destination folder saved."), "success")
   }
 }
@@ -2324,6 +2332,7 @@ function clearJadenseChatModelCatalog(elements: ManagerElements, zotero: ZoteroL
   chatModelCatalogUpdatedAt = 0
   renderJadenseChatModel(elements, zotero)
   updateComposerState(elements, zotero)
+  syncConnectionPanel(zotero)
 }
 
 /** 模型目录只增强选择器；读取失败不改变原有未指定模型的对话能力。 */
@@ -2346,6 +2355,7 @@ async function refreshJadenseChatModelCatalog(
   chatModelCatalogError = ""
   renderJadenseChatModel(elements, zotero)
   updateComposerState(elements, zotero)
+  syncConnectionPanel(zotero)
   const timeout = setTimeout(
     () => controller.abort(abortError(uiText("模型目录请求超时，请稍后重试。", "Model catalog request timed out. Please try again later."), "TimeoutError")),
     JADENSE_ACCOUNT_REQUEST_TIMEOUT_MS,
@@ -2374,19 +2384,28 @@ async function refreshJadenseChatModelCatalog(
     if (generation === chatModelCatalogGeneration && sameConnection(zotero, snapshot)) {
       renderJadenseChatModel(elements, zotero)
       updateComposerState(elements, zotero)
+      syncConnectionPanel(zotero)
     }
   }
 }
 
 async function loadFolders(elements: ManagerElements, zotero: ZoteroLike) {
   const connection = readConnection(zotero)
+  foldersLoading = true
   elements.uploadLoadFolders.disabled = true
+  elements.uploadLoadFolders.dataset.busy = "true"
+  syncSyncWorkspace(zotero)
   setStatus(elements.folderStatus, uiText("正在加载攻玉收藏夹…", "Loading Jadense folders…"))
   const result = await refreshFavoriteFoldersCache(zotero, managerFetch())
+  foldersLoading = false
   elements.uploadLoadFolders.disabled = false
+  elements.uploadLoadFolders.dataset.busy = "false"
   const current = readConnection(zotero)
   // 断开或更换连接后，旧请求的状态不能覆盖新的指示灯与设置提示。
-  if (current.token !== connection.token || current.baseUrl !== connection.baseUrl) return
+  if (current.token !== connection.token || current.baseUrl !== connection.baseUrl) {
+    syncSyncWorkspace(zotero)
+    return
+  }
   // refreshFavoriteFoldersCache 已写入缓存并自动落盘解析后的选中收藏夹,这里整体重渲染即可。
   refreshManagerState(elements, zotero)
   if (current.token && invalidConnectionToken === current.token) markConnectionInvalid(elements.connectionStatus)
@@ -2416,35 +2435,27 @@ export function buildJadensePointsView(status: JadensePointsStatus) {
   }
 }
 
-function renderAccountProfile(elements: ManagerElements, profile: JadenseProfile) {
-  elements.accountName.textContent = profile.displayName ?? profile.userId
-  elements.accountName.title = profile.userId
-  elements.accountName.dataset.loaded = "true"
-  elements.accountPlan.textContent = profile.subscription.label || profile.subscription.code
+function setAccountProfileSnapshot(profile: JadenseProfile) {
+  accountProfileSnapshot = profile
+  accountProfileError = ""
+  accountUpdatedAt = new Date().toISOString()
 }
 
-function clearAccountProfile(elements: ManagerElements, label = "—") {
-  elements.accountName.textContent = label
-  elements.accountName.removeAttribute("title")
-  elements.accountName.dataset.loaded = "false"
-  elements.accountPlan.textContent = label
+function clearAccountProfile() {
+  accountProfileSnapshot = null
+  accountProfileError = ""
 }
 
-function renderAccountPoints(elements: ManagerElements, status: JadensePointsStatus) {
-  const view = buildJadensePointsView(status)
-  elements.accountBalance.textContent = view.balance
-  elements.accountSource.textContent = view.source
-  elements.accountReward.textContent = view.reward
-  elements.accountStreak.textContent = view.streak
-  elements.accountBalance.dataset.loaded = "true"
+function setAccountPointsSnapshot(status: JadensePointsStatus) {
+  accountPointsSnapshot = status
+  accountPointsError = ""
+  accountUpdatedAt = new Date().toISOString()
 }
 
-function clearAccountPoints(elements: ManagerElements, label = "—") {
-  elements.accountBalance.textContent = label
-  elements.accountSource.textContent = label
-  elements.accountReward.textContent = label
-  elements.accountStreak.textContent = label
-  elements.accountBalance.dataset.loaded = "false"
+function clearAccountPoints() {
+  accountPointsSnapshot = null
+  accountPointsError = ""
+  accountUpdatedAt = null
 }
 
 export function accountErrorMessage(error: unknown, area: "profile" | "points") {
@@ -2478,32 +2489,29 @@ function sameConnection(zotero: ZoteroLike, snapshot: { baseUrl: string; token: 
 }
 
 export async function refreshJadenseAccount(
-  elements: ManagerElements,
+  elements: Pick<ManagerElements, "connectionStatus"> & Partial<ManagerElements>,
   zotero: ZoteroLike,
   area: "all" | "profile" | "points" = "all",
 ) {
   const snapshot = readConnection(zotero)
   const generation = ++accountRefreshGeneration
   cancelJadenseAccountRequests()
-  const hadProfileSnapshot = elements.accountName.dataset.loaded === "true"
-  const hadPointsSnapshot = elements.accountBalance.dataset.loaded === "true"
+  const hadProfileSnapshot = Boolean(accountProfileSnapshot)
+  const hadPointsSnapshot = Boolean(accountPointsSnapshot)
   accountRefreshBusy = true
-  syncAccountRefreshDisabled(elements)
+  syncConnectionPanel(zotero)
   if (!snapshot.token) {
     invalidConnectionToken = null
-    clearAccountProfile(elements)
-    clearAccountPoints(elements)
+    clearAccountProfile()
+    clearAccountPoints()
     accountRefreshBusy = false
-    syncAccountRefreshDisabled(elements)
-    setStatus(elements.accountProfileStatus, "")
-    setStatus(elements.accountStatus, "")
-    elements.profileRetry.hidden = true
-    elements.pointsRetry.hidden = true
+    syncConnectionPanel(zotero)
+    syncSyncWorkspace(zotero)
     return
   }
 
-  if (area !== "points") setStatus(elements.accountProfileStatus, uiText("正在刷新账号资料…", "Refreshing account details…"))
-  if (area !== "profile") setStatus(elements.accountStatus, uiText("正在刷新积分与签到状态…", "Refreshing points and check-in status…"))
+  if (area !== "points") accountProfileError = ""
+  if (area !== "profile") accountPointsError = ""
   const client = new JadenseApiClient({ baseUrl: snapshot.baseUrl, token: snapshot.token, fetchImpl: managerFetch() })
   const invalidAtStart = invalidConnectionToken === snapshot.token
   const invalidRevisionAtStart = invalidConnectionRevision
@@ -2513,44 +2521,39 @@ export async function refreshJadenseAccount(
   const profileRequest = area === "points" ? undefined : runJadenseAccountRequest((signal) => client.getCurrentProfile(signal)).then((profile) => {
     if (!isCurrent()) return
     authenticatedResponse = true
-    renderAccountProfile(elements, profile)
-    elements.profileRetry.hidden = true
-    setStatus(elements.accountProfileStatus, area === "profile" ? uiText("账号资料已刷新。", "Account details refreshed.") : "", "success")
+    setAccountProfileSnapshot(profile)
+    syncConnectionPanel(zotero)
   }, (error: unknown) => {
     if (!isCurrent()) return
     const kind = classifyJadenseAccountError(error)
     invalidToken ||= kind === "invalid-token"
     authenticatedResponse ||= kind === "insufficient-scope"
-    setStatus(elements.accountProfileStatus, [
+    accountProfileError = [
       accountErrorMessage(error, "profile"),
       hadProfileSnapshot ? uiText("当前显示上次成功快照。", "Showing the last successful snapshot.") : "",
-    ].filter(Boolean).join(" "), "error")
-    elements.profileRetry.hidden = false
+    ].filter(Boolean).join(" ")
+    syncConnectionPanel(zotero)
   })
   const pointsRequest = area === "profile" ? undefined : runJadenseAccountRequest((signal) => client.getPointsStatus(signal)).then((status) => {
     if (!isCurrent()) return
     authenticatedResponse = true
-    renderAccountPoints(elements, status)
-    elements.pointsRetry.hidden = true
-    setStatus(elements.accountStatus, area === "points" ? uiText("积分与签到已刷新。", "Points and check-in refreshed.") : "", "success")
+    setAccountPointsSnapshot(status)
+    syncConnectionPanel(zotero)
   }, (error: unknown) => {
     if (!isCurrent()) return
     const kind = classifyJadenseAccountError(error)
     invalidToken ||= kind === "invalid-token"
     authenticatedResponse ||= kind === "insufficient-scope"
-    setStatus(elements.accountStatus, [
+    accountPointsError = [
       pointsRefreshErrorMessage(error),
       hadPointsSnapshot ? uiText("当前显示上次成功快照。", "Showing the last successful snapshot.") : "",
-    ].filter(Boolean).join(" "), "error")
-    elements.pointsRetry.hidden = false
+    ].filter(Boolean).join(" ")
+    syncConnectionPanel(zotero)
   })
   await Promise.all([profileRequest, pointsRequest])
   if (!isCurrent()) return
-  if (area === "all" && elements.accountProfileStatus.dataset.kind === "success" && elements.accountStatus.dataset.kind === "success") {
-    setStatus(elements.accountProfileStatus, uiText("账号与积分已刷新。", "Account and points refreshed."), "success")
-  }
   if (invalidToken) {
-    const verdict = await checkRejectedConnection(elements, zotero, snapshot)
+    const verdict = await checkRejectedConnection(elements as ManagerElements, zotero, snapshot)
     if (!isCurrent()) return
     if (verdict === "valid" && invalidRevisionAtStart === invalidConnectionRevision) {
       invalidConnectionToken = null
@@ -2562,45 +2565,436 @@ export async function refreshJadenseAccount(
     if (invalidConnectionToken === snapshot.token) markConnectionInvalid(elements.connectionStatus)
     else renderManagerConnectionStatus(elements.connectionStatus, "success")
   }
-  if (invalidAtStart !== (invalidConnectionToken === snapshot.token)) {
-    refreshManagerState(elements, zotero)
-    renderChat(elements, zotero)
+  if (invalidAtStart !== (invalidConnectionToken === snapshot.token) && elements.shell) {
+    refreshManagerState(elements as ManagerElements, zotero)
+    renderChat(elements as ManagerElements, zotero)
   }
   accountRefreshBusy = false
-  syncAccountRefreshDisabled(elements)
+  syncConnectionPanel(zotero)
+  syncSyncWorkspace(zotero)
 }
 
-export function jadenseAppUrl(baseUrl: string, path: "/" | "/app/check-in" | "/app?settings=billing" | "/app?settings=integrations.zotero") {
+export function jadenseAppUrl(
+  baseUrl: string,
+  path: "/" | "/app/check-in" | "/app?settings=billing" | "/app?settings=integrations.zotero" | "/app/personal/favorite" | `/app/personal/favorite?folderId=${string}`,
+) {
   return new URL(path, `${baseUrl.replace(/\/+$/g, "")}/`).href
 }
 
-async function runUploadCommand(elements: ManagerElements, zotero: ZoteroLike, button: HTMLButtonElement, operation: (selected: ReturnType<typeof readUploadSelection>, includePdf: boolean) => Promise<{ failedCount?: number; pdfFailedCount?: number }>) {
+function formatUploadErrorMessage(error: unknown) {
+  if (error instanceof JadenseApiError && error.status === 401) {
+    return uiText("攻玉请求未通过验证，请检查连接后重试。", "Jadense token invalid or expired. Check the connection and try again.")
+  }
+  if (error instanceof JadenseApiError && error.status >= 500) {
+    return uiText("攻玉服务暂时不可用，请稍后重试。", "Jadense is temporarily unavailable. Please try again later.")
+  }
+  return error instanceof Error ? error.message : uiText("上传失败，请重试。", "Upload failed. Please try again.")
+}
+
+function resolveJadenseFolderDisplay(zotero: ZoteroLike, folderId: string, fallbackName = ""): { name: string; path: string } {
+  const matched = readFavoriteFoldersCache(zotero)?.folders.find(folder => folder.id === folderId)
+  if (matched) {
+    return {
+      name: matched.name,
+      path: formatFavoriteFolderPath(matched) || matched.name,
+    }
+  }
+  const label = fallbackName || folderId || uiText("默认攻玉收藏夹", "Default Jadense folder")
+  return { name: label, path: label }
+}
+
+function stopActiveSync() {
+  if (!syncAbortController || syncAbortController.signal.aborted) return
+  syncAbortController.abort(abortError(uiText("已停止本次文献同步。", "Literature sync stopped.")))
+}
+
+async function runUploadCommand(
+  elements: ManagerElements,
+  zotero: ZoteroLike,
+  kind: "quick-items" | "quick-collection",
+  operation: (
+    selected: ReturnType<typeof readUploadSelection>,
+    includePdf: boolean,
+    signal: AbortSignal,
+    onProgress: (progress: ZoteroUploadProgress) => void,
+  ) => Promise<{
+    collectionName?: string
+    totalCount?: number
+    importedCount?: number
+    skippedCount?: number
+    failedCount?: number
+    pdfUploadedCount?: number
+    pdfSkippedCount?: number
+    pdfFailedCount?: number
+    pdfSavedCount?: number
+    pdfAssociationPendingCount?: number
+    items?: ZoteroCollectionUploadItemResult[]
+  }>,
+) {
   if (uploadBusy) return
   uploadBusy = true
+  const controller = new AbortController()
+  syncAbortController = controller
   const selection = displayedUploadSelection
   const includePdf = elements.includePdf.checked
-  const scope = button.title
   const connection = readConnection(zotero)
-  setStatus(elements.uploadStatus, uiText(`正在上传…\n${scope}`, `Uploading…\n${scope}`))
+  const targetFolderId = connection.defaultFolderId
+  const targetDisplay = resolveJadenseFolderDisplay(zotero, targetFolderId)
+  const sourceLabel = kind === "quick-items"
+    ? uiText(`已选 ${selection.items.length} 个条目`, `${selection.items.length} selected items`)
+    : (summarizeZoteroSelection(zotero, selection).collectionName ?? uiText("当前 Zotero 分类", "Selected Zotero collection"))
+  const meta = {
+    title: kind === "quick-items" ? uiText("快捷上传条目结果", "Quick upload items") : uiText("快捷上传分类结果", "Quick upload collection"),
+    sourceLabel,
+    targetLabel: targetDisplay.path,
+    targetFolderId,
+  }
+  activeSyncRun = { kind, message: uiText("正在上传…", "Uploading…") }
   elements.exportItems.disabled = true
   elements.exportCollection.disabled = true
+  elements.previewCollection.disabled = true
+  syncSyncWorkspace(zotero)
+  syncWorkspaceController?.showRunning(uiText("正在上传至攻玉…", "Uploading to Jadense…"), meta)
   try {
-    const result = await operation(selection, includePdf)
-    if (!sameConnection(zotero, connection)) return
-    const failed = Boolean(result.failedCount || result.pdfFailedCount)
-    setStatus(elements.uploadStatus, `${scope}\n${formatJadenseSyncResult(result)}`, failed ? "error" : "success")
+    const result = await operation(selection, includePdf, controller.signal, (progress) => {
+      if (controller.signal.aborted || window.closed) return
+      activeSyncRun = { kind, completed: progress.completed, total: progress.total, currentTitle: progress.currentTitle }
+      syncWorkspaceController?.showRunning(uiText("正在上传至攻玉…", "Uploading to Jadense…"), meta, progress)
+      syncSyncWorkspace(zotero)
+    })
+    if (!sameConnection(zotero, connection) || window.closed) return
+    syncWorkspaceController?.showUploadResult(result, meta)
   } catch (error) {
+    if (controller.signal.aborted) {
+      if (!window.closed) {
+        syncWorkspaceController?.showError(uiText("已停止本次上传；已完成写入的条目已保留。", "Upload stopped. Items already uploaded are preserved."), meta)
+      }
+      return
+    }
     if (classifyJadenseAccountError(error) === "invalid-token") await checkRejectedConnection(elements, zotero, connection)
-    if (!sameConnection(zotero, connection)) return
-    const message = error instanceof JadenseApiError && error.status === 401
-      ? uiText("攻玉请求未通过验证，请检查连接后重试。", "Jadense token invalid or expired. Check the connection and try again.")
-      : error instanceof JadenseApiError && error.status >= 500
-        ? uiText("攻玉服务暂时不可用，请稍后重试。", "Jadense is temporarily unavailable. Please try again later.")
-        : error instanceof Error ? error.message : uiText("上传失败，请重试。", "Upload failed. Please try again.")
-    setStatus(elements.uploadStatus, message, "error")
+    if (!sameConnection(zotero, connection) || window.closed) return
+    syncWorkspaceController?.showError(formatUploadErrorMessage(error), meta)
   } finally {
+    if (syncAbortController === controller) syncAbortController = null
+    activeSyncRun = null
     uploadBusy = false
-    refreshManagerState(elements, zotero)
+    if (!window.closed) refreshManagerState(elements, zotero)
+  }
+}
+
+async function runLinkSync(elements: ManagerElements, zotero: ZoteroLike, linkId: string) {
+  if (uploadBusy) return
+  const link = readCollectionSyncLinks(zotero).find(item => item.id === linkId)
+  if (!link) return
+  const connection = readConnection(zotero)
+  if (!connection.token) {
+    syncWorkspaceController?.setLinksStatus(uiText("请先在「设置 → 连接攻玉」中连接账号。", "Connect your account in Settings → Connect Jadense first."), "error")
+    return
+  }
+  const rawCollection = await resolveZoteroCollection(zotero, link)
+  if (!rawCollection) {
+    const message = uiText(`本地 Zotero 分类「${link.zoteroCollectionPath}」已不存在，请编辑或解除该连接。`, `Local Zotero collection “${link.zoteroCollectionPath}” is missing. Edit or remove this connection.`)
+    syncWorkspaceController?.setLinksStatus(message, "error")
+    syncWorkspaceController?.showError(message, { title: uiText("无法同步该连接", "Cannot sync connection"), sourceLabel: link.zoteroCollectionPath, targetLabel: link.jadenseFolderPath || link.jadenseFolderName, targetFolderId: link.jadenseFolderId })
+    void refreshZoteroCollections(zotero)
+    return
+  }
+
+  uploadBusy = true
+  const controller = new AbortController()
+  syncAbortController = controller
+  const targetDisplay = resolveJadenseFolderDisplay(zotero, link.jadenseFolderId, link.jadenseFolderPath || link.jadenseFolderName)
+  const matchedZotero = cachedZoteroCollections.find(item =>
+    String(item.libraryID) === String(link.zoteroLibraryID) && item.collectionKey === link.zoteroCollectionKey,
+  )
+  const sourcePath = matchedZotero?.path ?? link.zoteroCollectionPath
+  const meta = {
+    title: uiText("收藏夹同步结果", "Folder sync result"),
+    sourceLabel: sourcePath,
+    targetLabel: targetDisplay.path,
+    targetFolderId: link.jadenseFolderId,
+  }
+  activeSyncRun = { kind: "single-link", linkId: link.id, message: uiText("正在同步…", "Syncing…") }
+  elements.exportItems.disabled = true
+  elements.exportCollection.disabled = true
+  elements.previewCollection.disabled = true
+  syncWorkspaceController?.setLinksStatus("")
+  syncSyncWorkspace(zotero)
+  syncWorkspaceController?.showRunning(uiText(`正在同步「${sourcePath}」…`, `Syncing “${sourcePath}”…`), meta)
+  try {
+    const result = await pushSelectedCollectionToJadense(zotero, {
+      includePdf: link.includePdf,
+      selectedCollections: [rawCollection],
+      folderId: link.jadenseFolderId,
+      signal: controller.signal,
+      onProgress: (progress) => {
+        if (controller.signal.aborted || window.closed) return
+        activeSyncRun = { kind: "single-link", linkId: link.id, completed: progress.completed, total: progress.total, currentTitle: progress.currentTitle }
+        syncWorkspaceController?.showRunning(uiText(`正在同步「${sourcePath}」…`, `Syncing “${sourcePath}”…`), meta, progress)
+        syncSyncWorkspace(zotero)
+      },
+    })
+    if (!sameConnection(zotero, connection) || window.closed) return
+    const hasErrors = Boolean(result.failedCount || result.pdfFailedCount)
+    const status = hasErrors
+      ? (result.importedCount > 0 || result.pdfUploadedCount > 0 ? "partial" : "error")
+      : "success"
+    recordCollectionSyncLinkSync(zotero, link.id, {
+      syncedAt: new Date().toISOString(),
+      status,
+      importedCount: result.importedCount,
+      skippedCount: result.skippedCount,
+      failedCount: result.failedCount,
+      pdfUploadedCount: result.pdfUploadedCount,
+      pdfSkippedCount: result.pdfSkippedCount,
+      pdfFailedCount: result.pdfFailedCount,
+      pdfAssociationPendingCount: result.pdfAssociationPendingCount,
+    }, {
+      zoteroCollectionName: matchedZotero?.name,
+      zoteroCollectionPath: matchedZotero?.path,
+      jadenseFolderName: targetDisplay.name,
+      jadenseFolderPath: targetDisplay.path,
+    })
+    syncWorkspaceController?.showUploadResult(result, meta)
+    syncWorkspaceController?.setLinksStatus(
+      hasErrors
+        ? uiText(`「${sourcePath}」同步完成，但有部分条目需要处理。`, `“${sourcePath}” finished with some item errors.`)
+        : uiText(`「${sourcePath}」已同步至「${targetDisplay.path}」。`, `Synced “${sourcePath}” to “${targetDisplay.path}”.`),
+      hasErrors ? "error" : "success",
+    )
+  } catch (error) {
+    if (controller.signal.aborted) {
+      if (!window.closed) {
+        const stoppedMsg = uiText(`已停止同步「${sourcePath}」。`, `Stopped syncing “${sourcePath}”.`)
+        syncWorkspaceController?.setLinksStatus(stoppedMsg, "idle")
+        syncWorkspaceController?.showError(stoppedMsg, meta)
+      }
+      return
+    }
+    if (classifyJadenseAccountError(error) === "invalid-token") await checkRejectedConnection(elements, zotero, connection)
+    if (!sameConnection(zotero, connection) || window.closed) return
+    const message = formatUploadErrorMessage(error)
+    recordCollectionSyncLinkSync(zotero, link.id, {
+      syncedAt: new Date().toISOString(),
+      status: "error",
+      importedCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      pdfUploadedCount: 0,
+      pdfSkippedCount: 0,
+      pdfFailedCount: 0,
+      pdfAssociationPendingCount: 0,
+      error: message,
+    })
+    syncWorkspaceController?.setLinksStatus(message, "error")
+    syncWorkspaceController?.showError(message, meta)
+  } finally {
+    if (syncAbortController === controller) syncAbortController = null
+    activeSyncRun = null
+    uploadBusy = false
+    if (!window.closed) refreshManagerState(elements, zotero)
+  }
+}
+
+async function runSyncAllLinks(elements: ManagerElements, zotero: ZoteroLike) {
+  if (uploadBusy) return
+  const connection = readConnection(zotero)
+  if (!connection.token) {
+    syncWorkspaceController?.setLinksStatus(uiText("请先在「设置 → 连接攻玉」中连接账号。", "Connect your account in Settings → Connect Jadense first."), "error")
+    return
+  }
+  const cached = readFavoriteFoldersCache(zotero)
+  const folders = cached?.folders ?? []
+  const foldersLoaded = Boolean(cached)
+  const links = readCollectionSyncLinks(zotero)
+  const runnable: CollectionSyncLink[] = links.filter(link =>
+    evaluateCollectionSyncLinkHealth(link, cachedZoteroCollections, folders, foldersLoaded).status === "ready",
+  )
+  if (!runnable.length) {
+    syncWorkspaceController?.setLinksStatus(uiText("没有状态正常的收藏夹连接可供同步。", "No ready folder connections to sync."), "error")
+    return
+  }
+
+  uploadBusy = true
+  const controller = new AbortController()
+  syncAbortController = controller
+  elements.exportItems.disabled = true
+  elements.exportCollection.disabled = true
+  elements.previewCollection.disabled = true
+  syncWorkspaceController?.setLinksStatus("")
+
+  const aggregate = {
+    totalCount: 0,
+    importedCount: 0,
+    skippedCount: 0,
+    failedCount: 0,
+    pdfUploadedCount: 0,
+    pdfSkippedCount: 0,
+    pdfFailedCount: 0,
+    pdfSavedCount: 0,
+    pdfAssociationPendingCount: 0,
+    items: [] as ZoteroCollectionUploadItemResult[],
+  }
+  let completedLinks = 0
+  let stopped = false
+
+  try {
+    for (const link of runnable) {
+      if (controller.signal.aborted || window.closed || !sameConnection(zotero, connection)) {
+        stopped = true
+        break
+      }
+      const rawCollection = await resolveZoteroCollection(zotero, link)
+      if (!rawCollection) continue
+      const targetDisplay = resolveJadenseFolderDisplay(zotero, link.jadenseFolderId, link.jadenseFolderPath || link.jadenseFolderName)
+      const matchedZotero = cachedZoteroCollections.find(item =>
+        String(item.libraryID) === String(link.zoteroLibraryID) && item.collectionKey === link.zoteroCollectionKey,
+      )
+      const sourcePath = matchedZotero?.path ?? link.zoteroCollectionPath
+      const runLabel = uiText(
+        `批量同步（${completedLinks + 1}/${runnable.length}）：${sourcePath}`,
+        `Syncing all (${completedLinks + 1}/${runnable.length}): ${sourcePath}`,
+      )
+      activeSyncRun = { kind: "all-links", linkId: link.id, completed: completedLinks, total: runnable.length, currentTitle: sourcePath }
+      syncSyncWorkspace(zotero)
+      syncWorkspaceController?.showRunning(runLabel, {
+        title: uiText("全部收藏夹同步", "Sync all connections"),
+        sourceLabel: sourcePath,
+        targetLabel: targetDisplay.path,
+        targetFolderId: link.jadenseFolderId,
+      })
+
+      try {
+        const result = await pushSelectedCollectionToJadense(zotero, {
+          includePdf: link.includePdf,
+          selectedCollections: [rawCollection],
+          folderId: link.jadenseFolderId,
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (controller.signal.aborted || window.closed) return
+            activeSyncRun = { kind: "all-links", linkId: link.id, completed: progress.completed, total: progress.total, currentTitle: progress.currentTitle }
+            syncWorkspaceController?.showRunning(runLabel, {
+              title: uiText("全部收藏夹同步", "Sync all connections"),
+              sourceLabel: sourcePath,
+              targetLabel: targetDisplay.path,
+              targetFolderId: link.jadenseFolderId,
+            }, progress)
+            syncSyncWorkspace(zotero)
+          },
+        })
+        if (!sameConnection(zotero, connection) || window.closed) { stopped = true; break }
+        const hasErrors = Boolean(result.failedCount || result.pdfFailedCount)
+        recordCollectionSyncLinkSync(zotero, link.id, {
+          syncedAt: new Date().toISOString(),
+          status: hasErrors ? (result.importedCount > 0 || result.pdfUploadedCount > 0 ? "partial" : "error") : "success",
+          importedCount: result.importedCount,
+          skippedCount: result.skippedCount,
+          failedCount: result.failedCount,
+          pdfUploadedCount: result.pdfUploadedCount,
+          pdfSkippedCount: result.pdfSkippedCount,
+          pdfFailedCount: result.pdfFailedCount,
+          pdfAssociationPendingCount: result.pdfAssociationPendingCount,
+        }, {
+          zoteroCollectionName: matchedZotero?.name,
+          zoteroCollectionPath: matchedZotero?.path,
+          jadenseFolderName: targetDisplay.name,
+          jadenseFolderPath: targetDisplay.path,
+        })
+        aggregate.totalCount += result.totalCount
+        aggregate.importedCount += result.importedCount
+        aggregate.skippedCount += result.skippedCount
+        aggregate.failedCount += result.failedCount
+        aggregate.pdfUploadedCount += result.pdfUploadedCount
+        aggregate.pdfSkippedCount += result.pdfSkippedCount
+        aggregate.pdfFailedCount += result.pdfFailedCount
+        aggregate.pdfSavedCount += result.pdfSavedCount
+        aggregate.pdfAssociationPendingCount += result.pdfAssociationPendingCount
+        aggregate.items.push(...result.items)
+        completedLinks += 1
+        syncSyncWorkspace(zotero)
+      } catch (error) {
+        if (controller.signal.aborted) { stopped = true; break }
+        if (classifyJadenseAccountError(error) === "invalid-token") {
+          await checkRejectedConnection(elements, zotero, connection)
+          stopped = true
+          break
+        }
+        const message = formatUploadErrorMessage(error)
+        recordCollectionSyncLinkSync(zotero, link.id, {
+          syncedAt: new Date().toISOString(),
+          status: "error",
+          importedCount: 0,
+          skippedCount: 0,
+          failedCount: 1,
+          pdfUploadedCount: 0,
+          pdfSkippedCount: 0,
+          pdfFailedCount: 0,
+          pdfAssociationPendingCount: 0,
+          error: message,
+        })
+        aggregate.failedCount += 1
+        aggregate.items.push({
+          clientItemId: `link-error:${link.id}`,
+          title: sourcePath,
+          itemKey: link.zoteroCollectionKey,
+          collectionPaths: [sourcePath],
+          metadataStatus: "failed",
+          metadataError: message,
+          pdf: { status: "skipped", reason: message },
+        })
+        completedLinks += 1
+        syncSyncWorkspace(zotero)
+      }
+    }
+    if (!window.closed && sameConnection(zotero, connection)) {
+      const summaryMeta = {
+        title: stopped
+          ? uiText("批量同步已停止", "Batch sync stopped")
+          : uiText("全部收藏夹同步完成", "All folder connections synced"),
+        sourceLabel: uiText(`已完成 ${completedLinks} / ${runnable.length} 组连接`, `Completed ${completedLinks} of ${runnable.length} connections`),
+      }
+      syncWorkspaceController?.showUploadResult(aggregate, summaryMeta)
+      syncWorkspaceController?.setLinksStatus(
+        stopped
+          ? uiText(`已停止同步，已完成 ${completedLinks} / ${runnable.length} 组连接。`, `Sync stopped after ${completedLinks} of ${runnable.length} connections.`)
+          : uiText(`已完成全部 ${completedLinks} 组收藏夹连接同步。`, `Synced all ${completedLinks} folder connections.`),
+        stopped ? "idle" : aggregate.failedCount || aggregate.pdfFailedCount ? "error" : "success",
+      )
+    }
+  } finally {
+    if (syncAbortController === controller) syncAbortController = null
+    activeSyncRun = null
+    uploadBusy = false
+    if (!window.closed) refreshManagerState(elements, zotero)
+  }
+}
+
+async function runLinkPreview(elements: ManagerElements, zotero: ZoteroLike, linkId: string) {
+  if (uploadBusy) return
+  const link = readCollectionSyncLinks(zotero).find(item => item.id === linkId)
+  if (!link) return
+  const rawCollection = await resolveZoteroCollection(zotero, link)
+  if (!rawCollection) {
+    const message = uiText(`本地 Zotero 分类「${link.zoteroCollectionPath}」已不存在。`, `Local Zotero collection “${link.zoteroCollectionPath}” is missing.`)
+    syncWorkspaceController?.setLinksStatus(message, "error")
+    syncWorkspaceController?.showError(message, { title: uiText("无法预览分类", "Cannot preview collection"), sourceLabel: link.zoteroCollectionPath })
+    return
+  }
+  const targetDisplay = resolveJadenseFolderDisplay(zotero, link.jadenseFolderId, link.jadenseFolderPath || link.jadenseFolderName)
+  const meta = {
+    title: uiText("分类预览结果", "Collection preview"),
+    sourceLabel: link.zoteroCollectionPath,
+    targetLabel: targetDisplay.path,
+    targetFolderId: link.jadenseFolderId,
+  }
+  syncWorkspaceController?.showRunning(uiText("正在预览 Zotero 分类…", "Previewing Zotero collection…"), meta)
+  try {
+    const preview = await previewSelectedCollectionUpload(zotero, { selectedCollections: [rawCollection] })
+    if (window.closed) return
+    syncWorkspaceController?.showPreview(preview, meta)
+  } catch (error) {
+    if (window.closed) return
+    syncWorkspaceController?.showError(error instanceof Error ? error.message : uiText("无法预览分类。", "Unable to preview the collection."), meta)
   }
 }
 
@@ -2609,17 +3003,23 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   const libraryWindows = zotero.getMainWindows?.() ?? [zotero.getMainWindow?.()].filter((win): win is Window & typeof globalThis => Boolean(win))
   let pendingSelection: number | undefined
   const updateSelection = () => {
-    if (elements.connectionPanelSync.closest<HTMLElement>(".jdx-manager-section")?.hidden || elements.connectionPanelSync.hidden) return
+    if (elements.uploadSection.hidden) return
     refreshUploadSelection(elements, zotero)
+    syncSyncWorkspace(zotero)
   }
   const queueSelection = () => {
-    if (pendingSelection !== undefined || elements.connectionPanelSync.hidden) return
+    if (pendingSelection !== undefined || elements.uploadSection.hidden) return
     pendingSelection = manager.setTimeout(() => { pendingSelection = undefined; updateSelection() }, 0)
   }
-  // Zotero 的文库树可通过鼠标、键盘及程序选择；回到工作台时再同步一次当前主窗口。
+  // Zotero 的文库树可通过鼠标、键盘及程序选择；回到工作台时再同步一次当前主窗口和分类列表。
   const selectionEvents = ["select", "mouseup", "keyup"]
   for (const win of libraryWindows) for (const name of selectionEvents) win.addEventListener(name, queueSelection, true)
-  manager.addEventListener("focus", updateSelection)
+  const onFocus = () => {
+    if (elements.uploadSection.hidden) return
+    refreshUploadSelection(elements, zotero)
+    void refreshZoteroCollections(zotero)
+  }
+  manager.addEventListener("focus", onFocus)
   const observerIds: unknown[] = []
   if (zotero.Prefs?.registerObserver && zotero.Prefs.unregisterObserver) {
     for (const key of SYNC_PANEL_PREF_KEYS) {
@@ -2628,28 +3028,22 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   }
   manager.addEventListener("unload", () => {
     for (const win of libraryWindows) for (const name of selectionEvents) win.removeEventListener(name, queueSelection, true)
-    manager.removeEventListener("focus", updateSelection)
+    manager.removeEventListener("focus", onFocus)
     for (const id of observerIds) zotero.Prefs?.unregisterObserver?.(id)
     manager.clearTimeout(pendingSelection)
     displayedUploadSelection = { items: [], collections: [] }
   }, { once: true })
-  elements.accountConnect.addEventListener("click", () => {
-    elements.navSettings.click()
-    elements.settingsTabConnection.click()
-    elements.authorize.click()
-  })
   // Markdown 链接交给系统浏览器，不能把特权 Manager 导航到模型提供的网页。
   const linkHost = zotero as ZoteroLike & { launchURL?: (url: string) => void }
   const openAccountPath = (path: "/" | "/app/check-in" | "/app?settings=billing" | "/app?settings=integrations.zotero") => {
-    const status = path === "/app?settings=integrations.zotero" ? elements.settingsStatus : path === "/app/check-in" ? elements.accountStatus : elements.accountProfileStatus
     if (typeof linkHost.launchURL !== "function") {
-      setStatus(status, uiText("当前 Zotero 无法打开浏览器链接。", "This Zotero environment cannot open browser links."), "error")
+      setStatus(elements.settingsStatus, uiText("当前 Zotero 无法打开浏览器链接。", "This Zotero environment cannot open browser links."), "error")
       return
     }
     try {
       linkHost.launchURL(jadenseAppUrl(readConnection(zotero).baseUrl, path))
     } catch {
-      setStatus(status, uiText("暂时无法打开攻玉，请稍后重试。", "Cannot open Jadense right now. Please try again later."), "error")
+      setStatus(elements.settingsStatus, uiText("暂时无法打开攻玉，请稍后重试。", "Cannot open Jadense right now. Please try again later."), "error")
     }
   }
   const openMarkdownLink = (event: MouseEvent) => {
@@ -2690,7 +3084,7 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   elements.navUpload.addEventListener("click", () => {
     setActiveSection(elements, "migrate")
     refreshUploadSelection(elements, zotero)
-    void refreshJadenseAccount(elements, zotero)
+    void refreshZoteroCollections(zotero)
   })
   elements.navSettings.addEventListener("click", () => setActiveSection(elements, "settings"))
   elements.translationHistoryRefresh.addEventListener("click", () => renderTranslationHistory(elements, zotero))
@@ -2821,6 +3215,8 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   elements.includePdf.addEventListener("change", () => {
     saveCollectionUploadIncludePdfDefault(zotero, elements.includePdf.checked)
     refreshUploadSelection(elements, zotero)
+    syncConnectionPanel(zotero)
+    syncSyncWorkspace(zotero)
     setStatus(elements.folderStatus, uiText("PDF 上传选项已保存。", "PDF upload preference saved."), "success")
   })
   elements.chatModelSelect.onChange(value => selectFeatureModel(featureFollowsChat(zotero, activeChatFeature(zotero)) ? "chat" : activeChatFeature(zotero), value))
@@ -2977,17 +3373,23 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     refreshManagerState(elements, zotero)
     void refreshJadenseAccount(elements, zotero)
     void loadFolders(elements, zotero)
+    void refreshJadenseChatModelCatalog(elements, zotero, true)
+  }, {
+    onStateChange: () => {
+      syncConnectionPanel(zotero)
+      syncSyncWorkspace(zotero)
+    },
+    getInvalidToken: () => invalidConnectionToken,
+    primaryClass: "jdx-manager-primary",
   })
-  elements.uploadLoadFolders.addEventListener("click", () => void loadFolders(elements, zotero))
-  elements.accountRefresh.addEventListener("click", () => void refreshJadenseAccount(elements, zotero))
-  elements.profileRetry.addEventListener("click", () => void refreshJadenseAccount(elements, zotero, "profile"))
-  elements.pointsRetry.addEventListener("click", () => void refreshJadenseAccount(elements, zotero, "points"))
-  elements.openJadense.addEventListener("click", () => openAccountPath("/"))
-  elements.openCheckIn.addEventListener("click", () => openAccountPath("/app/check-in"))
-  elements.openBilling.addEventListener("click", () => openAccountPath("/app?settings=billing"))
+  elements.uploadLoadFolders.addEventListener("click", () => {
+    void loadFolders(elements, zotero)
+    void refreshZoteroCollections(zotero)
+  })
   elements.openIntegrations.addEventListener("click", () => openAccountPath("/app?settings=integrations.zotero"))
   elements.disconnect.addEventListener("click", async () => {
     markDiagnosticAbort(activeChatAbort?.signal, "settings:disconnect"); activeChatAbort?.abort()
+    stopActiveSync()
     readerActionQueue.length = 0
     ++accountRefreshGeneration
     cancelJadenseAccountRequests()
@@ -2998,35 +3400,43 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     try { message = await disconnectWithStatus(zotero) }
     catch (error) { setStatus(elements.settingsStatus, error instanceof Error ? error.message : uiText("断开失败。", "Disconnect failed."), "error"); return }
     if (readConnection(zotero).token) return
+    clearAccountProfile()
+    clearAccountPoints()
+    syncWorkspaceController?.resetSessionState()
+    setStatus(elements.folderStatus, "", "idle")
     refreshManagerState(elements, zotero)
-    clearAccountProfile(elements)
-    clearAccountPoints(elements)
-    syncAccountRefreshDisabled(elements)
-    setStatus(elements.accountProfileStatus, "")
-    setStatus(elements.accountStatus, "")
     setStatus(elements.settingsStatus, message, "success")
   })
   elements.previewCollection.addEventListener("click", () => {
-    setStatus(elements.uploadStatus, uiText("正在预览 Zotero 收藏夹…", "Previewing the Zotero collection…"))
-    previewSelectedCollectionUpload(zotero)
-      .then((preview) => setStatus(elements.uploadStatus, [
-        uiText(`收藏夹：${preview.collectionName}`, `Collection: ${preview.collectionName}`),
-        uiText(`可上传条目：${preview.totalCount}`, `Uploadable items: ${preview.totalCount.toLocaleString(getUiLocale())}`),
-        uiText(`预先跳过：${preview.skippedCount}`, `Skipped beforehand: ${preview.skippedCount.toLocaleString(getUiLocale())}`),
-      ].join("\n"), "success"))
-      .catch((error) => setStatus(elements.uploadStatus, error instanceof Error ? error.message : uiText("无法预览收藏夹。", "Unable to preview the collection."), "error"))
+    const selection = displayedUploadSelection
+    const sourceLabel = summarizeZoteroSelection(zotero, selection).collectionName ?? uiText("当前 Zotero 分类", "Selected Zotero collection")
+    const targetFolderId = readConnection(zotero).defaultFolderId
+    const targetDisplay = targetFolderId ? resolveJadenseFolderDisplay(zotero, targetFolderId) : undefined
+    const meta = {
+      title: uiText("分类预览结果", "Collection preview"),
+      sourceLabel,
+      ...(targetDisplay ? { targetLabel: targetDisplay.path, targetFolderId } : {}),
+    }
+    syncWorkspaceController?.showRunning(uiText("正在预览 Zotero 收藏夹…", "Previewing the Zotero collection…"), meta)
+    previewSelectedCollectionUpload(zotero, { selectedCollections: selection.collections })
+      .then((preview) => {
+        if (!window.closed) syncWorkspaceController?.showPreview(preview, meta)
+      })
+      .catch((error) => {
+        if (!window.closed) syncWorkspaceController?.showError(error instanceof Error ? error.message : uiText("无法预览收藏夹。", "Unable to preview the collection."), meta)
+      })
   })
   elements.exportItems.addEventListener("click", () => void runUploadCommand(
     elements,
     zotero,
-    elements.exportItems,
-    (selected, includePdf) => pushSelectedItemsToJadense(zotero, { includePdf, selectedItems: selected.items }),
+    "quick-items",
+    (selected, includePdf, signal, onProgress) => pushSelectedItemsToJadense(zotero, { includePdf, selectedItems: selected.items, signal, onProgress }),
   ))
   elements.exportCollection.addEventListener("click", () => void runUploadCommand(
     elements,
     zotero,
-    elements.exportCollection,
-    (selected, includePdf) => pushSelectedCollectionToJadense(zotero, { includePdf, selectedCollections: selected.collections }),
+    "quick-collection",
+    (selected, includePdf, signal, onProgress) => pushSelectedCollectionToJadense(zotero, { includePdf, selectedCollections: selected.collections, signal, onProgress }),
   ))
 }
 
@@ -3043,10 +3453,6 @@ function disableForMissingZotero(elements: ManagerElements) {
     elements.exportItems,
     elements.exportCollection,
     elements.uploadLoadFolders,
-    elements.accountRefresh,
-    elements.openJadense,
-    elements.openCheckIn,
-    elements.openBilling,
     elements.openIntegrations,
     elements.authorize,
     elements.disconnect,
@@ -3055,14 +3461,18 @@ function disableForMissingZotero(elements: ManagerElements) {
     elements.byokSave,
   ]) button.disabled = true
   elements.chatModelSelect.setDisabled(true)
+  elements.folderSelect.setDisabled(true)
   for (const select of Object.values(elements.featureModelSelects)) select.setDisabled(true)
   elements.chatInput.disabled = true
   setStatus(elements.chatStatus, uiText("当前窗口无法访问 Zotero 运行时。", "This window cannot access the Zotero runtime."), "error")
   setStatus(elements.analysisStatus, uiText("当前窗口无法访问 Zotero 运行时。", "This window cannot access the Zotero runtime."), "error")
   setStatus(elements.uploadStatus, uiText("请从 Zotero 的工具菜单重新打开 Jadense。", "Reopen Jadense from Zotero's Tools menu."), "error")
   setStatus(elements.settingsStatus, uiText("请从 Zotero 的工具菜单重新打开 Jadense。", "Reopen Jadense from Zotero's Tools menu."), "error")
-  setStatus(elements.accountProfileStatus, uiText("请从 Zotero 的工具菜单重新打开 Jadense。", "Reopen Jadense from Zotero's Tools menu."), "error")
-  setStatus(elements.accountStatus, uiText("请从 Zotero 的工具菜单重新打开 Jadense。", "Reopen Jadense from Zotero's Tools menu."), "error")
+  syncConnectionPanel(null)
+  connectionPanelController?.setHostUnavailable()
+  syncSyncWorkspace(null)
+  syncWorkspaceController?.setHostUnavailable()
+  syncWorkspaceController?.showError(uiText("请从 Zotero 的工具菜单重新打开 Jadense。", "Reopen Jadense from Zotero's Tools menu."))
 }
 
 /**
@@ -3161,15 +3571,86 @@ export function initJadenseManagerPage() {
       window.addEventListener('unload', cleanup, { once: true })
     } catch { /* 可选发行页初始化失败不能阻断对话、阅读或设置。 */ }
   }
-  setConnectionTab(elements, "account")
   setActiveSection(elements, section)
   wireGuideNavigation(elements.guideSection)
   elements.navGuide.addEventListener("click", () => setActiveSection(elements, "guide"))
   wireDiagnosticsPanel(document, zotero, () => setActiveSection(elements, 'diagnostics'), () => setActiveSection(elements, 'chat'))
   wireManagerHelp(document, zotero as (ZoteroLike & { launchURL?: (url: string) => void }) | null, (window as ManagerWindow).JadenseInZotero?.pluginID ?? "jadense-in-zotero@jadense.cn")
   syncChatDockOffset(elements.chatDock)
-  wireConnectionTabs(elements, zotero)
   wireSettingsTabs(elements, zotero, section === "settings-ocr" ? "ocr" : section === "settings-connection" ? "connection" : section === "settings-features" ? "features" : "general")
+  const openExternalJadenseUrl = (url: string, onError: (message: string) => void) => {
+    if (!zotero) return
+    const linkHost = zotero as ZoteroLike & { launchURL?: (url: string) => void }
+    if (typeof linkHost.launchURL !== "function") {
+      onError(uiText("当前 Zotero 无法打开浏览器链接。", "This Zotero environment cannot open browser links."))
+      return
+    }
+    try {
+      linkHost.launchURL(url)
+    } catch {
+      onError(uiText("暂时无法打开攻玉，请稍后重试。", "Cannot open Jadense right now. Please try again later."))
+    }
+  }
+  const openExternalJadensePath = (path: "/app/check-in" | "/app?settings=billing") => {
+    if (!zotero) return
+    openExternalJadenseUrl(jadenseAppUrl(readConnection(zotero).baseUrl, path), (msg) => setStatus(elements.settingsStatus, msg, "error"))
+  }
+  connectionPanelController = createConnectionPanelController(elements.settingsPanelConnection, {
+    onRefresh: () => { if (zotero) void refreshJadenseAccount(elements, zotero) },
+    onRetryAccount: () => { if (zotero) void refreshJadenseAccount(elements, zotero) },
+    onUseByok: () => { elements.settingsTabAi.click() },
+    onOpenCheckIn: () => openExternalJadensePath("/app/check-in"),
+    onOpenBilling: () => openExternalJadensePath("/app?settings=billing"),
+    onOpenSync: () => {
+      setActiveSection(elements, "migrate")
+      if (zotero) {
+        refreshUploadSelection(elements, zotero)
+        void refreshZoteroCollections(zotero)
+      }
+    },
+  })
+  syncWorkspaceController = createSyncWorkspaceController(elements.uploadSection, {
+    onOpenConnection: () => {
+      setActiveSection(elements, "settings")
+      elements.settingsTabConnection.click()
+      elements.authorize.focus()
+    },
+    onOpenJadenseFavorites: (folderId) => {
+      if (!zotero) return
+      const url = jadenseFavoriteFolderUrl(readConnection(zotero).baseUrl, folderId)
+      openExternalJadenseUrl(url, (msg) => syncWorkspaceController?.setLinksStatus(msg, "error"))
+    },
+    onSaveLink: (draft: CollectionSyncLinkDraft) => {
+      if (!zotero) return
+      try {
+        const saved = upsertCollectionSyncLink(zotero, draft)
+        syncSyncWorkspace(zotero)
+        syncWorkspaceController?.setLinksStatus(
+          uiText(`已保存连接：「${saved.zoteroCollectionPath}」→「${saved.jadenseFolderPath || saved.jadenseFolderName}」。`, `Saved link: “${saved.zoteroCollectionPath}” → “${saved.jadenseFolderPath || saved.jadenseFolderName}”.`),
+          "success",
+        )
+      } catch (error) {
+        syncWorkspaceController?.setLinksStatus(error instanceof Error ? error.message : uiText("无法保存收藏夹连接。", "Unable to save folder connection."), "error")
+      }
+    },
+    onDeleteLink: (linkId) => {
+      if (!zotero) return
+      if (deleteCollectionSyncLink(zotero, linkId)) {
+        syncSyncWorkspace(zotero)
+        syncWorkspaceController?.setLinksStatus(uiText("已解除收藏夹连接；本地 Zotero 与攻玉端文献均不受影响。", "Folder connection removed. Local Zotero and Jadense papers are unchanged."), "success")
+      }
+    },
+    onSyncLink: (linkId) => {
+      if (zotero) void runLinkSync(elements, zotero, linkId)
+    },
+    onSyncAll: () => {
+      if (zotero) void runSyncAllLinks(elements, zotero)
+    },
+    onStopSync: () => stopActiveSync(),
+    onPreviewLink: (linkId) => {
+      if (zotero) void runLinkPreview(elements, zotero, linkId)
+    },
+  })
   wireStarInvitation(document, zotero)
   for (const panel of ["details"] as const) {
     applyChatPanelCollapsed(elements, panel, readChatPanelCollapsed(zotero, panel))
@@ -3228,8 +3709,12 @@ export function initJadenseManagerPage() {
   window.addEventListener('unload', analysisRuntime(zotero).subscribe(() => {
     if (!window.closed) renderPaperAnalysisHistory(elements, zotero)
   }), { once: true })
+  window.addEventListener('unload', analysisHistoryStore(zotero).subscribe(() => {
+    if (!window.closed) renderPaperAnalysisHistory(elements, zotero)
+  }), { once: true })
   chatPreferences(zotero)
   for (const feature of AI_FEATURES) readFeatureModelSelection(zotero, feature)
+  let cancelDeferredInitialRefresh: () => void = () => undefined
   const stopObservingOperationPreferences = observeManagerOperationPreferences(zotero, (key) => {
     const feature = AI_FEATURES.find(feature => FEATURE_MODEL_PREF_KEYS[feature] === key)
     if (key !== AI_MODEL_SETTINGS_PREF_KEY && (!feature || feature === (activeOperation === "analysis" ? "analysis" : activeChatFeature(zotero)))) {
@@ -3239,8 +3724,11 @@ export function initJadenseManagerPage() {
     window.setTimeout(() => {
       if (window.closed) return
       if (key === "extensions.jadenseInZotero.token" || key === "extensions.jadenseInZotero.baseUrl") {
-        clearAccountProfile(elements)
-        clearAccountPoints(elements)
+        cancelDeferredInitialRefresh()
+        stopActiveSync()
+        clearAccountProfile()
+        clearAccountPoints()
+        syncWorkspaceController?.closeEditor()
         refreshManagerState(elements, zotero)
         void refreshJadenseAccount(elements, zotero)
         void loadFolders(elements, zotero)
@@ -3344,14 +3832,18 @@ export function initJadenseManagerPage() {
       }
     }
     if (context.section === "settings-connection") elements.settingsTabConnection.click()
-    if (context.section === "migrate-sync") refreshUploadSelection(elements, zotero)
-    if (context.section === "migrate") void refreshJadenseAccount(elements, zotero)
+    if (context.section === "migrate" || context.section === "migrate-sync") {
+      refreshUploadSelection(elements, zotero)
+      void refreshZoteroCollections(zotero)
+    }
     void drainReaderActions(elements, zotero)
   }
   managerWindow().receiveJadenseContext = receive
   const initialActions = managerWindow().JadenseInZotero?.actions ?? managerArguments()?.actions
+  const hasInitialActions = Boolean(initialActions?.length)
   const focusChatModel = managerWindow().JadenseInZotero?.focusChatModel ?? managerArguments()?.focusChatModel
-  if (initialActions?.length || focusChatModel) {
+  const initialConnection = readConnection(zotero)
+  if (hasInitialActions || focusChatModel) {
     receive({ section: initialSection(), actions: initialActions, focusChatModel })
     // 初始窗口参数只负责交接；入队后移除副本，图片仅由 session → context 内存映射持有。
     const injected = managerWindow().JadenseInZotero
@@ -3359,9 +3851,24 @@ export function initJadenseManagerPage() {
     const args = managerArguments()
     if (args) args.actions = undefined
   }
+  const hydrateSharedModelCatalog = () => {
+    const shared = cachedModelCatalog(zotero)
+    if (!shared) return false
+    chatModelCatalog = shared
+    chatModelCatalogStatus = "ready"
+    chatModelCatalogUpdatedAt = Date.now()
+    renderJadenseChatModel(elements, zotero)
+    updateComposerState(elements, zotero)
+    syncConnectionPanel(zotero)
+    return true
+  }
+  if (chatModelCatalogStatus === "idle") hydrateSharedModelCatalog()
   window.addEventListener("unload", () => {
+    cancelDeferredInitialRefresh()
     stopObservingOperationPreferences()
     markDiagnosticAbort(activeChatAbort?.signal, "window_unload"); activeChatAbort?.abort()
+    stopActiveSync()
+    syncWorkspaceController?.destroy(); syncWorkspaceController = null
     analysisWorkspace?.remove(); analysisWorkspace = undefined
     ++accountRefreshGeneration
     cancelJadenseAccountRequests()
@@ -3372,11 +3879,59 @@ export function initJadenseManagerPage() {
     // 图片上下文由插件生命周期管理。
     sessionImageDrafts.clear()
   }, { once: true })
+  void refreshZoteroCollections(zotero)
   // 打开工作台即刷新连接相关的独立资源；无轮询，任一失败都不阻断其他功能。
-  void refreshJadenseAccount(elements, zotero)
-  if (readConnection(zotero).token) {
-    void loadFolders(elements, zotero)
-    void refreshJadenseChatModelCatalog(elements, zotero)
+  // 当存在即时初始动作（如阅读器触发图片解读/提问/解析）时，延后外围可选刷新避免冷启动并发突发。
+  cancelDeferredInitialRefresh = scheduleInitialManagerRefreshes({
+    hasInitialActions,
+    setTimer: (callback, delay) => window.setTimeout(callback, delay),
+    clearTimer: (handle) => window.clearTimeout(handle),
+    run: () => {
+      if (window.closed || !sameConnection(zotero, initialConnection)) return
+      void refreshJadenseAccount(elements, zotero)
+      if (readConnection(zotero).token) {
+        void loadFolders(elements, zotero)
+        if (hasFreshModelCatalog(zotero)) {
+          hydrateSharedModelCatalog()
+        } else {
+          void refreshJadenseChatModelCatalog(elements, zotero)
+        }
+      }
+    },
+  })
+}
+
+export const MANAGER_DEFERRED_INITIAL_REFRESH_MS = 1500
+
+/**
+ * 首次带即时动作打开工作台时，将可选外围刷新延后，避免与核心动作在同一 tick 抢跑并发；
+ * 常规打开工作台保持立即刷新；返回取消函数用于窗口卸载或连接配置变更时清理过期定时器。
+ */
+export function scheduleInitialManagerRefreshes<TTimer = ReturnType<typeof setTimeout>>(input: {
+  hasInitialActions: boolean
+  run: () => void
+  setTimer?: (callback: () => void, delayMs: number) => TTimer
+  clearTimer?: (handle: TTimer) => void
+  delayMs?: number
+}): () => void {
+  if (!input.hasInitialActions) {
+    input.run()
+    return () => undefined
+  }
+  const schedule = input.setTimer ?? ((callback, delay) => setTimeout(callback, delay) as TTimer)
+  const cancel = input.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  let cancelled = false
+  let timer: TTimer | undefined = schedule(() => {
+    timer = undefined
+    if (cancelled) return
+    input.run()
+  }, input.delayMs ?? MANAGER_DEFERRED_INITIAL_REFRESH_MS)
+  return () => {
+    cancelled = true
+    if (timer !== undefined) {
+      cancel(timer)
+      timer = undefined
+    }
   }
 }
 

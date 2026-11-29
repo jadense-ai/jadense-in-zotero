@@ -6,26 +6,36 @@
 <p align="center">
   <a href="https://www.zotero.org/download/"><img src="https://img.shields.io/badge/Zotero-8%20%7C%209%20%7C%2010-bb2222" alt="Zotero 8 / 9 / 10"></a>
   <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/latest"><img src="https://img.shields.io/github/v/release/jadense-ai/jadense-in-zotero" alt="GitHub release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Non--Commercial-16a36a" alt="Non-commercial license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-16a36a" alt="Apache License 2.0"></a>
   <a href="docs/usage-guide.md"><img src="https://img.shields.io/badge/BYOK-supported-16a36a" alt="BYOK supported"></a>
 </p>
 
 **简体中文** · [English](README.en.md)
 
+**使用文档：**[第 1 章：快速入门](docs/quick-start.md) · [第 2 章：如何安装](docs/installation.md) · [详细功能指南](docs/usage-guide.md)
+
 **在 Zotero 中读懂论文，把阅读所得变成下一步研究的起点。**
 
 [论文问答](docs/usage-guide.md#paper-chat) · [原文批注](docs/usage-guide.md#paper-analysis) · [选文翻译](docs/usage-guide.md#selection-translation) · [全文翻译与本机 OCR](docs/usage-guide.md#full-translation) · [图表解读](docs/usage-guide.md#figures) · [参考文献核验与导入](docs/usage-guide.md#references)
 
-Jadense in Zotero 是[攻玉学术（Jadense）](https://jadense.cn/)推出的源码公开 AI 阅读助手。围绕正在读的论文提问，把解析重点留在原文旁，遇到难懂的段落或图表时继续追问，让阅读、理解与核对在 Zotero 中连起来。
+Jadense in Zotero 是[攻玉学术（Jadense）](https://jadense.cn/)推出的开源 Zotero 阅读助手。围绕正在读的论文提问，把解析重点留在原文旁，遇到难懂的段落或图表时继续追问，让阅读、理解与核对在 Zotero 中连起来。
 
-**非商业自用免费 · 禁止商用 · 支持自带 API Key（BYOK）· 攻玉账号可选**
+**完整 Zotero 客户端 · Apache-2.0 · 支持自带 API Key（BYOK）· 攻玉账号可选**
 
-**[下载 v0.6.21 插件](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.21/jadense-in-zotero-v0.6.21.xpi)** · [Windows x64 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.21/jadense-in-zotero-v0.6.21-windows-x64-offline.zip) · [先看依赖与安装方式](#requirements) · [快速开始](#quick-start) · [了解攻玉学术](#continue-research)
+**[下载 v0.6.22 插件](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22.xpi)** · [Windows x64 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22-windows-x64-offline.zip) · [先看依赖与安装方式](#requirements) · [快速开始](#quick-start) · [了解攻玉学术](#continue-research)
 
-插件源码公开，使用须遵守[非商业许可证](LICENSE)；模型调用费用由所选服务商或攻玉账号的订阅、积分规则决定。
+**v0.6.22** 完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。
+
+**体验离线演示**　使用 Node 24、pnpm 10.19.0 在仓库根目录依次运行 `pnpm install --frozen-lockfile` 和 `pnpm run build`。在 Zotero 插件管理器中从文件安装 `release/zotero/v0.6.22/jadense-in-zotero-v0.6.22.xpi`，打开「工具 → Jadense → 打开攻玉工作台 → 发现前沿 → 更多 → 运行离线演示」。演示回放 36 条书目，展示 16 条入选结果，可在重启后从发现历史回看。
+
+| 使用方式 | 会发送什么、费用如何计算 |
+| --- | --- |
+| 本机演示、本地 OCR | 离线演示使用随包数据，无需账号或密钥。安装本地 OCR 引擎时需下载或导入依赖，之后图像在本机处理。 |
+| 自带服务（BYOK） | 选中的文本、图像或问题发送至配置的服务商，按该服务商规则计费。实时雷达会向文献来源发出检索请求。 |
+| 攻玉托管服务 | 授权后按功能发送模型输入、云 OCR 图像或用户选择同步的条目及附件。服务端核验权限，按账号订阅或积分规则计费。 |
 
 
-**v0.6.21** 更新提示和手动检查提供百度网盘、夸克网盘和 GitHub 下载入口。手动检查失败时仍可打开这些渠道。 [更新说明](docs/usage-guide.md#update-0621)
+在「发现前沿 → 更多」可运行离线演示，无需配置账号或模型密钥。 [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)
 
 **攻玉模式有什么用？** 在工作台顶栏开启后，文献分类的 Jev 判断可走攻玉账号，无需另配 TypeSafe 密钥；本机 OCR 未就绪时，可选择攻玉 OCR 接力；前沿雷达还可从 arXiv 扩展到 13 个公开文献来源。模式默认关闭，需先连接具备相应权限的攻玉账号；模型调用可能消耗积分。关闭时仍可通过自备密钥使用通用功能。[查看配置步骤](docs/usage-guide.md#jadense-mode)
 
@@ -34,16 +44,16 @@ Jadense in Zotero 是[攻玉学术（Jadense）](https://jadense.cn/)推出的�
 <!-- release-summary:start -->
 ## 最近版本
 
+- [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22) — 完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。
 - [v0.6.21](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21) — 更新提示和手动检查提供百度网盘、夸克网盘和 GitHub 下载入口。手动检查失败时仍可打开这些渠道。
 - [v0.6.20](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.20) — 在浏览器中确认一次即可连接攻玉账号，同一 Zotero 配置在升级或重启后继续使用。新版也改进了 BYOK 提供商和模型配置。
 - [v0.6.19](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.19) — 修复证据角标旁的重复页码，阅读器可切换解析版本，工作台上传前可核对条目与 PDF。
 - [v0.6.18](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.18) — 免密钥机器翻译扩展至六种服务，选文与对照翻译可分别配置。
-- [v0.6.17](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.17) — 最后汇总失败仍可交付完整分段笔记；支持建议批注数量，改善 Windows 引擎安装诊断。
 
 [完整版本历史](CHANGELOG.md)
 <!-- release-summary:end -->
 
-开发验证与兼容范围见 [v0.6.21 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21)。正式附件使用 production/full 包，完整离线套装仅适用于 Windows x64。
+开发验证与兼容范围见 [v0.6.22 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)。正式附件使用 production/full 包，完整离线套装仅适用于 Windows x64。
 
 <a id="api-recommendation"></a>
 
@@ -113,9 +123,9 @@ Toodoo AI 主打**低价、正品模型、稳定接入**：这是平台的服务
 | 安装方式 | 操作 | 说明 |
 | --- | --- | --- |
 | [官网插件详情页](https://jadense.cn/plugin/zotero) | 在页面的下载入口获取 `.xpi`，再按 [Zotero 官方插件安装说明](https://www.zotero.org/support/plugins) 导入 | 以官网页面当前显示的版本、兼容范围和下载状态为准 |
-| [GitHub Release](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | 下载当前正式版 XPI，在 Zotero「工具 → 插件 → 齿轮 → 从文件安装插件」中打开 | 最近正式版为 [v0.6.21](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21)，同时提供元数据和 SHA-256 校验和 |
+| [GitHub Release](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | 下载当前正式版 XPI，在 Zotero「工具 → 插件 → 齿轮 → 从文件安装插件」中打开 | 最近正式版为 [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)，同时提供元数据和 SHA-256 校验和 |
 | Zotero 自动更新 | 在 Zotero「工具 → 插件 → 齿轮 → Check for Updates」中检查 | 使用[攻玉官方更新清单](https://jadense.cn/plugins/zotero/jadense-in-zotero/updates.json)；该渠道与 GitHub Release 独立维护，若未出现新版本请使用上面的手动安装方式 |
-| 从源码构建 | 按[贡献指南](CONTRIBUTING.md#开发与本机验证)使用 Node 24、pnpm 10.19.0 构建，再安装 `release/zotero/v0.6.21/jadense-in-zotero-v0.6.21.xpi` | 当前源码构建为 0.6.21 基础版；前沿雷达仅随官方完整安装包提供 |
+| 从源码构建 | 按[贡献指南](CONTRIBUTING.md#开发与本机验证)构建并安装 0.6.22 XPI | 含发现前沿和离线演示 |
 
 以上渠道最终安装的都是 Zotero `.xpi` 插件：不要把 GitHub 的 **Source code** 压缩包当作安装包，也不要同时启用旧的 `.com` 插件身份。旧版本升级和身份迁移见[升级说明](#upgrade)。
 
@@ -133,14 +143,14 @@ Toodoo AI 主打**低价、正品模型、稳定接入**：这是平台的服务
 ## 版面解析引擎安装（0.6.0）
 
 1. **系统自动安装**：进入 **设置 → 外置依赖配置 → 版面解析引擎 → 准备 PDF 翻译引擎**。v0.6.5 正式 XPI 在 Windows x64 优先下载匹配的完整引擎包；其他平台按库内安装器准备独立 Python、锁定依赖、模型和字体。
-2. **手动/离线安装**：取得与所装 XPI 版本匹配的 Windows x64 完整 ZIP 后点击 **导入离线包**，无需预装 Python 或管理员权限。本版完整套装及匹配的单独引擎包见 [v0.6.21 附件](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21)。
+2. **手动/离线安装**：取得与所装 XPI 版本匹配的 Windows x64 完整 ZIP 后点击 **导入离线包**，无需预装 Python 或管理员权限。本版完整套装及匹配的单独引擎包见 [v0.6.22 附件](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)。
 3. **库内备用源**：使用[仓库内安装器与锁定源码](content/pdf-translation/)手动安装，再点击 **检测已安装引擎**。此备用路径仍需下载依赖与资产，不是离线二进制镜像。
 
 [查看完整安装指南、平台限制与故障处理](docs/pdf-engine.md)。版面解析引擎与 OCR 独立，不影响普通文字层阅读。
 
 ### 安装环境与网络设置
 
-- **Windows x64 推荐完整离线包**：网络受限时，下载 [v0.6.21 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.21/jadense-in-zotero-v0.6.21-windows-x64-offline.zip)，按[安装指南](docs/usage-guide.md#windows-x64-zip-离线安装)安装 XPI 并分别导入两个引擎 ZIP；也可单独下载约 433 MiB 的匹配 PDF 引擎 ZIP。无需预装 Python/uv 或管理员权限，完整套装建议预留 6 GiB。不要混用旧版同名引擎包，安装时以 XPI 内清单摘要为准。
+- **Windows x64 推荐完整离线包**：网络受限时，下载 [v0.6.22 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22-windows-x64-offline.zip)，按[安装指南](docs/usage-guide.md#windows-x64-zip-离线安装)安装 XPI 并分别导入两个引擎 ZIP；也可单独下载约 433 MiB 的匹配 PDF 引擎 ZIP。无需预装 Python/uv 或管理员权限，完整套装建议预留 6 GiB。不要混用旧版同名引擎包，安装时以 XPI 内清单摘要为准。
 - **网络必须覆盖下载链路**：自动安装不仅要能打开 GitHub 首页，还需要访问 Release 附件重定向地址；旧式逐项安装还会访问 Python、PyPI 和模型资源。AI 服务可用、浏览器能上网或修改 OCR 下载源，都不保证 PDF 引擎安装器可联网。
 - **代理应覆盖安装进程**：浏览器代理扩展不会自动配置 Windows PowerShell。使用单位或网络允许的 HTTP 代理；手动安装时在同一 PowerShell 窗口设置 .NET 代理及 `HTTPS_PROXY` / `HTTP_PROXY`，详见[代理操作步骤](docs/pdf-engine.md#network-environment)。只在终端设置变量后从桌面打开已有 Zotero，不保证它能继承这些设置。
 - **受管电脑**：安装需要允许当前用户写入 profile、启动 PowerShell 和 Python。遇到明确策略拦截时联系管理员；不要通过关闭证书/哈希校验、防火墙或反复提升管理员权限排查普通下载错误。macOS、Linux、Windows ARM64 暂无已验收的完整离线包。
@@ -186,7 +196,7 @@ Toodoo AI 主打**低价、正品模型、稳定接入**：这是平台的服务
 
 ### 1. 安装与打开工作台
 
-1. 下载 [v0.6.21 XPI 插件文件](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.21/jadense-in-zotero-v0.6.21.xpi)，当前正式版为 **0.6.21**。安装过旧版的用户请先查看下方[升级说明](#upgrade)。
+1. 下载 [v0.6.22 XPI 插件文件](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22.xpi)，当前正式版为 **0.6.22**。安装过旧版的用户请先查看下方[升级说明](#upgrade)。
 2. 在 Zotero 插件管理器中选择「从文件安装插件」，选中下载的 XPI。
 3. 从 Zotero 的 Jadense 入口打开工作台，按自己的需要选择一种接入方式。
 
@@ -342,7 +352,7 @@ Toodoo AI 主打**低价、正品模型、稳定接入**：这是平台的服务
 
 ### 必须注册吗？是否免费？
 
-使用 BYOK 无需攻玉账号；插件免费下载，允许个人非商业自用、学习与研究，不要求赞助。商业用途须另行取得书面授权。第三方模型费用由对应服务商收取，攻玉服务按账号权限、订阅与积分规则提供。
+使用 BYOK 无需攻玉账号。插件可免费下载，赞助自愿。第三方模型费用由对应服务商收取，攻玉服务按账号权限、订阅与积分规则提供。
 
 攻玉受限模型会标注「需升级」和所需档位。遇到限制时，可更换可用模型或升级订阅；充值积分不会解锁受限模型。旧插件令牌缺少积分权限时，账号卡片会提示改用账号授权，其他已获授权功能仍可使用。
 
@@ -372,7 +382,7 @@ Manifest 声明兼容 Zotero **8.0 至 10.0.\***。部分旧截图来自 **Windo
 
 ### 从旧版怎样升级？
 
-在原 Zotero 配置中，用 v0.6.21 XPI 覆盖安装同一 `.cn` 插件身份的旧版。已有连接、设置和本地历史会保留，旧译文不会自动重译。已配置的手工令牌继续沿用原权限和有效期。更新详情见[发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21)。
+在原 Zotero 配置中，用 v0.6.22 XPI 覆盖安装同一 `.cn` 插件身份的旧版。已有连接、设置和本地历史会保留，旧译文不会自动重译。已配置的手工令牌继续沿用原权限和有效期。更新详情见[发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)。
 
 0.6.10 的历史迁移会一次性把攻玉对话模型设为 `qwen-3.8-flash`，保留 BYOK 对话目的地及此后的手动选择。
 
@@ -389,7 +399,7 @@ Manifest 声明兼容 Zotero **8.0 至 10.0.\***。部分旧截图来自 **Windo
 - 赞助时可在备注中留下希望出现在未来赞助名单中的**昵称与留言**；希望公开时请注明「同意公开」，否则默认匿名。
 - ☕ [Wechat 微信 / Alipay 支付宝](support/README.md)
 
-点击上方链接进入本项目独立赞助页，查看收款码、留言规则与未来名单说明。赞助不是使用门槛，不兑换订阅、积分或商业授权。
+点击上方链接进入本项目独立赞助页，查看收款码、留言规则与未来名单说明。赞助不是使用门槛，不兑换订阅或积分。
 
 ## Star 增长趋势
 
@@ -414,6 +424,6 @@ Manifest 声明兼容 Zotero **8.0 至 10.0.\***。部分旧截图来自 **Windo
 
 ## 许可证
 
-当前代码采用 [Jadense 非商业使用许可证 1.0](LICENSE)：允许个人非商业自用、学习和研究，以及遵守许可的免费修改与分发；禁止商业使用，商业授权需另行书面取得。赞助不构成商业授权。
+0.6.22 起，Jadense 自有客户端代码及文档采用 [Apache-2.0](LICENSE)，允许商用、修改和再分发；再分发时须履行许可中的声明保留等义务。攻玉账号、云服务额度和品牌授权独立管理。
 
-本项目属于源码公开项目，不再使用 MIT 或 OSI 开源许可来描述当前整体许可；[OSI 开源定义](https://opensource.org/osd)不允许限制商业用途。新许可不追溯撤销历史 MIT 版本的既有授权，也不改变第三方组件的原有许可，原声明见[第三方与历史许可声明](THIRD_PARTY_NOTICES.md)。已发布版本的 CHANGELOG 保留历史事实。本仓库不包含攻玉主应用或服务端，也不授予官方身份或商标使用权。
+PDF 翻译的三个 Python 适配文件沿用 AGPL-3.0-or-later。依赖、模型和第三方素材按各自许可分发。历史 MIT 授权及 v0.4.4 至 v0.6.21 的非商业许可记录见[第三方与历史许可声明](THIRD_PARTY_NOTICES.md)。

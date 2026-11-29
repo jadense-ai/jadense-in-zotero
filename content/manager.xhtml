@@ -57,9 +57,9 @@
             <span class="jdx-manager-nav-icon" data-jdx-icon-id="clipboard-list" aria-hidden="true"></span>
             <span class="jdx-manager-nav-label" data-ui-en="Analysis history">解析历史</span>
           </button>
-          <button id="jadense-manager-nav-migrate" type="button" role="tab" aria-controls="jadense-manager-section-migrate" aria-label="攻玉学术" data-ui-en-aria-label="Jadense academic" title="攻玉学术" data-ui-en-title="Jadense academic" data-jdx-animated-nav="true">
-            <span class="jdx-manager-nav-icon" data-jdx-icon-id="library" aria-hidden="true"></span>
-            <span class="jdx-manager-nav-label" data-ui-en="Jadense academic">攻玉学术</span>
+          <button id="jadense-manager-nav-migrate" type="button" role="tab" aria-controls="jadense-manager-section-migrate" aria-label="文献同步" data-ui-en-aria-label="Literature sync" title="文献同步" data-ui-en-title="Literature sync" data-jdx-animated-nav="true">
+            <span class="jdx-manager-nav-icon" data-jdx-icon-id="folder-sync" aria-hidden="true"></span>
+            <span class="jdx-manager-nav-label" data-ui-en="Literature sync">文献同步</span>
           </button>
 
         </nav>
@@ -325,95 +325,153 @@
           </section>
         </section>
 
-        <section id="jadense-manager-section-migrate" class="jdx-manager-section" role="tabpanel" aria-labelledby="jadense-manager-nav-migrate" hidden="hidden">
-          <header class="jdx-manager-section-header">
-            <div>
-              <h2 data-ui-en="Jadense academic">攻玉学术</h2>
-              <p data-ui-en="Manage your account and upload Zotero papers to a Jadense folder.">查看账号与积分，或将 Zotero 文献上传到攻玉收藏夹。</p>
+        <section id="jadense-manager-section-migrate" class="jdx-manager-section jdx-sync-section" role="tabpanel" aria-labelledby="jadense-manager-nav-migrate" hidden="hidden">
+          <header class="jdx-manager-section-header jdx-sync-page-header">
+            <div class="jdx-sync-page-heading">
+              <h2 data-ui-en="Literature sync">文献同步</h2>
+              <p data-ui-en="One-way upload from Zotero to Jadense folders. Never changes or deletes items in your local Zotero library.">将 Zotero 文献单向上传到攻玉收藏夹，不会修改或删除 Zotero 本地文库中的任何条目或分类。</p>
+            </div>
+            <div class="jdx-sync-header-actions">
+              <button id="jadense-manager-migrate-load-folders" type="button" class="jdx-sync-secondary-btn">
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg jdx-sync-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+                <span data-ui-en="Refresh folders">刷新收藏夹</span>
+              </button>
+              <button id="jadense-sync-open-favorites" type="button" class="jdx-sync-secondary-btn">
+                <span data-ui-en="Open Jadense folders">在攻玉打开收藏夹</span>
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg jdx-sync-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+              </button>
             </div>
           </header>
 
-          <div id="jadense-connection-tabs" class="jdx-tabs" role="tablist" aria-label="攻玉学术分区" data-ui-en-aria-label="Jadense academic sections">
-            <button id="jadense-connection-tab-account" type="button" role="tab" aria-selected="true" aria-controls="jadense-connection-panel-account" tabindex="0" data-ui-en="Your account">用户信息</button>
-            <button id="jadense-connection-tab-sync" type="button" role="tab" aria-selected="false" aria-controls="jadense-connection-panel-sync" tabindex="-1" data-ui-en="Literature sync">文献同步</button>
-          </div>
-
-          <section id="jadense-connection-panel-account" class="jdx-connection-panel" role="tabpanel" aria-labelledby="jadense-connection-tab-account" hidden="hidden">
-            <div id="jadense-manager-account-empty" class="jdx-manager-settings-card" hidden="hidden">
-              <h3 data-ui-en="Connect your Jadense account">连接你的攻玉账号</h3>
-              <p data-ui-en="Connect your account to see your subscription, available points, and check-in rewards.">连接攻玉账号后，即可查看订阅方案、可用积分与签到奖励。</p>
-              <div class="jdx-manager-actions"><button id="jadense-manager-account-connect" type="button" class="jdx-manager-primary" data-ui-en="Connect Jadense">连接攻玉</button></div>
-            </div>
-            <div id="jadense-manager-account-details" class="jdx-manager-connection-grid">
-              <section class="jdx-manager-settings-card" data-connection-section="account">
-                <div class="jdx-manager-settings-card-header jdx-manager-account-header">
-                  <div>
-                    <h3 data-ui-en="Your Jadense">你的攻玉</h3>
-                  </div>
-                  <div class="jdx-manager-actions jdx-manager-account-header-actions">
-                    <button id="jadense-manager-account-refresh" type="button" data-ui-en="Refresh">刷新</button>
-                  </div>
-                </div>
-                <dl class="jdx-manager-summary jdx-manager-account-summary">
-                  <div><dt data-ui-en="Account">账号</dt><dd id="jadense-manager-account-name">—</dd></div>
-                  <div><dt data-ui-en="Subscription">订阅方案</dt><dd id="jadense-manager-account-plan">—</dd></div>
-                </dl>
-                <div id="jadense-manager-account-profile-status" class="jdx-manager-inline-status jdx-manager-account-inline-status" role="status"></div>
-                <div class="jdx-manager-actions">
-                  <button id="jadense-manager-account-profile-retry" type="button" hidden="hidden" data-ui-en="Retry account details">重试账号资料</button>
-                  <button id="jadense-manager-open-jadense" type="button" data-ui-en="Go to Jadense">前往攻玉</button>
-                  <button id="jadense-manager-open-billing" type="button" data-ui-en="Subscription and usage">订阅与用量</button>
-                </div>
-
-                <h3 data-ui-en="Points and check-in">积分与签到</h3>
-                <dl class="jdx-manager-summary jdx-manager-account-summary">
-                  <div><dt data-ui-en="Available points">可用积分</dt><dd id="jadense-manager-account-balance">—</dd></div>
-                  <div><dt data-ui-en="Points source">积分来源</dt><dd id="jadense-manager-account-source">—</dd></div>
-                  <div><dt data-ui-en="Today&#x27;s check-in reward">今日签到奖励</dt><dd id="jadense-manager-account-reward">—</dd></div>
-                  <div><dt data-ui-en="Check-in streak">连续签到</dt><dd id="jadense-manager-account-streak">—</dd></div>
-                </dl>
-                <div id="jadense-manager-account-status" class="jdx-manager-inline-status jdx-manager-account-inline-status" role="status"></div>
-                <div class="jdx-manager-actions">
-                  <button id="jadense-manager-account-points-retry" type="button" hidden="hidden" data-ui-en="Retry points and check-in">重试积分与签到</button>
-                  <button id="jadense-manager-open-check-in" type="button" data-ui-en="Open check-in page">打开签到页</button>
-                </div>
-
-              </section>
-            </div>
-          </section>
-
-          <section id="jadense-connection-panel-sync" class="jdx-connection-panel" role="tabpanel" aria-labelledby="jadense-connection-tab-sync" hidden="hidden">
-            <section class="jdx-manager-settings-card" data-connection-section="sync-target">
-              <div class="jdx-manager-settings-card-header">
-                <h3 data-ui-en="Sync destination">同步到哪里</h3>
-                <p data-ui-en="Choose a Jadense folder. After uploading, read and manage the papers on the Jadense website.">选择一个攻玉收藏夹作为保存位置，上传后可在攻玉网页端阅读和管理这些文献。</p>
+          <section id="jadense-connection-panel-sync" class="jdx-connection-panel jdx-sync-workspace">
+            <div id="jadense-sync-auth-banner" class="jdx-sync-auth-banner" data-tone="info" hidden="hidden">
+              <span class="jdx-sync-auth-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-auth-svg jdx-sync-auth-svg-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-auth-svg jdx-sync-auth-svg-warning" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3 4 6.5v5.2c0 4.6 3.4 8.7 8 9.8 4.6-1.1 8-5.2 8-9.8V6.5Z"/><path d="M12 8.5v4.2"/><path d="M12 16h.01"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-auth-svg jdx-sync-auth-svg-error" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16h.01"/></svg>
+              </span>
+              <div class="jdx-sync-auth-copy">
+                <strong id="jadense-sync-auth-title" data-ui-en="Jadense account not connected">尚未连接攻玉学术账号</strong>
+                <p id="jadense-sync-auth-desc" data-ui-en="Authorize your account in Settings → Connect Jadense to load your folders and start one-way literature sync.">先在「设置 → 连接攻玉」完成浏览器授权，即可加载攻玉收藏夹并将 Zotero 文献单向同步至网页端。</p>
               </div>
-              <div class="jdx-manager-form">
-                <div class="jdx-manager-folder-row">
-                  <label class="jdx-manager-field">
-                    <span data-ui-en="Save to Jadense folder">保存到攻玉收藏夹</span>
-                    <div id="jadense-manager-folder-select"></div>
-                  </label>
-                  <button id="jadense-manager-migrate-load-folders" type="button" data-ui-en="Refresh folders">刷新收藏夹</button>
+              <button id="jadense-sync-open-connection" type="button" class="jdx-manager-primary" data-ui-en="Connect Jadense">前往连接攻玉</button>
+            </div>
+
+            <section class="jdx-manager-settings-card jdx-sync-card jdx-sync-links-card" data-connection-section="sync-links">
+              <div id="jadense-sync-overview" class="jdx-sync-overview" aria-label="同步概览" data-ui-en-aria-label="Sync overview">
+                <div class="jdx-sync-metric">
+                  <span class="jdx-sync-metric-label" data-ui-en="Folder connections">已绑定连接</span>
+                  <strong id="jadense-sync-metric-links" class="jdx-sync-metric-value" data-tone="muted">0 组</strong>
+                  <span id="jadense-sync-metric-links-note" class="jdx-sync-metric-note" data-ui-en="Link collections for one-click sync">绑定常用分类后可一键同步</span>
                 </div>
-                <label class="jdx-manager-checkbox">
-                  <input id="jadense-manager-include-pdf" type="checkbox" />
-                  <span data-ui-en="Include readable PDF full text when uploading papers">上传文献时一并上传可读取的 PDF 全文</span>
-                </label>
-                <div id="jadense-manager-destination-feedback" class="jdx-manager-inline-status" role="status"></div>
+                <div class="jdx-sync-metric">
+                  <span class="jdx-sync-metric-label" data-ui-en="Jadense folders">攻玉收藏夹</span>
+                  <strong id="jadense-sync-metric-folders" class="jdx-sync-metric-value" data-tone="muted">—</strong>
+                  <span id="jadense-sync-metric-folders-note" class="jdx-sync-metric-note" data-ui-en="Loads after connecting Jadense">连接攻玉后自动加载</span>
+                </div>
+                <div class="jdx-sync-metric">
+                  <span class="jdx-sync-metric-label" data-ui-en="Default quick target">默认快速目标</span>
+                  <strong id="jadense-sync-metric-default" class="jdx-sync-metric-value" data-tone="muted" data-ui-en="Not selected">尚未选择</strong>
+                  <span id="jadense-sync-metric-default-note" class="jdx-sync-metric-note" data-ui-en="Select in Quick upload below">在下方「快捷上传」中指定</span>
+                </div>
+                <div class="jdx-sync-metric">
+                  <span class="jdx-sync-metric-label" data-ui-en="Latest sync">最近同步状态</span>
+                  <strong id="jadense-sync-metric-last" class="jdx-sync-metric-value" data-tone="muted" data-ui-en="Not synced yet">尚未同步</strong>
+                  <span id="jadense-sync-metric-last-note" class="jdx-sync-metric-note" data-ui-en="One-way sync never modifies Zotero">单向同步不会修改 Zotero 原库</span>
+                </div>
+              </div>
+
+              <div class="jdx-sync-card-body">
+                <div class="jdx-sync-toolbar">
+                  <div class="jdx-sync-toolbar-copy">
+                    <h3 data-ui-en="Folder connections">收藏夹连接</h3>
+                    <p data-ui-en="Bind Zotero collections to Jadense folders for repeatable one-way sync with independent PDF settings.">将常用的 Zotero 分类持久绑定到攻玉收藏夹，每条连接可单独设置是否同步 PDF，支持单条或全部一键同步。</p>
+                  </div>
+                  <div class="jdx-sync-toolbar-actions">
+                    <button id="jadense-sync-all-btn" type="button" class="jdx-sync-secondary-btn" hidden="hidden" data-ui-en="Sync all">全部同步</button>
+                    <button id="jadense-sync-stop-btn" type="button" class="jdx-sync-secondary-btn jdx-manager-danger" hidden="hidden" data-ui-en="Stop sync">停止同步</button>
+                    <button id="jadense-sync-add-link" type="button" class="jdx-manager-primary jdx-sync-add-btn">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg>
+                      <span data-ui-en="Add connection">添加连接</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="jadense-sync-link-editor" class="jdx-sync-link-editor" hidden="hidden" role="group" aria-label="编辑收藏夹连接" data-ui-en-aria-label="Edit folder connection">
+                  <div class="jdx-sync-editor-head">
+                    <strong id="jadense-sync-editor-title" data-ui-en="Add folder connection">新建收藏夹连接</strong>
+                    <button id="jadense-sync-use-current" type="button" class="jdx-sync-link-btn" hidden="hidden" data-ui-en="Use selected Zotero collection">使用主窗口当前分类</button>
+                  </div>
+                  <div class="jdx-sync-editor-grid">
+                    <div class="jdx-manager-field">
+                      <span id="jadense-sync-link-zotero-label" data-ui-en="Source Zotero collection">来源 Zotero 分类</span>
+                      <div id="jadense-sync-link-zotero-select" aria-labelledby="jadense-sync-link-zotero-label"></div>
+                    </div>
+                    <div class="jdx-sync-editor-arrow" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                    </div>
+                    <div class="jdx-manager-field">
+                      <span id="jadense-sync-link-jadense-label" data-ui-en="Destination Jadense folder">目标攻玉收藏夹</span>
+                      <div id="jadense-sync-link-jadense-select" aria-labelledby="jadense-sync-link-jadense-label"></div>
+                    </div>
+                  </div>
+                  <label class="jdx-manager-checkbox jdx-sync-editor-check">
+                    <input id="jadense-sync-link-include-pdf" type="checkbox" />
+                    <span data-ui-en="Include readable PDF full text for this connection">同步此连接时一并上传可读取的 PDF 全文</span>
+                  </label>
+                  <p id="jadense-sync-editor-note" class="jdx-sync-editor-note" hidden="hidden"></p>
+                  <div class="jdx-manager-actions jdx-sync-editor-actions">
+                    <button id="jadense-sync-link-save" type="button" class="jdx-manager-primary" data-ui-en="Save connection">保存连接</button>
+                    <button id="jadense-sync-link-cancel" type="button" data-ui-en="Cancel">取消</button>
+                    <button id="jadense-sync-link-delete" type="button" class="jdx-manager-danger" hidden="hidden" data-ui-en="Remove connection">解除绑定</button>
+                  </div>
+                </div>
+
+                <div id="jadense-sync-link-list" class="jdx-sync-link-list" role="list" hidden="hidden"></div>
+
+                <div id="jadense-sync-link-empty" class="jdx-sync-empty">
+                  <span class="jdx-sync-empty-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5"/><path d="M12 10v4h4"/><path d="m12 14 1.535-1.605a5 5 0 0 1 8 1.5"/><path d="M22 22v-4h-4"/><path d="m22 18-1.535 1.605a5 5 0 0 1-8-1.5"/></svg>
+                  </span>
+                  <div class="jdx-sync-empty-copy">
+                    <strong data-ui-en="No folder connections yet">尚未建立收藏夹连接</strong>
+                    <p data-ui-en="Connect a Zotero collection to a Jadense folder once, then sync updates anytime without reselecting folders.">将常用研究分类绑定到攻玉收藏夹后，可随时一键增量同步新文献与可读 PDF，无需每次重选目标。</p>
+                  </div>
+                  <div class="jdx-sync-empty-actions">
+                    <button id="jadense-sync-empty-add" type="button" class="jdx-manager-primary" data-ui-en="Add first connection">添加第一条连接</button>
+                    <button id="jadense-sync-empty-bind-current" type="button" class="jdx-sync-secondary-btn" hidden="hidden"></button>
+                  </div>
+                </div>
+
+                <div id="jadense-sync-links-status" class="jdx-manager-inline-status jdx-sync-inline-status" role="status"></div>
               </div>
             </section>
 
-            <section class="jdx-manager-settings-card" data-connection-section="upload">
-              <div class="jdx-manager-settings-card-header">
-                <h3 data-ui-en="Upload papers">上传文献</h3>
-                <p data-ui-en="Upload selected Zotero papers to a Jadense folder. Upload is one-way and does not change or delete anything in Zotero.">把 Zotero 中选中的文献上传到攻玉收藏夹。上传是单向的，不会修改或删除 Zotero 中的任何内容。</p>
+            <section class="jdx-manager-settings-card jdx-sync-card jdx-sync-quick-card" data-connection-section="sync-quick">
+              <div class="jdx-manager-settings-card-header jdx-sync-card-head">
+                <h3 data-ui-en="Quick upload (main window selection)">快捷上传（主窗口实时选区）</h3>
+                <p data-ui-en="Upload currently selected Zotero items or collection once. The default folder and PDF switch here also apply to the Zotero context menu and item-pane panel.">临时上传 Zotero 主窗口当前选中的条目或分类；此处的默认收藏夹与 PDF 开关同时作用于 Zotero 右键菜单与右侧信息栏面板。</p>
               </div>
-              <div class="jdx-manager-block jdx-manager-upload-selection">
-                <h3 data-ui-en="Selection in the main Zotero window">Zotero 主窗口中的选择</h3>
-                <dl class="jdx-manager-summary">
+              <div class="jdx-sync-quick-config">
+                <div class="jdx-manager-field jdx-sync-quick-folder-field">
+                  <span id="jadense-manager-folder-select-label" data-ui-en="Default Jadense folder">默认攻玉收藏夹</span>
+                  <div id="jadense-manager-folder-select" aria-labelledby="jadense-manager-folder-select-label"></div>
+                </div>
+                <label class="jdx-manager-checkbox jdx-sync-quick-pdf">
+                  <input id="jadense-manager-include-pdf" type="checkbox" />
+                  <span data-ui-en="Include readable PDF full text when uploading papers">默认一并上传可读取的 PDF 全文</span>
+                </label>
+                <div id="jadense-manager-destination-feedback" class="jdx-manager-inline-status jdx-sync-inline-status" role="status"></div>
+              </div>
+
+              <div class="jdx-sync-selection-box">
+                <div class="jdx-sync-selection-header">
+                  <span class="jdx-sync-selection-eyebrow" data-ui-en="Selection in the main Zotero window">Zotero 主窗口当前选区</span>
+                  <p id="jadense-manager-upload-scope" class="jdx-manager-upload-scope jdx-sync-scope-text"></p>
+                </div>
+                <dl class="jdx-sync-selection-grid">
                   <div>
-                    <dt data-ui-en="Collection">收藏夹</dt>
+                    <dt data-ui-en="Collection">分类</dt>
                     <dd id="jadense-manager-collection-summary"></dd>
                   </div>
                   <div>
@@ -421,15 +479,51 @@
                     <dd id="jadense-manager-item-summary"></dd>
                   </div>
                 </dl>
-                <ul id="jadense-manager-migration-issues" class="jdx-manager-issues"></ul>
+                <ul id="jadense-manager-migration-issues" class="jdx-manager-issues jdx-sync-issues"></ul>
               </div>
-              <p id="jadense-manager-upload-scope" class="jdx-manager-upload-scope"></p>
-              <div class="jdx-manager-actions">
+
+              <div class="jdx-manager-actions jdx-sync-quick-actions">
                 <button id="jadense-manager-export-items" type="button" data-ui-en="Upload selected items">上传选中条目</button>
                 <button id="jadense-manager-export-collection" type="button" data-ui-en="Upload entire collection">上传整个收藏夹</button>
-                <button id="jadense-manager-preview-collection" type="button" data-ui-en="Preview collection">预览收藏夹内容</button>
+                <button id="jadense-manager-preview-collection" type="button" data-ui-en="Preview collection">预览分类内容</button>
               </div>
-              <pre id="jadense-manager-migration-status" class="jdx-manager-log" role="status"></pre>
+            </section>
+
+            <section id="jadense-sync-result-card" class="jdx-manager-settings-card jdx-sync-card jdx-sync-result-card" data-connection-section="sync-result" hidden="hidden">
+              <div class="jdx-sync-result-header">
+                <div class="jdx-sync-result-heading">
+                  <div class="jdx-sync-result-title-row">
+                    <span id="jadense-sync-result-tone-dot" class="jdx-sync-status-dot" aria-hidden="true"></span>
+                    <h3 id="jadense-sync-result-title" data-ui-en="Sync result">同步结果</h3>
+                    <span id="jadense-sync-result-time" class="jdx-sync-result-time" hidden="hidden"></span>
+                  </div>
+                  <p id="jadense-sync-result-meta" class="jdx-sync-result-meta" role="status" aria-live="polite"></p>
+                </div>
+                <div class="jdx-sync-result-header-actions">
+                  <button id="jadense-sync-result-open-folder" type="button" class="jdx-sync-link-btn" hidden="hidden" data-ui-en="Open in Jadense">在攻玉查看</button>
+                  <button id="jadense-sync-result-clear" type="button" class="jdx-sync-quiet-btn" data-ui-en="Dismiss">收起</button>
+                </div>
+              </div>
+
+              <div id="jadense-sync-result-progress" class="jdx-sync-progress" hidden="hidden">
+                <div class="jdx-sync-progress-track">
+                  <div id="jadense-sync-result-progress-fill" class="jdx-sync-progress-fill"></div>
+                </div>
+                <span id="jadense-sync-result-progress-text" class="jdx-sync-progress-text"></span>
+              </div>
+
+              <div id="jadense-sync-result-pills" class="jdx-sync-result-pills"></div>
+              <p id="jadense-sync-result-pending-note" class="jdx-sync-result-notice" hidden="hidden"></p>
+              <div id="jadense-sync-result-items" class="jdx-sync-result-items" hidden="hidden"></div>
+              <button id="jadense-sync-result-toggle-all" type="button" class="jdx-sync-link-btn jdx-sync-result-toggle" hidden="hidden"></button>
+
+              <details id="jadense-sync-result-raw-details" class="jdx-sync-result-raw">
+                <summary class="jdx-sync-result-raw-summary">
+                  <span id="jadense-sync-result-raw-chevron" class="jdx-sync-raw-chevron" aria-hidden="true"></span>
+                  <span data-ui-en="Plain text summary">纯文本摘要</span>
+                </summary>
+                <pre id="jadense-manager-migration-status" class="jdx-manager-log" role="status"></pre>
+              </details>
             </section>
           </section>
         </section>
@@ -670,33 +764,183 @@
             </div>
           </section>
           <section id="jadense-settings-panel-connection" class="jdx-connection-panel" role="tabpanel" aria-labelledby="jadense-settings-tab-connection" hidden="hidden">
-            <section class="jdx-manager-settings-card jdx-connection-config-card jdx-settings-list" data-connection-section="configuration">
-              <div class="jdx-feature-model-row">
-                <div>
-                  <h3 id="jadense-manager-account-label" data-ui-en="Jadense account">攻玉账号</h3>
-                  <p data-ui-en="Confirm in your browser to use AI and sync literature on this device.">在浏览器确认后，即可在这台设备使用攻玉 AI 和文献同步。</p>
+            <section id="jadense-conn-card" class="jdx-manager-settings-card jdx-connection-config-card" data-connection-section="configuration" data-connection-state="disconnected">
+              <div class="jdx-conn-header">
+                <div class="jdx-conn-lead">
+                  <div id="jadense-conn-avatar" class="jdx-conn-avatar-frame" data-avatar-kind="brand">
+                    <span id="jadense-conn-brand-slot" class="jdx-conn-brand-slot" aria-hidden="true"></span>
+                    <img id="jadense-conn-avatar-img" class="jdx-conn-avatar-img" alt="" referrerpolicy="no-referrer" hidden="hidden" />
+                    <span id="jadense-conn-avatar-initial" class="jdx-conn-avatar-initial" hidden="hidden" aria-hidden="true"></span>
+                  </div>
+                  <div class="jdx-conn-identity">
+                    <div class="jdx-conn-title-row">
+                      <h3 id="jadense-manager-account-label" data-ui-en="Connect Jadense account">连接攻玉学术账号</h3>
+                      <span id="jadense-conn-plan-badge" class="jdx-conn-plan-badge" hidden="hidden"></span>
+                      <span id="jadense-conn-status-badge" class="jdx-conn-status-badge" data-tone="idle">
+                        <span class="jdx-conn-status-dot" aria-hidden="true"></span>
+                        <span id="jadense-conn-status-text" data-ui-en="Not connected">未连接</span>
+                      </span>
+                    </div>
+                    <p id="jadense-conn-meta" class="jdx-conn-meta" data-ui-en="Authorize in your system browser to enable built-in Jadense AI and one-way literature sync on this computer.">通过系统浏览器安全授权，在这台电脑启用攻玉内置 AI 与文献单向同步。</p>
+                  </div>
                 </div>
-                <div class="jdx-settings-controls">
-                  <button id="jadense-manager-authorize" type="button" class="jdx-manager-primary" data-ui-en="Connect Jadense account">连接攻玉账号</button>
-                  <div id="jadense-manager-settings-status" class="jdx-manager-inline-status" role="status"></div>
+                <div class="jdx-conn-header-actions">
+                  <button id="jadense-conn-refresh" type="button" class="jdx-conn-secondary-btn" hidden="hidden">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-btn-svg jdx-conn-refresh-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+                    <span data-ui-en="Refresh">刷新</span>
+                  </button>
+                  <button id="jadense-manager-authorize" type="button" class="jdx-conn-auth-btn" data-auth-state="disconnected">
+                    <span class="jdx-conn-btn-icon" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-connect" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-reconnect" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-unlock" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.46-2"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-spinner" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+                    </span>
+                    <span class="jdx-conn-btn-label" data-ui-en="Connect Jadense account">连接攻玉账号</span>
+                  </button>
+                  <button id="jadense-conn-use-byok" type="button" class="jdx-conn-quiet-btn">
+                    <span data-ui-en="Use BYOK">改用 BYOK</span>
+                  </button>
                 </div>
               </div>
-              <div class="jdx-feature-model-row">
-                <div>
-                  <h3 data-ui-en="Connected devices">已连接的设备</h3>
-                  <p class="jdx-manager-settings-note" data-ui-en="Manage devices linked to your account on the Jadense website.">在攻玉网站查看和断开已授权的设备。</p>
+
+              <div class="jdx-conn-feedback">
+                <div id="jadense-conn-callout" class="jdx-conn-callout" data-tone="info" hidden="hidden">
+                  <span class="jdx-conn-callout-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-callout-svg jdx-conn-callout-svg-pending" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-callout-svg jdx-conn-callout-svg-warning" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3 4 6.5v5.2c0 4.6 3.4 8.7 8 9.8 4.6-1.1 8-5.2 8-9.8V6.5Z"/><path d="M12 8.5v4.2"/><path d="M12 16h.01"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-callout-svg jdx-conn-callout-svg-error" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16h.01"/></svg>
+                  </span>
+                  <p id="jadense-conn-callout-text" class="jdx-conn-callout-text"></p>
+                  <button id="jadense-conn-callout-retry" type="button" class="jdx-conn-callout-action" hidden="hidden" data-ui-en="Retry">重试</button>
                 </div>
-                <div class="jdx-manager-actions">
-                  <button id="jadense-manager-open-integrations" type="button" data-ui-en="Manage devices">管理设备</button>
+                <div id="jadense-manager-settings-status" class="jdx-manager-inline-status jdx-conn-status-banner" role="status"></div>
+              </div>
+
+              <div id="jadense-conn-capabilities" class="jdx-conn-capabilities">
+                <div class="jdx-conn-capability">
+                  <span class="jdx-conn-capability-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2Z"/><path d="M9 9h6"/><path d="M9 13h4"/></svg>
+                  </span>
+                  <div class="jdx-conn-capability-body">
+                    <strong data-ui-en="Built-in academic AI">内置学术 AI</strong>
+                    <p data-ui-en="Use Chat, selection translation, bilingual PDF, and paper analysis immediately without manual keys.">对话、选文翻译、PDF 对照与文献解析即连即用，无需手工配置密钥。</p>
+                  </div>
+                </div>
+                <div class="jdx-conn-capability">
+                  <span class="jdx-conn-capability-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5"/><path d="m9.5 13.5 2.5-2.5 2.5 2.5"/></svg>
+                  </span>
+                  <div class="jdx-conn-capability-body">
+                    <strong data-ui-en="One-way literature sync">文献单向同步</strong>
+                    <p data-ui-en="Upload selected Zotero items and readable PDFs to a Jadense folder without changing your local library.">将 Zotero 选中条目与可读 PDF 同步至攻玉收藏夹，不改动本地文库。</p>
+                  </div>
+                </div>
+                <div class="jdx-conn-capability">
+                  <span class="jdx-conn-capability-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3 4 6.5v5.2c0 4.6 3.4 8.7 8 9.8 4.6-1.1 8-5.2 8-9.8V6.5Z"/><path d="m9 12.2 2 2 4-4.2"/></svg>
+                  </span>
+                  <div class="jdx-conn-capability-body">
+                    <strong data-ui-en="Local password storage">本机安全存储</strong>
+                    <p data-ui-en="One-time PKCE browser sign-in stores credentials only in Zotero's password manager and can be revoked anytime.">浏览器 PKCE 一次性授权，凭据仅存于 Zotero 密码管理器，可随时解绑。</p>
+                  </div>
                 </div>
               </div>
-              <div class="jdx-feature-model-row">
-                <div>
-                  <h3 data-ui-en="Connection management">连接管理</h3>
-                  <p data-ui-en="Disconnecting removes the saved token from this computer. Local conversations and documents are kept.">断开连接将清除本机保存的令牌，保留本地对话与文献。</p>
+
+              <div id="jadense-conn-snapshot" class="jdx-conn-snapshot" data-loading="false" hidden="hidden">
+                <div class="jdx-conn-metric">
+                  <span class="jdx-conn-metric-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9"/><path d="M14.8 9.8c0-1-1.2-1.8-2.8-1.8s-2.8.8-2.8 1.8 1.1 1.6 2.8 1.9 2.8.9 2.8 2-1.2 1.8-2.8 1.8-2.8-.8-2.8-1.8"/></svg>
+                    <span data-ui-en="Available points">可用积分</span>
+                  </span>
+                  <strong id="jadense-conn-metric-points" class="jdx-conn-metric-value">—</strong>
+                  <span id="jadense-conn-metric-points-note" class="jdx-conn-metric-note" data-ui-en="Personal points">个人积分</span>
                 </div>
-                <div class="jdx-manager-actions">
-                  <button id="jadense-manager-disconnect" type="button" class="jdx-manager-danger" data-ui-en="Disconnect">断开连接</button>
+                <div class="jdx-conn-metric">
+                  <span class="jdx-conn-metric-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/><path d="M3 9.5h18"/><path d="m9.5 15 1.8 1.8 3.5-3.6"/></svg>
+                    <span data-ui-en="Daily check-in">每日签到</span>
+                  </span>
+                  <strong id="jadense-conn-metric-checkin" class="jdx-conn-metric-value">—</strong>
+                  <span id="jadense-conn-metric-checkin-note" class="jdx-conn-metric-note">—</span>
+                </div>
+                <div class="jdx-conn-metric">
+                  <span class="jdx-conn-metric-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4"/><path d="M15 2v4"/><path d="M9 18v4"/><path d="M15 18v4"/><path d="M2 9h4"/><path d="M2 15h4"/><path d="M18 9h4"/><path d="M18 15h4"/></svg>
+                    <span data-ui-en="Jadense AI models">攻玉 AI 模型</span>
+                  </span>
+                  <strong id="jadense-conn-metric-models" class="jdx-conn-metric-value">—</strong>
+                  <span id="jadense-conn-metric-models-note" class="jdx-conn-metric-note">—</span>
+                </div>
+                <div class="jdx-conn-metric">
+                  <span class="jdx-conn-metric-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                    <span data-ui-en="Default sync folder">默认同步收藏夹</span>
+                  </span>
+                  <strong id="jadense-conn-metric-folder" class="jdx-conn-metric-value">—</strong>
+                  <span id="jadense-conn-metric-folder-note" class="jdx-conn-metric-note">—</span>
+                </div>
+              </div>
+
+              <div id="jadense-conn-rows" class="jdx-conn-rows" hidden="hidden">
+                <div id="jadense-conn-row-web" class="jdx-conn-row">
+                  <div class="jdx-conn-row-lead">
+                    <span class="jdx-conn-row-icon" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a13 13 0 0 1 0 18"/><path d="M12 3a13 13 0 0 0 0 18"/></svg>
+                    </span>
+                    <div class="jdx-conn-row-copy">
+                      <h4 data-ui-en="Account and sync shortcuts">账号与同步快捷入口</h4>
+                      <p data-ui-en="Check in for daily points, manage subscription and billing in browser, or sync Zotero items.">在浏览器完成每日签到与订阅管理，或直接前往工作台同步文献。</p>
+                    </div>
+                  </div>
+                  <div class="jdx-manager-actions jdx-conn-row-actions">
+                    <button id="jadense-conn-open-checkin" type="button" class="jdx-conn-secondary-btn">
+                      <span data-ui-en="Check-in">每日签到</span>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+                    </button>
+                    <button id="jadense-conn-open-billing" type="button" class="jdx-conn-secondary-btn">
+                      <span data-ui-en="Subscription &amp; usage">订阅与用量</span>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+                    </button>
+                    <button id="jadense-conn-open-sync" type="button" class="jdx-conn-secondary-btn">
+                      <span data-ui-en="Literature sync">文献同步</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="jadense-conn-row-devices" class="jdx-conn-row">
+                  <div class="jdx-conn-row-lead">
+                    <span class="jdx-conn-row-icon" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+                    </span>
+                    <div class="jdx-conn-row-copy">
+                      <h4 data-ui-en="Connected devices">已连接的设备</h4>
+                      <p data-ui-en="Review all devices linked to your Jadense account and revoke access on the website.">在攻玉网站查看全部已授权设备，并可随时远程断开。</p>
+                    </div>
+                  </div>
+                  <div class="jdx-manager-actions jdx-conn-row-actions">
+                    <button id="jadense-manager-open-integrations" type="button" class="jdx-conn-secondary-btn">
+                      <span data-ui-en="Manage devices">管理设备</span>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="jadense-conn-row-disconnect" class="jdx-conn-row jdx-conn-row-danger">
+                  <div class="jdx-conn-row-lead">
+                    <span class="jdx-conn-row-icon" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                    </span>
+                    <div class="jdx-conn-row-copy">
+                      <h4 data-ui-en="Connection management">连接管理</h4>
+                      <p data-ui-en="Disconnecting removes the saved credential from this computer. Local conversations and documents are kept.">断开连接将清除本机保存的凭据，保留本地对话与文献记录。</p>
+                    </div>
+                  </div>
+                  <div class="jdx-manager-actions jdx-conn-row-actions">
+                    <button id="jadense-manager-disconnect" type="button" class="jdx-manager-danger">
+                      <span data-ui-en="Disconnect">断开连接</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </section>

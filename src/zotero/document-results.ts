@@ -1,3 +1,4 @@
+import { analysisHistoryStore } from './analysis-history-store'
 import { analysisRuntime } from './analysis-runtime'
 import { lifecycleTrace } from './lifecycle-diagnostics'
 import { renderDocumentIssueActions } from './document-notices'
@@ -212,7 +213,11 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
     } while (dirty && !disposed) } catch (error) { readFailed(error) } finally { refreshing = false }
   }
   versions.onChange(value => { selected = value; requestedRecordID = value; void refresh() })
-  if (mode === 'analysis') cleanups.push(analysisRuntime(host).subscribe(() => { void refresh() }))
+  if (mode === 'analysis') {
+    const history = analysisHistoryStore(host)
+    cleanups.push(analysisRuntime(host).subscribe(() => { void refresh() }), history.subscribe(() => { void refresh() }))
+    void history.ready.then(() => { if (!disposed) void refresh() })
+  }
   cleanups.push(jobs.subscribe(() => { void refresh() }))
   for (const key of [TRANSLATION_HISTORY_PREF_KEY, PAPER_ANALYSIS_HISTORY_PREF_KEY]) {
     try { const id = host.Prefs?.registerObserver?.(key, () => { void refresh() }); if (id !== undefined) cleanups.push(() => host.Prefs?.unregisterObserver?.(id)) } catch { /* 切换视图仍会读取。 */ }

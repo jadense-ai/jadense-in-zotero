@@ -1,4 +1,5 @@
 import { authorizeJadenseAccount, cancelJadenseAuthorization } from "./zotero/account-authorization"
+import { temporaryAccountCapability } from "./chat/temporary-account"
 import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
 import { migrateTranslationConfiguration } from './zotero/translation-config-migration'
@@ -8,6 +9,7 @@ import { selectedClassificationIDs } from './zotero/classification'
 import { openClassificationWindow, closeClassificationWindow } from './zotero/classification-window'
 declare const __JADENSE_BUILD_ID__: string
 import { saveDiagnosticExport } from './zotero/diagnostics-panel'
+import { analysisHistoryStore, stopAnalysisHistoryStore } from './zotero/analysis-history-store'
 import { analysisRuntime, stopAnalysisRuntime } from './zotero/analysis-runtime'
 import { diagnostics, stopDiagnostics } from "@/zotero/diagnostics"
 import { installedPluginVersion } from "@/zotero/manager-help"
@@ -242,6 +244,24 @@ function warmFavoriteFoldersCache() {
   }
 }
 
+// 启动后静默预热临时对话能力探针，复用宿主共享缓存；离线或失败静默忽略，不阻塞启动。
+function warmTemporaryCapability() {
+  try {
+    const connection = readConnection(Zotero)
+    if (!connection.token) return
+    const win = mainWindow()
+    const fetchImpl = win?.fetch?.bind(win)
+    void Promise.resolve(temporaryAccountCapability({
+      baseUrl: connection.baseUrl,
+      token: connection.token,
+      host: Zotero,
+      fetchImpl,
+    })).catch(() => undefined)
+  } catch {
+    // 预热失败静默忽略，不阻塞启动状态。
+  }
+}
+
 function openManager(section: ManagerSection = "chat", action?: ReaderAction) {
   const win = mainWindow()
   if (!win) {
@@ -383,6 +403,9 @@ async function startup(data: BootstrapData = {}) {
   })
   await step('chat_runtime', () => { chatRuntime(Zotero) })
   await step('analysis_runtime', () => {
+    void analysisHistoryStore(Zotero).ready.catch(error => {
+      if (active()) { const failure = lifecycleTrace(Zotero, 'initialization', 'analysis_history'); failure.fail(error, 'analysis_history_failed'); failure.end('error') }
+    })
     // 恢复以前明确运行的任务；异步磁盘/网络恢复不阻塞 Reader 注册。
     void analysisRuntime(Zotero).restore().catch(error => {
       if (active()) { const failure = lifecycleTrace(Zotero, 'initialization', 'analysis_restore'); failure.fail(error, 'analysis_restore_failed'); failure.end('error') }
@@ -422,6 +445,7 @@ async function startup(data: BootstrapData = {}) {
   await step('smoke', async () => { await probeLocalizationForSmoke(); if (active()) openManagerForSmoke() })
   if (!active()) { trace.end('cancelled'); return }
   warmFavoriteFoldersCache()
+  warmTemporaryCapability()
   await step('optional', () => startOptionalFeatures(Zotero))
   trace.event(degraded ? 'startup_degraded' : 'startup_complete'); trace.end(degraded ? 'error' : 'success')
   log(degraded ? 'startup_degraded' : 'startup_complete'); log('started')
@@ -433,7 +457,7 @@ async function shutdown() {
   const cleanups: Array<[string, () => unknown]> = [
     ['authorization', () => cancelJadenseAuthorization(Zotero)],
     ['optional', () => stopOptionalFeatures(Zotero)],
-    ['analysis', () => stopAnalysisRuntime(Zotero)], ['chat', () => stopChatRuntime(Zotero)], ['documents', () => stopDocumentJobs(Zotero)],
+    ['analysis', () => stopAnalysisRuntime(Zotero)], ['analysis_history', () => stopAnalysisHistoryStore(Zotero)], ['chat', () => stopChatRuntime(Zotero)], ['documents', () => stopDocumentJobs(Zotero)],
     ['pdf', () => stopPDFTranslationJobs(Zotero)],
     ['figures', () => { const remove = unregisterReaderFigureTools; unregisterReaderFigureTools = null; remove?.() }],
     ['reader', () => { const remove = unregisterReaderTools; unregisterReaderTools = null; remove?.() }],

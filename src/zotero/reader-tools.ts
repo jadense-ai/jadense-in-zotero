@@ -239,6 +239,13 @@ export type SavedAnalysisAnnotations = { created: number; skipped: number; faile
 
 const AI_TAG = "Jadense AI"
 const writes = new WeakMap<ZoteroReaderHost, Map<number, Promise<SavedAnalysisAnnotations>>>()
+const sentenceSegmenter = new Intl.Segmenter(undefined, { granularity: "sentence" })
+const EXTRACTION_YIELD_BUDGET_MS = 12
+const EXTRACTION_YIELD_MAX_PAGES = 2
+const ANNOTATION_CHECKPOINT_BATCH_SIZE = 8
+const ANNOTATION_YIELD_EVERY = 5
+
+const STANDALONE_HEADING_PATTERN = /^(?:(?:chapter|section|part)\s+\w+[:.\s-]*|(?:[ivxlcdm]+|\d+(?:\.\d+){0,3})[.)\s]+\S+|第[一二三四五六七八九十百\d]+[章节部分篇][\s：:、.]*\S*|abstract|introduction|background|related\s+work|literature\s+review|preliminaries|materials?\s+and\s+methods?|methodology|methods?|experimental\s+(?:setup|design|results?)|experiments?|results?(?:\s+and\s+discussion)?|discussion|conclusions?|limitations?|future\s+work|acknowledg(?:e)?ments?|references|bibliography|works\s+cited|literature\s+cited|appendix(?:\s+[a-z\d]{1,4}(?:\b.*)?|\s*[:.-]\s*.*)?|appendices(?:\s*[:.-]\s*.*|\s+\S.*)?|supplementary(?:\s+(?:materials?|information|notes?|data|appendix|appendices|text|figures?|tables?|methods?|results?|proofs?))?(?:\b.*)?|supporting\s+information(?:\b.*)?|摘要|引言|绪论|研究背景|相关工作|文献综述|材料与方法|研究方法|实验设计|实验结果|结果与讨论|研究结论|结论与展望|局限性|未来工作|参考文献|引用文献|致谢|鸣谢|附录(?:\s*[a-zA-Z\d一二三四五六七八九十]+)?.*)$/iu
 
 function abortIfNeeded(signal?: AbortSignal) {
   if (signal?.aborted) {
@@ -246,6 +253,28 @@ function abortIfNeeded(signal?: AbortSignal) {
     error.name = "AbortError"
     throw error
   }
+}
+
+/** 主动让出主线程宏任务，保持长文献提取与大批量写批注期间 Zotero 滚动与交互流畅。 */
+async function yieldToMainThread(signal?: AbortSignal): Promise<void> {
+  abortIfNeeded(signal)
+  await new Promise<void>((resolve, reject) => {
+    let onAbort: (() => void) | undefined
+    const timer = setTimeout(() => {
+      if (onAbort) signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, 0)
+    if (signal) {
+      onAbort = () => {
+        clearTimeout(timer)
+        const error = new Error(uiText("已停止文献解析。", "Literature analysis stopped."))
+        error.name = "AbortError"
+        reject(error)
+      }
+      signal.addEventListener("abort", onAbort, { once: true })
+    }
+  })
+  abortIfNeeded(signal)
 }
 
 /** 等待 Zotero 自身的加载 Promise，同时允许用户立即停止。 */
@@ -306,14 +335,38 @@ function rangeRects(chars: PdfChar[], first: number, last: number): Rect[] {
   return rects
 }
 
+function charEffectiveFontSize(char: PdfChar): number | undefined {
+  if (typeof char.fontSize === "number" && Number.isFinite(char.fontSize) && char.fontSize > 0) return char.fontSize
+  const rect = validRect(char.inlineRect) ? char.inlineRect : char.rect
+  return validRect(rect) ? rect[3] - rect[1] : undefined
+}
+
+function isLikelyAcademicHeading(content: string, segmentFontSize?: number, pageBodyFontSize?: number): boolean {
+  if (content.length < 2 || content.length > 140 || !/\p{L}/u.test(content)) return false
+  if (/[.!?;,。！？；，]$/u.test(content)) return false
+  if (STANDALONE_HEADING_PATTERN.test(content)) return true
+  return Boolean(
+    segmentFontSize !== undefined
+    && pageBodyFontSize !== undefined
+    && pageBodyFontSize > 0
+    && content.length <= 96
+    && segmentFontSize >= pageBodyFontSize * 1.14,
+  )
+}
+
 /** 保留多字节字形、连字和换行空格到 PDF chars 的对应关系，再按原句切分。 */
 function pagePassages(page: PdfPage, pageIndex: number, pageLabel: string): PdfAnalysisPassage[] {
   const chars = page.chars
   const offsets: number[] = []
+  const pageFontSizes: number[] = []
   let text = ""
   for (let index = 0; index < chars.length; index++) {
     const char = chars[index]
     if (char.ignorable || typeof char.c !== "string") continue
+    if (char.c.trim()) {
+      const size = charEffectiveFontSize(char)
+      if (size !== undefined) pageFontSizes.push(size)
+    }
     text += char.c
     for (let offset = 0; offset < char.c.length; offset++) offsets.push(index)
     if (char.spaceAfter || char.lineBreakAfter || char.paragraphBreakAfter) {
@@ -321,18 +374,38 @@ function pagePassages(page: PdfPage, pageIndex: number, pageLabel: string): PdfA
       offsets.push(index)
     }
   }
-  const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" })
+  const pageBodyFontSize = percentile(pageFontSizes, 0.5)
   const passages: PdfAnalysisPassage[] = []
-  for (const segment of segmenter.segment(text)) {
+  let pendingShortHeading: string | undefined
+  for (const segment of sentenceSegmenter.segment(text)) {
     const content = segment.segment.trim()
+    if (!content || content.length > 2000 || !/\p{L}/u.test(content)) continue
+    if (content.length < 10) {
+      if (STANDALONE_HEADING_PATTERN.test(content) && !/[.!?;,。！？；，]$/u.test(content)) {
+        pendingShortHeading = content
+      }
+      continue
+    }
     // ponytail: 只标注 10–2000 字符的完整句子；公式/无标点长段留给人工阅读，勿伪造句界。
-    if (content.length < 10 || content.length > 2000 || !/\p{L}/u.test(content)) continue
     const start = segment.index + segment.segment.indexOf(content)
     const first = offsets[start]
     const last = offsets[start + content.length - 1]
     if (first === undefined || last === undefined) continue
     const rects = rangeRects(chars, first, last)
     if (!rects.length) continue
+    const segmentSizes: number[] = []
+    for (let charIdx = first; charIdx <= last; charIdx++) {
+      const c = chars[charIdx]
+      if (!c?.ignorable && c?.c?.trim()) {
+        const size = charEffectiveFontSize(c)
+        if (size !== undefined) segmentSizes.push(size)
+      }
+    }
+    const segmentFontSize = percentile(segmentSizes, 0.5)
+    const ownHeading = isLikelyAcademicHeading(content, segmentFontSize, pageBodyFontSize)
+    const heading = ownHeading || Boolean(pendingShortHeading)
+    const sectionTitle = pendingShortHeading ?? (ownHeading ? content : undefined)
+    pendingShortHeading = undefined
     const height = page.viewBox ? page.viewBox[3] - page.viewBox[1] : 0
     const top = Math.max(0, Math.floor(height - Math.max(...rects.map((rect) => rect[3]))))
     passages.push({
@@ -340,6 +413,8 @@ function pagePassages(page: PdfPage, pageIndex: number, pageLabel: string): PdfA
       text: content,
       pageIndex,
       pageLabel,
+      ...(heading ? { heading: true } : {}),
+      ...(sectionTitle ? { sectionTitle } : {}),
       position: { pageIndex, rects },
       sortIndex: [String(pageIndex).padStart(5, "0"), String(first).padStart(6, "0"), String(top).padStart(5, "0")].join("|"),
     })
@@ -446,7 +521,11 @@ export async function readPdfForAnalysis(
   const pageNumbers: number[] = []
   const emptyPages: number[] = []
   const candidates: PdfAnalysisPassage[] = []
-  for (const pageIndex of pageIndexes) {
+  const nowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now())
+  let lastYieldAt = nowMs()
+  let pagesSinceYield = 0
+  for (let i = 0; i < pageIndexes.length; i++) {
+    const pageIndex = pageIndexes[i]
     abortIfNeeded(signal)
     try {
       // 传入 primitive，让阅读器自己构造 worker 参数；跨 Gecko compartment 传对象会 DataCloneError。
@@ -463,6 +542,12 @@ export async function readPdfForAnalysis(
       warnings.push(uiText(`第 ${pageIndex + 1} 页的文字坐标读取失败，未纳入解析。`, `Text coordinates on page ${pageIndex + 1} could not be read; the page was omitted from analysis.`))
     }
     try { onProgress?.({ pagesRead: pageNumbers.length, totalPages: pdf.numPages }) } catch { /* 进度展示不得阻止正文解析。 */ }
+    pagesSinceYield++
+    if (i < pageIndexes.length - 1 && (pagesSinceYield >= EXTRACTION_YIELD_MAX_PAGES || nowMs() - lastYieldAt >= EXTRACTION_YIELD_BUDGET_MS)) {
+      pagesSinceYield = 0
+      await yieldToMainThread(signal)
+      lastYieldAt = nowMs()
+    }
   }
   abortIfNeeded(signal)
   if (!candidates.length) {
@@ -542,12 +627,12 @@ export async function validateAnalysisSource(zotero: ZoteroReaderHost, snapshot:
 }
 
 export type AnalysisAnnotationLedger = Record<string, { key: string; status: 'pending' | 'saved' }>
-/** 只新增本地原句对应的高亮；同一附件串行化，持久 key 围栏允许安全补写。 */
+/** 只新增本地原句对应的高亮；同一附件串行化，8 条一批持久 key 预登记围栏允许安全补写且大幅降低 I/O。 */
 export async function saveAnalysisAnnotations(
   zotero: ZoteroReaderHost,
   snapshot: PdfAnalysisSnapshot,
   annotations: ReadonlyArray<Pick<PaperAnalysisAnnotation, "passageId" | "category" | "comment">>,
-  options: { signal?: AbortSignal; ledger?: AnalysisAnnotationLedger; checkpoint?: () => Promise<void> } = {},
+  options: { signal?: AbortSignal; ledger?: AnalysisAnnotationLedger; checkpoint?: () => Promise<void>; onProgress?: (completed: number, total: number) => void } = {},
 ): Promise<SavedAnalysisAnnotations> {
   abortIfNeeded(options.signal)
   let locks = writes.get(zotero)
@@ -563,85 +648,176 @@ export async function saveAnalysisAnnotations(
     if (!attachment.getAnnotations) throw new Error(uiText("无法读取现有批注，已暂停写入以避免重复。", "Existing annotations could not be read. Saving paused to avoid duplicates."))
     const existing = existingIdentities(attachment.getAnnotations())
     const passages = new Map(snapshot.passages.map((passage) => [passage.id, passage]))
-    const result: SavedAnalysisAnnotations = { created: 0, skipped: 0, failed: 0, unprocessed: annotations.length, warnings: [] }
+    const total = annotations.length
+    const result: SavedAnalysisAnnotations = { created: 0, skipped: 0, failed: 0, unprocessed: total, warnings: [] }
     let invalid = 0
-    for (const suggestion of annotations) {
-      if (options.signal?.aborted) { result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained.")); break }
-      const passage = passages.get(suggestion?.passageId)
-      const comment = typeof suggestion?.comment === "string" ? suggestion.comment.trim() : ""
-      const category = ANALYSIS_CATEGORIES.find((entry) => entry.id === suggestion?.category)
-        ?? ANALYSIS_CATEGORIES.find((entry) => entry.id === "additional")!
-      if (!passage || !comment || typeof passage.text !== "string" || !passage.text.trim()
-        || !Number.isInteger(passage.pageIndex) || passage.pageIndex < 0
-        || !Array.isArray(passage.position?.rects) || !passage.position.rects.length
-        || passage.position.pageIndex !== passage.pageIndex || !passage.position.rects.every(validRect)) {
-        invalid++
-        result.skipped++
-        result.unprocessed--
-        continue
-      }
-      const identity = annotationIdentity(passage.text, passage.pageIndex, category.id)
-      if (existing.has(identity)) { result.skipped++; result.unprocessed--; continue }
-      let key: string
-      try {
-        const pending = options.ledger?.[identity]
-        key = pending?.key ?? zotero.DataObjectUtilities.generateKey()
-        // saveFromJSON 会按库内 key 更新旧条目；碰撞或无法核对时不写入，不能覆盖任何旧内容。
-        const found = await zotero.Items.getByLibraryAndKey(snapshot.libraryID, key) as AnnotationItem | undefined
-        if (found) {
-          if (pending && found.parentItemID === snapshot.itemID && existingIdentities([found]).has(identity)) {
-            pending.status = 'saved'; await options.checkpoint?.()
-            existing.add(identity); result.skipped++; result.unprocessed--; continue
-          }
+    let cursor = 0
+    let stopped = false
+    let writtenSinceYield = 0
+    const reportAnnotationProgress = () => {
+      try { options.onProgress?.(total - result.unprocessed, total) } catch { /* 进度心跳回调异常不影响原生批注写入。 */ }
+    }
+    type ValidCandidate = {
+      passage: PdfAnalysisPassage
+      comment: string
+      category: typeof ANALYSIS_CATEGORIES[number]
+      identity: string
+    }
+    type VerifiedWrite = ValidCandidate & { key: string }
+
+    while (cursor < annotations.length && !stopped) {
+      const batch: ValidCandidate[] = []
+      const batchIdentities = new Set<string>()
+      while (cursor < annotations.length && batch.length < ANNOTATION_CHECKPOINT_BATCH_SIZE) {
+        if (options.signal?.aborted) {
+          result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained."))
+          stopped = true
+          break
+        }
+        const suggestion = annotations[cursor++]
+        const passage = passages.get(suggestion?.passageId)
+        const comment = typeof suggestion?.comment === "string" ? suggestion.comment.trim() : ""
+        const category = ANALYSIS_CATEGORIES.find((entry) => entry.id === suggestion?.category)
+          ?? ANALYSIS_CATEGORIES.find((entry) => entry.id === "additional")!
+        if (!passage || !comment || typeof passage.text !== "string" || !passage.text.trim()
+          || !Number.isInteger(passage.pageIndex) || passage.pageIndex < 0
+          || !Array.isArray(passage.position?.rects) || !passage.position.rects.length
+          || passage.position.pageIndex !== passage.pageIndex || !passage.position.rects.every(validRect)) {
+          invalid++
           result.skipped++
           result.unprocessed--
-          result.issueCode = 'ANALYSIS_ANNOTATION_CONFLICT'
-          result.warnings.push(uiText("批注标识发生冲突，已跳过该条，请重试。", "An annotation identifier conflicted. This annotation was skipped; please try again."))
+          reportAnnotationProgress()
           continue
         }
-        if (options.ledger && !pending) {
-          options.ledger[identity] = { key, status: 'pending' }
-          // 新 key 必须在副作用前确认落盘；失败不执行 saveFromJSON。
-          await options.checkpoint?.()
+        const identity = annotationIdentity(passage.text, passage.pageIndex, category.id)
+        if (existing.has(identity) || batchIdentities.has(identity)) {
+          result.skipped++
+          result.unprocessed--
+          reportAnnotationProgress()
+          continue
         }
-      } catch {
-        result.failed++
-        result.unprocessed--
-        result.warnings.push(uiText(`第 ${passage.pageIndex + 1} 页的「${category.label}」批注未能核对新标识，未开始写入；其余批注继续保存。`, `The new identifier for a “${category.id}” annotation on page ${passage.pageIndex + 1} could not be verified. It was not saved; other annotations continue.`))
-        continue
+        batchIdentities.add(identity)
+        batch.push({ passage, comment, category, identity })
       }
-      // 异步标识核对后再验证附件，避免期间更换文件或文库权限后仍使用旧坐标。
-      let current: PdfItem
-      try { current = await checkWritable(zotero, snapshot) } catch (error) {
-        result.issueCode = (error as { code?: string }).code
-        result.warnings.push(error instanceof Error ? error.message : uiText("附件状态改变，已停止写入。", "The attachment changed. Saving stopped."))
-        break
+      if (!batch.length) break
+
+      // 第一步：为本批（最多 8 条）预生成并校验 Zotero key，统一写入一次轻量 pending 检查点围栏。
+      const readyToWrite: VerifiedWrite[] = []
+      let ledgerDirty = false
+      for (const candidate of batch) {
+        try {
+          const pending = options.ledger?.[candidate.identity]
+          const key = pending?.key ?? zotero.DataObjectUtilities.generateKey()
+          // saveFromJSON 会按库内 key 更新旧条目；碰撞或无法核对时不写入，不能覆盖任何旧内容。
+          const found = await zotero.Items.getByLibraryAndKey(snapshot.libraryID, key) as AnnotationItem | undefined
+          if (found) {
+            if (pending && found.parentItemID === snapshot.itemID && existingIdentities([found]).has(candidate.identity)) {
+              if (pending.status !== "saved") {
+                pending.status = "saved"
+                ledgerDirty = true
+              }
+              existing.add(candidate.identity)
+              result.skipped++
+              result.unprocessed--
+              reportAnnotationProgress()
+              continue
+            }
+            result.skipped++
+            result.unprocessed--
+            result.issueCode = "ANALYSIS_ANNOTATION_CONFLICT"
+            result.warnings.push(uiText("批注标识发生冲突，已跳过该条，请重试。", "An annotation identifier conflicted. This annotation was skipped; please try again."))
+            reportAnnotationProgress()
+            continue
+          }
+          if (options.ledger) {
+            if (!pending) options.ledger[candidate.identity] = { key, status: "pending" }
+            ledgerDirty = true
+          }
+          readyToWrite.push({ ...candidate, key })
+        } catch {
+          result.failed++
+          result.unprocessed--
+          result.warnings.push(uiText(`第 ${candidate.passage.pageIndex + 1} 页的「${candidate.category.label}」批注未能核对新标识，未开始写入；其余批注继续保存。`, `The new identifier for a “${candidate.category.id}” annotation on page ${candidate.passage.pageIndex + 1} could not be verified. It was not saved; other annotations continue.`))
+          reportAnnotationProgress()
+        }
       }
-      if (options.signal?.aborted) { result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained.")); break }
+
+      if (ledgerDirty && options.checkpoint) {
+        try {
+          // 新 key 必须在副作用前确认落盘；失败不执行任何 saveFromJSON。
+          await options.checkpoint()
+        } catch {
+          for (const item of readyToWrite) {
+            result.failed++
+            result.unprocessed--
+            result.warnings.push(uiText(`第 ${item.passage.pageIndex + 1} 页的「${item.category.label}」批注未能核对新标识，未开始写入；其余批注继续保存。`, `The new identifier for a “${item.category.id}” annotation on page ${item.passage.pageIndex + 1} could not be verified. It was not saved; other annotations continue.`))
+            reportAnnotationProgress()
+          }
+          continue
+        }
+      }
+
+      // 第二步：逐条写入原生批注，逐条上报进度心跳，每 5 条让出主线程，本批结束统一落盘 saved 状态。
+      let savedDirty = false
       try {
-        // 已发起保存的同一原句/分类在本轮不重试：抛错也可能已经持久化，不能盲目新增副本。
-        existing.add(identity)
-        await zotero.Annotations.saveFromJSON(current, {
-          key,
-          type: "highlight",
-          text: passage.text,
-          comment: escapeComment(`【${category.label}】\n${comment}`),
-          color: category.color,
-          pageLabel: passage.pageLabel || String(passage.pageIndex + 1),
-          sortIndex: passage.sortIndex,
-          position: { pageIndex: passage.pageIndex, rects: passage.position.rects.map((rect) => [...rect]) },
-          tags: [{ name: `${AI_TAG}/${category.id}` }, { name: category.label }],
-        })
-        result.created++
-        if (options.ledger?.[identity]) {
-          options.ledger[identity].status = 'saved'
-          await options.checkpoint?.()
+        for (let i = 0; i < readyToWrite.length; i++) {
+          const item = readyToWrite[i]
+          // 异步标识核对后再验证附件，避免期间更换文件或文库权限后仍使用旧坐标。
+          let current: PdfItem
+          try { current = await checkWritable(zotero, snapshot) } catch (error) {
+            result.issueCode = (error as { code?: string }).code
+            result.warnings.push(error instanceof Error ? error.message : uiText("附件状态改变，已停止写入。", "The attachment changed. Saving stopped."))
+            stopped = true
+            break
+          }
+          if (options.signal?.aborted) {
+            result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained."))
+            stopped = true
+            break
+          }
+          try {
+            // 已发起保存的同一原句/分类在本轮不重试：抛错也可能已经持久化，不能盲目新增副本。
+            existing.add(item.identity)
+            await zotero.Annotations.saveFromJSON(current, {
+              key: item.key,
+              type: "highlight",
+              text: item.passage.text,
+              comment: escapeComment(`【${item.category.label}】\n${item.comment}`),
+              color: item.category.color,
+              pageLabel: item.passage.pageLabel || String(item.passage.pageIndex + 1),
+              sortIndex: item.passage.sortIndex,
+              position: { pageIndex: item.passage.pageIndex, rects: item.passage.position.rects.map((rect) => [...rect]) },
+              tags: [{ name: `${AI_TAG}/${item.category.id}` }, { name: item.category.label }],
+            })
+            result.created++
+            if (options.ledger?.[item.identity]) {
+              options.ledger[item.identity].status = "saved"
+              savedDirty = true
+            }
+          } catch {
+            result.failed++
+            result.warnings.push(uiText(`第 ${item.passage.pageIndex + 1} 页的「${item.category.label}」批注未确认保存；请先检查 PDF 中的批注再重试。`, `A “${item.category.id}” annotation on page ${item.passage.pageIndex + 1} could not be confirmed as saved. Check the PDF annotations before retrying.`))
+          }
+          result.unprocessed--
+          writtenSinceYield++
+          reportAnnotationProgress()
+          const moreRemaining = i < readyToWrite.length - 1 || cursor < annotations.length
+          if (moreRemaining && writtenSinceYield >= ANNOTATION_YIELD_EVERY) {
+            writtenSinceYield = 0
+            try {
+              await yieldToMainThread(options.signal)
+            } catch {
+              result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained."))
+              stopped = true
+              break
+            }
+          }
         }
-      } catch {
-        result.failed++
-        result.warnings.push(uiText(`第 ${passage.pageIndex + 1} 页的「${category.label}」批注未确认保存；请先检查 PDF 中的批注再重试。`, `A “${category.id}” annotation on page ${passage.pageIndex + 1} could not be confirmed as saved. Check the PDF annotations before retrying.`))
+      } finally {
+        if (savedDirty && options.checkpoint) {
+          try { await options.checkpoint() } catch { /* 若最终状态刷盘失败，已落盘的 pending key 仍可在下次恢复时通过 getByLibraryAndKey 安全对账去重。 */ }
+        }
       }
-      result.unprocessed--
     }
     if (invalid) result.warnings.push(uiText(`${invalid} 条建议缺少有效笔记或本地原句坐标，已跳过；其余正确批注予以保留。`, `${invalid} suggestions lacked valid notes or local passage coordinates and were skipped. Other valid annotations are retained.`))
     if (result.unprocessed) result.warnings.push(uiText(`另有 ${result.unprocessed} 条建议尚未处理，没有为它们确认新增批注。`, `${result.unprocessed} additional suggestions remain unprocessed; no new annotations were confirmed for them.`))

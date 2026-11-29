@@ -1,14 +1,18 @@
 # Third-party notices
 
-## Literature source icons
+## Project and historical licenses
 
-The full distribution includes local source-identification icons for arXiv,
-Crossref, OpenAlex, PubMed, Europe PMC, HAL, DataCite, NASA NTRS, PLOS, DOAJ,
-bioRxiv, and medRxiv. Their PNG favicon snapshots were obtained from Google's
-favicon service for the corresponding official domains. The INSPIRE SVG is
-from [Simple Icons](https://simpleicons.org/icons/inspire), whose icon data is
-released under CC0. Brand names and marks remain with their respective owners.
-These icons identify search sources only and do not imply endorsement.
+From the 0.6.22 source candidate, Jadense contributors license their client code and documentation under Apache-2.0. Copyright (c) 2026 Jadense contributors. Releases through v0.4.3 retain their MIT grants. Versions v0.4.4 through v0.6.21 carry the Jadense Non-Commercial License 1.0. Consult the LICENSE at each tag. Trademarks identify their respective owners.
+
+## Frontier Radar data and source icons
+
+The 36 offline demo records include bibliographic metadata (including abstracts) from the [arXiv API](https://info.arxiv.org/help/api/), used under the [arXiv metadata CC0 dedication](https://info.arxiv.org/help/license/index.html#metadata-license). Each record links to its versioned source. Paper PDFs are retrieved only on request and carry the authors' chosen licenses. The precomputed demo reviews are Jadense material.
+
+Twelve source symbols are original Jadense illustrations under Apache-2.0. The INSPIRE SVG is from Simple Icons (CC0). Source names, model-provider marks and the Jadense brand identify their respective owners.
+
+## Local OCR and PDF resources
+
+OCR adapters and installers are available in `content/ocr/`. See `content/ocr/licenses/NOTICE.md` for RapidOCR, Docling weights and the Apache-2.0/CDLA-Permissive-2.0 texts. The optional offline engine bundles carry their upstream dependencies and notices. PDF.js distributes Adobe character maps and Foxit and Liberation standard fonts with their own notices under `content/pdfjs/cmaps/` and `content/pdfjs/standard_fonts/` in the XPI.
 
 ## Lucide SVG paths 0.562.0
 
@@ -63,7 +67,7 @@ SOFTWARE.
 The separately installed PDF layout engine is BabelDOC 0.6.4 (AGPL-3.0),
 https://github.com/funstory-ai/BabelDOC. Its dependencies are pinned in
 `content/pdf-translation/uv.lock` and retain their upstream licenses (including
-PyMuPDF). The Python adapter `content/pdf-translation/worker.py` is provided as
+PyMuPDF). The Python adapters `worker.py`, `batch_adapter.py` and `progressive_pipeline.py` in `content/pdf-translation/` are provided as
 source under AGPL-3.0-or-later; the complete license is in that directory's
 `LICENSE`, overriding the root license for that adapter. BabelDOC's engine,
 models and fonts are downloaded during explicit setup, not bundled in the XPI.

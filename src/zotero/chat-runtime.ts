@@ -234,7 +234,7 @@ export class ChatRuntime {
       const connection = readConnection(this.host)
       const hasDocuments = !prepared.isolated && requestSession.sources.some(source => source.contentType === 'application/pdf')
       const client = ai.route === 'byok' ? new ReliableByokChatClient({ config: hasDocuments ? { ...ai.config!, maxOutputTokens: capacity.output } : ai.config!, fetchImpl: this.fetchImpl })
-        : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: ai.selection.route === 'jadense' ? ai.selection.selection : undefined, fetchImpl: this.fetchImpl })
+        : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: ai.selection.route === 'jadense' ? ai.selection.selection : undefined, fetchImpl: this.fetchImpl, host: this.host })
       const intermediateClient = ai.route === 'byok' ? new ReliableByokChatClient({ config: { ...ai.config!, maxOutputTokens: Math.min(768, capacity.output) }, fetchImpl: this.fetchImpl }) : client
       const request = await interruptible(prepareDocumentRequest({ host: this.host, feature, signal,
         capacity,

@@ -1,5 +1,6 @@
 import { checkJadenseCredential } from "./account-authorization"
-import { disconnectWithStatus, renderAccountButton, wireAccountButton } from "./ui/account-connection"
+import { createJadenseBrandIcon } from "./jadense-brand"
+import { disconnectWithStatus, renderAccountButton, resolveConnectionViewState, wireAccountButton } from "./ui/account-connection"
 import { createModelSelect } from './ui/model-select'
 import { createByokThinkingEditor, type ByokThinkingEditor } from './ui/byok-thinking-editor'
 import { createChevron } from './ui/chevron'
@@ -644,7 +645,16 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   }
   own(() => modelObservers.forEach(id => Zotero.Prefs?.unregisterObserver?.(id)))
   renderHelpSteps(elements, strings)
-  renderAccountButton(elements.authorize, Zotero)
+  const prefBrandSlot = document.getElementById("jadense-in-zotero-brand-slot")
+  if (prefBrandSlot && prefBrandSlot.childElementCount === 0) {
+    prefBrandSlot.append(createJadenseBrandIcon(document, { size: 22 }))
+  }
+  const syncPrefConnectionControls = () => {
+    renderAccountButton(elements.authorize, Zotero, { primaryClass: "jdx-pref-primary" })
+    const view = resolveConnectionViewState(Zotero)
+    elements.disconnect.disabled = !view.hasStoredConnection
+  }
+  syncPrefConnectionControls()
   void refreshFeatureModelCatalog(elements)
   renderByokConfig(elements, strings)
   elements.includePdf.checked = readCollectionUploadIncludePdfDefault(Zotero)
@@ -675,11 +685,15 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
 
   wireAccountButton(elements.authorize, Zotero, (message, kind) => setStatus(elements.status, message, kind), () => {
     renderConnectionStatus(elements, strings, "connected")
+    syncPrefConnectionControls()
     void refreshFolders(elements, strings)
     void refreshFeatureModelCatalog(elements)
+  }, {
+    primaryClass: "jdx-pref-primary",
+    onStateChange: syncPrefConnectionControls,
   })
   const connectionObserver = Zotero.Prefs?.registerObserver?.("extensions.jadenseInZotero.token", () => {
-    renderAccountButton(elements.authorize, Zotero)
+    syncPrefConnectionControls()
     renderConnectionStatus(elements, strings, readConnection(Zotero).token ? "connected" : "unconfigured")
     void refreshFolders(elements, strings)
     void refreshFeatureModelCatalog(elements)
@@ -705,7 +719,7 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     catch (error) { setStatus(elements.status, error instanceof Error ? error.message : strings.unexpectedError, "error"); return }
     if (readConnection(Zotero).token) return
     void refreshFeatureModelCatalog(elements)
-    renderAccountButton(elements.authorize, Zotero)
+    syncPrefConnectionControls()
     renderConnectionStatus(elements, strings, "unconfigured")
     renderFolderOptions(elements, strings, [], "")
     setStatus(elements.folderStatus, strings.folderEmpty)

@@ -307,3 +307,20 @@ it('BYOK persists explicit denial and permits only an explicit new request ident
   expect(options.fetchImpl).toHaveBeenCalledTimes(2)
   expect((await disk.list()).find(row => row.body.clientRequestId === 'explicit-next')?.body.previousRequestId).toBe('request-1')
 })
+
+it('never auto-replays POST /api/chat on 500 or 503 and records capability_probe in the same diagnostic', async () => {
+  const { Diagnostics } = await import('@/zotero/diagnostics')
+  const diag = new Diagnostics({ IOUtils: undefined, PathUtils: undefined })
+  const trace = diag.start({ feature: 'figure' })
+  const methods: string[] = []
+  const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    methods.push(method)
+    if (method === 'HEAD') return new Response(null, { headers })
+    return Response.json({ code: 'INTERNAL_ERROR', error: 'Server failed' }, { status: 503, headers })
+  })
+  const client = new ReliableTemporaryChatClient({ baseUrl: 'https://no-replay.test', token: 'synthetic', fetchImpl }, store())
+  await expect(client.send({ ...input, clientFeature: 'figure', diagnostic: trace })).rejects.toMatchObject({ status: 503 })
+  expect(methods.filter(m => m === 'POST')).toHaveLength(1)
+  expect(trace.row.events.some(event => event.stage === 'capability_probe')).toBe(true)
+})
