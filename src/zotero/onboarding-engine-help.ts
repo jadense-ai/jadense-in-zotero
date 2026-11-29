@@ -10,8 +10,13 @@ export const ONBOARDING_ENGINE_DOWNLOADS = [
   { id: 'baidu', url: 'https://pan.baidu.com/s/1YXrqXBao6uEA2BZKz1WlTw?pwd=4sci', code: '4sci' },
 ] as const
 
+export type OnboardingEngineHelpOptions = {
+  title?: string
+  introduction?: string
+}
+
 /** 可嵌入引导或设置页；调用方控制显示时机和销毁，外部链接始终交给系统浏览器。 */
-export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root: HTMLElement) {
+export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root: HTMLElement, options: OnboardingEngineHelpOptions = {}) {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
     const node = doc.createElementNS('http://www.w3.org/1999/xhtml', tag) as HTMLElementTagNameMap[K]
     node.textContent = text
@@ -19,8 +24,8 @@ export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root
   }
   const element = make('section'); element.dataset.onboardingEngineHelp = ''
   element.className = 'jdx-settings-controls jdx-manager-settings-note jdx-pref-card-note'
-  const title = make('h4', uiText('下载并导入离线引擎', 'Download and import offline engines'))
-  const introduction = make('p', uiText(
+  const title = make('h4', options.title ?? uiText('下载并导入离线引擎', 'Download and import offline engines'))
+  const introduction = make('p', options.introduction ?? uiText(
     '在线准备遇到网络或下载问题时，可从以下渠道下载完整离线套装，或匹配当前插件版本的 OCR、PDF 版面解析引擎 ZIP。',
     'If online setup has network or download problems, use a channel below to get the complete offline kit, or OCR and PDF layout engine ZIP files matching your installed plugin.',
   ))

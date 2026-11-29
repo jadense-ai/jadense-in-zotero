@@ -1,30 +1,57 @@
 /* 入门教学复用 Manager 主题、字号与按钮；配置期间显示紧凑进度。 */
-.jdx-onboarding-dialog { width: min(600px, calc(100vw - 40px)); max-width: calc(100vw - 40px); max-height: calc(100vh - 48px); box-sizing: border-box; overflow: auto; font-size: calc(13px * var(--jdx-font-scale, 1)); overflow-wrap: anywhere; }
+.jdx-onboarding-dialog { width: min(620px, calc(100vw - 40px)); max-width: calc(100vw - 40px); max-height: calc(100vh - 48px); box-sizing: border-box; overflow: auto; font-size: calc(13px * var(--jdx-font-scale, 1)); overflow-wrap: anywhere; }
 .jdx-onboarding-dialog h2 { margin: 0 0 10px; font-size: calc(19px * var(--jdx-font-scale, 1)); line-height: 1.35; }
-.jdx-onboarding-dialog .jdx-onboarding-eyebrow { margin: 0 0 12px; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); }
-.jdx-onboarding-description { color: var(--jdx-muted); margin: 0 0 16px; }
+.jdx-onboarding-dialog .jdx-onboarding-eyebrow { margin: 0 0 10px; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); }
+.jdx-onboarding-description { color: var(--jdx-muted); margin: 0 0 14px; line-height: 1.65; }
+.jdx-onboarding-section-title { margin: 14px 0 8px; font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--jdx-text); line-height: 1.45; }
+.jdx-onboarding-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px; padding: 0; list-style: none; }
+.jdx-onboarding-feature-item { min-width: 0; padding: 12px 13px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface-sunken); }
+.jdx-onboarding-feature-item strong { display: block; margin-bottom: 4px; font-size: calc(13px * var(--jdx-font-scale, 1)); color: var(--jdx-text); }
+.jdx-onboarding-feature-item span { display: block; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.6; }
+.jdx-onboarding-callout { margin: 0 0 14px; padding: 11px 13px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-subtle); }
+.jdx-onboarding-callout strong { display: block; margin-bottom: 4px; font-size: calc(13px * var(--jdx-font-scale, 1)); color: var(--jdx-text); }
+.jdx-onboarding-callout p { margin: 0; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.6; }
+.jdx-onboarding-methods { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; counter-reset: onboarding-method; }
+.jdx-onboarding-methods li { counter-increment: onboarding-method; position: relative; min-width: 0; padding: 10px 12px 10px calc(22px + 20px * var(--jdx-font-scale, 1)); border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface-sunken); }
+.jdx-onboarding-methods li::before { content: counter(onboarding-method); position: absolute; left: 11px; top: 10px; display: grid; width: calc(20px * var(--jdx-font-scale, 1)); height: calc(20px * var(--jdx-font-scale, 1)); place-items: center; border-radius: 50%; font-size: calc(11px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--jdx-active-text); background: var(--jdx-active-bg); }
+.jdx-onboarding-methods strong { display: block; margin-bottom: 3px; font-size: calc(13px * var(--jdx-font-scale, 1)); color: var(--jdx-text); }
+.jdx-onboarding-methods span { display: block; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.55; }
 .jdx-onboarding-dialog .jdx-onboarding-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .jdx-onboarding-dialog button, .jdx-onboarding-progress button { min-height: 34px; white-space: normal; overflow-wrap: anywhere; }
-.jdx-onboarding-dialog button.jdx-manager-primary { color: var(--jdx-active-text); background: var(--jdx-active-bg); border: 1px solid var(--jdx-green); }
+.jdx-onboarding-dialog button:not(.jdx-manager-primary) { padding: 6px 12px; border: 1px solid var(--jdx-line-strong); background: var(--jdx-surface); color: var(--jdx-text); }
+.jdx-onboarding-dialog button:not(.jdx-manager-primary):hover:not(:disabled) { border-color: var(--jdx-hover-line); background: var(--jdx-press-bg); }
+.jdx-onboarding-dialog button.jdx-manager-primary { padding: 6px 14px; color: var(--jdx-active-text); background: var(--jdx-active-bg); border: 1px solid var(--jdx-green); font-weight: 600; }
 .jdx-onboarding-dialog button.jdx-manager-primary:hover:not(:disabled) { background: var(--jdx-press-bg); }
 .jdx-onboarding-dialog button:disabled { opacity: .55; cursor: default; }
-.jdx-onboarding-options { display: grid; gap: 10px; margin: 18px 0; }
-.jdx-onboarding-dialog .jdx-onboarding-options button { padding: 14px; text-align: start; border: 1px solid var(--jdx-line); background: var(--jdx-surface-sunken); }
-.jdx-onboarding-options strong { display: block; margin-bottom: 4px; }
-.jdx-onboarding-options span { display: block; color: var(--jdx-muted); line-height: 1.6; }
+.jdx-onboarding-options { display: grid; gap: 10px; margin: 14px 0; }
+.jdx-onboarding-dialog .jdx-onboarding-options button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; text-align: start; border: 1px solid var(--jdx-line); background: var(--jdx-surface-sunken); }
+.jdx-onboarding-dialog .jdx-onboarding-options button:hover:not(:disabled) { border-color: var(--jdx-hover-line); background: var(--jdx-press-bg); }
+.jdx-onboarding-option-body { flex: 1 1 0; min-width: 0; }
+.jdx-onboarding-option-chevron { flex: none; color: var(--jdx-muted); }
+.jdx-onboarding-options strong { display: block; margin-bottom: 4px; color: var(--jdx-text); }
+.jdx-onboarding-options .jdx-onboarding-option-body > span { display: block; color: var(--jdx-muted); line-height: 1.6; }
 .jdx-onboarding-footer { display: flex; justify-content: flex-end; margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--jdx-line); }
-.jdx-onboarding-footer button { color: var(--jdx-muted); }
-.jdx-onboarding-engine-list { display: grid; gap: 12px; margin: 16px 0; }
-.jdx-onboarding-engine-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.jdx-onboarding-dialog .jdx-onboarding-footer button { border: 0; background: transparent; color: var(--jdx-muted); padding: 5px 9px; }
+.jdx-onboarding-dialog .jdx-onboarding-footer button:hover:not(:disabled) { border: 0; background: var(--jdx-press-bg); color: var(--jdx-text); }
+.jdx-onboarding-engine-list { display: grid; gap: 10px; margin: 10px 0 14px; }
+.jdx-onboarding-engine-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface-sunken); }
 .jdx-onboarding-engine-row > span:first-child { font-weight: 600; }
 .jdx-onboarding-engine-state { color: var(--jdx-muted); }
 .jdx-onboarding-engine-row > button { margin-inline-start: auto; }
-.jdx-onboarding-dialog .jdx-onboarding-community { font-size: calc(22px * var(--jdx-font-scale, 1)); font-weight: 600; user-select: text; }
-.jdx-onboarding-offline { border-top: 1px solid var(--jdx-line); margin-top: 16px; padding-top: 8px; }
+.jdx-onboarding-dialog .jdx-onboarding-community { margin: 12px 0 16px; padding: 12px 14px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface-sunken); font-size: calc(20px * var(--jdx-font-scale, 1)); font-weight: 600; user-select: text; font-variant-numeric: tabular-nums; }
+.jdx-onboarding-offline { border-top: 1px solid var(--jdx-line); margin-top: 14px; padding-top: 12px; }
+.jdx-onboarding-offline [data-onboarding-engine-help] { display: grid; gap: 8px; margin: 0; padding: 0; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.6; }
+.jdx-onboarding-offline h4 { margin: 0; font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--jdx-text); line-height: 1.45; }
+.jdx-onboarding-offline p { margin: 0; line-height: 1.6; }
+.jdx-onboarding-offline ul, .jdx-onboarding-offline ol { display: grid; gap: 6px; margin: 0; padding-inline-start: 18px; }
+.jdx-onboarding-offline a { color: var(--jdx-green-deep); text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
+.jdx-onboarding-offline a:hover { color: var(--jdx-text); }
+.jdx-onboarding-offline .jdx-manager-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 2px 0 0; }
 .jdx-manager-content[data-onboarding-active="true"] { grid-template-rows: auto minmax(0, 1fr); }
 .jdx-onboarding-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; box-sizing: border-box; margin: 8px 8px 0; padding: 8px 10px; color: var(--jdx-text); background: var(--jdx-surface); border: 1px solid var(--jdx-line); border-radius: 6px; font-size: calc(12px * var(--jdx-font-scale, 1)); }
 .jdx-onboarding-progress[hidden] { display: none !important; }
 .jdx-onboarding-progress-label { flex: 1 1 180px; }
 .jdx-onboarding-progress button { font: inherit; color: var(--jdx-text); background: var(--jdx-subtle); border: 1px solid var(--jdx-line); border-radius: 6px; padding: 5px 9px; cursor: pointer; }
 .jdx-onboarding-progress button:focus-visible { outline: 2px solid var(--jdx-green); outline-offset: 2px; }
+@media (max-width: 560px) { .jdx-onboarding-features { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .jdx-onboarding-dialog { padding: 18px; } .jdx-onboarding-engine-row > button { flex-basis: 100%; margin-inline-start: 0; text-align: start; } }

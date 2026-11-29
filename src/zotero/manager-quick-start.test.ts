@@ -1,4 +1,4 @@
-/** 教学交互的真实推进、警告取消、跨窗口恢复与可选偏好降级回归。 */
+/** 教学交互的开场介绍、按需 AI 配置（BYOK 优先与攻玉授权）、三种引擎安装方式、警告取消、跨窗口恢复与可选偏好降级回归。 */
 import { JSDOM } from "jsdom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { markManagerQuickStartShown, ONBOARDING_PROGRESS_PREF_KEY, QUICK_START_SHOWN_PREF_KEY, shouldShowManagerQuickStart, wireManagerQuickStart, type ManagerQuickStartActions } from "./manager-quick-start"
@@ -40,8 +40,9 @@ function fixture(host = fakeZotero(), overrides: Partial<ManagerQuickStartAction
   }
   const stage = () => dialog.dataset.onboardingStep
   const progress = () => JSON.parse(String(host.values.get(ONBOARDING_PROGRESS_PREF_KEY))) as Record<string, unknown>
-  const configure = (route = "byok") => { click(`route-${route}`); click("resume"); click("verify-config") }
-  return { window, document, dialog, actions, controller, host, click, stage, progress, configure }
+  const enterChoose = () => { if (stage() === "intro") click("start-setup") }
+  const configure = (route = "byok") => { enterChoose(); click(`route-${route}`); click("resume"); click("verify-config") }
+  return { window, document, dialog, actions, controller, host, click, stage, progress, enterChoose, configure }
 }
 async function settle() { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() }
 function pending<T>() {
@@ -51,7 +52,7 @@ function pending<T>() {
 }
 
 describe("manager quick start", () => {
-  it("preserves the old profile dismissal and lets existing users restart explicitly", () => {
+  it("starts with main feature introduction, preserves old dismissal, and lets existing users restart explicitly", () => {
     const zotero = fakeZotero()
     expect(shouldShowManagerQuickStart(zotero)).toBe(true)
     markManagerQuickStartShown(zotero)
@@ -62,12 +63,26 @@ describe("manager quick start", () => {
     expect(f.dialog.open).toBe(false)
     f.controller.restart()
     expect(f.dialog.open).toBe(true)
-    expect(f.stage()).toBe("choose")
+    expect(f.stage()).toBe("intro")
+    expect(f.dialog.textContent).toContain("欢迎使用 Jadense in Zotero")
+    expect(f.dialog.textContent).toContain("多模式阅读翻译")
+    expect(f.dialog.textContent).toContain("AI 论文精读与图表解读")
+    expect(f.dialog.textContent).toContain("论文解析与文献整理")
+    expect(f.dialog.textContent).toContain("发现前沿")
+    expect(f.document.querySelector('[data-onboarding-action="skip"]')).not.toBeNull()
   })
 
-  it("opens the chosen settings, keeps a compact continuation, and sends nothing automatically", () => {
+  it("explains keyless translation needs no AI, orders BYOK before Jadense authorization, and uses auth copy", () => {
     const f = fixture()
-    expect(f.dialog.open).toBe(true)
+    expect(f.stage()).toBe("intro")
+    f.click("start-setup")
+    expect(f.stage()).toBe("choose")
+    expect(f.dialog.textContent).toContain("单纯使用翻译等功能，可以不用配置 AI 模型")
+    const routeButtons = Array.from(f.dialog.querySelectorAll<HTMLButtonElement>(".jdx-onboarding-options button"))
+    expect(routeButtons.map(node => node.dataset.onboardingAction)).toEqual(["route-byok", "route-jadense"])
+    expect(routeButtons[1].textContent).toContain("授权")
+    expect(routeButtons[1].textContent).not.toContain("使用攻玉令牌")
+
     f.click("route-jadense")
     expect(f.actions.openSettings).toHaveBeenCalledWith("connection")
     expect(f.dialog.open).toBe(false)
@@ -77,7 +92,32 @@ describe("manager quick start", () => {
     expect(f.actions.checkEngines).not.toHaveBeenCalled()
     f.click("resume")
     expect(f.stage()).toBe("configure")
+    expect(f.dialog.textContent).toContain("授权此设备")
+    expect(f.dialog.textContent).not.toContain("保存令牌")
     expect(f.progress()).toMatchObject({ stage: "configure", route: "jadense", helloCompleted: false })
+  })
+
+  it("allows continuing without AI directly to engines with all three installation methods and then QQ community", () => {
+    const host = fakeZotero()
+    const f = fixture(host)
+    f.click("start-setup")
+    f.click("skip-ai")
+    expect(f.stage()).toBe("engines-choice")
+    expect(f.progress()).toMatchObject({ stage: "engines-choice", aiSkipped: true, helloCompleted: false })
+    expect(f.dialog.textContent).toContain("配置界面直接安装（推荐有海外网络环境）")
+    expect(f.dialog.textContent).toContain("GitHub Release")
+    expect(f.dialog.textContent).toContain("网盘资源")
+
+    // 关闭窗口后能够恢复「暂不配置 AI」直接进入的引擎选择阶段。
+    f.controller.dispose()
+    const resumed = fixture(host)
+    expect(resumed.stage()).toBe("engines-choice")
+    resumed.click("no-engines")
+    expect(resumed.stage()).toBe("community")
+    expect(resumed.dialog.textContent).toContain("QQ 455214858")
+    resumed.click("close-community")
+    expect(resumed.progress().stage).toBe("completed")
+    expect(shouldShowManagerQuickStart(host)).toBe(false)
   })
 
   it("keeps incomplete setup in place and checks the selected billing route", () => {
@@ -152,11 +192,15 @@ describe("manager quick start", () => {
     expect(f.progress().helloAttempt).toBe("other-window-request")
   })
 
-  it("offers both installations and offline help, and finishes only after both engines pass", async () => {
+  it("shows direct settings and offline channels immediately on engines, and finishes only after both pass", async () => {
     const checkEngines = vi.fn().mockResolvedValueOnce({ ocr: true, pdf: false }).mockResolvedValueOnce({ ocr: true, pdf: true })
     const f = fixture(fakeZotero(), { checkEngines })
     f.configure(); f.click("send-hello"); await settle(); f.click("need-engines")
     expect(checkEngines).not.toHaveBeenCalled()
+    expect(f.dialog.textContent).toContain("配置界面直接安装（推荐有海外网络环境）")
+    expect(f.document.querySelectorAll("[data-engine-download-channel]")).toHaveLength(3)
+    f.click("offline-help")
+    expect(f.document.querySelectorAll("[data-engine-download-channel]")).toHaveLength(0)
     f.click("open-ocr"); expect(f.actions.openSettings).toHaveBeenLastCalledWith("ocr"); f.click("resume")
     f.click("open-layout"); expect(f.actions.openSettings).toHaveBeenLastCalledWith("layout"); f.click("resume")
     f.click("check-engines"); await settle()
@@ -185,8 +229,8 @@ describe("manager quick start", () => {
     expect(f.stage()).toBe("skip")
     expect(f.document.activeElement?.id).toBe("jadense-onboarding-continue")
     f.dialog.dispatchEvent(new f.window.Event("cancel", { cancelable: true }))
-    expect(f.stage()).toBe("choose")
-    expect(f.progress().stage).toBe("choose")
+    expect(f.stage()).toBe("intro")
+    expect(f.progress().stage).toBe("intro")
     f.click("skip"); f.click("confirm-skip")
     expect(f.stage()).toBe("community")
     expect(f.progress().stage).toBe("community-skipped")
@@ -197,7 +241,7 @@ describe("manager quick start", () => {
   it("resumes setup and a pending community invitation after closing the window", () => {
     const host = fakeZotero()
     const first = fixture(host)
-    first.click("route-byok"); first.controller.dispose()
+    first.enterChoose(); first.click("route-byok"); first.controller.dispose()
     const next = fixture(host)
     expect(next.stage()).toBe("configure")
     next.click("skip"); next.click("confirm-skip"); next.controller.dispose()
@@ -233,7 +277,7 @@ describe("manager quick start", () => {
     const f = fixture(fakeZotero(), { sendHello: vi.fn(() => request.promise) })
     f.configure(); f.click("send-hello"); f.click("banner-skip"); f.click("confirm-skip"); f.click("close-community")
     f.controller.restart()
-    expect(f.stage()).toBe("choose")
+    expect(f.stage()).toBe("intro")
     f.configure()
     f.click("send-hello")
     expect(f.actions.sendHello).toHaveBeenCalledOnce()
@@ -243,8 +287,11 @@ describe("manager quick start", () => {
     expect(f.document.querySelector<HTMLButtonElement>('[data-onboarding-action="send-hello"]')!.disabled).toBe(false)
   })
 
-  it("accepts additive progress, discards unrelated fields, and survives preference failures", () => {
+  it("accepts additive progress, normalizes unverified engines stage, discards unrelated fields, and survives preference failures", () => {
     const host = fakeZotero(true)
+    host.values.set(ONBOARDING_PROGRESS_PREF_KEY, JSON.stringify({ stage: "engines-choice", route: "byok", helloCompleted: false }))
+    expect(fixture(host).stage()).toBe("hello")
+
     host.values.set(ONBOARDING_PROGRESS_PREF_KEY, JSON.stringify({ stage: "configure", route: "byok", helloCompleted: false, future: { anything: true } }))
     const f = fixture(host)
     expect(f.stage()).toBe("configure")
@@ -257,11 +304,22 @@ describe("manager quick start", () => {
     expect(shouldShowManagerQuickStart(host)).toBe(true)
   })
 
-  it("uses English copy and XHTML nodes while preserving the exact QQ number", () => {
+  it("uses English copy and XHTML nodes while preserving option order and the exact QQ number", () => {
     initializeUiLocale({ locale: "en-US" })
     const f = fixture()
-    expect(f.dialog.textContent).toContain("Choose how to connect to AI")
-    expect(f.document.getElementById("jadense-onboarding-route-byok")!.namespaceURI).toBe("http://www.w3.org/1999/xhtml")
+    expect(f.dialog.textContent).toContain("Welcome to Jadense in Zotero")
+    f.click("start-setup")
+    expect(f.dialog.textContent).toContain("No AI model needed for translation alone")
+    const byok = f.document.getElementById("jadense-onboarding-route-byok")!
+    expect(byok.namespaceURI).toBe("http://www.w3.org/1999/xhtml")
+    expect(Array.from(f.dialog.querySelectorAll<HTMLButtonElement>(".jdx-onboarding-options button")).map(n => n.id)).toEqual([
+      "jadense-onboarding-route-byok",
+      "jadense-onboarding-route-jadense",
+    ])
+    f.click("skip-ai")
+    expect(f.dialog.textContent).toContain("Install directly in Settings (recommended with overseas network)")
+    expect(f.dialog.textContent).toContain("GitHub Releases")
+    expect(f.dialog.textContent).toContain("cloud drives")
     f.click("skip"); f.click("confirm-skip")
     expect(f.dialog.textContent).toContain("QQ 455214858")
   })
