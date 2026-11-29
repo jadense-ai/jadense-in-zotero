@@ -18,6 +18,7 @@
     }
   },
   "release": {
+    "features": ["literature-tracking"],
     "artifact_slug": "jadense-in-zotero",
     "output_dir": "release/zotero",
     "default_build_mode": "production",

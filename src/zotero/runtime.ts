@@ -1,7 +1,7 @@
 import { initializeFeatureModelSelections } from './ai-settings'
 import { ACCOUNT_TOKEN_PREF, accountDataOwner, readAccountCredential, type AccountIdentity } from './account-credential'
 import { uiText } from "./ui-preferences"
-import { JadenseApiClient, JadenseApiError, type JadenseFavoriteFolder, type JadenseZoteroImportResult } from "@/jadense/api"
+import { JadenseApiClient, JadenseApiError, type JadenseChatModelCatalog, type JadenseFavoriteFolder, type JadenseZoteroImportResult } from "@/jadense/api"
 import { PdfUploadAttempts, pdfUploadScope, pdfUploadInputFingerprint } from "@/sync/pdf-upload-attempts"
 import { uploadFileSha256, uploadRequestId } from "@/sync/pdf-upload-platform"
 import {
@@ -18,7 +18,8 @@ const PREF_DEFAULT_FOLDER_ID = "extensions.jadenseInZotero.defaultFolderId"
 const PREF_SYNC_MAPPINGS = "extensions.jadenseInZotero.syncMappings"
 const PREF_COLLECTION_UPLOAD_INCLUDE_PDF = "extensions.jadenseInZotero.collectionUploadIncludePdf"
 const PREF_FAVORITE_FOLDERS_CACHE = "extensions.jadenseInZotero.favoriteFoldersCache"
-export const SYNC_PANEL_PREF_KEYS = [PREF_BASE_URL, PREF_TOKEN, PREF_DEFAULT_FOLDER_ID, PREF_COLLECTION_UPLOAD_INCLUDE_PDF, PREF_FAVORITE_FOLDERS_CACHE] as const
+export const PREF_COLLECTION_SYNC_LINKS = "extensions.jadenseInZotero.collectionSyncLinks"
+export const SYNC_PANEL_PREF_KEYS = [PREF_BASE_URL, PREF_TOKEN, PREF_DEFAULT_FOLDER_ID, PREF_COLLECTION_UPLOAD_INCLUDE_PDF, PREF_FAVORITE_FOLDERS_CACHE, PREF_COLLECTION_SYNC_LINKS] as const
 export const AI_INITIAL_MODEL_PREF_KEY = "extensions.jadenseInZotero.aiInitialModel"
 const SYNC_MAPPING_VERSION = 2
 export const DEFAULT_BASE_URL = "https://jadense.cn"
@@ -35,6 +36,10 @@ export type FavoriteFolderOption = {
   name: string
   isDefault: boolean
   itemCount: number
+  parentId?: string | null
+  path?: string[]
+  depth?: number
+  childCount?: number
 }
 
 export type FavoriteFoldersCache = {
@@ -103,6 +108,13 @@ type SyncMappingState = {
 export type ZoteroLike = {
   locale?: string
   __jadenseInZoteroUiLocale?: "zh-CN" | "en-US"
+  __jadenseFavoriteFoldersRefresh?: { baseUrl: string; token: string; request: Promise<FavoriteFoldersRefreshResult> }
+  __jadenseModelCatalogCache?: { identity: string; catalog?: JadenseChatModelCatalog; fetchedAt?: number; failedAt?: number; pending?: Promise<void> }
+  __jadenseAiModelCatalogs?: { identity: string; catalog: JadenseChatModelCatalog }
+  __jadenseTemporaryAccountCache?: {
+    resolved: Map<string, { account: string; verified: boolean; headers: Headers; expires: number }>
+    inflight: Map<string, Promise<{ account: string; verified: boolean; headers: Headers; expires: number }>>
+  }
   Prefs?: {
     // Zotero.Prefs.get/set 的第二个参数 global=true 表示键是完整 pref 路径；
     // 缺省时 Zotero 会把键解析到 extensions.zotero. 分支下。
@@ -120,9 +132,12 @@ export type ZoteroLike = {
   Collections?: {
     get?(collectionID: string | number): unknown | Promise<unknown>
     getByLibrary?(libraryID?: string | number, ...args: unknown[]): unknown[] | Promise<unknown[]>
+    getByLibraryAndKey?(libraryID: string | number, key: string): unknown | Promise<unknown>
   }
   Libraries?: {
     userLibraryID?: string | number
+    getAll?(): unknown[] | Promise<unknown[]>
+    get?(libraryID: string | number): unknown
   }
   getMainWindow?: () => (Window & typeof globalThis) | null
   getMainWindows?: () => Array<Window & typeof globalThis>
@@ -219,13 +234,13 @@ type CollectionSkippedEntry = {
   reason: "missing_title" | "missing_item_key"
 }
 
-type ZoteroUploadPdfStatus =
+export type ZoteroUploadPdfStatus =
   | { status: "uploaded"; result: unknown; warning?: string }
   | { status: "not_requested"; reason: string }
   | { status: "skipped"; reason: string }
   | { status: "failed"; error: string; assetFileId?: string; retryAssociationOnly?: boolean; warning?: string }
 
-type ZoteroCollectionUploadItemResult = {
+export type ZoteroCollectionUploadItemResult = {
   clientItemId: string
   title: string
   itemKey: string
@@ -235,13 +250,28 @@ type ZoteroCollectionUploadItemResult = {
   pdf: ZoteroUploadPdfStatus
 }
 
+export type ZoteroUploadProgress = {
+  completed: number
+  total: number
+  currentTitle?: string
+}
+
+export type ZoteroCollectionUploadPreviewItem = {
+  title: string
+  collectionPath: string
+  hasPdf: boolean
+}
+
 export type ZoteroCollectionUploadPreview = {
   collectionName: string
   totalCount: number
   skippedCount: number
+  pdfCount: number
+  subcollectionCount: number
+  items: ZoteroCollectionUploadPreviewItem[]
 }
 
-const ACCOUNT_DATA_KEYS = [PREF_DEFAULT_FOLDER_ID, PREF_SYNC_MAPPINGS, PREF_COLLECTION_UPLOAD_INCLUDE_PDF, PREF_FAVORITE_FOLDERS_CACHE]
+const ACCOUNT_DATA_KEYS = [PREF_DEFAULT_FOLDER_ID, PREF_SYNC_MAPPINGS, PREF_COLLECTION_UPLOAD_INCLUDE_PDF, PREF_FAVORITE_FOLDERS_CACHE, PREF_COLLECTION_SYNC_LINKS]
 const SCOPED_ACCOUNT_PREF = 'jadense-account-data:v1:'
 
 function preferenceValue(zotero: ZoteroLike, key: string) {
@@ -259,6 +289,16 @@ function preferenceValue(zotero: ZoteroLike, key: string) {
 function setAccountPreference(zotero: ZoteroLike, key: string, value: string | boolean) {
   const owner = accountDataOwner(zotero)
   zotero.Prefs?.set(key, owner ? SCOPED_ACCOUNT_PREF + JSON.stringify([owner, value]) : value)
+}
+
+/** 供同域同步子模块复用账号隔离首选项读写，避免重复维护归属封装格式。 */
+export function readScopedAccountPreference(zotero: ZoteroLike, key: string): unknown {
+  return preferenceValue(zotero, key)
+}
+
+/** 写入账号隔离首选项；复用统一归属格式并触发原生观察者。 */
+export function writeScopedAccountPreference(zotero: ZoteroLike, key: string, value: string | boolean) {
+  setAccountPreference(zotero, key, value)
 }
 
 function prefString(zotero: ZoteroLike, key: string) {
@@ -563,12 +603,18 @@ async function collectSelectedCollectionItems(zotero: ZoteroLike, collections = 
   collectionName: string
   entries: CollectionItemEntry[]
   skipped: CollectionSkippedEntry[]
+  subcollectionCount: number
 }> {
   if (collections.length === 0) throw new Error(uiText("请先在 Zotero 中选中分类再上传。", "Select a Zotero collection before uploading."))
 
   const entriesByKey = new Map<string, CollectionItemEntry>()
   const skippedByKey = new Map<string, CollectionSkippedEntry>()
-  const walk = async (current: unknown, path: string[]) => {
+  const visitedCollections = new Set<unknown>()
+  let subcollectionCount = 0
+  const walk = async (current: unknown, path: string[], depth: number) => {
+    if (!current || visitedCollections.has(current)) return
+    visitedCollections.add(current)
+    if (depth > 0) subcollectionCount += 1
     const name = collectionName(current)
     const nextPath = [...path, name]
     const items = await collectionChildItems(zotero, current)
@@ -606,15 +652,16 @@ async function collectSelectedCollectionItems(zotero: ZoteroLike, collections = 
 
     const childCollections = await collectionChildCollections(zotero, current)
     for (const child of childCollections) {
-      await walk(child, nextPath)
+      await walk(child, nextPath, depth + 1)
     }
   }
 
-  for (const collection of collections) await walk(collection, [])
+  for (const collection of collections) await walk(collection, [], 0)
   return {
     collectionName: collections.length === 1 ? collectionName(collections[0]) : `${collections.length} 个分类`,
     entries: Array.from(entriesByKey.values()),
     skipped: Array.from(skippedByKey.values()),
+    subcollectionCount,
   }
 }
 
@@ -696,6 +743,28 @@ async function findFirstPdfAttachment(zotero: ZoteroLike, item: unknown): Promis
     if (file) return file
   }
   return null
+}
+
+/** 仅检查附件元信息判断是否存在 PDF 附件，不触发磁盘字节流读取。 */
+async function hasPdfAttachmentMetadata(zotero: ZoteroLike, item: unknown): Promise<boolean> {
+  if (!item || typeof item !== "object") return false
+  const record = item as Record<string, unknown>
+  const attachmentRefs = await awaitMaybeArray(record.getAttachments, item)
+  for (const ref of attachmentRefs) {
+    const attachment = await resolveItemById(zotero, ref)
+    if (!attachment || typeof attachment !== "object") continue
+    const att = attachment as Record<string, unknown>
+    if (readBooleanPredicate(att, "isAttachment") === false || att.deleted === true) continue
+    if (readBooleanPredicate(att, "isPDFAttachment") === true) return true
+    const contentType = attachmentContentType(att)
+    if (contentType.includes("pdf")) return true
+    const title = readField(att, "title") ?? nonEmptyText(att.title)
+    if (title.toLowerCase().endsWith(".pdf")) return true
+    const rawPath = nonEmptyText(att.filePath) || nonEmptyText(att.path)
+    if (rawPath.toLowerCase().endsWith(".pdf")) return true
+    if (blobFromAttachmentRecord(att) && (!contentType || contentType.includes("pdf"))) return true
+  }
+  return false
 }
 
 async function createZoteroItem(zotero: ZoteroLike, draft: ZoteroItemDraft): Promise<ZoteroItemRef> {
@@ -1000,7 +1069,7 @@ async function uploadPdfForEntry(input: {
     const size = attachment?.file.size ?? previous?.size
     const attachmentIdentity = attachment?.identity ?? previous?.attachmentIdentity
     const inputFingerprint = pdfUploadInputFingerprint({ filename,sha256,size,attachmentIdentity,folderIds:[input.folderId],metadata:input.importItem.metadata })
-    const attempt = attempts.begin({scopeKey,inputFingerprint,filename,sha256,size,attachmentIdentity,
+    const attempt = attempts.begin({scopeKey,folderId:input.folderId,inputFingerprint,filename,sha256,size,attachmentIdentity,
       ...(!attachment && previous?.assetFileId ? {assetFileId:previous.assetFileId,retryAssociationOnly:previous.retryAssociationOnly} : {}),
     },()=>uploadRequestId(input.zotero.getMainWindow?.() ?? globalThis))
     const result = await input.client.importFavoritePdf({
@@ -1044,15 +1113,37 @@ async function uploadPdfForEntry(input: {
   } finally { attempts.unlock(scopeKey) }
 }
 
+function notifyUploadProgress(onProgress: ((progress: ZoteroUploadProgress) => void) | undefined, progress: ZoteroUploadProgress) {
+  if (!onProgress) return
+  try { onProgress(progress) } catch { /* 进度展示回调异常不阻断真实上传。 */ }
+}
+
 /** 带 PDF 的新条目一次导入；避免先写元数据后把同一次导入误判为收藏冲突。 */
-async function importEntriesWithPdf(client: ReturnType<typeof assertClient>, folderId: string, zotero: ZoteroLike, entries: CollectionItemEntry[], importItems: JadenseZoteroImportItem[], includePdf: boolean, signal?: AbortSignal) {
+async function importEntriesWithPdf(
+  client: ReturnType<typeof assertClient>,
+  folderId: string,
+  zotero: ZoteroLike,
+  entries: CollectionItemEntry[],
+  importItems: JadenseZoteroImportItem[],
+  includePdf: boolean,
+  signal?: AbortSignal,
+  onProgress?: (progress: ZoteroUploadProgress) => void,
+) {
   const pdfs = new Map<string,ZoteroUploadPdfStatus>()
   const results: JadenseZoteroImportResult["results"] = []
   const metadataOnly: JadenseZoteroImportItem[] = []
+  const total = entries.length
+  let completed = 0
+  if (total > 0) {
+    notifyUploadProgress(onProgress, { completed: 0, total, currentTitle: entries[0]?.snapshot.title })
+  }
   for (const [index,entry] of entries.entries()) {
     client.checkAccount()
     signal?.throwIfAborted()
     const item = importItems[index]!
+    if (includePdf) {
+      notifyUploadProgress(onProgress, { completed, total, currentTitle: entry.snapshot.title })
+    }
     const pdf = await uploadPdfForEntry({ client,folderId,zotero,entry,importItem: item,includePdf,signal })
     pdfs.set(item.clientItemId,pdf)
     if (pdf.status === "uploaded") results.push({ clientItemId: item.clientItemId,status: "imported",result: pdf.result })
@@ -1064,9 +1155,20 @@ async function importEntriesWithPdf(client: ReturnType<typeof assertClient>, fol
       const state=readSyncMappings(zotero)
       savePushMapping(state,{folderId,entry,importItem:item,metadataResult:results[results.length-1]!,pdfStatus:pdf})
       try { saveSyncMappings(zotero,state) } catch { /* 上传已完成，本机投影写入不回滚服务端。 */ }
+      completed += 1
+      notifyUploadProgress(onProgress, { completed, total, currentTitle: entry.snapshot.title })
     }
   }
-  if (metadataOnly.length) results.push(...(await importMetadataBatches(client,folderId,metadataOnly)).results)
+  if (metadataOnly.length) {
+    for (const chunk of chunkItems(metadataOnly, ZOTERO_IMPORT_BATCH_SIZE)) {
+      client.checkAccount()
+      signal?.throwIfAborted()
+      const batch = await importMetadataBatches(client, folderId, chunk)
+      results.push(...batch.results)
+      completed += chunk.length
+      notifyUploadProgress(onProgress, { completed: Math.min(completed, total), total })
+    }
+  }
   return { pdfs,metadata: { results,importedCount: results.filter(item => item.status === "imported").length,skippedCount: results.filter(item => item.status === "skipped").length,failedCount: results.filter(item => item.status === "failed").length } }
 }
 
@@ -1226,15 +1328,38 @@ export function resolveSelectedFavoriteFolderId(input: {
   return input.folders[0]?.id ?? ""
 }
 
+function sanitizeFavoriteFolderOption(folder: unknown): FavoriteFolderOption | null {
+  if (!folder || typeof folder !== "object") return null
+  const record = folder as Record<string, unknown>
+  if (typeof record.id !== "string" || typeof record.name !== "string") return null
+  const parentId = typeof record.parentId === "string" ? record.parentId : record.parentId === null ? null : undefined
+  const path = Array.isArray(record.path)
+    ? record.path.filter((segment): segment is string => typeof segment === "string" && segment.trim().length > 0).map(segment => segment.trim())
+    : undefined
+  const depth = typeof record.depth === "number" && Number.isFinite(record.depth) ? record.depth : undefined
+  const childCount = typeof record.childCount === "number" && Number.isFinite(record.childCount) ? record.childCount : undefined
+  return {
+    id: record.id,
+    name: record.name,
+    isDefault: record.isDefault === true,
+    itemCount: typeof record.itemCount === "number" && Number.isFinite(record.itemCount) ? record.itemCount : 0,
+    ...(parentId !== undefined ? { parentId } : {}),
+    ...(path && path.length > 0 ? { path } : {}),
+    ...(depth !== undefined ? { depth } : {}),
+    ...(childCount !== undefined ? { childCount } : {}),
+  }
+}
+
 export function readFavoriteFoldersCache(zotero: ZoteroLike): FavoriteFoldersCache | null {
   try {
     const rawValue = prefString(zotero, PREF_FAVORITE_FOLDERS_CACHE)
     if (!rawValue) return null
     const parsed = JSON.parse(rawValue) as Partial<FavoriteFoldersCache>
     if (!Array.isArray(parsed.folders)) return null
-    const folders = parsed.folders.filter((folder): folder is FavoriteFolderOption =>
-      Boolean(folder) && typeof folder.id === "string" && typeof folder.name === "string",
-    )
+    const folders = parsed.folders.flatMap((folder) => {
+      const sanitized = sanitizeFavoriteFolderOption(folder)
+      return sanitized ? [sanitized] : []
+    })
     return {
       fetchedAt: typeof parsed.fetchedAt === "string" ? parsed.fetchedAt : "",
       defaultFolderId: typeof parsed.defaultFolderId === "string" ? parsed.defaultFolderId : null,
@@ -1250,7 +1375,7 @@ function writeFavoriteFoldersCache(zotero: ZoteroLike, cache: FavoriteFoldersCac
 }
 
 function toFavoriteFolderOption(folder: JadenseFavoriteFolder): FavoriteFolderOption {
-  return {
+  return sanitizeFavoriteFolderOption(folder) ?? {
     id: folder.id,
     name: folder.name,
     isDefault: folder.isDefault === true,
@@ -1258,15 +1383,49 @@ function toFavoriteFolderOption(folder: JadenseFavoriteFolder): FavoriteFolderOp
   }
 }
 
+/** 统计本机已保存待续传关联的 PDF 数量；传 folderId 时仅汇总指向该收藏夹的待关联项。 */
+export function countPendingPdfUploadAttempts(zotero: ZoteroLike, folderId?: string): number {
+  const attempts = new PdfUploadAttempts(zotero).list().filter(attempt => attempt.retryAssociationOnly === true && Boolean(attempt.assetFileId))
+  if (!attempts.length) return 0
+  const targetFolderId = folderId?.trim() ?? ""
+  if (!targetFolderId) return attempts.length
+  const connection = readConnection(zotero)
+  const identity = readAccountCredential(zotero, connection.baseUrl)?.identity
+  const owner = uploadOwner(connection, identity)
+  const legacyFolderScopes = new Set<string>()
+  for (const push of Object.values(readSyncMappings(zotero).pushes)) {
+    if (push?.folderId === targetFolderId && push.clientItemId) {
+      legacyFolderScopes.add(pdfUploadScope(owner, push.clientItemId, targetFolderId))
+    }
+  }
+  return attempts.filter(attempt =>
+    attempt.folderId === targetFolderId || (!attempt.folderId && legacyFolderScopes.has(attempt.scopeKey)),
+  ).length
+}
+
 // 同一时刻只放行一个收藏夹请求:面板/Manager/启动预热共享结果,避免并发重复打 API。
-const favoriteFoldersRefreshes = new WeakMap<ZoteroLike, { baseUrl: string; token: string; request: Promise<FavoriteFoldersRefreshResult> }>()
+type FavoriteFoldersRefreshEntry = { baseUrl: string; token: string; request: Promise<FavoriteFoldersRefreshResult> }
+const favoriteFoldersRefreshes = new WeakMap<ZoteroLike, FavoriteFoldersRefreshEntry>()
+
+function getFavoriteFoldersRefresh(zotero: ZoteroLike) {
+  return zotero.__jadenseFavoriteFoldersRefresh ?? favoriteFoldersRefreshes.get(zotero)
+}
+
+function setFavoriteFoldersRefresh(zotero: ZoteroLike, entry: FavoriteFoldersRefreshEntry | undefined) {
+  if (entry) favoriteFoldersRefreshes.set(zotero, entry)
+  else favoriteFoldersRefreshes.delete(zotero)
+  try {
+    if (entry) zotero.__jadenseFavoriteFoldersRefresh = entry
+    else delete zotero.__jadenseFavoriteFoldersRefresh
+  } catch { /* 测试用冻结宿主对象回退到模块级 WeakMap。 */ }
+}
 
 export function refreshFavoriteFoldersCache(
   zotero: ZoteroLike,
   fetchImpl?: typeof fetch,
 ): Promise<FavoriteFoldersRefreshResult> {
   const connection = readConnection(zotero)
-  const previous = favoriteFoldersRefreshes.get(zotero)
+  const previous = getFavoriteFoldersRefresh(zotero)
   if (previous && previous.baseUrl === connection.baseUrl && previous.token === connection.token) return previous.request
   if (!connection.token) {
     return Promise.resolve({
@@ -1320,25 +1479,25 @@ export function refreshFavoriteFoldersCache(
       }
     }
   })().finally(() => {
-    if (favoriteFoldersRefreshes.get(zotero)?.request === request) favoriteFoldersRefreshes.delete(zotero)
+    if (getFavoriteFoldersRefresh(zotero)?.request === request) setFavoriteFoldersRefresh(zotero, undefined)
   })
-  favoriteFoldersRefreshes.set(zotero, { ...connection, request })
+  setFavoriteFoldersRefresh(zotero, { baseUrl: connection.baseUrl, token: connection.token, request })
   return request
 }
 
 export async function pushSelectedItemsToJadense(
   zotero: ZoteroLike,
-  options: { includePdf?: boolean; signal?: AbortSignal; selectedItems?: unknown[] } = {},
+  options: { includePdf?: boolean; signal?: AbortSignal; selectedItems?: unknown[]; folderId?: string; onProgress?: (progress: ZoteroUploadProgress) => void } = {},
 ) {
   const client = assertClient(zotero)
-  const folderId = prefString(zotero, PREF_DEFAULT_FOLDER_ID)
+  const folderId = options.folderId?.trim() || prefString(zotero, PREF_DEFAULT_FOLDER_ID)
   if (!folderId) throw new Error(uiText("未设置默认攻玉收藏夹。", "No default Jadense folder is selected."))
 
   const entries = selectedEntries(options.selectedItems ?? zotero.getActiveZoteroPane?.()?.getSelectedItems?.() ?? [])
   const items = entries.map((entry) => zoteroItemToJadenseImportItem(entry.snapshot))
   if (items.length === 0) throw new Error(uiText("未选中可上传的 Zotero 条目。", "No uploadable Zotero items are selected."))
 
-  const imported = await importEntriesWithPdf(client,folderId,zotero,entries,items,Boolean(options.includePdf),options.signal)
+  const imported = await importEntriesWithPdf(client, folderId, zotero, entries, items, Boolean(options.includePdf), options.signal, options.onProgress)
   client.checkAccount()
   const result = imported.metadata
   const resultsById = resultByClientItemId(result.results)
@@ -1378,21 +1537,32 @@ export async function pushSelectedItemsToJadense(
   }
 }
 
-export async function previewSelectedCollectionUpload(zotero: ZoteroLike): Promise<ZoteroCollectionUploadPreview> {
-  const collected = await collectSelectedCollectionItems(zotero)
+export async function previewSelectedCollectionUpload(
+  zotero: ZoteroLike,
+  options: { selectedCollections?: unknown[] } = {},
+): Promise<ZoteroCollectionUploadPreview> {
+  const collected = await collectSelectedCollectionItems(zotero, options.selectedCollections)
+  const items = await Promise.all(collected.entries.map(async (entry): Promise<ZoteroCollectionUploadPreviewItem> => ({
+    title: entry.snapshot.title,
+    collectionPath: entry.collectionPaths[0] ?? collected.collectionName,
+    hasPdf: await hasPdfAttachmentMetadata(zotero, entry.item),
+  })))
   return {
     collectionName: collected.collectionName,
     totalCount: collected.entries.length,
     skippedCount: collected.skipped.length,
+    pdfCount: items.filter(item => item.hasPdf).length,
+    subcollectionCount: collected.subcollectionCount,
+    items,
   }
 }
 
 export async function pushSelectedCollectionToJadense(
   zotero: ZoteroLike,
-  options: { includePdf?: boolean; signal?: AbortSignal; selectedCollections?: unknown[] } = {},
+  options: { includePdf?: boolean; signal?: AbortSignal; selectedCollections?: unknown[]; folderId?: string; onProgress?: (progress: ZoteroUploadProgress) => void } = {},
 ) {
   const client = assertClient(zotero)
-  const folderId = prefString(zotero, PREF_DEFAULT_FOLDER_ID)
+  const folderId = options.folderId?.trim() || prefString(zotero, PREF_DEFAULT_FOLDER_ID)
   if (!folderId) throw new Error(uiText("未设置默认攻玉收藏夹。", "No default Jadense folder is selected."))
 
   const collected = await collectSelectedCollectionItems(zotero, options.selectedCollections)
@@ -1423,7 +1593,7 @@ export async function pushSelectedCollectionToJadense(
   }
 
   const importItems = collected.entries.map((entry) => zoteroItemToJadenseImportItem(entry.snapshot))
-  const imported = await importEntriesWithPdf(client,folderId,zotero,collected.entries,importItems,Boolean(options.includePdf),options.signal)
+  const imported = await importEntriesWithPdf(client, folderId, zotero, collected.entries, importItems, Boolean(options.includePdf), options.signal, options.onProgress)
   client.checkAccount()
   const metadataResult = imported.metadata
   const resultsById = resultByClientItemId(metadataResult.results)

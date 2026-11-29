@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { JadenseFavoriteExportItem } from "@/sync/metadata"
 import {
   clearConnection,
+  countPendingPdfUploadAttempts,
   listFavoriteFoldersForConnection,
+  PREF_COLLECTION_SYNC_LINKS,
   previewSelectedCollectionUpload,
   pullFavoriteFolderToZotero,
   pushSelectedCollectionToJadense,
@@ -655,10 +657,24 @@ describe("Zotero -> Jadense upload", () => {
       }
     }))
 
-    await expect(previewSelectedCollectionUpload(zotero)).resolves.toEqual({
+    const preview = await previewSelectedCollectionUpload(zotero)
+    expect(preview).toMatchObject({
       collectionName: "Root",
       totalCount: 101,
       skippedCount: 1,
+      pdfCount: 1,
+      subcollectionCount: 1,
+    })
+    expect(preview.items).toHaveLength(101)
+    expect(preview.items[0]).toEqual({
+      title: "Paper 1",
+      collectionPath: "Root",
+      hasPdf: true,
+    })
+    expect(preview.items[1]).toEqual({
+      title: "Paper 2",
+      collectionPath: "Root",
+      hasPdf: false,
     })
     const uploadResult = await pushSelectedCollectionToJadense(zotero, { includePdf: true })
     expect(uploadResult).toMatchObject({
@@ -735,6 +751,128 @@ describe("Zotero -> Jadense upload", () => {
       pushes: Record<string, { pdfStatus: string; error?: string | null }>
     }
     expect(mappings.pushes["1:I1"]?.pdfStatus).toBe("failed")
+  })
+
+  it("supports explicit folderId override, safe progress callbacks, and metadata-only collection preview", async () => {
+    const { zotero, seedAttachment, seedCollection, seedItem } = createFakeZotero()
+    const targetCollection = seedCollection("Direct Link")
+    const childCollection = seedCollection("Sub")
+    targetCollection.childCollections.push(childCollection)
+    const paper = seedItem({ title: "Linked Paper", DOI: "10.1000/linked" })
+    const pdf = seedAttachment({ title: "linked.pdf" })
+    paper.addAttachment(pdf.id)
+    const metaOnly = seedItem({ title: "Metadata Only Paper", DOI: "10.1000/meta" })
+    childCollection.childItems.push(paper, metaOnly)
+
+    const ioRead = vi.fn()
+    vi.stubGlobal("IOUtils", { read: ioRead })
+    const preview = await previewSelectedCollectionUpload(zotero, { selectedCollections: [targetCollection] })
+    expect(preview).toMatchObject({
+      collectionName: "Direct Link",
+      totalCount: 2,
+      skippedCount: 0,
+      pdfCount: 1,
+      subcollectionCount: 1,
+    })
+    expect(preview.items).toEqual([
+      { title: "Linked Paper", collectionPath: "Direct Link / Sub", hasPdf: true },
+      { title: "Metadata Only Paper", collectionPath: "Direct Link / Sub", hasPdf: false },
+    ])
+    expect(ioRead).not.toHaveBeenCalled()
+
+    const metadataFolderIds: string[] = []
+    const pdfFolderIds: string[] = []
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const value = String(url)
+      if (value.includes("/api/extension/favorite/import-zotero-items")) {
+        const body = JSON.parse(String(init?.body)) as { folderIds: string[]; items: Array<{ clientItemId: string }> }
+        metadataFolderIds.push(...body.folderIds)
+        return Response.json({
+          importedCount: body.items.length,
+          skippedCount: 0,
+          failedCount: 0,
+          results: body.items.map((item) => ({ clientItemId: item.clientItemId, status: "imported" })),
+        })
+      }
+      if (value.includes("/api/extension/favorite/import-page-pdf")) {
+        if (typeof init?.body === "string") return Response.json({ reused: false })
+        const form = init?.body as FormData
+        pdfFolderIds.push(String(form.get("folderIds") ?? ""))
+        return Response.json({
+          itemKind: "paper",
+          articleId: "paper-linked",
+          insertedFolderIds: ["folder-target"],
+          skippedFolderIds: [],
+          backfilledFolderIds: [],
+        })
+      }
+      return Response.json({ defaultFolderId: "folder-1", folders: [] })
+    }))
+
+    const progressEvents: Array<{ completed: number; total: number; currentTitle?: string }> = []
+    const result = await pushSelectedCollectionToJadense(zotero, {
+      selectedCollections: [targetCollection],
+      folderId: "folder-target",
+      includePdf: true,
+      onProgress: (progress) => {
+        progressEvents.push(progress)
+        if (progress.completed === 0) throw new Error("UI observer error should not abort upload")
+      },
+    })
+    expect(result).toMatchObject({
+      collectionName: "Direct Link",
+      importedCount: 2,
+      pdfUploadedCount: 1,
+      failedCount: 0,
+    })
+    expect(metadataFolderIds).toEqual(["folder-target"])
+    expect(pdfFolderIds).toEqual([JSON.stringify(["folder-target"])])
+    expect(progressEvents.length).toBeGreaterThanOrEqual(2)
+    expect(progressEvents[progressEvents.length - 1]).toMatchObject({ completed: 2, total: 2 })
+  })
+
+  it("counts pending PDF association attempts globally and scoped by folderId", () => {
+    const { zotero, prefs } = createFakeZotero()
+    prefs.set(PDF_UPLOAD_ATTEMPTS_PREF, JSON.stringify({
+      "scope-1": {
+        scopeKey: "scope-1",
+        requestId: "req-1",
+        inputFingerprint: "fp-1",
+        filename: "a.pdf",
+        folderId: "folder-a",
+        assetFileId: "asset-1",
+        retryAssociationOnly: true,
+        stage: "association",
+        updatedAt: "2026-11-25T00:00:00.000Z",
+      },
+      "scope-2": {
+        scopeKey: "scope-2",
+        requestId: "req-2",
+        inputFingerprint: "fp-2",
+        filename: "b.pdf",
+        folderId: "folder-b",
+        assetFileId: "asset-2",
+        retryAssociationOnly: true,
+        stage: "association",
+        updatedAt: "2026-11-25T00:00:00.000Z",
+      },
+      "scope-3": {
+        scopeKey: "scope-3",
+        requestId: "req-3",
+        inputFingerprint: "fp-3",
+        filename: "c.pdf",
+        folderId: "folder-a",
+        assetFileId: "asset-3",
+        retryAssociationOnly: false,
+        stage: "uploading",
+        updatedAt: "2026-11-25T00:00:00.000Z",
+      },
+    }))
+
+    expect(countPendingPdfUploadAttempts(zotero)).toBe(2)
+    expect(countPendingPdfUploadAttempts(zotero, "folder-a")).toBe(1)
+    expect(countPendingPdfUploadAttempts(zotero, "folder-b")).toBe(1)
+    expect(countPendingPdfUploadAttempts(zotero, "folder-c")).toBe(0)
   })
 })
 
@@ -916,5 +1054,62 @@ describe("favorite folders cache", () => {
 
     expect(readFavoriteFoldersCache(zotero)).toBeNull()
     expect(prefs.has("extensions.jadenseInZotero.token")).toBe(false)
+  })
+
+  it("shares an in-flight favorite folders refresh across separate bundles via the Zotero host", async () => {
+    const { zotero } = createFakeZotero()
+    let resolvePending!: (value: { ok: boolean; reason: "ok"; folders: []; selectedFolderId: string; fetchedAt: string; message: string }) => void
+    const sharedRequest = new Promise<{ ok: boolean; reason: "ok"; folders: []; selectedFolderId: string; fetchedAt: string; message: string }>(resolve => {
+      resolvePending = resolve
+    })
+    const connection = readConnection(zotero)
+    zotero.__jadenseFavoriteFoldersRefresh = {
+      baseUrl: connection.baseUrl,
+      token: connection.token,
+      request: sharedRequest,
+    }
+    const fetchImpl = vi.fn()
+    const resultPromise = refreshFavoriteFoldersCache(zotero, fetchImpl as unknown as typeof fetch)
+    resolvePending({ ok: true, reason: "ok", folders: [], selectedFolderId: "folder-1", fetchedAt: "2026-11-25T00:00:00.000Z", message: "ok" })
+    const result = await resultPromise
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(result.ok).toBe(true)
+  })
+
+  it("preserves optional folder hierarchy metadata through refresh and cache reads", async () => {
+    const { zotero } = createFakeZotero()
+    const nestedFetch = foldersFetch({
+      defaultFolderId: "folder-root",
+      folders: [
+        { id: "folder-root", name: "研究项目", isDefault: true, itemCount: 4, parentId: null, path: ["研究项目"], depth: 0, childCount: 1 },
+        { id: "folder-sub", name: "视觉语言", isDefault: false, itemCount: 9, parentId: "folder-root", path: ["研究项目", "视觉语言"], depth: 1, childCount: 0 },
+      ],
+    })
+    const refreshed = await refreshFavoriteFoldersCache(zotero, nestedFetch as unknown as typeof fetch)
+    expect(refreshed.ok).toBe(true)
+    expect(refreshed.folders[1]).toEqual({
+      id: "folder-sub",
+      name: "视觉语言",
+      isDefault: false,
+      itemCount: 9,
+      parentId: "folder-root",
+      path: ["研究项目", "视觉语言"],
+      depth: 1,
+      childCount: 0,
+    })
+    const cached = readFavoriteFoldersCache(zotero)
+    expect(cached?.folders[1]?.path).toEqual(["研究项目", "视觉语言"])
+    expect(cached?.folders[1]?.parentId).toBe("folder-root")
+    expect(cached?.folders[1]?.depth).toBe(1)
+  })
+
+  it("clears persisted collection sync links when clearing connection", () => {
+    const { zotero, prefs } = createFakeZotero()
+    prefs.set(PREF_COLLECTION_SYNC_LINKS, JSON.stringify({ version: 1, links: [{ id: "link-1" }] }))
+    expect(prefs.has(PREF_COLLECTION_SYNC_LINKS)).toBe(true)
+
+    clearConnection(zotero)
+
+    expect(prefs.has(PREF_COLLECTION_SYNC_LINKS)).toBe(false)
   })
 })

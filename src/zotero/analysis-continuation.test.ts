@@ -319,3 +319,75 @@ it('reuses a linked throttling completion after two cold checkpoint failures wit
   expect(svc.readPdf).toHaveBeenCalledOnce()
   expect(svc.saveAnnotations).toHaveBeenCalledOnce()
 })
+
+it('separates cold PDF snapshot from hot checkpoints (<20 KB) and cancels all concurrent pending v3 operations on user stop', async () => {
+  const f = fixture()
+  const cancel = vi.spyOn(ReliableTemporaryChatClient.prototype, 'cancelOperation').mockResolvedValue()
+  const hotWrites: number[] = []
+  let snapshotWrites = 0
+  let snapshotRemoved = false
+  const disk = new Map<string, string>()
+  const store = new AnalysisTaskStore({
+    makeDirectory: async () => {},
+    getChildren: async () => [...disk.keys()],
+    readUTF8: async path => disk.get(path)!,
+    writeUTF8: async (path, text) => {
+      if (path.endsWith('.snapshot.json')) snapshotWrites++
+      else hotWrites.push(text.length)
+      disk.set(path, text)
+    },
+    remove: async path => {
+      if (path.endsWith('.snapshot.json')) snapshotRemoved = true
+      disk.delete(path)
+    },
+  }, { profileDir: '/cold-hot', join: (...parts: string[]) => parts.join('/'), filename: path => path.split('/').at(-1)! })
+
+  const longSnapshot: PdfAnalysisSnapshot = {
+    itemID: 42,
+    libraryID: 1,
+    itemKey: 'PDF42',
+    title: 'Long Paper',
+    metadata: { title: 'Long Paper', authors: ['Ada'] },
+    passages: Array.from({ length: 600 }, (_, i) => ({
+      id: `p${i}`,
+      text: `Passage ${i} with detailed academic findings and experimental observations across pages. `.repeat(3),
+      pageIndex: Math.floor(i / 20),
+      pageLabel: String(Math.floor(i / 20) + 1),
+      position: { pageIndex: Math.floor(i / 20), rects: [[10, 20, 400, 35], [10, 40, 380, 55]] },
+      sortIndex: String(i).padStart(5, '0'),
+    })),
+    coverage: { pagesRead: 30, totalPages: 30, limited: false, pageNumbers: Array.from({ length: 30 }, (_, i) => i + 1), warnings: [] },
+  }
+
+  let activeChunks = 0
+  const svc = services()
+  svc.readPdf.mockResolvedValue(longSnapshot)
+  svc.send.mockImplementation(async input => {
+    activeChunks++
+    return await new Promise((_resolve, reject) => {
+      input.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    })
+  })
+
+  const runtime = new AnalysisRuntime(f.host, input => runIndependentPaperAnalysis({ ...input, services: svc }), { store, context: f.context })
+  const pendingRun = runtime.start(42)
+  await vi.waitFor(() => expect(activeChunks).toBe(2))
+  runtime.stop(42, 'user')
+  await pendingRun
+
+  expect(snapshotWrites).toBe(1)
+  expect(hotWrites.length).toBeGreaterThanOrEqual(3)
+  expect(Math.max(...hotWrites)).toBeLessThan(20_000)
+  expect(cancel).toHaveBeenCalledTimes(2)
+
+  // 继续完成后自动清理冷快照文件
+  svc.send.mockImplementation(async input => {
+    const prompt = input.messages[0].text as string
+    if (prompt.startsWith('Combine ALL')) return '{"summary":"Final global summary","sections":[],"annotations":[]}'
+    return '{"summary":"Chunk summary","sections":[],"annotations":[{"passageId":"p0","category":"claim","comment":"Note"}]}'
+  })
+  await runtime.start(42)
+  expect(snapshotWrites).toBe(1)
+  expect(snapshotRemoved).toBe(true)
+  await runtime.dispose()
+})

@@ -86,9 +86,10 @@ function installPreviewHost() {
     ...makePaper(100 + index, `来源 ${String(index + 1).padStart(2, "0")}｜跨学科证据关联与长文献阅读的可追溯性研究——句子级论点、证据边界及不同窗口宽度下的长标题展示验证（Synthetic Evidence Review，纯模拟验收文献）`, []),
     key: `BULK${String(index + 1).padStart(4, "0")}`,
   }))
-  const makePdf = (id, title, parent = paper) => ({
+  const makePdf = (id, title, parent = paper, readable = true) => ({
     id, libraryID: 1, key: `PDF0000${id}`, itemType: "attachment", parentID: parent.id, parentItem: parent,
     attachmentContentType: "application/pdf", attachmentModificationTime: 1770000000000,
+    ...(readable ? { file: new Blob(["%PDF-1.4\n% synthetic fixture\n"], { type: "application/pdf" }) } : {}),
     getField: (field) => field === "title" ? title : "", isRegularItem: () => false,
     isAttachment: () => true, isPDFAttachment: () => true, isNote: () => false, isEditable: () => true,
     getAnnotations: () => annotations.map((entry) => ({
@@ -96,10 +97,16 @@ function installPreviewHost() {
       getTags: () => entry.tags.map((tag) => ({ tag: tag.name })),
     })),
   })
-  const pdf = makePdf(2, "PDF")
-  const secondPdf = makePdf(6, "PDF", secondPaper)
-  const unreadable = makePdf(4, "未下载或加密的附件.pdf（模拟不可读）")
+  const pdf = makePdf(2, "PDF", paper, true)
+  const secondPdf = makePdf(6, "PDF", secondPaper, true)
+  const unreadable = makePdf(4, "未下载或加密的附件.pdf（模拟不可读）", paper, false)
   const items = new Map([paper, noPdf, secondPaper, pdf, secondPdf, unreadable, ...manySources].map((item) => [item.id, item]))
+  const syntheticCollections = [
+    { id: 1, libraryID: 1, key: "COLPHD01", name: "博士课题", parentID: null, getChildItems: () => [1], getChildCollections: () => [2] },
+    { id: 2, libraryID: 1, key: "COLVLM02", name: "视觉语言模型", parentID: 1, getChildItems: () => [1, 3], getChildCollections: () => [] },
+    { id: 3, libraryID: 1, key: "COLREV03", name: "综述草稿", parentID: null, getChildItems: () => [5, 3], getChildCollections: () => [] },
+  ]
+  const collectionsById = new Map(syntheticCollections.map(collection => [collection.id, collection]))
   const pageData = (text) => {
     const chars = []
     let x = 48
@@ -150,13 +157,18 @@ function installPreviewHost() {
       getByLibraryAndKey: (libraryID, key) => [...items.values()].find((item) => item.libraryID === libraryID && item.key === key)
         || annotations.find((entry) => entry.key === key),
     },
-    Libraries: { userLibraryID: 1, getAll: () => [{ libraryID: 1, name: "我的文库", editable: true }], get: id => ({ libraryID: id, editable: id === 1 }) },
-    Collections: { getByLibrary: () => [{ id: 1, name: "Evidence review", libraryID: 1 }], get: id => id === 1 ? { libraryID: 1 } : undefined },
+    Libraries: { userLibraryID: 1, getAll: () => [{ libraryID: 1, name: "我的文库", editable: true }], get: id => ({ libraryID: id, name: "我的文库", editable: id === 1 }) },
+    Collections: {
+      getByLibrary: () => syntheticCollections,
+      getByLibraryAndKey: (libraryID, key) => syntheticCollections.find(collection => String(collection.libraryID) === String(libraryID) && collection.key === key) || null,
+      get: id => collectionsById.get(Number(id)),
+    },
     launchURL: url => { nativeAction = `打开链接 ${url}`; update() },
     getMainWindow: () => window,
     getActiveZoteroPane: () => ({
       getSelectedItems: () => selectedIDs.map((id) => items.get(id)).filter(Boolean),
-      getSelectedCollection: () => ({ id: 1, libraryID: 1, key: "TESTCOLL", name: "浏览器验收模拟文献", getChildItems: () => [1, 3] }),
+      getSelectedCollection: () => collectionsById.get(2),
+      getSelectedCollections: () => [collectionsById.get(2)],
       selectItem: async (id) => { nativeAction = `选择条目 ${id}`; update(); return true },
     }),
     PDFWorker: { getFullText: async (id, maxPages) => {
@@ -485,7 +497,48 @@ const server = http.createServer(async (request, response) => {
     }
     if (pathname === "/api/extension/favorite/folders") {
       response.setHeader("content-type", "application/json; charset=utf-8")
-      response.end(JSON.stringify({ defaultFolderId: "fixture-folder", folders: [{ id: "fixture-folder", name: "验收模拟收藏夹", isDefault: true, itemCount: 2 }] }))
+      response.end(JSON.stringify({
+        defaultFolderId: "fixture-folder",
+        folders: [
+          { id: "fixture-folder", name: "验收模拟收藏夹", isDefault: true, itemCount: 2, parentId: null, path: ["验收模拟收藏夹"], depth: 0, childCount: 0 },
+          { id: "fixture-vlm", name: "视觉语言模型", isDefault: false, itemCount: 8, parentId: "fixture-root", path: ["博士研究", "视觉语言模型"], depth: 1, childCount: 0 },
+          { id: "fixture-review", name: "综述资料", isDefault: false, itemCount: 5, parentId: "fixture-root", path: ["博士研究", "综述资料"], depth: 1, childCount: 0 },
+        ],
+      }))
+      return
+    }
+    if (pathname === "/api/extension/favorite/import-zotero-items" && request.method === "POST") {
+      let raw = ""
+      for await (const chunk of request) raw += chunk
+      const payload = JSON.parse(raw || "{}")
+      const items = Array.isArray(payload.items) ? payload.items : []
+      response.setHeader("content-type", "application/json; charset=utf-8")
+      response.end(JSON.stringify({
+        importedCount: items.length,
+        skippedCount: 0,
+        failedCount: 0,
+        results: items.map((item) => ({ clientItemId: item.clientItemId ?? null, status: "imported" })),
+      }))
+      return
+    }
+    if (pathname === "/api/extension/favorite/import-page-pdf" && request.method === "POST") {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = Buffer.concat(chunks)
+      response.setHeader("content-type", "application/json; charset=utf-8")
+      if (request.headers["content-type"]?.includes("application/json")) {
+        response.end(JSON.stringify({ reused: false }))
+        return
+      }
+      const form = await new Request("http://127.0.0.1" + pathname, { method: "POST", headers: request.headers, body }).formData()
+      const folderIds = JSON.parse(String(form.get("folderIds") || '["fixture-folder"]'))
+      response.end(JSON.stringify({
+        itemKind: "literature",
+        articleId: "fixture-article-1",
+        assetFileId: "fixture-asset-1",
+        insertedFolderIds: Array.isArray(folderIds) ? folderIds : ["fixture-folder"],
+        skippedFolderIds: [],
+      }))
       return
     }
     if (pathname === "/api/extension/profile/me" && request.method === "GET") {

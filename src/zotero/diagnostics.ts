@@ -162,7 +162,7 @@ export type DiagnosticInput = { diagnostic?: RequestDiagnostic; signal?: AbortSi
 export async function traceRequest<T extends DiagnosticInput,R>(input: T, detail: Record<string,unknown>, run: (input: T & { diagnostic?: RequestDiagnostic }) => Promise<R>): Promise<R> {
   if (input.diagnostic) { input.diagnostic.identify(detail); return run(input) }
   if (!current) return run(input)
-  const trace = current.start({ window: realmId, ...detail, operation: input.clientOperation, chunkIndex: input.chunkIndex?.toString(), chunkTotal: input.chunkTotal?.toString(), feature: input.clientFeature ?? detail.feature ?? 'chat', clientRequestId: input.clientRequestId, conversationId: input.conversationId, taskId: input.taskId, operationId: input.operationId },input.signal)
+  const trace = current.start({ window: realmId, ...detail, operation: input.clientOperation ?? (typeof detail.operation === 'string' ? detail.operation : undefined), chunkIndex: input.chunkIndex?.toString(), chunkTotal: input.chunkTotal?.toString(), feature: input.clientFeature ?? detail.feature ?? 'chat', clientRequestId: input.clientRequestId, conversationId: input.conversationId, taskId: input.taskId, operationId: input.operationId },input.signal)
   try { return await run({ ...input, diagnostic: trace }) } catch (error) { trace.fail(error); try { if (error && typeof error === 'object') Object.assign(error, { localDiagnosticId: trace.row.id }) } catch { /* Frozen error. */ } throw error } finally { trace.end() }
 }
 export async function diagnosticFetch(trace: RequestDiagnostic | undefined, request: typeof fetch, input: RequestInfo | URL, init?: RequestInit) {

@@ -192,7 +192,7 @@ const ZH_STRINGS: PreferencesStrings = {
   statusNotConfigured: "未连接账号",
   statusChecking: "正在验证连接…",
   statusFailed: "连接失败",
-  updatedAgo: (relative) => `更新于 ${relative}`,
+  updatedAgo: (relative) => relative === "刚刚" ? "刚刚更新" : `更新于 ${relative}`,
   tokenLabel: "令牌",
   tokenNotConfigured: "未配置",
   copy: "复制",

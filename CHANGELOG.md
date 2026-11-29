@@ -1,5 +1,11 @@
 # 更新说明 / Changelog
 
+## 0.6.22 — 2026-11-29
+
+完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。 在「发现前沿 → 更多」可回放 36 条演示书目并查看 16 条入选结果。
+
+The complete plugin client is available as source, including Frontier Radar, paper analysis, translation, sync and local engine adapters. Jadense client code is licensed under Apache-2.0. The offline demo replays 36 records and selects 16 papers.
+
 ## 0.6.21 — 2026-11-25
 
 - 新版提示展示当前版本、可用版本、更新内容，以及百度网盘、夸克网盘和 GitHub 下载入口。中文界面优先显示网盘。

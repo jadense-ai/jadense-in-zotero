@@ -198,7 +198,7 @@ export class ReliableTemporaryChatClient extends TemporaryChatClient {
       ...(input.maxOutputTokens ? { maxOutputTokens: input.maxOutputTokens } : {}),
       messages: temporaryChatMessages(responseFormatMessages(input.messages, input.responseFormat), input.sources, input.images),
       ...(input.responseFormat ? { responseFormat: input.responseFormat } : {}), ...jadenseChatSelectionBody(this.options.selection) }
-    const capability = await temporaryAccountCapability({ ...this.options, signal: input.signal })
+    const capability = await temporaryAccountCapability({ ...this.options, signal: input.signal, diagnostic: input.diagnostic })
     const account = capability.account
     // UI 重新构造消息 UUID 不应使未完成的同一输入丢失身份；完成记录不会拦截主动再次执行。
     const fingerprint = await requestHash(JSON.stringify({ conversation: input.conversationId, feature: input.clientFeature ?? 'chat', selection: this.options.selection,

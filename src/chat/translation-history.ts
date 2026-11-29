@@ -42,9 +42,14 @@ export type TranslationHistory = {
 }
 
 const MAX_RECORDS = 200
-const MAX_SERIALIZED_LENGTH = 1_000_000
+const MAX_SERIALIZED_UTF8_BYTES = 768_000
 const MAX_SOURCE_LENGTH = 20_000
 const MAX_RESULT_LENGTH = 40_000
+const utf8Encoder = new TextEncoder()
+
+function utf8ByteLength(value: string): number {
+  return utf8Encoder.encode(value).byteLength
+}
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -115,8 +120,16 @@ function emptyHistory(): TranslationHistory {
 }
 
 function fitHistory(history: TranslationHistory): TranslationHistory {
-  const records = history.records.slice(0, MAX_RECORDS)
-  while (records.length && JSON.stringify({ version: 1, records }).length > MAX_SERIALIZED_LENGTH) {
+  const candidates = history.records.slice(0, MAX_RECORDS)
+  const records: TranslationRecord[] = []
+  let usedBytes = utf8ByteLength('{"version":1,"records":[]}')
+  for (const candidate of candidates) {
+    const rowBytes = utf8ByteLength(JSON.stringify(candidate)) + (records.length ? 1 : 0)
+    if (usedBytes + rowBytes > MAX_SERIALIZED_UTF8_BYTES) break
+    records.push(candidate)
+    usedBytes += rowBytes
+  }
+  while (records.length && utf8ByteLength(JSON.stringify({ version: 1, records })) > MAX_SERIALIZED_UTF8_BYTES) {
     records.pop()
   }
   return { version: 1, records }

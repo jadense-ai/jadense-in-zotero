@@ -8,6 +8,8 @@ import JSZip from "jszip"
 import { loadBrandMaster, renderBrandAssets } from './brand-assets.mjs'
 
 import {
+  archiveBytes,
+  zipEntryDate,
   buildArtifactChecksum,
   buildDir,
   buildReleaseMetadata,
@@ -67,6 +69,10 @@ if (!existsSync(releasePaths.artifactPath)) {
 
 const artifactBuffer = await readFile(releasePaths.artifactPath)
 const zip = await JSZip.loadAsync(artifactBuffer)
+const expectedZipTime = zipEntryDate(facts).getTime()
+for (const entry of Object.values(zip.files)) {
+  check(entry.date.getTime() === expectedZipTime, `Unstable ZIP timestamp: ${entry.name}`)
+}
 const bundledFiles = Object.values(zip.files)
   .filter((file) => !file.dir)
   .map((file) => file.name)
@@ -75,6 +81,9 @@ const bundledFiles = Object.values(zip.files)
 check(bundledFiles.includes("manifest.json"), "XPI is missing root manifest.json.")
 for (const name of ['install-environment.ps1', 'install-stage.ps1', 'native-probe.py']) {
   check(bundledFiles.includes('content/pdf-translation/' + name), 'XPI is missing engine setup resource: ' + name)
+}
+for (const id of ['arxiv', 'crossref', 'openalex', 'pubmed', 'europepmc', 'hal', 'datacite', 'inspire', 'nasa', 'plos', 'doaj', 'biorxiv', 'medrxiv']) {
+  check(bundledFiles.includes(`content/source-icons/${id}.svg`), `Missing radar source icon: ${id}`)
 }
 check(bundledFiles.includes("bootstrap.js"), "XPI is missing root bootstrap.js.")
 check(bundledFiles.includes("content/preferences.xhtml"), "XPI is missing Preferences pane XHTML.")
@@ -105,11 +114,11 @@ for (const fileName of ['bootstrap.js', 'content/manager.js']) {
   check(Boolean(entry) && (await entry.async('string')).includes(brand.sourceSha256),
     `XPI ${fileName} does not contain the current shared brand renderer.`)
 }
-for (const fileName of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+for (const fileName of ["LICENSE", "THIRD_PARTY_NOTICES.md", "content/pdf-translation/LICENSE", "content/ocr/licenses/NOTICE.md", "content/ocr/licenses/Apache-2.0.txt", "content/ocr/licenses/CDLA-Permissive-2.0.txt"]) {
   const entry = zip.file(fileName)
   check(Boolean(entry), `XPI is missing ${fileName}.`)
   if (entry) {
-    check((await entry.async("nodebuffer")).equals(await readFile(path.join(projectRoot, fileName))),
+    check((await entry.async("nodebuffer")).equals(archiveBytes(fileName, await readFile(path.join(projectRoot, fileName)))),
       `XPI ${fileName} does not match the source license text.`)
   }
 }
@@ -170,11 +179,10 @@ if (buildManifest) {
 
 const metadata = await readRequiredJson(releasePaths.metadataPath, "release-metadata.json")
 if (metadata) {
-  const featurePath = path.join(projectRoot, 'private/features.json')
-  const expectedFeatures = existsSync(featurePath) ? JSON.parse(await readFile(featurePath, 'utf8')) : []
+  const expectedFeatures = facts.release.features
   checkDeep(metadata.features, expectedFeatures, 'Distribution features drifted')
-  checkDeep(metadata.distribution, expectedFeatures.length ? 'full' : 'base', 'Distribution kind drifted')
-  if (process.env.JADENSE_REQUIRE_FULL === '1') check(metadata.distribution === 'full', 'Official distribution must include optional modules')
+  checkDeep(metadata.distribution, 'full', 'Distribution kind drifted')
+  check(expectedFeatures.includes('literature-tracking'), 'Missing Frontier Radar capability')
   for (const feature of expectedFeatures) check((await zip.file('content/manager.js').async('string')).includes(feature), `Missing feature marker: ${feature}`)
   check(!bundledFiles.some(name => /\.(?:map|ts|tsx)$/.test(name) || name.startsWith('private/')), 'Source files must not be packaged')
   const expectedMetadata = buildReleaseMetadata({

@@ -98,7 +98,7 @@ export async function translateReaderSelection(input: {
       const result = await translationScheduler(input.zotero).run({ address: model.route === 'byok' ? model.config!.baseUrl : connection.baseUrl, task: id, signal: input.signal, fetchImpl: input.fetchImpl }, async (network, signal) => {
       const client = model.route === "byok"
         ? new ByokChatClient({ config: model.config!, fetchImpl: network })
-        : new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network })
+        : new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network, host: input.zotero })
       return client.send({
         onProgress: input.onProgress, requireComplete: true, maxOutputTokens: budget.maxOutputTokens,
         clientFeature: "translation", clientOperation: "selection_translation",

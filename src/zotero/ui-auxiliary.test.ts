@@ -33,6 +33,44 @@ describe("shared plugin UI localization", () => {
     expect(formatJadenseSyncResult({ collectionName: "我的资料", totalCount: 2 })).toContain("收藏夹：我的资料\n条目总数：2")
   })
 
+  it("formats selected-item upload results into readable summaries instead of raw JSON", () => {
+    const payload = {
+      importedCount: 3,
+      skippedCount: 1,
+      failedCount: 1,
+      pdfUploadedCount: 2,
+      pdfSkippedCount: 1,
+      pdfFailedCount: 1,
+      pdfAssociationPendingCount: 1,
+      items: [
+        { title: "Paper A", metadataStatus: "failed", metadataError: "server timeout", pdfStatus: "skipped" },
+      ],
+    }
+    initializeUiLocale({ locale: "zh-CN" })
+    const zhSummary = formatJadenseSyncResult(payload)
+    expect(zhSummary).toContain("元数据已导入：3")
+    expect(zhSummary).toContain("元数据已跳过：1")
+    expect(zhSummary).toContain("元数据失败：1")
+    expect(zhSummary).toContain("PDF 已上传：2")
+    expect(zhSummary).toContain("PDF 已跳过：1")
+    expect(zhSummary).toContain("PDF 失败：1")
+    expect(zhSummary).toContain("PDF 已保存，待关联：1")
+    expect(zhSummary).toContain("Paper A：server timeout")
+    expect(zhSummary.trim().startsWith("{")).toBe(false)
+
+    initializeUiLocale({ locale: "en-US" })
+    const enSummary = formatJadenseSyncResult(payload)
+    expect(enSummary).toContain("Metadata imported: 3")
+    expect(enSummary).toContain("Metadata skipped: 1")
+    expect(enSummary).toContain("Metadata failed: 1")
+    expect(enSummary).toContain("PDFs uploaded: 2")
+    expect(enSummary).toContain("PDFs skipped: 1")
+    expect(enSummary).toContain("PDFs failed: 1")
+    expect(enSummary).toContain("PDFs saved, awaiting association: 1")
+    expect(enSummary).toContain("Paper A: server timeout")
+    expect(enSummary.trim().startsWith("{")).toBe(false)
+  })
+
   it("keeps subscription recovery distinct from buying points in English", () => {
     initializeUiLocale({ locale: "en-US" })
     const error = new JadenseApiError({ message: "Provider message", body: "", status: 403, code: "AI_MODEL_SELECTION_PLAN_REQUIRED" })

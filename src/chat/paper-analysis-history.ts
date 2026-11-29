@@ -11,6 +11,7 @@ export const PAPER_ANALYSIS_HISTORY_PREF_KEY = "extensions.jadenseInZotero.paper
 export type PaperAnalysisHistoryPreferenceStore = {
   get(key: string): unknown
   set(key: string, value: unknown): void
+  clear?(key: string): void
 }
 
 export type PaperAnalysisSource = {
@@ -32,23 +33,32 @@ export type PaperAnalysisRecord = {
   source: PaperAnalysisSource
   summary: string
   notes?: string
+  /** 独立文件索引标记该记录存在按需加载的解析笔记。 */
+  hasNotes?: boolean
   warnings?: string[]
   /** 内部抽样诊断，不作为用户可见警告或解析失败依据。 */
   coverageWarnings?: string[]
   referenceTaskID?: string
 }
 
+export type PaperAnalysisIndexRecord = Omit<PaperAnalysisRecord, "notes">
+
 export type PaperAnalysisHistory = {
   version: 1
   records: PaperAnalysisRecord[]
 }
 
-const MAX_RECORDS = 200
-const MAX_SERIALIZED_LENGTH = 1_000_000
+export const MAX_PAPER_ANALYSIS_RECORDS = 200
+export const MAX_PREF_UTF8_BYTES = 768_000
 const MAX_AUTHORS = 32
 const MAX_AUTHOR_LENGTH = 200
 const MAX_SUMMARY_LENGTH = 1_600
 export const MAX_ANALYSIS_NOTES_LENGTH = 96_000
+const utf8Encoder = new TextEncoder()
+
+function utf8ByteLength(value: string): number {
+  return utf8Encoder.encode(value).byteLength
+}
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -135,38 +145,68 @@ function normalizeRecord(value: unknown): PaperAnalysisRecord | null {
   }
 }
 
-function emptyHistory(): PaperAnalysisHistory {
-  return { version: 1, records: [] }
+export function normalizePaperAnalysisRecord(value: unknown): PaperAnalysisRecord | null {
+  return normalizeRecord(value)
 }
 
-function fitHistory(records: PaperAnalysisRecord[]): PaperAnalysisHistory {
+export function projectPaperAnalysisIndexRecord(record: PaperAnalysisRecord, forceHasNotes?: boolean): PaperAnalysisIndexRecord {
+  const { notes, hasNotes, ...rest } = record
+  const present = forceHasNotes ?? (Boolean(notes) || hasNotes === true)
+  return present ? { ...rest, hasNotes: true } : rest
+}
+
+export function dedupeAndSortPaperAnalysisRecords<T extends { id: string; createdAt: string }>(
+  records: readonly T[],
+  limit = MAX_PAPER_ANALYSIS_RECORDS,
+): T[] {
   const ids = new Set<string>()
-  const fitted = [...records]
+  return [...records]
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
     .filter((record) => {
       if (ids.has(record.id)) return false
       ids.add(record.id)
       return true
     })
-    .slice(0, MAX_RECORDS)
-  while (fitted.length && JSON.stringify({ version: 1, records: fitted }).length > MAX_SERIALIZED_LENGTH) {
+    .slice(0, limit)
+}
+
+function fitHistory(records: PaperAnalysisRecord[]): PaperAnalysisHistory {
+  const candidates = dedupeAndSortPaperAnalysisRecords(records, MAX_PAPER_ANALYSIS_RECORDS)
+  const fitted: PaperAnalysisRecord[] = []
+  let usedBytes = utf8ByteLength('{"version":1,"records":[]}')
+  for (const candidate of candidates) {
+    const rowBytes = utf8ByteLength(JSON.stringify(candidate)) + (fitted.length ? 1 : 0)
+    if (fitted.length && usedBytes + rowBytes > MAX_PREF_UTF8_BYTES) break
+    if (!fitted.length && usedBytes + rowBytes > MAX_PREF_UTF8_BYTES) break
+    fitted.push(candidate)
+    usedBytes += rowBytes
+  }
+  while (fitted.length && utf8ByteLength(JSON.stringify({ version: 1, records: fitted })) > MAX_PREF_UTF8_BYTES) {
     fitted.pop()
   }
   return { version: 1, records: fitted }
 }
 
-export function readPaperAnalysisHistory(preferences: PaperAnalysisHistoryPreferenceStore): PaperAnalysisHistory {
+/** 读取旧版 Prefs 中的全部有效记录（最多 200 条），供迁移至独立目录时无损提取，不因 768KB Prefs 回退阈值提前丢弃旧项。 */
+export function readRawPaperAnalysisPreferenceRecords(preferences: PaperAnalysisHistoryPreferenceStore): PaperAnalysisRecord[] {
   try {
     const raw = preferences.get(PAPER_ANALYSIS_HISTORY_PREF_KEY)
-    if (typeof raw !== "string" || !raw.trim()) return emptyHistory()
+    if (typeof raw !== "string" || !raw.trim()) return []
     const value = object(JSON.parse(raw))
-    if (value?.version !== 1) return emptyHistory()
-    return fitHistory((Array.isArray(value?.records) ? value.records : [])
-      .map(normalizeRecord)
-      .filter((record): record is PaperAnalysisRecord => Boolean(record)))
+    if (value?.version !== 1) return []
+    return dedupeAndSortPaperAnalysisRecords(
+      (Array.isArray(value?.records) ? value.records : [])
+        .map(normalizeRecord)
+        .filter((record): record is PaperAnalysisRecord => Boolean(record)),
+      MAX_PAPER_ANALYSIS_RECORDS,
+    )
   } catch {
-    return emptyHistory()
+    return []
   }
+}
+
+export function readPaperAnalysisHistory(preferences: PaperAnalysisHistoryPreferenceStore): PaperAnalysisHistory {
+  return fitHistory(readRawPaperAnalysisPreferenceRecords(preferences))
 }
 
 export function appendPaperAnalysisRecord(

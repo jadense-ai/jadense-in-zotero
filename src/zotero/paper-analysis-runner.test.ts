@@ -124,6 +124,47 @@ describe("independent paper analysis", () => {
       expect(saveAnnotations).toHaveBeenCalledOnce()
     } finally { vi.useRealTimers() }
   })
+
+  it('keeps annotation stage alive past 120s idle limit when per-annotation progress heartbeats arrive', async () => {
+    vi.useFakeTimers()
+    try {
+      const { zotero } = fakeZotero({ token: 'fixture' })
+      const pdf = snapshot()
+      pdf.passages = [
+        pdf.passages[0],
+        { ...pdf.passages[0], id: 'p0-s1', text: 'Second distinct supporting sentence.' },
+      ]
+      const saveAnnotations = vi.fn(async (_host, _snap, list, options) => {
+        for (let step = 1; step <= 3; step++) {
+          await new Promise(resolve => setTimeout(resolve, 60_000))
+          options?.onProgress?.(Math.min(step, list.length), list.length)
+        }
+        return { ...emptySaved(), created: list.length }
+      })
+      const pending = runIndependentPaperAnalysis({
+        zotero,
+        itemID: 42,
+        fetchImpl: vi.fn(),
+        signal: new AbortController().signal,
+        services: {
+          readPdf: async () => pdf,
+          send: async () => JSON.stringify({
+            summary: '总结',
+            sections: [],
+            annotations: [
+              { passageId: 'p0-s0', category: 'claim', comment: '批注 1' },
+              { passageId: 'p0-s1', category: 'evidence', comment: '批注 2' },
+            ],
+          }),
+          saveAnnotations,
+        },
+      })
+      await vi.advanceTimersByTimeAsync(185_000)
+      const result = await pending
+      expect(result.annotationError).toBeUndefined()
+      expect(result.annotations.created).toBe(2)
+    } finally { vi.useRealTimers() }
+  })
   it('persists extraction fallback warnings in the readable analysis history', async () => {
     const { zotero } = fakeZotero({ token: 'synthetic-token' })
     const pdf = snapshot(), notice = '当前 OCR 未提供有效位置，已回退传统文字提取。'

@@ -40,10 +40,10 @@
 
 ## 赞助与使用权限
 
-赞助不是使用门槛，不购买模型额度、攻玉订阅、积分、商业授权或优先支持承诺。插件使用遵守 [LICENSE](../LICENSE)，模型与攻玉服务费用另计。
+赞助不是使用门槛，不购买模型额度、攻玉订阅、积分或优先支持承诺。插件使用遵守 [LICENSE](../LICENSE)，模型与攻玉服务费用另计。
 
 ## English
 
 Thank you for supporting Jadense in Zotero. Donations are optional and help maintain the plugin and its documentation. Scan the corresponding Alipay or WeChat Pay code above; click an image for the original. Verify the recipient before paying.
 
-You may leave `nickname | message | permission to publish nickname/message` in the payment note. Write “anonymous” or “do not publish” to stay private. A future supporter list will only use explicitly opted-in details; no list exists yet. Do not post payment receipts or transaction IDs in public issues. Donations do not purchase API credits, a subscription, commercial permission or priority support.
+You may leave `nickname | message | permission to publish nickname/message` in the payment note. Write “anonymous” or “do not publish” to stay private. A future supporter list will only use explicitly opted-in details; no list exists yet. Do not post payment receipts or transaction IDs in public issues. Donations do not purchase API credits, a subscription or priority support.

@@ -12,6 +12,9 @@ export type AnalysisPassage = {
   text: string
   pageIndex: number
   pageLabel?: string
+  /** 可选版面/文本标题标记，仅供本地章节感知分块与文末参考文献边界判断，不授予额外定位权限。 */
+  heading?: boolean
+  sectionTitle?: string
 }
 
 export const ANALYSIS_CATEGORIES = [

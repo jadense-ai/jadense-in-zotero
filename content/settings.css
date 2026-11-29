@@ -25,8 +25,8 @@
   margin: 4px 0 0; font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.6; color: var(--settings-muted); overflow-wrap: anywhere;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-settings-controls, .jdx-manager-field, .jdx-pref-field) { gap: 8px; }
-/* 标题始终在配置组件上方；云 OCR、翻译容量和原生令牌也遵循同一纵向表单。 */
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-cloud-ocr-field, .jdx-pref-token-row) {
+/* 标题始终在配置组件上方；云 OCR 与翻译容量遵循同一纵向表单。 */
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-cloud-ocr-field {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-settings-task [data-translation-scope] > details label {
@@ -358,3 +358,396 @@
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-engine-storage-input-row > button { flex: 0 0 auto; }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-engine-storage-path { overflow-wrap: anywhere; }
+
+/* 连接攻玉：统一双宿主身份头、非拉伸主次按钮、实时账号快照与操作行。 */
+@keyframes jdx-conn-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes jdx-conn-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.42; }
+}
+
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-connection-config-card, .jdx-pref-card[data-settings-section="jadense"]) {
+  padding: 0; gap: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 14px 20px; padding: 20px 22px; min-width: 0;
+}
+#jadense-in-zotero-preferences-pane .jdx-pref-jadense-header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 14px 20px; padding: 4px 0 18px; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-lead, .jdx-pref-jadense-lead) {
+  display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 280px;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-avatar-frame {
+  flex: 0 0 44px; width: 44px; height: 44px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; position: relative;
+  border-radius: 10px; background: var(--settings-active); border: 1px solid rgb(22 207 140 / 0.28);
+  color: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-avatar-frame.jdx-pref-brand-frame {
+  flex: 0 0 40px; width: 40px; height: 40px; border-radius: 9px;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-avatar-frame[data-avatar-kind="monogram"] {
+  border-radius: 999px; border-color: rgb(22 207 140 / 0.36);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-avatar-frame[data-avatar-kind="image"] {
+  border-radius: 999px; border-color: var(--settings-line); background: var(--settings-rail); overflow: hidden;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-brand-slot {
+  display: inline-flex; align-items: center; justify-content: center;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-avatar-img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-avatar-initial {
+  font-size: calc(16px * var(--jdx-font-scale, 1)); font-weight: 650; line-height: 1;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-identity, .jdx-pref-jadense-copy) {
+  display: grid; gap: 4px; min-width: 0; flex: 1 1 auto;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-title-row, .jdx-pref-jadense-title-row) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-title-row h3 {
+  margin: 0; font-size: calc(16px * var(--jdx-font-scale, 1)); font-weight: 650;
+  line-height: 1.35; color: var(--settings-text); overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-plan-badge {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 4px;
+  border: 1px solid var(--settings-line); background: var(--settings-rail); color: var(--settings-text);
+  font-size: calc(11px * var(--jdx-font-scale, 1)); font-weight: 600; line-height: 1.45;
+  letter-spacing: 0.01em;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-plan-badge:not([data-plan-code="free"]) {
+  background: var(--settings-active); border-color: rgb(22 207 140 / 0.36); color: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge,
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--settings-line); background: var(--settings-rail); color: var(--settings-muted);
+  font-size: calc(11.5px * var(--jdx-font-scale, 1)); font-weight: 550; line-height: 1.4;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-dot,
+#jadense-in-zotero-preferences-pane .jdx-pref-status-dot {
+  width: 7px; height: 7px; flex: 0 0 7px; border-radius: 999px; background: var(--settings-muted); opacity: 0.65;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="connected"],
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status[data-state="connected"] {
+  background: var(--settings-active); border-color: rgb(22 207 140 / 0.34); color: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="connected"] .jdx-conn-status-dot,
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status[data-state="connected"] .jdx-pref-status-dot {
+  background: var(--jdx-green, #16cf8c); opacity: 1;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="pending"],
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status[data-state="checking"] {
+  background: var(--settings-active); border-color: rgb(22 207 140 / 0.34); color: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="pending"] .jdx-conn-status-dot,
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status[data-state="checking"] .jdx-pref-status-dot {
+  background: var(--jdx-green, #16cf8c); opacity: 1; animation: jdx-conn-pulse 1.4s ease-in-out infinite;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="warning"] {
+  background: rgb(195 125 13 / 0.11); border-color: rgb(195 125 13 / 0.32); color: #965b04;
+}
+:root[data-theme="dark"] .jdx-conn-status-badge[data-tone="warning"],
+#jadense-in-zotero-preferences-pane[data-theme="dark"] .jdx-conn-status-badge[data-tone="warning"] {
+  color: #edb853;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="warning"] .jdx-conn-status-dot {
+  background: #c37d0d; opacity: 1;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="error"],
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status[data-state="failed"] {
+  background: rgb(212 86 86 / 0.1); border-color: rgb(212 86 86 / 0.32); color: var(--jdx-red, var(--jdx-pref-error));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-badge[data-tone="error"] .jdx-conn-status-dot,
+#jadense-in-zotero-preferences-pane .jdx-pref-connection-status[data-state="failed"] .jdx-pref-status-dot {
+  background: var(--jdx-red, var(--jdx-pref-error)); opacity: 1;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-meta {
+  margin: 0; font-size: calc(12.5px * var(--jdx-font-scale, 1)); line-height: 1.5;
+  color: var(--settings-muted); overflow-wrap: anywhere;
+}
+
+/* 授权与头部操作：固有宽度内联排版，杜绝整行拉伸变形。 */
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-header-actions, .jdx-pref-token-row) {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; flex: 0 0 auto;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: auto; max-width: 100%; flex: 0 0 auto;
+  min-height: 36px; padding: 7px 15px; border-radius: 6px;
+  border: 1px solid var(--settings-line); background: var(--settings-surface); color: var(--settings-text);
+  font: inherit; font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 550; line-height: 1.4;
+  white-space: normal; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn:hover:not(:disabled) {
+  background: var(--settings-rail); border-color: var(--jdx-line-strong, var(--jdx-pref-line-strong, var(--settings-line)));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn:is(.jdx-manager-primary, .jdx-pref-primary) {
+  background: var(--jdx-green, #16cf8c); border-color: #12b87a; color: #072b19; font-weight: 650;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn:is(.jdx-manager-primary, .jdx-pref-primary):hover:not(:disabled) {
+  background: #1ed995; border-color: #0fa76e; color: #072b19;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn:is(.jdx-manager-primary, .jdx-pref-primary):active:not(:disabled) {
+  background: #11be7f;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn:disabled {
+  cursor: default; opacity: 0.58;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-btn-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 15px; width: 15px; height: 15px;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-auth-icon { display: none; }
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn:is([data-auth-state="disconnected"], [data-auth-state="legacy"], [data-auth-state="invalid"]) .jdx-conn-auth-icon-connect { display: block; }
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn[data-auth-state="browser"] .jdx-conn-auth-icon-reconnect { display: block; }
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn[data-auth-state="locked"] .jdx-conn-auth-icon-unlock { display: block; }
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-auth-btn[data-auth-state="pending"] .jdx-conn-auth-icon-spinner {
+  display: block; animation: jdx-conn-spin 0.9s linear infinite;
+}
+
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-secondary-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 6px 12px; border: 1px solid var(--settings-line); border-radius: 6px;
+  background: var(--settings-surface); color: var(--settings-text);
+  font: inherit; font-size: calc(12.5px * var(--jdx-font-scale, 1)); font-weight: 500; line-height: 1.4;
+  white-space: normal; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-secondary-btn:hover:not(:disabled) {
+  background: var(--settings-rail); border-color: var(--jdx-line-strong, var(--jdx-pref-line-strong, var(--settings-line)));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-secondary-btn:disabled {
+  cursor: default; opacity: 0.56;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-secondary-btn[data-busy="true"] .jdx-conn-refresh-icon {
+  animation: jdx-conn-spin 0.9s linear infinite;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-external-icon {
+  flex: 0 0 auto; color: var(--settings-muted);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-quiet-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 34px; padding: 6px 10px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--settings-muted);
+  font: inherit; font-size: calc(12.5px * var(--jdx-font-scale, 1)); font-weight: 500; line-height: 1.4;
+  cursor: pointer; transition: background-color 150ms ease, color 150ms ease;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-conn-quiet-btn:hover:not(:disabled) {
+  background: var(--settings-rail); color: var(--settings-text);
+}
+
+/* 反馈与情境提示：全边框柔和底色，去除单边粗竖条。 */
+#jadense-manager-section-settings .jdx-conn-feedback {
+  display: grid; gap: 8px; padding: 0 22px 16px;
+}
+#jadense-manager-section-settings .jdx-conn-feedback:not(:has(> :not([hidden]):not(:empty))) {
+  display: none;
+}
+#jadense-manager-section-settings .jdx-conn-callout {
+  display: flex; align-items: center; gap: 10px; padding: 10px 13px;
+  border: 1px solid var(--settings-line); border-radius: 6px; background: var(--settings-rail);
+  color: var(--settings-text); font-size: calc(12.5px * var(--jdx-font-scale, 1)); line-height: 1.5;
+}
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="pending"] {
+  background: var(--settings-rail); border-color: rgb(22 207 140 / 0.36); color: var(--settings-text);
+}
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="pending"] .jdx-conn-callout-icon { color: var(--settings-green); }
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="warning"] {
+  background: rgb(195 125 13 / 0.08); border-color: rgb(195 125 13 / 0.28);
+}
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="warning"] .jdx-conn-callout-icon { color: #b5730a; }
+:root[data-theme="dark"] #jadense-manager-section-settings .jdx-conn-callout[data-tone="warning"] .jdx-conn-callout-icon { color: #edb853; }
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="error"] {
+  background: rgb(212 86 86 / 0.08); border-color: rgb(212 86 86 / 0.3);
+}
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="error"] .jdx-conn-callout-icon { color: var(--jdx-red); }
+#jadense-manager-section-settings .jdx-conn-callout-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 16px; width: 16px; height: 16px;
+}
+#jadense-manager-section-settings .jdx-conn-callout-svg { display: none; }
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="pending"] .jdx-conn-callout-svg-pending {
+  display: block; animation: jdx-conn-spin 0.9s linear infinite;
+}
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="warning"] .jdx-conn-callout-svg-warning { display: block; }
+#jadense-manager-section-settings .jdx-conn-callout[data-tone="error"] .jdx-conn-callout-svg-error { display: block; }
+#jadense-manager-section-settings .jdx-conn-callout-text {
+  margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;
+}
+#jadense-manager-section-settings button.jdx-conn-callout-action {
+  flex: 0 0 auto; min-height: 28px; padding: 4px 10px; border: 1px solid var(--settings-line);
+  border-radius: 5px; background: var(--settings-surface); color: var(--settings-text);
+  font: inherit; font-size: calc(12px * var(--jdx-font-scale, 1)); font-weight: 550; cursor: pointer;
+}
+#jadense-manager-section-settings button.jdx-conn-callout-action:hover:not(:disabled) {
+  background: var(--settings-rail);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-banner:not(:empty) {
+  margin: 0; display: flex; align-items: center; gap: 8px;
+  padding: 9px 13px; border: 1px solid var(--settings-line); border-inline-start-width: 1px;
+  border-radius: 6px; background: var(--settings-rail); color: var(--settings-text);
+  font-size: calc(12.5px * var(--jdx-font-scale, 1)); line-height: 1.5;
+}
+#jadense-in-zotero-preferences-pane .jdx-conn-status-banner:not(:empty) {
+  margin: 0 0 14px;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-banner:not(:empty)::before {
+  content: ""; flex: 0 0 7px; width: 7px; height: 7px; margin: 0; border-radius: 999px;
+  background: var(--settings-muted);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-banner[data-kind="success"]:not(:empty) {
+  background: var(--settings-active); border-color: rgb(22 207 140 / 0.34); color: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-banner[data-kind="success"]:not(:empty)::before {
+  background: var(--jdx-green, #16cf8c);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-banner[data-kind="error"]:not(:empty) {
+  background: rgb(212 86 86 / 0.08); border-color: rgb(212 86 86 / 0.3); color: var(--jdx-red, var(--jdx-pref-error));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-conn-status-banner[data-kind="error"]:not(:empty)::before {
+  background: var(--jdx-red, var(--jdx-pref-error));
+}
+
+/* 未连接态：底部能力与安全带，单一色调层无嵌套卡片。 */
+#jadense-manager-section-settings .jdx-conn-capabilities {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px;
+  padding: 18px 22px; border-top: 1px solid var(--settings-line);
+  background: var(--settings-rail); border-radius: 0 0 7px 7px;
+}
+#jadense-manager-section-settings .jdx-conn-capability {
+  display: flex; align-items: flex-start; gap: 10px; min-width: 0;
+}
+#jadense-manager-section-settings .jdx-conn-capability-icon {
+  flex: 0 0 32px; width: 32px; height: 32px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--settings-surface); border: 1px solid var(--settings-line); color: var(--settings-green);
+}
+#jadense-manager-section-settings .jdx-conn-capability-body { min-width: 0; }
+#jadense-manager-section-settings .jdx-conn-capability-body strong {
+  display: block; font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600;
+  color: var(--settings-text); line-height: 1.4;
+}
+#jadense-manager-section-settings .jdx-conn-capability-body p {
+  margin: 3px 0 0; font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.55;
+  color: var(--settings-muted); overflow-wrap: anywhere;
+}
+
+/* 已连接态：四格实时工作台快照（1px 细线切分，无嵌套圆角卡片）。 */
+#jadense-manager-section-settings .jdx-conn-snapshot {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
+  background: var(--settings-line);
+  border-top: 1px solid var(--settings-line); border-bottom: 1px solid var(--settings-line);
+}
+#jadense-manager-section-settings .jdx-conn-metric {
+  display: grid; align-content: start; gap: 4px; padding: 14px 16px;
+  background: var(--settings-rail); min-width: 0;
+}
+#jadense-manager-section-settings .jdx-conn-metric-label {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: calc(11.5px * var(--jdx-font-scale, 1)); font-weight: 500;
+  color: var(--settings-muted); line-height: 1.35;
+}
+#jadense-manager-section-settings .jdx-conn-metric-label svg { flex: 0 0 auto; color: var(--settings-muted); }
+#jadense-manager-section-settings .jdx-conn-metric-value {
+  font-size: calc(15px * var(--jdx-font-scale, 1)); font-weight: 650;
+  color: var(--settings-text); line-height: 1.35; font-variant-numeric: tabular-nums;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere;
+}
+#jadense-manager-section-settings .jdx-conn-metric-value[data-emphasis="positive"] { color: var(--settings-green); }
+#jadense-manager-section-settings .jdx-conn-metric-value[data-tone="muted"] { color: var(--settings-muted); font-weight: 550; }
+#jadense-manager-section-settings .jdx-conn-metric-value[data-tone="error"] { color: var(--jdx-red); }
+#jadense-manager-section-settings .jdx-conn-snapshot[data-loading="true"] .jdx-conn-metric-value {
+  animation: jdx-conn-pulse 1.4s ease-in-out infinite;
+}
+#jadense-manager-section-settings .jdx-conn-metric-note {
+  font-size: calc(11.5px * var(--jdx-font-scale, 1)); color: var(--settings-muted);
+  line-height: 1.45; overflow-wrap: anywhere;
+}
+
+/* 已连接态：图标锚定的水平管理行。 */
+#jadense-manager-section-settings .jdx-conn-rows { display: grid; gap: 0; }
+#jadense-manager-section-settings .jdx-conn-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px 16px; padding: 15px 22px; min-width: 0;
+}
+#jadense-manager-section-settings .jdx-conn-row + .jdx-conn-row { border-top: 1px solid var(--settings-line); }
+#jadense-manager-section-settings .jdx-conn-row-lead {
+  display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1 1 240px;
+}
+#jadense-manager-section-settings .jdx-conn-row-icon {
+  flex: 0 0 32px; width: 32px; height: 32px; border-radius: 6px; margin-top: 1px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--settings-rail); border: 1px solid var(--settings-line); color: var(--settings-muted);
+}
+#jadense-manager-section-settings .jdx-conn-row-danger .jdx-conn-row-icon {
+  color: var(--jdx-red); background: rgb(212 86 86 / 0.08); border-color: rgb(212 86 86 / 0.24);
+}
+#jadense-manager-section-settings .jdx-conn-row-copy { min-width: 0; }
+#jadense-manager-section-settings .jdx-conn-row-copy h4 {
+  margin: 0; font-size: calc(13.5px * var(--jdx-font-scale, 1)); font-weight: 600;
+  color: var(--settings-text); line-height: 1.4;
+}
+#jadense-manager-section-settings .jdx-conn-row-copy p {
+  margin: 2px 0 0; font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.5;
+  color: var(--settings-muted); overflow-wrap: anywhere;
+}
+#jadense-manager-section-settings .jdx-conn-row-actions {
+  margin: 0; flex: 0 0 auto;
+}
+#jadense-manager-section-settings .jdx-conn-row-actions > button { min-height: 34px; }
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-row-danger, .jdx-pref-card[data-settings-section="jadense"] .jdx-pref-card-footer) button:is(.jdx-manager-danger, .jdx-pref-danger):hover:not(:disabled) {
+  background: rgb(212 86 86 / 0.08);
+  border-color: var(--jdx-red, var(--jdx-pref-error));
+}
+
+/* 原生 Preferences 连接卡内部区块与编号指引：与顶栏对齐，无冗余左右内缩。 */
+#jadense-in-zotero-preferences-pane .jdx-pref-jadense-body {
+  display: grid; gap: 14px; padding: 16px 0; border-top: 1px solid var(--settings-line);
+}
+#jadense-in-zotero-preferences-pane .jdx-pref-card[data-settings-section="jadense"] .jdx-pref-help {
+  padding: 14px 16px; border: 1px solid var(--settings-line); border-radius: 8px; background: var(--settings-rail);
+}
+#jadense-in-zotero-preferences-pane .jdx-pref-card[data-settings-section="jadense"] .jdx-pref-help-steps {
+  list-style: none; counter-reset: jdx-step; padding-left: 0; display: grid; gap: 8px;
+}
+#jadense-in-zotero-preferences-pane .jdx-pref-card[data-settings-section="jadense"] .jdx-pref-help-steps li {
+  counter-increment: jdx-step; display: flex; align-items: baseline; gap: 9px;
+}
+#jadense-in-zotero-preferences-pane .jdx-pref-card[data-settings-section="jadense"] .jdx-pref-help-steps li::before {
+  content: counter(jdx-step); flex: 0 0 20px; width: 20px; height: 20px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--settings-surface); border: 1px solid var(--settings-line);
+  color: var(--settings-green); font-size: calc(11px * var(--jdx-font-scale, 1)); font-weight: 650;
+}
+#jadense-in-zotero-preferences-pane .jdx-pref-card[data-settings-section="jadense"] .jdx-pref-card-footer {
+  margin-top: 14px; padding: 14px 0 0; border-top: 1px solid var(--settings-line);
+  display: flex; justify-content: flex-end;
+}
+
+@container (max-width: 720px) {
+  #jadense-manager-section-settings .jdx-conn-snapshot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 620px) {
+  #jadense-manager-section-settings .jdx-conn-capabilities { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 440px) {
+  #jadense-manager-section-settings .jdx-conn-header { padding: 16px; }
+  #jadense-manager-section-settings .jdx-conn-feedback { padding: 0 16px 14px; }
+  #jadense-manager-section-settings .jdx-conn-capabilities { padding: 16px; }
+  #jadense-manager-section-settings .jdx-conn-snapshot { grid-template-columns: minmax(0, 1fr); }
+  #jadense-manager-section-settings .jdx-conn-metric { padding: 12px 16px; }
+  #jadense-manager-section-settings .jdx-conn-row { padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-auth-icon-spinner, .jdx-conn-refresh-icon, .jdx-conn-callout-svg-pending, .jdx-conn-status-dot, .jdx-pref-status-dot, .jdx-conn-metric-value) {
+    animation: none !important;
+  }
+}

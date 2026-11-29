@@ -94,3 +94,25 @@ it('starts persisted recovery without delaying Reader registration and awaits sh
   finishRestore(); finishSaving(); await closing
   expect(stopped).toBe(true)
 })
+
+it('silently warms temporary capability on startup when connected without degrading startup on failure', async () => {
+  const fetchSpy = vi.fn(async () => new Response(null, { status: 503 }))
+  const win = { document: { readyState: 'complete' }, navigator: { platform: 'test' }, fetch: fetchSpy }
+  const prefs = new Map<string, unknown>([
+    ['extensions.jadenseInZotero.baseUrl', 'https://jadense.cn'],
+    ['extensions.jadenseInZotero.token', 'jdx_ext_warmup'],
+  ])
+  host = {
+    uiReadyPromise: Promise.resolve(),
+    debug: vi.fn(),
+    getMainWindow: () => win,
+    getMainWindows: () => [],
+    Prefs: { get: (key: string) => prefs.get(key), set: (key: string, value: unknown) => prefs.set(key, value) } as unknown as { get: () => undefined },
+  }
+  vi.stubGlobal('Zotero', host)
+  await boot.startup()
+  await vi.waitFor(() => {
+    expect(fetchSpy.mock.calls.some(([url, init]) => String(url) === 'https://jadense.cn/api/chat/temporary' && init?.method === 'HEAD')).toBe(true)
+  })
+  expect(host.debug).toHaveBeenCalledWith('[Jadense in Zotero] startup_complete')
+})

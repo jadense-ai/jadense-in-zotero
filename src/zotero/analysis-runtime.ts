@@ -1,11 +1,12 @@
 /** 解析任务归插件所有：持久检查点驱动恢复，视图仅订阅；关闭窗口不终止任务。 */
-import { appendPaperAnalysisRecord, readPaperAnalysisHistory, type PaperAnalysisRecord } from '@/chat/paper-analysis-history'
+import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
 import { requestHash } from '@/chat/temporary-request-store'
 import { resolveTemporaryAccount } from '@/chat/temporary-account'
 import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
 import { requestIssue, requestIssueSummary } from '@/chat/request-feedback'
 import { runIndependentPaperAnalysis, paperAnalysisModelState } from './paper-analysis-runner'
 import { AnalysisTaskStore, AnalysisStorageError, newAnalysisTask, type AnalysisTask } from './analysis-task-store'
+import { analysisHistoryStore, stopAnalysisHistoryStore } from './analysis-history-store'
 import { collectSourceForItem } from './research-context'
 import { documentJobs } from './document-jobs'
 import type { AnalysisRunView } from './analysis-workspace'
@@ -17,7 +18,25 @@ import { readAnalysisReferencesEnabled } from './analysis-settings'
 import { FEATURE_MODEL_PREF_KEYS, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, AI_MODEL_SETTINGS_PREF_KEY } from './ai-settings'
 
 type Context = { account: string; configuration: string; route: 'jadense' | 'byok' }
-type RuntimeOptions = { store?: Pick<AnalysisTaskStore, 'list' | 'save'>; context?: (signal: AbortSignal) => Promise<Context>; retryDelay?: number }
+type TaskStoreContract = Pick<AnalysisTaskStore, 'list' | 'save'> & Partial<Pick<AnalysisTaskStore, 'readSnapshot' | 'saveSnapshot'>>
+type RuntimeOptions = { store?: TaskStoreContract; context?: (signal: AbortSignal) => Promise<Context>; retryDelay?: number }
+
+function pendingOperationIDs(task: AnalysisTask): string[] {
+  const ops = new Set<string>()
+  if (task.inputPlan?.version === 3) {
+    for (const chunk of task.inputPlan.chunks ?? []) {
+      if (chunk.generation === 'pending') ops.add(chunk.operationID)
+    }
+    if (task.inputPlan.summaryRequest?.generation === 'pending') {
+      ops.add(task.inputPlan.summaryRequest.operationID)
+    }
+  }
+  if (!ops.size && task.generation === 'pending') {
+    ops.add(task.operationID ?? task.id)
+  }
+  return [...ops]
+}
+
 function issueMessage(issue: ReturnType<typeof requestIssue>) {
   if (issue.code === 'ANALYSIS_STORAGE') return new AnalysisStorageError().message
   if (issue.code === 'ANALYSIS_TIMEOUT') return uiText('解析阶段暂未完成，稍后自动继续；已有内容保留。', 'Analysis timed out. It will continue automatically; existing work is retained.')
@@ -46,10 +65,12 @@ async function analysisContext(host: ZoteroLike, fetchImpl: typeof fetch, signal
   const connection = readConnection(host), config = model.config
   const semantic = { selection: model.selection, ...(config ? { protocol: config.protocol, baseUrl: config.baseUrl,
     model: config.model, maxOutputTokens: config.maxOutputTokens, thinkingEffort: config.thinkingEffort } : { origin: connection.baseUrl }) }
-  const account = model.selection.route === 'jadense' ? (await resolveTemporaryAccount({ ...connection, fetchImpl, signal })).account
+  const account = model.selection.route === 'jadense' ? (await resolveTemporaryAccount({ ...connection, host, fetchImpl, signal })).account
     : await requestHash(JSON.stringify({ provider: config!.baseUrl, protocol: config!.protocol, model: model.selection }))
   return { account, configuration: await requestHash(JSON.stringify(semantic)), route: model.selection.route }
 }
+
+const MAX_RETAINED_RECORDS = 24
 
 export class AnalysisRuntime {
   private runs = new Map<number, AnalysisRunView>()
@@ -59,16 +80,26 @@ export class AnalysisRuntime {
   private retained = new Map<string, PaperAnalysisRecord>()
   private listeners = new Set<() => void>()
   private observers: unknown[] = []
+  private stopHistorySubscription?: () => void
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private cancellations = new Map<string, Promise<void>>()
   private disposed = false
   private restarting = new Set<number>()
-  private store: Pick<AnalysisTaskStore, 'list' | 'save'>
+  private store: TaskStoreContract
   readonly ready: Promise<void>
   constructor(private host: ZoteroLike, private run = runIndependentPaperAnalysis, private options: RuntimeOptions = {}) {
     this.store = options.store ?? new AnalysisTaskStore()
-    this.ready = this.store.list().then(rows => {
-      for (const task of rows) { this.tasks.set(task.id, task); if (task.record) this.retained.set(task.record.id, task.record); if (task.status !== 'abandoned' && !this.runs.has(task.itemID)) this.show(task) }
+    const history = analysisHistoryStore(host)
+    this.stopHistorySubscription = history.subscribe(() => this.emit())
+    const initialTasks = history.hasFileStorage()
+      ? Promise.all([this.store.list(), history.ready.catch(() => undefined)]).then(([rows]) => rows)
+      : this.store.list()
+    this.ready = initialTasks.then(rows => {
+      for (const task of rows) {
+        this.tasks.set(task.id, task)
+        if (task.record) this.rememberRetained(task.record)
+        if (task.status !== 'abandoned' && !this.runs.has(task.itemID)) this.show(task)
+      }
       this.emit()
     })
     let selection = ''
@@ -91,10 +122,32 @@ export class AnalysisRuntime {
       } catch { /* 旧宿主可能不支持偏好监听，派发前仍核对上下文。 */ }
     }
   }
+  private rememberRetained(record: PaperAnalysisRecord) {
+    this.retained.delete(record.id)
+    this.retained.set(record.id, record)
+    while (this.retained.size > MAX_RETAINED_RECORDS) {
+      const oldest = [...this.retained.keys()].find(id => !this.unsaved(id))
+      if (!oldest) break
+      this.retained.delete(oldest)
+    }
+  }
   private network() { const win = this.host.getMainWindow?.(); return win?.fetch.bind(win) ?? globalThis.fetch.bind(globalThis) }
   get(itemID: number) { return this.runs.get(itemID) }
   list() { return [...this.runs.values()] }
-  records() { return [...new Map([...(this.host.Prefs ? readPaperAnalysisHistory(this.host.Prefs).records : []), ...this.retained.values()].map(record => [record.id, record])).values()] }
+  records() {
+    const persisted = analysisHistoryStore(this.host).records()
+    const merged = new Map(persisted.map(record => [record.id, record]))
+    for (const [id, retained] of this.retained) {
+      const existing = merged.get(id)
+      merged.set(id, {
+        ...existing,
+        ...retained,
+        ...(retained.notes === undefined && existing?.notes !== undefined ? { notes: existing.notes } : {}),
+        ...(retained.notes === undefined && existing?.hasNotes ? { hasNotes: true } : {}),
+      })
+    }
+    return [...merged.values()]
+  }
   unsaved(id: string) { return Boolean([...this.tasks.values()].find(task => task.record?.id === id)?.storageWarning) }
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   private emit() { for (const fn of this.listeners) { try { fn() } catch { /* 展示失败不影响执行。 */ } } }
@@ -102,14 +155,16 @@ export class AnalysisRuntime {
     return [...this.tasks.values()].filter(task => task.itemID === itemID && task.status !== 'complete' && task.status !== 'abandoned').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   }
   private show(task: AnalysisTask) {
-    const view: AnalysisRunView = { source: task.record?.source ?? (task.snapshot ? { ...task.snapshot, authors: task.snapshot.metadata.authors } : { itemID: task.itemID, libraryID: -1, itemKey: '', title: 'PDF', authors: [] }),
-      createdAt: task.createdAt, referenceTaskID: task.referenceTaskID, ...analysisViewState(task) }
+    const source = task.record?.source
+      ?? task.sourcePreview
+      ?? (task.snapshot ? { ...task.snapshot, authors: task.snapshot.metadata.authors } : { itemID: task.itemID, libraryID: -1, itemKey: '', title: 'PDF', authors: [] })
+    const view: AnalysisRunView = { source, createdAt: task.createdAt, referenceTaskID: task.referenceTaskID, ...analysisViewState(task) }
     this.runs.set(task.itemID, view); return view
   }
   private async save(task: AnalysisTask) {
     const saved = await this.store.save(task)
     task.storageWarning = !saved
-    if (task.record) this.retained.set(task.record.id, task.record)
+    if (task.record) this.rememberRetained(task.record)
     return saved
   }
   /** 由启动流程显式调用；用户暂停不会在重启或打开视图时重新运行。 */
@@ -124,9 +179,11 @@ export class AnalysisRuntime {
       if (reason === 'user') task.resumeRequested = false
       clearTimeout(this.timers.get(task.id)); this.timers.delete(task.id)
       void this.save(task)
-      if (reason === 'user' && task.route === 'jadense' && task.generation === 'pending') {
+      const operations = reason === 'user' && task.route === 'jadense' ? pendingOperationIDs(task) : []
+      if (operations.length) {
         const connection = readConnection(this.host)
-        const cancel = new ReliableTemporaryChatClient({ ...connection, fetchImpl: this.network() }).cancelOperation(task.id, task.operationID ?? task.id).catch(() => {
+        const client = new ReliableTemporaryChatClient({ ...connection, host: this.host, fetchImpl: this.network() })
+        const cancel = Promise.allSettled(operations.map(opID => client.cancelOperation(task.id, opID))).then(() => {
           // 取消回执不确定时保持用户暂停，显式继续先核对原执行。
         }).finally(() => { this.cancellations.delete(task.id) })
         this.cancellations.set(task.id, cancel)
@@ -214,11 +271,15 @@ export class AnalysisRuntime {
       }
       if (!(await this.save(task))) throw new AnalysisStorageError()
       signal.throwIfAborted()
-      if (!task.snapshot) {
+      if (!task.snapshot && !task.sourcePreview) {
         const source = await analysisStage(signal, uiText('准备文献', 'Preparing document'), 120_000,
           () => collectSourceForItem(this.host, task.itemID, { includeText: false }))
         signal.throwIfAborted()
-        if (source?.kind === 'file') view.source = { ...source, title: source.parentItem?.title || source.title, authors: [] }
+        if (source?.kind === 'file') {
+          const preview = { ...source, title: source.parentItem?.title || source.title, authors: [] }
+          view.source = preview
+          task.sourcePreview = preview
+        }
       }
       if (readAnalysisReferencesEnabled(this.host)) {
         // 参考文献初始化失败也只影响引用页，核心总结继续。
@@ -227,18 +288,36 @@ export class AnalysisRuntime {
           view.references = { running: true, message: uiText('正在读取参考文献…', 'Reading references…') }
           void jobs.start('references', task.itemID, false, { signal }).then(reference => {
             task.referenceTaskID = reference.id; view.referenceTaskID = reference.id
-            if (task.record) { task.record.referenceTaskID = reference.id; try { if (this.host.Prefs) appendPaperAnalysisRecord(this.host.Prefs, task.record) } catch { /* 可选关联。 */ } }
+            if (task.record) {
+              task.record.referenceTaskID = reference.id
+              void analysisHistoryStore(this.host).append(task.record).catch(() => { /* 可选关联。 */ })
+            }
             void this.save(task)
             if (signal.aborted) jobs.pause(reference.id)
           }).catch(() => { view.references = { running: false, error: uiText('参考文献暂不可用，解析继续。', 'References unavailable; analysis continues.') } })
             .finally(() => { if (view.references) view.references.running = false; this.emit() })
         } catch { view.references = { running: false, error: uiText('参考文献暂不可用，解析继续。', 'References unavailable; analysis continues.') } }
       }
-      const result = await this.run({ zotero: this.host, itemID: task.itemID, signal, fetchImpl: this.network(), task, checkpoint: value => this.save(value),
+      const result = await this.run({
+        zotero: this.host,
+        itemID: task.itemID,
+        signal,
+        fetchImpl: this.network(),
+        task,
+        checkpoint: value => this.save(value),
+        ...(this.store.readSnapshot ? { readSnapshot: id => this.store.readSnapshot!(id) } : {}),
+        ...(this.store.saveSnapshot ? { saveSnapshot: (id, snap) => this.store.saveSnapshot!(id, snap) } : {}),
         referenceTaskID: task.referenceTaskID,
+        onPartialRecord: preview => {
+          if (signal.aborted) return
+          this.rememberRetained(preview)
+          view.source = preview.source
+          this.emit()
+        },
         onProgress: message => { if (!signal.aborted) { view.message = message; this.emit() } },
-        onRetry: retrying => { view.retrying = retrying; this.emit() } })
-      task.record = result.record; this.retained.set(result.record.id, result.record); view.source = result.record.source
+        onRetry: retrying => { view.retrying = retrying; this.emit() },
+      })
+      task.record = result.record; this.rememberRetained(result.record); view.source = result.record.source
       if (!signal.aborted) {
         task.status = result.continuation ?? 'complete'
         if (!result.historySaved || result.historyError) task.storageWarning = true
@@ -247,6 +326,7 @@ export class AnalysisRuntime {
             ? uiText('原生批注未能全部写入；解析笔记已保留，可展开查看和复制。', 'Some native annotations could not be written. Expand the retained analysis notes to review or copy them.')
             : !result.historySaved ? uiText('解析内容已保留，请查看结果提示。', 'Analysis retained; review the result notices.') : undefined)
       }
+      if (task.status === 'complete') delete task.snapshot
     } catch (error) {
       if (!signal.aborted) {
         task.issue = requestIssue(error, { code: 'ANALYSIS_FAILED' })
@@ -255,10 +335,12 @@ export class AnalysisRuntime {
           const seconds = Number(retryAfter), until = Number.isFinite(seconds) ? Date.now() + Math.max(0, seconds) * 1000 : Date.parse(retryAfter)
           if (Number.isFinite(until)) task.retryAt = until
         }
+        const hasPendingWork = task.generation === 'pending'
+          || (task.inputPlan?.version === 3 && (task.inputPlan.chunks?.some(c => c.generation === 'pending') || task.inputPlan.summaryRequest?.generation === 'pending'))
         const retryable = error instanceof AnalysisStorageError || task.issue.status === 429 || (task.issue.status ?? 0) >= 500
           || ['ANALYSIS_TIMEOUT', 'RECOVERY_PENDING', 'NETWORK_ERROR', 'STREAM_EARLY_EOF', 'STREAM_FAILED', 'STREAM_INCOMPLETE'].includes(task.issue.code ?? '')
           || (error as { name?: string })?.name === 'TypeError'
-        task.status = retryable && !(task.route === 'byok' && task.generation === 'pending' && !(error instanceof AnalysisStorageError) && task.issue.status !== 429) ? 'waiting' : 'needs_action'
+        task.status = retryable && !(task.route === 'byok' && hasPendingWork && !(error instanceof AnalysisStorageError) && task.issue.status !== 429) ? 'waiting' : 'needs_action'
       }
     } finally {
       if (!(await this.save(task)) && task.status === 'complete') { task.status = 'waiting'; task.issue = { code: 'ANALYSIS_STORAGE' } }
@@ -273,6 +355,7 @@ export class AnalysisRuntime {
     this.timers.clear()
     for (const id of this.controllers.keys()) this.stop(id, 'shutdown')
     for (const id of this.observers) this.host.Prefs?.unregisterObserver?.(id)
+    this.stopHistorySubscription?.()
     this.listeners.clear()
     await Promise.allSettled([...this.active.values(), ...this.cancellations.values()])
     await Promise.allSettled([...this.tasks.values()].map(task => this.save(task)))
@@ -280,4 +363,10 @@ export class AnalysisRuntime {
 }
 type Host = ZoteroLike & { __jadenseAnalysisRuntime?: AnalysisRuntime }
 export function analysisRuntime(host: ZoteroLike) { return (host as Host).__jadenseAnalysisRuntime ??= new AnalysisRuntime(host) }
-export function stopAnalysisRuntime(host: ZoteroLike) { const runtime = (host as Host).__jadenseAnalysisRuntime; delete (host as Host).__jadenseAnalysisRuntime; return runtime?.dispose() ?? Promise.resolve() }
+export function stopAnalysisRuntime(host: ZoteroLike) {
+  const runtime = (host as Host).__jadenseAnalysisRuntime
+  delete (host as Host).__jadenseAnalysisRuntime
+  const historyDone = stopAnalysisHistoryStore(host)
+  const runtimeDone = runtime?.dispose() ?? Promise.resolve()
+  return Promise.all([runtimeDone, historyDone]).then(() => undefined)
+}

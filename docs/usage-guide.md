@@ -2,6 +2,9 @@
 
 [返回 README](../README.md) · [Zotero 入门](zotero-guide.md) · [FAQ](faq.md)
 
+新用户可先读[快速入门](quick-start.md)和[安装教程](installation.md)。0.6.22 源码包含完整客户端。在工作台打开「发现前沿 → 更多 → 运行离线演示」，无需账号或密钥。以下版本章节记录各次发行当时的功能和下载情况。
+
+- [0.6.22 完整客户端与离线演示](#update-0622)
 - [0.6.21 更新提示与下载渠道](#update-0621)
 - [0.6.20 浏览器账号授权与模型配置](#update-0620)
 - [0.6.19 证据引用与阅读工作区](#update-0619)
@@ -15,6 +18,14 @@
 - [0.6.2 更新提示与阅读入口](#release-062)
 - [0.6.10 引擎存储、BYOK 档位与升级](#update-0610)
 - [0.6.9 简阅、模型与翻译反馈](#simple-reading-069)
+
+<a id="update-0622"></a>
+
+## 0.6.22 完整客户端与离线演示 / Full client and offline demo
+
+完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。 在工作台打开「发现前沿 → 更多 → 运行离线演示」，可以查看 36 条书目和 16 条入选结果，重启后可在发现历史继续查看。
+
+The complete plugin client is available as source, including Frontier Radar, paper analysis, translation, sync and local engine adapters. Jadense client code is licensed under Apache-2.0. Open Discover frontiers → More → Run offline demo in the workbench.
 
 <a id="update-0621"></a>
 
@@ -244,7 +255,7 @@ Reading/PDF translation better preserves partial results and reports stopped or 
   - [4.1 语言、主题与快捷键](#appearance)
   - [4.2 上传到攻玉](#upload)
 
-本指南包含 0.6.21 的当前操作与往期版本说明；各版变化按版本分别列出。部分配图沿用 0.4.4 构建与合成数据：配置表单与解析历史来自真实 Manager 的浏览器预览，阅读器和功能配置来自 Windows / Zotero 10.0.2 隔离环境；0.6.9 简阅图来自 Windows / Zotero 10.0.3 隔离环境。示例 URL、模型 ID、输出量及模拟结果仅说明操作位置，不是推荐配置或真实模型效果；不含真实凭据。
+本指南包含 0.6.22 的当前操作与往期版本说明；各版变化按版本分别列出。部分配图沿用 0.4.4 构建与合成数据：配置表单与解析历史来自真实 Manager 的浏览器预览，阅读器和功能配置来自 Windows / Zotero 10.0.2 隔离环境；0.6.9 简阅图来自 Windows / Zotero 10.0.3 隔离环境。示例 URL、模型 ID、输出量及模拟结果仅说明操作位置，不是推荐配置或真实模型效果；不含真实凭据。
 
 <a id="install"></a>
 
@@ -254,7 +265,7 @@ Reading/PDF translation better preserves partial results and reports stopped or 
 
 ### 1.1 下载与安装
 
-下载 [v0.6.21 XPI](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.21/jadense-in-zotero-v0.6.21.xpi)，不要下载 Source code 压缩包。在 Zotero 的「工具 → 插件」打开插件管理器，通过齿轮菜单「从文件安装插件」选择 XPI，按提示重启。
+下载 [v0.6.22 XPI](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22.xpi)，不要下载 Source code 压缩包。在 Zotero 的「工具 → 插件」打开插件管理器，通过齿轮菜单「从文件安装插件」选择 XPI，按提示重启。
 
 <a id="windows-x64-zip-离线安装"></a>
 <a id="windows-x64-zip-offline-installation"></a>
@@ -263,11 +274,11 @@ Reading/PDF translation better preserves partial results and reports stopped or 
 
 完整离线 ZIP 适用于 Windows x64，包含同一版本的插件 XPI、PDF 版面解析引擎 ZIP、本机 OCR 引擎 ZIP 和 PDF 安装指南。可在有网络的电脑下载后复制到目标电脑；该套装可离线安装两种引擎，无需预装系统 Python/uv 或管理员权限。建议先预留约 6 GiB 磁盘空间，以容纳下载包、解压目录及安装时的临时文件。
 
-下载 [v0.6.21 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.21/jadense-in-zotero-v0.6.21-windows-x64-offline.zip)。使用套装内的 XPI 与引擎 ZIP，避免混淆版本。
+下载 [v0.6.22 完整离线 ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22-windows-x64-offline.zip)。使用套装内的 XPI 与引擎 ZIP，避免混淆版本。
 
-1. 下载 `jadense-in-zotero-v0.6.21-windows-x64-offline.zip`，解压到本地文件夹。不要把外层 ZIP 或 Source code ZIP 直接交给 Zotero 安装。
+1. 下载 `jadense-in-zotero-v0.6.22-windows-x64-offline.zip`，解压到本地文件夹。不要把外层 ZIP 或 Source code ZIP 直接交给 Zotero 安装。
 2. 保留解压目录中的两个引擎 ZIP 原样，不要再次解压。
-3. 打开 Zotero「工具 → 插件」，点插件管理器齿轮菜单中的「从文件安装插件」，选择解压目录中的 `jadense-in-zotero-v0.6.21.xpi`，然后重启 Zotero。
+3. 打开 Zotero「工具 → 插件」，点插件管理器齿轮菜单中的「从文件安装插件」，选择解压目录中的 `jadense-in-zotero-v0.6.22.xpi`，然后重启 Zotero。
 4. 打开「设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包」，选择该目录中的 `jadense-pdf-engine-*.zip`，等待状态显示引擎已就绪。PDF 排版引擎是全文翻译所需的可选组件。
 5. 在同一设置页「本机 OCR → 导入离线包」，选择 `jadense-ocr-engine-*.zip`，等待验证完成并显示 OCR 已就绪。PDF 与 OCR 可以分别安装；全文 OCR 模型包含在套装中。选文公式增强使用额外的 CodeFormulaV2 模型，首次启用仍需下载。
 
@@ -616,14 +627,14 @@ Jadense mode is controlled by the logo switch in the workspace top bar and is of
 <a id="literature-radar"></a>
 ## 前沿雷达 / Frontier Radar（0.6.8）
 
-官方完整安装包在工作台侧栏提供「前沿雷达」；公开源码独立构建的基础版不含该模块。通用模式固定检索 arXiv，攻玉模式可在兴趣档案中选择 13 个公开来源。切换模式不会删除已有历史或改写档案中的来源选择。
+官方完整安装包在工作台侧栏提供「发现前沿」。0.6.22 起源码构建也包含此模块。通用模式固定检索 arXiv，攻玉模式可在兴趣档案中选择 13 个公开来源。切换模式不会删除已有历史或改写档案中的来源选择。
 
 1. 打开「前沿雷达 → 编辑兴趣档案」，按 Enter 添加关键词或完整短语。默认检索最近 3 天、每轮最多 30 篇去重候选；也可指定起止日期。通用模式需要在「设置 → 功能配置 → 文献分类」保存 TypeSafe 密钥；攻玉模式需要连接和权限。中文关键词会调用所选文本模型翻译，建议优先输入英文词。
 2. 在「设置 → 功能配置 → 前沿雷达」选择独立文本模型；它用于中文关键词翻译和可选 AI 评价。AI 评价默认关闭；关闭后 Jev 初筛仍可能产生费用。相关性分数表示与兴趣的关联，不代表论文质量；评价仅基于标题与摘要。
 3. 点击开始追踪，或开启每日追踪并设置本机时间（默认 09:00）。自动运行需要 Zotero 保持运行且当前模式所需配置就绪。可停止执行；已提交的模型请求可能继续处理。
 4. 在历史中查看入选论文，展开摘要或结构化 AI 评价；「收藏到」选择文库或分类，「收藏并自动下载 PDF」额外尝试下载。PDF 失败仍保留已收藏条目。演示论文仅在明确收藏后写入文库。
 
-Official full packages show **Frontier Radar** in the workspace sidebar; independent base builds from public source omit it. Standard mode searches arXiv; Jadense mode lets you select from 13 public sources. Switching modes preserves prior runs and saved papers.
+The 0.6.22 source build includes **Discover frontiers** in the workbench sidebar. Open **More → Run offline demo** to try it without credentials. Standard mode searches arXiv; Jadense mode lets you select from 13 public sources. Switching modes preserves prior runs and saved papers.
 
 Open **Frontier Radar → Research interests**, add phrases with Enter, and choose a source when Jadense mode is enabled. The defaults are the last three days and 30 deduplicated candidates. Standard mode needs a saved TypeSafe key under **Settings → Feature settings → Literature classification**; Jadense mode needs a connected account and permissions. Set a separate text model under **Feature settings → Frontier Radar** for Chinese keyword translation and optional AI reviews. Reviews are off by default, but Jev screening may still incur charges. Scores express relevance, not paper quality; reviews use titles and abstracts only.
 

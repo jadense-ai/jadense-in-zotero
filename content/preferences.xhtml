@@ -85,32 +85,54 @@
 
       <html:section class="jdx-pref-card" data-settings-section="ocr"></html:section>
       <html:section class="jdx-pref-card" data-settings-section="jadense">
-        <html:h3 class="jdx-pref-card-title" data-i18n-key="jadenseSectionTitle"></html:h3>
-        <html:p class="jdx-pref-card-note" data-i18n-key="jadenseSectionNote"></html:p>
-        <html:div id="jadense-in-zotero-connection-status" class="jdx-pref-connection-status" data-state="idle">
-          <html:span class="jdx-pref-status-dot"></html:span>
-          <html:span id="jadense-in-zotero-connection-status-text"></html:span>
-          <html:span id="jadense-in-zotero-connection-updated" class="jdx-pref-connection-updated"></html:span>
-        </html:div>
-
-        <html:div class="jdx-pref-token-row">
-          <html:button id="jadense-in-zotero-authorize" type="button" class="jdx-pref-primary"></html:button>
-        </html:div>
-
-        <html:div class="jdx-pref-field">
-          <html:span class="jdx-pref-field-label" data-i18n-key="folderTitle"></html:span>
-          <html:p class="jdx-pref-card-note" data-i18n-key="folderNote"></html:p>
-          <html:div id="jadense-in-zotero-folder-select"></html:div>
-          <html:div class="jdx-pref-folder-status-row">
-            <html:span id="jadense-in-zotero-folder-status" class="jdx-pref-status" role="status"></html:span>
-            <html:button id="jadense-in-zotero-folder-retry" type="button" class="jdx-pref-link" hidden="hidden" data-i18n-key="folderRetry"></html:button>
+        <html:div class="jdx-pref-jadense-header">
+          <html:div class="jdx-pref-jadense-lead">
+            <html:div class="jdx-conn-avatar-frame jdx-pref-brand-frame" data-avatar-kind="brand" aria-hidden="true">
+              <html:span id="jadense-in-zotero-brand-slot" class="jdx-conn-brand-slot"></html:span>
+            </html:div>
+            <html:div class="jdx-pref-jadense-copy">
+              <html:div class="jdx-pref-jadense-title-row">
+                <html:h3 class="jdx-pref-card-title" data-i18n-key="jadenseSectionTitle"></html:h3>
+                <html:div id="jadense-in-zotero-connection-status" class="jdx-pref-connection-status" data-state="idle">
+                  <html:span class="jdx-pref-status-dot" aria-hidden="true"></html:span>
+                  <html:span id="jadense-in-zotero-connection-status-text"></html:span>
+                </html:div>
+              </html:div>
+              <html:p class="jdx-pref-card-note" data-i18n-key="jadenseSectionNote"></html:p>
+              <html:span id="jadense-in-zotero-connection-updated" class="jdx-pref-connection-updated"></html:span>
+            </html:div>
+          </html:div>
+          <html:div class="jdx-pref-token-row">
+            <html:button id="jadense-in-zotero-authorize" type="button" class="jdx-conn-auth-btn" data-auth-state="disconnected">
+              <html:span class="jdx-conn-btn-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-connect" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-reconnect" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-unlock" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.46-2"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-spinner" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+              </html:span>
+              <html:span class="jdx-conn-btn-label"></html:span>
+            </html:button>
           </html:div>
         </html:div>
 
-        <html:label class="jdx-pref-checkbox">
-          <html:input id="jadense-in-zotero-include-pdf" type="checkbox" />
-          <html:span data-i18n-key="includePdfLabel"></html:span>
-        </html:label>
+        <html:div id="jadense-in-zotero-status" class="jdx-pref-status jdx-conn-status-banner" role="status"></html:div>
+
+        <html:div class="jdx-pref-jadense-body">
+          <html:div class="jdx-pref-field">
+            <html:span class="jdx-pref-field-label" data-i18n-key="folderTitle"></html:span>
+            <html:p class="jdx-pref-card-note" data-i18n-key="folderNote"></html:p>
+            <html:div id="jadense-in-zotero-folder-select"></html:div>
+            <html:div class="jdx-pref-folder-status-row">
+              <html:span id="jadense-in-zotero-folder-status" class="jdx-pref-status" role="status"></html:span>
+              <html:button id="jadense-in-zotero-folder-retry" type="button" class="jdx-pref-link" hidden="hidden" data-i18n-key="folderRetry"></html:button>
+            </html:div>
+          </html:div>
+
+          <html:label class="jdx-pref-checkbox">
+            <html:input id="jadense-in-zotero-include-pdf" type="checkbox" />
+            <html:span data-i18n-key="includePdfLabel"></html:span>
+          </html:label>
+        </html:div>
 
         <html:div class="jdx-pref-help">
           <html:h4 class="jdx-pref-card-title" data-i18n-key="helpTitle"></html:h4>
@@ -118,7 +140,6 @@
           <html:p class="jdx-pref-card-note" data-i18n-key="helpNote"></html:p>
         </html:div>
 
-        <html:div id="jadense-in-zotero-status" class="jdx-pref-status" role="status"></html:div>
         <html:div class="jdx-pref-card-footer">
           <html:button id="jadense-in-zotero-disconnect" type="button" class="jdx-pref-danger" data-i18n-key="disconnect"></html:button>
         </html:div>

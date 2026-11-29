@@ -6,10 +6,13 @@ export async function verifyAnalysisDetails({ manager, Zotero, task, jobs, asser
   const referenceHeading = references.querySelector('.jdx-reference-heading'), referenceTools = references.querySelector('.jdx-reference-tools')
   const originalRow = references.querySelector('.jdx-reference-row'), checkbox = originalRow.querySelector('input')
   const tasksBefore = jobs.list('references').length
-  const historyKey = 'extensions.jadenseInZotero.paperAnalysisHistory', savedHistory = JSON.parse(Zotero.Prefs.get(historyKey))
-  const firstRecord = savedHistory.records.find(record => record.referenceTaskID === task.id)
-  savedHistory.records.push({ ...firstRecord, id: 'analysis-independent-sibling', source: { ...firstRecord.source, ...sibling }, referenceTaskID: undefined, summary: '**Independent attachment** with the same title. This saved result belongs to a different PDF and has no reference extraction task.', notes: undefined })
-  Zotero.Prefs.set(historyKey, JSON.stringify(savedHistory))
+  const historyKey = 'extensions.jadenseInZotero.paperAnalysisHistory'
+  const historyStore = Zotero.__jadenseAnalysisHistoryStore
+  const currentRecords = historyStore ? historyStore.records() : JSON.parse(Zotero.Prefs.get(historyKey)).records
+  const firstRecord = currentRecords.find(record => record.referenceTaskID === task.id)
+  const siblingRecord = { ...firstRecord, id: 'analysis-independent-sibling', source: { ...firstRecord.source, ...sibling }, referenceTaskID: undefined, summary: '**Independent attachment** with the same title. This saved result belongs to a different PDF and has no reference extraction task.', notes: undefined, hasNotes: undefined }
+  if (historyStore) await historyStore.append(siblingRecord)
+  else Zotero.Prefs.set(historyKey, JSON.stringify({ version: 1, records: [...currentRecords, siblingRecord] }))
   assert(tabs.length === 3 && !doc.getElementById('jadense-analysis-tab-references'), 'Detail tab hierarchy is wrong')
   assert(detail.querySelector('.jdx-analysis-summary strong'), 'Summary lost safe Markdown formatting')
   assert(detail.querySelector('.jdx-note-entry blockquote') && !detail.querySelector('.jdx-note-entry button'), 'Notes lost structure or gained page navigation')

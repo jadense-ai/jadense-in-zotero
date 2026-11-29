@@ -46,7 +46,7 @@ export async function readingTransport(host: ZoteroLike): Promise<ReadingTranspo
         { configSource: 'aiModelSettings', model: model.route === 'byok' ? model.config?.model : model.selection.selection?.kind === 'model' ? model.selection.selection.modelId : undefined }, async tracked => {
       let output: string
       try { output = await translationScheduler(host).run({ address: service, task: task.id, operation: request.operation, signal, totalTimeoutMs: READING_AI_TOTAL_TIMEOUT_MS, fetchImpl: network }, async (fetchImpl, signal) => {
-        const client = model.route === 'byok' ? new ReliableByokChatClient({ config: model.config!, fetchImpl }) : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl })
+        const client = model.route === 'byok' ? new ReliableByokChatClient({ config: model.config!, fetchImpl }) : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host })
         reportProgress(onProgress, { stage: 'sent' })
         return retryPDFTranslation({ route: model.route === 'byok' ? 'byok' : 'jadense', signal,
           run: () => { const allow = allowUnconfirmedRetry; allowUnconfirmedRetry = false; return client.send({ maxOutputTokens: request.maxOutputTokens, allowUnconfirmedRetry: allow, diagnostic: tracked.diagnostic, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: request.id, conversationId: `sdt-${task.id}`, taskId: `sdt-${task.id}`, operationId: request.operation,

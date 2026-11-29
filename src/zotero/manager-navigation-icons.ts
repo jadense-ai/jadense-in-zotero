@@ -7,6 +7,7 @@ export const MANAGER_NAVIGATION_ICON_IDS = [
   "history",
   "clipboard-list",
   "library",
+  "folder-sync",
   "radar",
   "settings",
   "theme",
@@ -63,6 +64,19 @@ const iconShapes: Record<ManagerNavigationIconId, SvgNode[]> = {
     { tag: "path", attributes: { d: "M8 8v12" } },
     { tag: "path", attributes: { d: "M12 6v14" } },
     { tag: "path", attributes: { class: "jdx-icon-lean-book", d: "m16 6 4 14" } },
+  ],
+  "folder-sync": [
+    { tag: "path", attributes: { d: "M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5" } },
+    {
+      tag: "g",
+      attributes: { class: "jdx-icon-sync-arrows" },
+      children: [
+        { tag: "path", attributes: { d: "M12 10v4h4" } },
+        { tag: "path", attributes: { d: "m12 14 1.535-1.605a5 5 0 0 1 8 1.5" } },
+        { tag: "path", attributes: { d: "M22 22v-4h-4" } },
+        { tag: "path", attributes: { d: "m22 18-1.535 1.605a5 5 0 0 1-8-1.5" } },
+      ],
+    },
   ],
   radar: [
     { tag: "circle", attributes: { class: "jdx-icon-radar-halo", cx: "12", cy: "12", r: "9", "stroke-width": "2" } },

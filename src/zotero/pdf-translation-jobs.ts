@@ -90,7 +90,7 @@ async function settings(host: ZoteroLike, signal?: AbortSignal, localOnly = fals
   const previous = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? model.config : { baseUrl: connection.baseUrl, token: connection.token } })
   let account: string | undefined, verified = false
   if (!localOnly && translation.kind === 'ai' && model.route !== 'byok' && model.ready) {
-    const identity = await resolveTemporaryAccount({ baseUrl: connection.baseUrl, token: connection.token, fetchImpl: networkFor(host), signal })
+    const identity = await resolveTemporaryAccount({ baseUrl: connection.baseUrl, token: connection.token, host, fetchImpl: networkFor(host), signal })
     account = identity.account; verified = identity.verified
   }
   const byok = model.route === 'byok' && model.config ? { protocol: model.config.protocol, baseUrl: model.config.baseUrl, model: model.config.model, maxOutputTokens: model.config.maxOutputTokens, thinkingEffort: model.config.thinkingEffort } : undefined
@@ -331,7 +331,7 @@ export class PDFTranslationJobs {
       if (translation.kind === 'ai' && model.route !== 'byok') {
         const connection = readConnection(this.host)
         if (!this.cancellations.has(id)) {
-          const cancellation = new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, fetchImpl: networkFor(this.host) })
+          const cancellation = new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, host: this.host, fetchImpl: networkFor(this.host) })
             .cancelOperation(`pdf-${task.id}`).catch(() => { task.error = uiText('已停止本地任务，远端停止结果尚未确认；不会自动重新请求。', 'Local work stopped; remote cancellation is unconfirmed. Requests will not be resent automatically.'); this.emit() })
             .finally(() => { if (this.cancellations.get(id) === cancellation) this.cancellations.delete(id) })
           this.cancellations.set(id, cancellation)
@@ -502,7 +502,7 @@ export class PDFTranslationJobs {
               text = await translationScheduler(this.host).run({ address: task.service!, task: task.id, operation: messageID, signal: request.signal, totalTimeoutMs: remainingTime(), fetchImpl: network }, async (fetchImpl, signal) => {
                 requestBegan ??= Date.now()
                 if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' })
-                const client = model.route === 'byok' ? new ReliableByokChatClient({ config: model.config!, fetchImpl }) : new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: model.selection.selection, fetchImpl })
+                const client = model.route === 'byok' ? new ReliableByokChatClient({ config: model.config!, fetchImpl }) : new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: model.selection.selection, fetchImpl, host: this.host })
                 const allow = allowUnconfirmedRetry && !authorized.has(messageID); authorized.add(messageID)
                 return client.send({ ...(budget.policy === 'context-v2' ? { maxOutputTokens: budget.maxOutputTokens } : {}), durableExecution: true, allowUnconfirmedRetry: allow, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: crypto.randomUUID(), conversationId: `pdf-${task.id}`, taskId: `pdf-${task.id}`, operationId: String(message.id),
                   previousOperationId: typeof message.previousOperationId === 'string' ? message.previousOperationId : undefined,
@@ -517,7 +517,7 @@ export class PDFTranslationJobs {
             run: async () => { if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' }); return run() },
             recover: async error => translationScheduler(this.host).run({ address: task.service!, task: task.id, operation: messageID, signal: request.signal, totalTimeoutMs: remainingTime(), fetchImpl: network }, async (fetchImpl, signal) => {
               if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' })
-              const client = new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: config.model.route === 'byok' ? undefined : config.model.selection.selection, fetchImpl })
+              const client = new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: config.model.route === 'byok' ? undefined : config.model.selection.selection, fetchImpl, host: this.host })
               const pending = (await client.pending()).find(row => row.body.temporaryConversationId === `pdf-${task.id}` && row.body.operationId === message.id)
               if (!pending) throw error
               return client.recover(pending, { signal, onProgress })

@@ -12,6 +12,7 @@ import type { ChatImageInput } from "./image-input"
 import { readJadenseApiError, type JadenseChatSelection } from "@/jadense/api"
 import { version as clientVersion } from "../../package.json"
 import { RESPONSE_FORMAT_PROMPT_HEADER, responseFormatMessages, type ChatResponseFormat } from './response-format'
+import type { ZoteroLike } from "@/zotero/runtime"
 
 export type { ChatImageInput } from "./image-input"
 
@@ -26,6 +27,7 @@ export type TemporaryChatClientOptions = {
   token: string
   selection?: JadenseChatSelection
   fetchImpl?: typeof fetch
+  host?: ZoteroLike
 }
 
 export type TemporaryChatSendInput = {

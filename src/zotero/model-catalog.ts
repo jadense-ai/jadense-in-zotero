@@ -3,19 +3,39 @@ import { JadenseApiClient, type JadenseChatModelCatalog } from '@/jadense/api'
 import { featureModelState, readByokSettings, rememberAiModelCapabilities, type AiFeature, type FeatureModelSelection } from './ai-settings'
 import { readConnection, type ZoteroLike } from './runtime'
 
-type Cache = { identity: string; catalog?: JadenseChatModelCatalog; fetchedAt?: number; pending?: Promise<void> }
+type Cache = NonNullable<ZoteroLike['__jadenseModelCatalogCache']>
+const MODEL_CATALOG_SUCCESS_TTL_MS = 60_000
+const MODEL_CATALOG_FAILURE_COOLDOWN_MS = 10_000
+const MODEL_CATALOG_TIMEOUT_MS = 5_000
 const caches = new WeakMap<ZoteroLike, Cache>()
 function identity(host: ZoteroLike) { const connection = readConnection(host); return JSON.stringify([connection.baseUrl, connection.token]) }
+function getCache(host: ZoteroLike) { return host.__jadenseModelCatalogCache ?? caches.get(host) }
+function setCache(host: ZoteroLike, cache: Cache) {
+  caches.set(host, cache)
+  try { host.__jadenseModelCatalogCache = cache } catch { /* 测试用冻结宿主对象回退到模块级 WeakMap。 */ }
+}
 
 /** UI 已校验连接代次后可发布同一目录，预算无需重复请求。 */
 export function rememberModelCatalog(host: ZoteroLike, catalog: JadenseChatModelCatalog) {
   rememberAiModelCapabilities(host, catalog)
-  caches.set(host, { identity: identity(host), catalog, fetchedAt: Date.now() })
+  setCache(host, { identity: identity(host), catalog, fetchedAt: Date.now() })
 }
 
 export function cachedModelCatalog(host: ZoteroLike) {
-  const cache = caches.get(host)
+  const cache = getCache(host)
   return cache?.identity === identity(host) ? cache.catalog : undefined
+}
+
+/** 当前连接在 60 秒冷却窗口内已有可用模型目录快照，可供跨 bundle 视图直接复用。 */
+export function hasFreshModelCatalog(host: ZoteroLike) {
+  const cache = getCache(host)
+  return Boolean(
+    cache
+    && cache.identity === identity(host)
+    && cache.catalog
+    && cache.fetchedAt
+    && Date.now() - cache.fetchedAt < MODEL_CATALOG_SUCCESS_TTL_MS,
+  )
 }
 
 /** 失败只影响元数据显示，绝不把目录健康作为发送条件。 */
@@ -24,18 +44,29 @@ export async function refreshModelCatalog(host: ZoteroLike, feature: AiFeature, 
   const connection = readConnection(host)
   if (!connection.token) return
   const key = identity(host)
-  let cache = caches.get(host)
-  if (cache?.identity !== key) { cache = { identity: key }; caches.set(host, cache) }
+  let cache = getCache(host)
+  if (cache?.identity !== key) { cache = { identity: key }; setCache(host, cache) }
   if (cache.pending) return cache.pending
-  if (cache.fetchedAt && Date.now() - cache.fetchedAt < 60_000) return
+  if (cache.fetchedAt && Date.now() - cache.fetchedAt < MODEL_CATALOG_SUCCESS_TTL_MS) return
+  if (cache.failedAt && Date.now() - cache.failedAt < MODEL_CATALOG_FAILURE_COOLDOWN_MS) return
   const current = cache
   current.pending = (async () => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), MODEL_CATALOG_TIMEOUT_MS)
     try {
       const win = host.getMainWindow?.()
-      current.catalog = await new JadenseApiClient({ ...connection, fetchImpl: fetchImpl ?? win?.fetch?.bind(win) }).getChatModels(AbortSignal.timeout(5000))
-      if (identity(host) === key) rememberAiModelCapabilities(host, current.catalog)
-    } catch { /* 可选元数据不可用时沿用同连接快照或调用方本地回退。 */ }
-    finally { current.fetchedAt = Date.now(); current.pending = undefined }
+      const catalog = await new JadenseApiClient({ ...connection, fetchImpl: fetchImpl ?? win?.fetch?.bind(win) }).getChatModels(controller.signal)
+      if (identity(host) === key) {
+        current.catalog = catalog
+        current.fetchedAt = Date.now()
+        current.failedAt = undefined
+        rememberAiModelCapabilities(host, catalog)
+      }
+    } catch {
+      /* 可选元数据不可用时沿用同连接快照或调用方本地回退，失败后使用较短冷却。 */
+      if (identity(host) === key) current.failedAt = Date.now()
+    }
+    finally { clearTimeout(timer); current.pending = undefined }
   })()
   return current.pending
 }

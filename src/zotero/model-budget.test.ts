@@ -1,6 +1,7 @@
 /** 容量来自真实偏好与模型目录；覆盖自动模式、BYOK、完整序列化输入及可选目录失败。 */
-import { describe, expect, it } from 'vitest'
-import { rememberModelCatalog } from './model-catalog'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cachedModelCatalog, hasFreshModelCatalog, refreshModelCatalog, rememberModelCatalog } from './model-catalog'
+import { featureModelDescription } from './ai-settings'
 import { readingTranslationBudget } from './translation-budget'
 import { translationCapacity } from './translation-chunks'
 import type { ZoteroLike } from './runtime'
@@ -36,5 +37,50 @@ describe('feature model capacity', () => {
     prefs.set('extensions.jadenseInZotero.translationCapacity', JSON.stringify({ contextWindow: 65536 }))
     expect(readingTranslationBudget(value, 'pdf').contextWindow).toBe(131072)
     expect(translationCapacity(value).contextWindow).toBe(65536)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+  it('shares model catalog and thinking capabilities across bundles on host without AbortSignal.timeout', async () => {
+    vi.useFakeTimers()
+    const selection = { route: 'jadense' as const, selection: { kind: 'model' as const, modelId: 'm' } }
+    const prefs = new Map<string, unknown>([
+      ['extensions.jadenseInZotero.baseUrl', 'https://jadense.cn'],
+      ['extensions.jadenseInZotero.token', 'synthetic'],
+      ['extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: false, models: { chat: selection, translation: selection, analysis: selection, figure: selection } })],
+    ])
+    const value = { Prefs: { get: (key: string) => prefs.get(key), set: (key: string, v: unknown) => prefs.set(key, v) } } as unknown as ZoteroLike
+    const originalTimeout = AbortSignal.timeout
+    Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true })
+    try {
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce(Response.json({ error: 'temporary 500' }, { status: 500 }))
+        .mockResolvedValueOnce(Response.json({
+          thinkingContractVersion: 1,
+          defaultSelection: { kind: 'model', modelId: 'm' },
+          options: [{ kind: 'model', modelId: 'm', displayName: 'Synthetic', description: '', locked: false, capabilities: [], contextWindow: 262144, maxOutputTokens: 32768 }],
+        }))
+
+      // 首次拉取失败后进入 10 秒短冷却，而非 60 秒冷却。
+      await refreshModelCatalog(value, 'chat', fetchImpl as unknown as typeof fetch)
+      expect(fetchImpl).toHaveBeenCalledTimes(1)
+      expect(hasFreshModelCatalog(value)).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(5_000)
+      await refreshModelCatalog(value, 'chat', fetchImpl as unknown as typeof fetch)
+      expect(fetchImpl).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(5_001)
+      await refreshModelCatalog(value, 'chat', fetchImpl as unknown as typeof fetch)
+      expect(fetchImpl).toHaveBeenCalledTimes(2)
+      expect(hasFreshModelCatalog(value)).toBe(true)
+      expect(cachedModelCatalog(value)?.thinkingContractVersion).toBe(1)
+      expect(value.__jadenseModelCatalogCache?.catalog?.options[0]?.contextWindow).toBe(262144)
+      expect(value.__jadenseAiModelCatalogs?.catalog.thinkingContractVersion).toBe(1)
+      expect(featureModelDescription(value, 'chat')).not.toContain('Server thinking support unconfirmed')
+    } finally {
+      Object.defineProperty(AbortSignal, 'timeout', { value: originalTimeout, configurable: true })
+    }
   })
 })

@@ -607,7 +607,9 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
   const localState = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.localChatState") || "{}")
   const chatModelId = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.aiModelSettings", true) || "{}").models?.chat?.selection?.modelId
   const translationState = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.translationHistory") || "{}")
-  const analysisState = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.paperAnalysisHistory") || "{}")
+  const analysisState = () => Zotero.__jadenseAnalysisHistoryStore?.hasFileStorage?.()
+    ? { version: 1, records: Zotero.__jadenseAnalysisHistoryStore.records() }
+    : JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.paperAnalysisHistory") || "{}")
   const currentSession = () => {
     const state = localState()
     return state.sessions?.find((session) => session.id === state.activeSessionId)
@@ -736,6 +738,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       "extensions.jadenseInZotero.translationHistory",
       "extensions.jadenseInZotero.paperAnalysisHistory",
     ]) Zotero.Prefs.clear(key)
+    if (Zotero.__jadenseAnalysisHistoryStore) await Zotero.__jadenseAnalysisHistoryStore.clear()
     const parent = new Zotero.Item("journalArticle")
     parent.libraryID = Zotero.Libraries.userLibraryID
     parent.setField("title", "Synthetic research smoke paper")
@@ -1388,44 +1391,45 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       openManager()
       manager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), "reopened appearance Manager")
       assert(element("jadense-settings-tab-general").textContent === (english ? "General" : "常规"), "Reopening Manager applied pending language")
-      element("jadense-manager-nav-migrate").click()
-      element("jadense-connection-tab-account").click()
-      await waitFor(() => element("jadense-manager-account-name").textContent === "研究烟测用户", "appearance account profile")
+      element("jadense-manager-nav-settings").click()
+      element("jadense-settings-tab-connection").click()
+      await waitFor(() => element("jadense-manager-account-label").textContent === "研究烟测用户", "appearance account profile")
       assert(!element("jadense-manager-account-check-in"), "Direct check-in control is still present")
-      await waitFor(() => element("jadense-manager-account-balance").textContent.includes("36"), "appearance points snapshot")
+      await waitFor(() => element("jadense-conn-metric-points").textContent.includes("36"), "appearance points snapshot")
       const originalFetch = manager.fetch
       try {
         manager.fetch = (url, options) => String(url).endsWith("/api/extension/points/status")
           ? Promise.resolve(new manager.Response('{"error":"synthetic optional points failure"}', { status: 503 }))
           : originalFetch.call(manager, url, options)
-        element("jadense-manager-account-refresh").click()
-        await waitFor(() => element("jadense-manager-account-status").dataset.kind === "error"
-          && element("jadense-manager-account-profile-status").dataset.kind === "success"
-          && !element("jadense-manager-account-refresh").disabled, "independent account refresh failure")
-        assert(element("jadense-manager-account-name").textContent === "研究烟测用户"
-          && element("jadense-manager-account-balance").textContent.includes("36"), "Optional points failure discarded successful account data")
+        element("jadense-conn-refresh").click()
+        await waitFor(() => !element("jadense-conn-callout").hidden
+          && !element("jadense-conn-refresh").disabled, "independent account refresh failure")
+        assert(element("jadense-manager-account-label").textContent === "研究烟测用户"
+          && element("jadense-conn-metric-points").textContent.includes("36"), "Optional points failure discarded successful account data")
       } finally { manager.fetch = originalFetch }
-      element("jadense-manager-account-refresh").click()
-      await waitFor(() => element("jadense-manager-account-status").dataset.kind === "success", "points refresh recovery")
+      element("jadense-conn-refresh").click()
+      await waitFor(() => element("jadense-conn-callout").hidden && !element("jadense-conn-refresh").disabled, "points refresh recovery")
       const urls = []
       const originalLaunchURL = Zotero.launchURL
       try {
         Zotero.launchURL = url => urls.push(url)
-        for (const id of ["jadense-manager-open-jadense", "jadense-manager-open-check-in", "jadense-manager-open-billing"]) element(id).click()
+        for (const id of ["jadense-conn-open-checkin", "jadense-conn-open-billing"]) element(id).click()
       } finally { Zotero.launchURL = originalLaunchURL }
-      assert(JSON.stringify(urls) === JSON.stringify([config.origin + "/", config.origin + "/app/check-in", config.origin + "/app?settings=billing"]), "Appearance account actions have incorrect URLs")
+      assert(JSON.stringify(urls) === JSON.stringify([config.origin + "/app/check-in", config.origin + "/app?settings=billing"]), "Appearance account actions have incorrect URLs")
       const chromeWidth = manager.outerWidth - manager.innerWidth
       const chromeHeight = manager.outerHeight - manager.innerHeight
       manager.resizeTo(760 + chromeWidth, 620 + chromeHeight)
       await waitFor(() => manager.innerWidth === 760, "compact appearance viewport")
       await screenshot("account-" + config.appearanceLanguage + "-compact", manager)
+      element("jadense-manager-nav-migrate").click()
+      await screenshot("sync-" + config.appearanceLanguage + "-compact", manager)
       Zotero.Prefs.set("extensions.jadenseInZotero.token", "")
       const unconfiguredUrls = []
       try {
         Zotero.launchURL = url => unconfiguredUrls.push(url)
-        for (const id of ["jadense-manager-open-jadense", "jadense-manager-open-check-in", "jadense-manager-open-billing"]) element(id).click()
+        element("jadense-sync-open-favorites").click()
       } finally { Zotero.launchURL = originalLaunchURL }
-      assert(JSON.stringify(unconfiguredUrls) === JSON.stringify(urls), "Web actions require a plugin token")
+      assert(unconfiguredUrls[0] === config.origin + "/app/personal/favorite", "Sync favorites web action requires a plugin token")
       element("jadense-manager-nav-guide").click()
       await screenshot("guide-" + config.appearanceLanguage + "-compact", manager)
       element("jadense-manager-nav-settings").click()
@@ -2450,35 +2454,32 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       "BYOK test saved its form or changed Chat history")
     preferencesWindow.close()
     manager.focus()
-    const connectionNav = manager.document.getElementById("jadense-manager-nav-migrate")
-    connectionNav.click()
-    await waitFor(() => !manager.document.getElementById("jadense-manager-section-migrate").hidden, "Manager connection section")
-    const connectionTab = (name) => manager.document.getElementById(`jadense-connection-tab-${name}`)
-    const connectionPanel = (name) => manager.document.getElementById(`jadense-connection-panel-${name}`)
-    assert(connectionNav.textContent.includes("攻玉学术")
-      && ["account", "sync"].every((name) => connectionTab(name) && connectionPanel(name))
-      && !connectionPanel("account").hidden
-      && connectionPanel("sync").hidden
-      && !manager.document.getElementById("jadense-manager-migrate-folder-select")
-      && !manager.document.getElementById("jadense-manager-migrate-include-pdf"),
-    "Manager connection page did not group connection, account, and sync controls into tabs")
-    connectionTab("account").click()
-    await waitFor(() => !connectionPanel("account").hidden, "Manager connection account tab")
-    await waitFor(() => manager.document.getElementById("jadense-manager-account-name").textContent === "研究烟测用户"
-      && manager.document.getElementById("jadense-manager-account-balance").textContent === "36 积分"
+    manager.document.getElementById("jadense-manager-nav-settings").click()
+    manager.document.getElementById("jadense-settings-tab-connection").click()
+    await waitFor(() => !manager.document.getElementById("jadense-settings-panel-connection").hidden, "Manager settings connection tab")
+    await waitFor(() => manager.document.getElementById("jadense-manager-account-label").textContent === "研究烟测用户"
+      && manager.document.getElementById("jadense-conn-metric-points").textContent === "36 积分"
       && !manager.document.getElementById("jadense-manager-account-check-in"),
     "Manager account and points projection")
-    assert(connectionPanel("account").querySelector('[data-connection-section="account"] h3').textContent === "你的攻玉"
-      && !connectionPanel("account").querySelector('[data-connection-section="points"]'), "Account cards were not merged")
     const originalLaunchURL = Zotero.launchURL
     const accountUrls = []
     try {
       Zotero.launchURL = (url) => accountUrls.push(url)
-      for (const id of ["jadense-manager-open-jadense", "jadense-manager-open-check-in", "jadense-manager-open-billing"]) manager.document.getElementById(id).click()
+      for (const id of ["jadense-conn-open-checkin", "jadense-conn-open-billing"]) manager.document.getElementById(id).click()
     } finally { Zotero.launchURL = originalLaunchURL }
-    assert(JSON.stringify(accountUrls) === JSON.stringify([config.origin + "/", config.origin + "/app/check-in", config.origin + "/app?settings=billing"]), "Account web actions have incorrect destinations")
-    manager.document.getElementById("jadense-manager-account-refresh").click()
-    await waitFor(() => !manager.document.getElementById("jadense-manager-account-refresh").disabled, "Account refresh without direct check-in")
+    assert(JSON.stringify(accountUrls) === JSON.stringify([config.origin + "/app/check-in", config.origin + "/app?settings=billing"]), "Account web actions have incorrect destinations")
+    manager.document.getElementById("jadense-conn-refresh").click()
+    await waitFor(() => !manager.document.getElementById("jadense-conn-refresh").disabled, "Account refresh without direct check-in")
+    const syncNav = manager.document.getElementById("jadense-manager-nav-migrate")
+    syncNav.click()
+    await waitFor(() => !manager.document.getElementById("jadense-manager-section-migrate").hidden, "Manager literature sync section")
+    assert(syncNav.textContent.includes("文献同步")
+      && !manager.document.getElementById("jadense-connection-tabs")
+      && !manager.document.getElementById("jadense-connection-panel-account")
+      && !manager.document.getElementById("jadense-connection-panel-sync").hidden
+      && !manager.document.getElementById("jadense-manager-migrate-folder-select")
+      && !manager.document.getElementById("jadense-manager-migrate-include-pdf"),
+    "Manager literature sync page did not open directly without legacy account tabs")
     report.checks.push("feature-models-both-sources", "feature-models-light-dark-compact", "manager-ai-settings-byok", "manager-settings-gear-icon", "manager-settings-light-dark", "shortcut-settings-light-dark-compact", "manager-connection-workbench", "manager-account-points-web-actions", "native-preferences-shared-byok", "byok-test-unsaved-3000-token-no-history")
 
     await stage("manager-synthetic-literature-upload")
@@ -2489,7 +2490,6 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     assert(typeof otherPaperRow === "number", "Native library could not reveal the synthetic paper without PDF")
     mainPane.itemsView.selection.toggleSelect(otherPaperRow)
     await waitFor(() => mainPane.getSelectedItems().length === 2, "two selected synthetic upload papers")
-    connectionTab("sync").click()
     manager.document.getElementById("jadense-manager-migrate-load-folders").click()
     const uploadButton = manager.document.getElementById("jadense-manager-export-items")
     const uploadStatus = manager.document.getElementById("jadense-manager-migration-status")
@@ -2501,11 +2501,13 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     includePdf.dispatchEvent(new manager.Event("change", Components.utils.cloneInto({ bubbles: true }, manager)))
     uploadButton.click()
     await waitFor(() => !uploadButton.disabled && uploadStatus.dataset.kind === "success", "metadata and PDF upload result")
-    const uploaded = JSON.parse(uploadStatus.textContent)
-    assert(uploaded.importedCount === 2 && uploaded.failedCount === 0
-      && uploaded.pdfUploadedCount === 1 && uploaded.pdfSkippedCount === 1 && uploaded.pdfFailedCount === 0
-      && uploaded.items.some((item) => item.title === parent.getField("title") && item.metadataStatus === "imported" && item.pdf.status === "uploaded")
-      && uploaded.items.some((item) => item.title === otherPaper.getField("title") && item.metadataStatus === "imported" && item.pdf.status === "skipped"),
+    const summaryText = uploadStatus.textContent
+    const resultItemsText = manager.document.getElementById("jadense-sync-result-items")?.textContent || ""
+    assert(!manager.document.getElementById("jadense-sync-result-card").hidden
+      && summaryText.includes("元数据已导入：2") && summaryText.includes("元数据失败：0")
+      && summaryText.includes("PDF 已上传：1") && summaryText.includes("PDF 已跳过：1") && summaryText.includes("PDF 失败：0")
+      && resultItemsText.includes(parent.getField("title"))
+      && resultItemsText.includes(otherPaper.getField("title")),
     "Missing PDF blocked metadata or changed the independent per-paper upload outcomes")
     await mainPane.selectItem(parent.id)
     includePdf.checked = false
@@ -2528,15 +2530,21 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     Zotero.Prefs.set("extensions.jadenseInZotero.paperAnalysisModel", JSON.stringify({ route: "byok", modelId: "deleted-smoke-model" }))
     manager.document.getElementById("jadense-manager-nav-analysis").click()
     if (config.screenshots) {
+      const historyStore = Zotero.__jadenseAnalysisHistoryStore
       const savedAnalysisHistory = Zotero.Prefs.get("extensions.jadenseInZotero.paperAnalysisHistory")
+      const savedStoreRecords = historyStore
+        ? await Promise.all(historyStore.records().map(async row => ({ ...row, ...(row.hasNotes && row.notes === undefined ? { notes: await historyStore.ensureNotes(row.id) } : {}) })))
+        : null
       const rowsBeforeClear = manager.document.querySelectorAll(".jdx-analysis-record").length
+      if (historyStore) await historyStore.clear()
       Zotero.Prefs.clear("extensions.jadenseInZotero.paperAnalysisHistory")
       // 空状态使用真实刷新入口；这里只验证展示，不应触发 chrome unload 清理已注册的 Reader 窗口上下文。
       manager.document.getElementById("jadense-analysis-history-refresh").click()
       await waitFor(() => !manager.document.getElementById("jadense-manager-section-analysis").hidden
         && manager.document.querySelector(".jdx-analysis-record"), "reference-only history remains readable")
       await screenshot("manager-analysis-reference-only-history", manager)
-      Zotero.Prefs.set("extensions.jadenseInZotero.paperAnalysisHistory", savedAnalysisHistory)
+      if (historyStore && savedStoreRecords) await historyStore.replaceAll(savedStoreRecords)
+      else if (savedAnalysisHistory !== undefined) Zotero.Prefs.set("extensions.jadenseInZotero.paperAnalysisHistory", savedAnalysisHistory)
       manager.document.getElementById("jadense-analysis-history-refresh").click()
       await waitFor(() => manager.document.querySelectorAll("#jadense-analysis-history .jdx-analysis-record").length === rowsBeforeClear,
         "restored analysis history after empty-state visual")
@@ -3030,8 +3038,10 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       assert(entries[0].verification === "verified" && entries[2].verification === "verified" && entries[1].verification === "unverified", "Reference verification statuses are wrong")
       assert(lookupCount === 1, "Successful DOI query was not cached")
       const historyKey = "extensions.jadenseInZotero.paperAnalysisHistory"
-      const previousRecords = JSON.parse(Zotero.Prefs.get(historyKey) || '{"records":[]}').records
-      Zotero.Prefs.set(historyKey, JSON.stringify({ version: 1, records: [{ id: 'analysis-detail-fixture', createdAt: new Date().toISOString(), source: { ...task.source, authors: ['J. Smith', 'L. Chen'], title: 'Reliable scientific evidence: methods, findings and limitations', year: '2020', publicationTitle: 'Research Journal' }, referenceTaskID: task.id, summary: '## Research overview\n\nThis study examines **reliable scientific evidence** using a controlled comparison. The findings connect the observed treatment response to the design of the experiment.\n\n### Main findings\n\n- The controlled comparison identifies a consistent improvement.\n- The small sample limits generalization to other populations.\n\n### Reading perspective\n\nReview the source passages and methods before applying these results.', notes: '文献解析（AI 辅助，请核对原文）\n\n总体概述\nA controlled comparison identifies a consistent improvement.\n\n关键句与批注（2 条）\n\n【创新点】第 1 页\n原句：Our method improves the controlled outcome.\nAI 批注：The comparison provides evidence for a measurable improvement within the study design.\n\n【局限性】第 2 页\n原句：The sample is restricted to a single population.\nAI 批注：The sampling restriction limits external validity. Broader populations require independent evaluation.' }, ...previousRecords] }))
+      const previousRecords = analysisState().records ?? []
+      const detailFixture = { id: 'analysis-detail-fixture', createdAt: new Date().toISOString(), source: { ...task.source, authors: ['J. Smith', 'L. Chen'], title: 'Reliable scientific evidence: methods, findings and limitations', year: '2020', publicationTitle: 'Research Journal' }, referenceTaskID: task.id, summary: '## Research overview\n\nThis study examines **reliable scientific evidence** using a controlled comparison. The findings connect the observed treatment response to the design of the experiment.\n\n### Main findings\n\n- The controlled comparison identifies a consistent improvement.\n- The small sample limits generalization to other populations.\n\n### Reading perspective\n\nReview the source passages and methods before applying these results.', notes: '文献解析（AI 辅助，请核对原文）\n\n总体概述\nA controlled comparison identifies a consistent improvement.\n\n关键句与批注（2 条）\n\n【创新点】第 1 页\n原句：Our method improves the controlled outcome.\nAI 批注：The comparison provides evidence for a measurable improvement within the study design.\n\n【局限性】第 2 页\n原句：The sample is restricted to a single population.\nAI 批注：The sampling restriction limits external validity. Broader populations require independent evaluation.' }
+      if (Zotero.__jadenseAnalysisHistoryStore) await Zotero.__jadenseAnalysisHistoryStore.append(detailFixture)
+      else Zotero.Prefs.set(historyKey, JSON.stringify({ version: 1, records: [detailFixture, ...previousRecords] }))
       const refReader = Zotero.Reader._readers.find(value => value.itemID === referenceAttachment.id)
       const refButton = refReader._iframeWindow.document.querySelector('[data-jadense-action="analyze"]')
       assert(refButton && !refReader._iframeWindow.document.querySelector('[data-jadense-action="references"]'), "References were not consolidated under literature analysis"); refButton.click()
