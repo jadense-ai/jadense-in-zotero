@@ -228,7 +228,7 @@ export function temporaryChatMessages(
 }
 
 export function jadenseChatSelectionBody(selection: JadenseChatSelection | undefined) {
-  if (selection?.kind === "route") return { routeTier: selection.routeTier }
+  if (selection?.kind === "auto") return { selection: { kind: "auto" } }
   if (selection?.kind === "model") return { modelId: selection.modelId, ...(selection.thinkingEffort?.trim() ? { thinkingEffort: selection.thinkingEffort.trim() } : {}) }
   return {}
 }

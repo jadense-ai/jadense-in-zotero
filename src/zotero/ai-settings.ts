@@ -224,9 +224,8 @@ const DEFAULT_JADENSE_MODEL = { kind: "model", modelId: "deepseek-v4-flash-visio
 export function normalizeJadenseChatSelection(value: unknown): Exclude<JadenseChatSelection, { kind: "default" }> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return DEFAULT_JADENSE_MODEL
   const row = value as Record<string, unknown>
-  const routeTier = text(row.routeTier)
   const modelId = text(row.modelId)
-  if (row.kind === "route" && routeTier) return { kind: "route", routeTier }
+  if (row.kind === "auto" || row.kind === "route") return { kind: "auto" }
   if (row.kind === "model" && modelId) return { kind: "model", modelId, ...(text(row.thinkingEffort) ? { thinkingEffort: text(row.thinkingEffort) } : {}) }
   return DEFAULT_JADENSE_MODEL
 }
@@ -259,13 +258,13 @@ export function saveAutoFollowChatModel(zotero: ZoteroLike, enabled: boolean) {
 
 export function jadenseChatSelectionKey(selection: JadenseChatSelection) {
   const normalized = normalizeJadenseChatSelection(selection)
-  return normalized.kind === "route" ? `route:${normalized.routeTier}` : `model:${normalized.modelId}`
+  return normalized.kind === "auto" ? "auto" : `model:${normalized.modelId}`
 }
 
 export function jadenseChatSelectionFromKey(value: string): JadenseChatSelection {
   const [kind, ...parts] = value.split(":")
   const id = parts.join(":").trim()
-  if (kind === "route" && id) return { kind, routeTier: id }
+  if (kind === "auto") return { kind: "auto" }
   if (kind === "model" && id) return { kind, modelId: id }
   return DEFAULT_JADENSE_MODEL
 }
@@ -376,6 +375,13 @@ export function initializeFeatureModelSelections(zotero: ZoteroLike) {
   const saved = storedAiModelSettings(zotero), settings = saved ?? legacyAiModelSettings(zotero)
   const initial = readInitialFeatureModelSelection(zotero)
   let initialized = false
+  if (saved) {
+    try {
+      const raw = JSON.parse(String(zotero.Prefs?.get(AI_MODEL_SETTINGS_PREF_KEY, true)))
+      initialized = AI_SETTINGS_FEATURES.some(feature =>
+        raw.models?.[feature]?.route === 'jadense' && raw.models[feature].selection?.kind === 'route')
+    } catch { /* 不可读取的可选偏好留待下次启动。 */ }
+  }
   if (saved && initial) for (const feature of AI_SETTINGS_FEATURES) {
     const previous = settings.models[feature]
     if (previous.route === 'jadense' && !previous.selection) { settings.models[feature] = initial; initialized = true }
@@ -417,7 +423,7 @@ export function featureModelDescription(host: ZoteroLike, feature: AiFeature) {
     return `BYOK · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('提供商默认', 'Provider default')}`
   }
   if (!value.selection) return uiText('未选择模型', 'No model selected')
-  if (value.selection.kind === 'route') return `${value.selection.routeTier} · ${uiText('由实际路由决定', 'Determined by the selected route')}`
+  if (value.selection.kind === 'auto') return `Auto · ${uiText('使用所选模型的默认值', 'Model default')}`
   if (value.selection.kind !== 'model') return uiText('模型默认', 'Model default')
   const catalog = currentModelCatalog(host)
   const effort = value.selection.thinkingEffort ?? uiText('模型默认', 'Model default')

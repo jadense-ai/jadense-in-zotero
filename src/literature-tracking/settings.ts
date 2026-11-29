@@ -10,6 +10,7 @@ import { modeEnabled, observeJadenseMode } from '@/zotero/jadense-mode-state'
 import { readTypesafeKey, testTypesafeKey } from '@/zotero/classification'
 import { uiText as t } from '@/zotero/ui-preferences'
 import { element as el, button } from './dialog'
+import { isLegacyRadarRoute } from './model'
 
 export const RADAR_MODEL_PREF = 'extensions.jadenseInZotero.radarModel'
 export type RadarModelSelection = { route: 'jadense'; selection: JadenseChatSelection } | { route: 'byok'; modelId: string; thinkingEffort?: string }
@@ -22,7 +23,7 @@ function parseSelection(value: unknown): RadarModelSelection | undefined {
   if (row.route !== 'jadense') return
   const model = row.selection as Record<string, unknown> | undefined
   if (model?.kind === 'model' && typeof model.modelId === 'string' && model.modelId.trim()) return { route: 'jadense', selection: { kind: 'model', modelId: model.modelId.trim(), ...(typeof model.thinkingEffort === 'string' && model.thinkingEffort.trim() ? { thinkingEffort: model.thinkingEffort.trim() } : {}) } }
-  if (model?.kind === 'route' && typeof model.routeTier === 'string' && model.routeTier.trim()) return { route: 'jadense', selection: { kind: 'route', routeTier: model.routeTier.trim() } }
+  if (model?.kind === 'auto' || isLegacyRadarRoute(model)) return { route: 'jadense', selection: { kind: 'auto' } }
   return { route: 'jadense', selection: { kind: 'default' } }
 }
 
@@ -31,11 +32,19 @@ export function readRadarModel(host: ZoteroLike, legacy: JadenseChatSelection = 
   catch { return { route: 'jadense', selection: legacy } }
 }
 
+/** 独立偏好优先于旧档案，已保存的独立偏好只在使用旧路由时改写。 */
 export function initializeRadarModel(host: ZoteroLike, legacy: JadenseChatSelection) {
-  try { if (host.Prefs?.get(RADAR_MODEL_PREF) !== undefined) return }
-  catch { return }
-  try { host.Prefs?.set(RADAR_MODEL_PREF, JSON.stringify({ route: 'jadense', selection: legacy })) }
-  catch { /* 偏好写入失败时仍可使用旧档案选择。 */ }
+  try {
+    const raw = host.Prefs?.get(RADAR_MODEL_PREF)
+    if (raw === undefined) {
+      saveRadarModel(host, { route: 'jadense', selection: legacy })
+      return
+    }
+    const saved = JSON.parse(String(raw)) as { route?: unknown; selection?: unknown } | null
+    if (saved?.route === 'jadense' && isLegacyRadarRoute(saved.selection)) {
+      saveRadarModel(host, { route: 'jadense', selection: { kind: 'auto' } })
+    }
+  } catch { /* 偏好写入失败时仍可在读取时识别旧路由。 */ }
 }
 
 export function saveRadarModel(host: ZoteroLike, value: RadarModelSelection) {
@@ -43,13 +52,13 @@ export function saveRadarModel(host: ZoteroLike, value: RadarModelSelection) {
 }
 
 export function radarModelKey(value: RadarModelSelection) {
-  return value.route === 'byok' ? `byok:${value.modelId}` : value.selection.kind === 'default' ? 'default' : value.selection.kind === 'model' ? `model:${value.selection.modelId}` : `route:${value.selection.routeTier}`
+  return value.route === 'byok' ? `byok:${value.modelId}` : value.selection.kind === 'default' ? 'default' : value.selection.kind === 'model' ? `model:${value.selection.modelId}` : "auto"
 }
 
 export function radarModelFromKey(value: string): RadarModelSelection {
   if (value.startsWith('byok:')) return { route: 'byok', modelId: value.slice(5) }
   if (value.startsWith('model:')) return { route: 'jadense', selection: { kind: 'model', modelId: value.slice(6) } }
-  if (value.startsWith('route:')) return { route: 'jadense', selection: { kind: 'route', routeTier: value.slice(6) } }
+  if (value === 'auto') return { route: 'jadense', selection: { kind: 'auto' } }
   return { route: 'jadense', selection: { kind: 'default' } }
 }
 

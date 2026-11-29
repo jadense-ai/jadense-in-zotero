@@ -48,7 +48,7 @@ export type JadensePointsCheckInResult = {
 
 export type JadenseChatSelection =
   | { kind: "default" }
-  | { kind: "route"; routeTier: string }
+  | { kind: "auto" }
   | { kind: "model"; modelId: string; thinkingEffort?: string }
 
 type JadenseChatModelOptionBase = {
@@ -65,7 +65,7 @@ type JadenseChatModelOptionBase = {
 }
 
 export type JadenseChatModelOption =
-  | (JadenseChatModelOptionBase & { kind: "route"; routeTier: string })
+  | (JadenseChatModelOptionBase & { kind: "auto" })
   | (JadenseChatModelOptionBase & {
       kind: "model"
       modelId: string
@@ -113,7 +113,7 @@ export class JadenseApiError extends Error {
 export function jadenseModelSubscriptionErrorMessage(error: unknown): string | null {
   if (!(error instanceof JadenseApiError)) return null
   if (!["AI_MODEL_SELECTION_PLAN_REQUIRED", "AI_USER_ROUTE_PLAN_REQUIRED"].includes(error.code?.toUpperCase() ?? "")) return null
-  return uiText("当前订阅不支持所选模型或路由。请在「设置 → 功能配置」更换可用模型，或升级订阅后重试。充值积分不会解除此限制。", "Your subscription does not include this model or route. Choose an available model in Settings → Feature settings, or upgrade your subscription and retry. Buying points does not remove this restriction.")
+  return uiText("当前订阅不支持所选模型。请在「设置 → 功能配置」更换可用模型，或升级订阅后重试。充值积分不会解除此限制。", "Your subscription does not include this model. Choose an available model in Settings → Feature settings, or upgrade your subscription and retry. Buying points does not remove this restriction.")
 }
 
 function nonEmptyText(value: unknown) {
@@ -191,9 +191,8 @@ function stringList(value: unknown) {
 
 function parseChatSelection(value: unknown): JadenseChatModelCatalog["defaultSelection"] {
   const row = objectValue(value)
-  const routeTier = nonEmptyText(row?.routeTier)
   const modelId = nonEmptyText(row?.modelId)
-  if (row?.kind === "route" && routeTier) return { kind: "route", routeTier }
+  if (row?.kind === "auto") return { kind: "auto" }
   if (row?.kind === "model" && modelId) return { kind: "model", modelId }
   return null
 }
@@ -217,8 +216,7 @@ function parseChatModelOption(value: unknown): JadenseChatModelOption | null {
     ...(nonEmptyText(row.minimumPlanCode) ? { minimumPlanCode: nonEmptyText(row.minimumPlanCode)! } : {}),
     ...(finiteNumber(row.sortOrder) !== null ? { sortOrder: finiteNumber(row.sortOrder)! } : {}),
   }
-  const routeTier = nonEmptyText(row.routeTier)
-  if (row.kind === "route" && routeTier) return { ...base, kind: "route", routeTier }
+  if (row.kind === "auto") return { ...base, kind: "auto" }
   const modelId = nonEmptyText(row.modelId)
   if (row.kind !== "model" || !modelId) return null
   const consumptionMultiplier = finiteNumber(row.consumptionMultiplier)

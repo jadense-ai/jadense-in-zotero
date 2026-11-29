@@ -82,5 +82,5 @@ export function selectionModelMetadata(host: ZoteroLike, selection: FeatureModel
   const selected = selection.selection?.kind === 'default' || !selection.selection ? catalog?.defaultSelection : selection.selection
   return catalog?.options.find(option => selected?.kind === 'model'
     ? option.kind === 'model' && option.modelId === selected.modelId
-    : selected?.kind === 'route' && option.kind === 'route' && option.routeTier === selected.routeTier)
+    : selected?.kind === 'auto' && option.kind === 'auto')
 }

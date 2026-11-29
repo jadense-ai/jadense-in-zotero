@@ -34,7 +34,7 @@ describe("resolveSelectedValue", () => {
 
 describe("filterSelectOptions", () => {
   const richOptions = [
-    { value: "route:standard", label: "标准", group: "智能路由", description: "自动选择研究模型" },
+    { value: "auto", label: "标准", group: "智能路由", description: "自动选择研究模型" },
     { value: "model:glm", label: "GLM-5", group: "平台模型", description: "适合长文", meta: "1.25x" },
   ]
 

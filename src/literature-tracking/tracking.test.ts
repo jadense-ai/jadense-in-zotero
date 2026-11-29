@@ -35,10 +35,10 @@ function storeFixture(raw?: string) {
   const store=new TrackingStore(io,{profileDir:'fixture',join:(...parts)=>parts.join('/')})
   return {store,io,disk:()=>disk}
 }
-function fixture() {
+function fixture(raw?: string) {
   const prefs=new Map<string,unknown>([['extensions.jadenseInZotero.jadenseMode',true],['extensions.jadenseInZotero.token','fixture-token'],['extensions.jadenseInZotero.baseUrl','https://fixture.invalid']])
   const host={Prefs:{get:(key:string)=>prefs.get(key),set:(key:string,value:unknown)=>prefs.set(key,value),clear:(key:string)=>prefs.delete(key)}} as ZoteroLike
-  const f=storeFixture(),session:Session={account:'owner',judge:vi.fn(async()=>({accepted:true})),translate:vi.fn(async()=> 'machine learning'),review:vi.fn(async()=> ({text:'基于标题与摘要：测试预评'}))}
+  const f=storeFixture(raw),session:Session={account:'owner',judge:vi.fn(async()=>({accepted:true})),translate:vi.fn(async()=> 'machine learning'),review:vi.fn(async()=> ({text:'基于标题与摘要：测试预评'}))}
   const search=vi.fn(async(input:Parameters<import('./runtime').Dependencies['search']>[0])=>{await input.onPage(demoPapers.slice(0,2),2)})
   const prepare=vi.fn(async()=>session)
   const runtime=new TrackingRuntime(host,f.store,{prepare,search,now:()=>new Date('2026-09-27T10:00:00')})
@@ -295,11 +295,41 @@ describe('generic radar',()=>{
     vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','replacement-key');return {accepted:true}})
     await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(1);expect(f.store.state.runs[0].status).toBe('stopped')
   })
-  it('migrates the legacy model once and retains an explicit independent choice',async()=>{
-    const f=fixture();f.store.state.profile.model={kind:'route',routeTier:'premium'};await f.runtime.ready
-    expect(readRadarModel(f.host)).toEqual({route:'jadense',selection:{kind:'route',routeTier:'premium'}})
+  it.each(['standard', 'premium'])('migrates the legacy profile route %s to Auto', async routeTier => {
+    const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'route', routeTier } } }))
+    await f.runtime.ready
+    expect(f.store.state.profile.model).toEqual({ kind: 'auto' })
+    const auto = { route: 'jadense', selection: { kind: 'auto' } }
+    expect(readRadarModel(f.host)).toEqual(auto)
+    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(JSON.stringify(auto))
+  })
+  it('migrates the independent radar route ahead of the older profile model', async () => {
+    const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'model', modelId: 'older-model' } } }))
+    f.prefs.set(RADAR_MODEL_PREF, JSON.stringify({ route: 'jadense', selection: { kind: 'route', routeTier: 'premium' } }))
+    const auto = { route: 'jadense', selection: { kind: 'auto' } }
+    expect(readRadarModel(f.host)).toEqual(auto)
+    await f.runtime.ready
+    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(JSON.stringify(auto))
     saveRadarModel(f.host,{route:'byok',modelId:'own-model',thinkingEffort:'medium'})
     expect(readRadarModel(f.host)).toEqual({route:'byok',modelId:'own-model',thinkingEffort:'medium'})
+  })
+  it.each([
+    { route: 'jadense', selection: { kind: 'default' } },
+    { route: 'jadense', selection: { kind: 'model', modelId: 'chosen-model', thinkingEffort: 'low' } },
+    { route: 'jadense', selection: { kind: 'auto' } },
+    { route: 'byok', modelId: 'own-model', thinkingEffort: 'medium' },
+  ])('retains a current independent selection %j without rewriting it', async selection => {
+    const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'route', routeTier: 'premium' } } }))
+    const saved = JSON.stringify({ ...selection, future: true })
+    f.prefs.set(RADAR_MODEL_PREF, saved)
+    await f.runtime.ready
+    expect(readRadarModel(f.host)).toEqual(selection)
+    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(saved)
+  })
+  it('keeps the default selection for a profile without a route', async () => {
+    const f = fixture(JSON.stringify({ profile: { keywords: ['retrieval'] } }))
+    await f.runtime.ready
+    expect(readRadarModel(f.host)).toEqual({ route: 'jadense', selection: { kind: 'default' } })
   })
 })
 

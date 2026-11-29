@@ -20,7 +20,7 @@ function modelLogo(modelID: string) {
 }
 
 function jadenseModelOptionKey(option: JadenseChatModelOption) {
-  return option.kind === "route" ? `route:${option.routeTier}` : `model:${option.modelId}`
+  return option.kind === "auto" ? "auto" : `model:${option.modelId}`
 }
 
 function capabilityLabels(capabilities: readonly string[], english: boolean) {
@@ -64,7 +64,7 @@ export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, ca
     : selected?.kind === 'model' && catalog.thinkingContractVersion !== 1
       ? uiText('服务端尚未确认支持思考设置', 'The server has not confirmed thinking settings support') : ''
   const label = selection.route === 'byok' ? value === 'auto' ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
-    : selected?.kind === 'route' ? uiText('由实际路由决定', 'Route default') : !efforts.length ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
+    : selected?.kind === 'auto' ? uiText('使用所选模型的默认值', 'Model default') : !efforts.length ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
   select.setModelControl({ selectionKey: featureModelSelectionKey(selection), levels, value, label, notice,
     ...((selection.route === "byok" && byokModel || selected?.kind === "model" && option && !option.locked) && levels.length ? { onCommit: (thinkingEffort: string) => {
       try {
@@ -96,9 +96,9 @@ function modelLockReason(option: JadenseChatModelOption, english: boolean) {
   if (option.lockReason?.trim()) return option.lockReason.trim()
   const plan = option.minimumPlanCode?.trim().toUpperCase()
   if (english) return plan && plan !== "FREE"
-    ? `Upgrade to ${plan} or higher to select this model or route.`
-    : "Your subscription does not include this model or route."
-  return plan && plan !== "FREE" ? `当前订阅不支持此模型或路由；升级到 ${plan} 或更高计划后可选择。` : "当前订阅不支持此模型或路由。"
+    ? `Upgrade to ${plan} or higher to select this model.`
+    : "Your subscription does not include this model."
+  return plan && plan !== "FREE" ? `当前订阅不支持此模型；升级到 ${plan} 或更高计划后可选择。` : "当前订阅不支持此模型。"
 }
 
 /** 禁选反馈绑定在共享选择器，Manager、Reader、偏好和私有功能保持一致。 */
@@ -118,7 +118,7 @@ export function buildJadenseChatModelSelectOptions(
   selection?: JadenseChatSelection,
   english = getUiLocale() === "en-US",
 ): JdxSelectOption[] {
-  const auto = catalog.options.find(option => option.kind === "route" && option.routeTier === "standard")
+  const auto = catalog.options.find(option => option.kind === "auto")
   const visible = [...(auto ? [{ ...auto, displayName: "Auto" }] : []), ...catalog.options.filter(option => option.kind === "model")]
   const options: JdxSelectOption[] = visible.map(option => {
     const features = option.kind === "model" ? capabilityLabels(option.capabilities, english) : ""
@@ -136,7 +136,7 @@ export function buildJadenseChatModelSelectOptions(
       sourcePriceLabel: sourcePriceLabel(option, english) ? `${option.kind === "model" ? option.sourcePricePrefix ?? "" : ""}${sourcePriceLabel(option, english)}` : "",
       ...(option.kind === "model" ? { priceDetail: { base: option.baseConsumptionMultiplier, current: option.consumptionMultiplier, discounted: option.sourceMultiplier !== undefined && option.sourceMultiplier >= 0 && option.sourceMultiplier < 1 } } : {}),
       ...(option.kind === "model" ? modelLogo(option.modelId) : { iconSrc: "chrome://jadense-in-zotero/content/auto.svg", iconThemed: true }),
-      iconPath: option.kind === "route" ? "M3 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 12h2.5c4 0 5-5 7.5-5M7 12h2.5c4 0 5 5 7.5 5M17 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
+      iconPath: option.kind === "auto" ? "M3 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 12h2.5c4 0 5-5 7.5-5M7 12h2.5c4 0 5 5 7.5 5M17 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
         : "M6 6h12v12H6zM9 9h6v6H9zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4",
       label: `${option.displayName}${option.locked ? (english ? " (upgrade required)" : "（需升级）") : ""}`,
       description: [subscription, option.description, features ? `${english ? "Supports: " : "支持："}${features}` : "", capacityDescription(option, english)]
@@ -154,11 +154,11 @@ export function buildJadenseChatModelSelectOptions(
   if (!options.some(option => option.value === selectedKey)) {
     options.push({
       value: selectedKey,
-      label: selection.kind === "model" ? selection.modelId : selection.routeTier,
+      label: selection.kind === "model" ? selection.modelId : "Auto",
       description: english ? "Saved selection; refresh the catalog to check availability." : "当前选择；加载模型目录后可查看可用状态。",
       group: english ? "Current selection" : "当前选择",
       disabled: true,
-      disabledReason: english ? "This saved model or route is unavailable. Choose another one." : "此前选择的攻玉模型或路由已不可用，请重新选择。",
+      disabledReason: english ? "This saved model is unavailable. Choose another one." : "此前选择的攻玉模型已不可用，请重新选择。",
     })
   }
   return options
@@ -169,7 +169,7 @@ export function jadenseChatModelSelectionIssue(
   selection: JadenseChatSelection,
 ) {
   const option = catalog.options.find(item => jadenseModelOptionKey(item) === jadenseChatSelectionKey(selection))
-  if (!option) return uiText("此前选择的攻玉模型或路由已不可用，请重新选择。", "The saved Jadense model or route is unavailable. Select another one.")
+  if (!option) return uiText("此前选择的攻玉模型已不可用，请重新选择。", "The saved Jadense model is unavailable. Select another one.")
   return option.locked
     ? `${modelLockReason(option, getUiLocale() === "en-US")} ${uiText("请更换可用模型，或升级订阅后重试。", "Choose an available model, or upgrade your subscription and retry.")}`
     : ""

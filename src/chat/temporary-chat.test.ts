@@ -30,7 +30,7 @@ describe("temporary Zotero chat", () => {
   it("projects exactly one explicit Jadense model selector field", () => {
     expect(jadenseChatSelectionBody(undefined)).toEqual({})
     expect(jadenseChatSelectionBody({ kind: "default" })).toEqual({})
-    expect(jadenseChatSelectionBody({ kind: "route", routeTier: "premium" })).toEqual({ routeTier: "premium" })
+    expect(jadenseChatSelectionBody({ kind: "auto" })).toEqual({ selection: { kind: "auto" } })
     expect(jadenseChatSelectionBody({ kind: "model", modelId: "glm-5" })).toEqual({ modelId: "glm-5" })
   })
 

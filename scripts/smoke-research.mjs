@@ -235,14 +235,14 @@ async function startStub(selectionOnly = false, evidenceOnly = false) {
         response.writeHead(200, { "content-type": "application/json" })
         response.end(JSON.stringify({
           options: [
-            { kind: "route", routeTier: "standard", displayName: "标准", description: "根据任务自动选择模型", sortOrder: 10, minimumPlanCode: null, locked: false },
-            { kind: "route", routeTier: "premium", displayName: "高阶", description: "优先使用高阶模型", sortOrder: 20, minimumPlanCode: "pro", locked: false },
+            { kind: "auto", displayName: "Auto", description: "根据任务自动选择模型", sortOrder: 10, minimumPlanCode: null, locked: false },
+
             { kind: "model", modelId: "deepseek-v4-flash-vision-exp", displayName: "DeepSeek V4 Flash Vision Exp", description: "插件默认模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1 },
             { kind: "model", modelId: "qwen-3.8-flash", displayName: "Qwen 3.8 Flash", description: "0.6.10 对话模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1 },
             { kind: "model", modelId: "synthetic-platform-model", displayName: "Synthetic Research", description: "适合长文研究", sortOrder: 30, minimumPlanCode: null, locked: false, capabilities: ["text", "imageInput"], labels: [], icons: { mode: "shared", src: "/icons/logo-padded.png" }, consumptionMultiplier: 1.25 },
             { kind: "model", modelId: "locked-model", displayName: "受限模型", description: "示例不可用模型", sortOrder: 40, minimumPlanCode: "max", locked: true, lockReason: "升级后可直接选择。", capabilities: ["text"], labels: [], icons: { mode: "shared", src: "/icons/logo-padded.png" }, consumptionMultiplier: 2 },
           ],
-          defaultSelection: { kind: "route", routeTier: "standard" },
+          defaultSelection: { kind: "auto" },
           ...(evidenceOnly ? { thinkingContractVersion: 1 } : {}),
         }))
         return

@@ -138,8 +138,8 @@ describe("feature model configuration modes", () => {
   })
 
   it("accepts additive fields and preserves exact selections without needing a model catalog", () => {
-    const { zotero } = fixture({ [FEATURE_MODEL_PREF_KEYS.translation]: JSON.stringify({ route: "jadense", selection: { kind: "route", routeTier: "premium", future: true }, extra: { modelId: "ignored" } }) })
-    expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, selection: { route: "jadense", selection: { kind: "route", routeTier: "premium" } } })
+    const { zotero } = fixture({ [FEATURE_MODEL_PREF_KEYS.translation]: JSON.stringify({ route: "jadense", selection: { kind: "auto", future: true }, extra: { modelId: "ignored" } }) })
+    expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, selection: { route: "jadense", selection: { kind: "auto" } } })
     saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "two-model" })
     const options = buildFeatureModelSelectOptions(zotero, { options: [], defaultSelection: null }, readFeatureModelSelection(zotero, "chat"))
     expect(options.map(option => option.value)).toEqual(["byok:one-model", "byok:two-model"])

@@ -116,17 +116,17 @@ function fakeZotero(input: {
 describe("Jadense chat model selector", () => {
   const catalog: JadenseChatModelCatalog = {
     options: [
-      { kind: "route", routeTier: "standard", displayName: "标准", description: "自动选择模型", locked: false },
+      { kind: "auto", displayName: "标准", description: "自动选择模型", locked: false },
       { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25 },
       { kind: "model", modelId: "locked", displayName: "Locked", description: "高阶模型", locked: true, lockReason: "需要升级", capabilities: [] },
     ],
-    defaultSelection: { kind: "route", routeTier: "standard" },
+    defaultSelection: { kind: "auto" },
   }
 
   it("groups Auto and direct models without an account-default option", () => {
     const options = buildJadenseChatModelSelectOptions(catalog, { kind: "model", modelId: "glm-5" })
     expect(options.map(option => [option.value, option.group])).toEqual([
-      ["route:standard", "攻玉内置模型"],
+      ["auto", "攻玉内置模型"],
       ["model:glm-5", "攻玉内置模型"],
       ["model:locked", "攻玉内置模型"],
     ])

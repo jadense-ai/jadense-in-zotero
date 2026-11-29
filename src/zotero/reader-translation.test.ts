@@ -82,13 +82,13 @@ describe("reader translation runtime", () => {
     const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", "synthetic-token"]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => new Response(JSON.stringify({ code, error: "Request rejected" }), { status: 403 }))
-    await expect(translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })).rejects.toThrow("当前订阅不支持所选模型或路由。请在「设置 → 功能配置」更换可用模型")
+    await expect(translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })).rejects.toThrow("当前订阅不支持所选模型。请在「设置 → 功能配置」更换可用模型")
     expect(fetchImpl).toHaveBeenCalledOnce()
     expect(String(fetchImpl.mock.calls[0]?.[0])).toContain("/api/chat")
     expect(values.has(TRANSLATION_HISTORY_PREF_KEY)).toBe(false)
   })
 
-  it.each([{ kind: "model", modelId: "translation-model" }, { kind: "route", routeTier: "standard" }] as const)("dispatches its own Jadense $kind without inheriting Chat", async selection => {
+  it.each([{ kind: "model", modelId: "translation-model" }, { kind: "auto" }] as const)("dispatches its own Jadense $kind without inheriting Chat", async selection => {
     const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", "synthetic-token"]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "missing-chat-model" })
@@ -97,7 +97,7 @@ describe("reader translation runtime", () => {
       'data: {"type":"text-delta","delta":"译文"}\n\ndata: {"type":"finish"}\n\n', { status: 200 }))
     await translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })
     const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))
-    expect(body).toMatchObject(selection.kind === "model" ? { modelId: "translation-model" } : { routeTier: "standard" })
+    expect(body).toMatchObject(selection.kind === "model" ? { modelId: "translation-model" } : { selection: { kind: "auto" } })
     expect(body).not.toHaveProperty(selection.kind === "model" ? "routeTier" : "modelId")
   })
 

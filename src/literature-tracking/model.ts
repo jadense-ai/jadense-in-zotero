@@ -35,14 +35,24 @@ export function visibleScore(row: Candidate, reviewEnabled: boolean) {
 export function selectedPapers(rows: Candidate[], reviewEnabled: boolean) {
   return rows.filter(row => row.decision === 'accepted').sort((a, b) => (visibleScore(b, reviewEnabled)?.value ?? -1) - (visibleScore(a, reviewEnabled)?.value ?? -1))
 }
+/** 识别旧档案与独立偏好中明确保存的攻玉路由。 */
+export function isLegacyRadarRoute(value: unknown) {
+  if (!value || typeof value !== 'object') return false
+  const row = value as { kind?: unknown; routeTier?: unknown }
+  return row.kind === 'route' && typeof row.routeTier === 'string' && row.routeTier.trim() !== ''
+}
+
 /** 只选择本操作拥有的字段，未知字段忽略；坏的展示偏好回默认值。 */
 export function normalizeProfile(value: unknown): Profile {
   const row = value && typeof value === 'object' ? value as Partial<Profile> : {}
   const model = row.model
+  const selection: JadenseChatSelection = model?.kind === 'model' && typeof model.modelId === 'string'
+    ? { kind: 'model', modelId: model.modelId }
+    : model?.kind === 'auto' || isLegacyRadarRoute(model) ? { kind: 'auto' } : { kind: 'default' }
   return { sources: Array.isArray(row.sources) ? [...new Set(row.sources.filter((v): v is SourceID => typeof v === 'string'))] : ['arxiv'], keywords: [...new Set((Array.isArray(row.keywords) ? row.keywords : []).filter((v): v is string => typeof v === 'string').map(v => v.trim()).filter(Boolean))],
     ...(row.sourceSelectionConfirmed === true ? { sourceSelectionConfirmed: true as const } : {}),
     searchMode: row.searchMode === 'all' ? 'all' : 'any', customDates: row.customDates === true, days: positive(row.days, DEFAULT_DAYS), from: typeof row.from === 'string' ? row.from : '', to: typeof row.to === 'string' ? row.to : '',
-    review: row.review === true, model: model?.kind === 'model' && typeof model.modelId === 'string' ? { kind: 'model', modelId: model.modelId } : model?.kind === 'route' && typeof model.routeTier === 'string' ? { kind: 'route', routeTier: model.routeTier } : { kind: 'default' },
+    review: row.review === true, model: selection,
     automatic: row.automatic === true, time: typeof row.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time) ? row.time : '09:00', limit: positive(row.limit, DEFAULT_LIMIT) }
 }
 

@@ -14,7 +14,7 @@ function fixture(follow = false, reader = false) {
   const prefs = new Map<string, unknown>([['extensions.jadenseInZotero.autoFollowChatModel', follow]])
   const host = { Prefs: { get: (key: string) => prefs.get(key), set: (key: string, value: unknown) => prefs.set(key, value) } } as ZoteroLike
   const catalog = parseJadenseChatModelCatalog({ future: true, options: [
-    { kind: 'route', routeTier: 'standard', displayName: 'Standard' },
+    { kind: 'auto', displayName: 'Standard' },
     { kind: 'model', modelId: 'fast', displayName: 'Fast', contextWindow: 262144, maxOutputTokens: 32768,
       consumptionMultiplier: 1.2, baseConsumptionMultiplier: 2, sourceMultiplier: 0.6,
       defaultThinkingEffort: 'medium', reasoningConfig: { reasoningEfforts: ['none', 'low', 'medium', 'high', 'future-effort'], future: true } },
@@ -62,10 +62,10 @@ describe('model thinking and metadata', () => {
       expect(reader.root.nextElementSibling).toBeNull()
     } finally { for (const f of [reader, settings]) { f.select.destroy(); f.dom.window.close() } }
   })
-  it('puts Auto first beside models and keeps the Standard selection identity', () => {
+  it('puts Auto first and persists its native selection identity', () => {
     const f = fixture()
     const options = buildFeatureModelSelectOptions(f.host, f.catalog, effectiveFeatureModelSelection(f.host, 'chat'))
-    expect(options[0]).toMatchObject({ value: 'route:standard', label: 'Auto', iconSrc: 'chrome://jadense-in-zotero/content/auto.svg', iconThemed: true })
+    expect(options[0]).toMatchObject({ value: 'auto', label: 'Auto', iconSrc: 'chrome://jadense-in-zotero/content/auto.svg', iconThemed: true })
     expect(options[0].group).toBe(options[1].group)
     f.root.querySelector<HTMLButtonElement>('.jdx-select-trigger')!.click()
     f.root.querySelector<HTMLButtonElement>('.jdx-model-heading')!.click()
@@ -76,7 +76,7 @@ describe('model thinking and metadata', () => {
     const first = f.root.querySelector<HTMLElement>('[role=option]')!
     expect(first.textContent).toContain('Auto')
     first.click()
-    expect(effectiveFeatureModelSelection(f.host, 'fullTranslation')).toEqual({ route: 'jadense', selection: { kind: 'route', routeTier: 'standard' } })
+    expect(effectiveFeatureModelSelection(f.host, 'fullTranslation')).toEqual({ route: 'jadense', selection: { kind: 'auto' } })
     expect(f.root.querySelector('input[type=range]')).toBeNull()
     f.select.destroy(); f.dom.window.close()
   })
@@ -190,7 +190,7 @@ describe('model thinking and metadata', () => {
     expect(effectiveFeatureModelSelection(f.host, 'translation')).toMatchObject({ selection: { thinkingEffort: 'low' } })
     saveAutoFollowChatModel(f.host, false)
     expect(effectiveFeatureModelSelection(f.host, 'translation')).toMatchObject({ selection: { modelId: 'fast' } })
-    expect(jadenseChatSelectionBody({ kind: 'route', routeTier: 'standard' })).toEqual({ routeTier: 'standard' })
+    expect(jadenseChatSelectionBody({ kind: 'auto' })).toEqual({ selection: { kind: "auto" } })
     f.select.destroy(); f.dom.window.close()
   })
 })

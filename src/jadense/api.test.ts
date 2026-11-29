@@ -52,7 +52,7 @@ describe("JadenseApiClient", () => {
   it("preserves optional subscription requirements without inferring locks or rejecting future fields", () => {
     const catalog = parseJadenseChatModelCatalog({ options: [
       { kind: "model", modelId: "paid", displayName: "Paid", minimumPlanCode: " go ", locked: true, lockReason: "需要 GO", future: true },
-      { kind: "route", routeTier: "premium", displayName: "Premium", minimumPlanCode: "future-plan", locked: false },
+      { kind: "auto", displayName: "Premium", minimumPlanCode: "future-plan", locked: false },
       { kind: "model", modelId: "basic", displayName: "Basic", minimumPlanCode: null, locked: false },
     ] })
     expect(catalog.options).toHaveLength(3)
@@ -71,11 +71,11 @@ describe("JadenseApiClient", () => {
   it("loads the shared route/model catalog with temporary-chat bearer auth", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       options: [
-        { kind: "route", routeTier: "standard", displayName: "标准", description: "自动选择", locked: false, future: true },
+        { kind: "auto", displayName: "标准", description: "自动选择", locked: false, future: true },
         { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25, labels: ["new"] },
         { kind: "future-kind", id: "ignored" },
       ],
-      defaultSelection: { kind: "route", routeTier: "standard", future: true },
+      defaultSelection: { kind: "auto", future: true },
       futureRoot: true,
     })))
     const client = new JadenseApiClient({
@@ -86,10 +86,10 @@ describe("JadenseApiClient", () => {
 
     await expect(client.getChatModels()).resolves.toEqual({
       options: [
-        { kind: "route", routeTier: "standard", displayName: "标准", description: "自动选择", locked: false },
+        { kind: "auto", displayName: "标准", description: "自动选择", locked: false },
         { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25 },
       ],
-      defaultSelection: { kind: "route", routeTier: "standard" },
+      defaultSelection: { kind: "auto" },
     })
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://jadense.cn/api/extension/chat/models",
@@ -102,11 +102,11 @@ describe("JadenseApiClient", () => {
     expect(parseJadenseChatModelCatalog({
       options: [
         { kind: "model", modelId: "", displayName: "Broken" },
-        { kind: "route", routeTier: "premium", displayName: "高阶", locked: true, lockReason: "需要升级" },
+        { kind: "auto", displayName: "高阶", locked: true, lockReason: "需要升级" },
       ],
       defaultSelection: { kind: "future", id: "ignored" },
     })).toEqual({
-      options: [{ kind: "route", routeTier: "premium", displayName: "高阶", description: "", locked: true, lockReason: "需要升级" }],
+      options: [{ kind: "auto", displayName: "高阶", description: "", locked: true, lockReason: "需要升级" }],
       defaultSelection: null,
     })
     expect(() => parseJadenseChatModelCatalog({ future: true })).toThrow("模型目录响应格式无效")

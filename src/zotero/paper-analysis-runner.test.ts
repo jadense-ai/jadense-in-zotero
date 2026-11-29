@@ -174,7 +174,7 @@ describe("independent paper analysis", () => {
     expect(result.record.warnings).toContain(notice)
     expect(readPaperAnalysisHistory(zotero.Prefs!).records[0].warnings).toContain(notice)
   })
-  it.each([{ kind: "default" }, { kind: "model", modelId: "analysis-model" }, { kind: "route", routeTier: "premium" }] as const)("dispatches the exact Jadense analysis selection $kind", async selection => {
+  it.each([{ kind: "default" }, { kind: "model", modelId: "analysis-model" }, { kind: "auto" }] as const)("dispatches the exact Jadense analysis selection $kind", async selection => {
     const { zotero } = fakeZotero({ token: "synthetic-token", analysisModel: { route: "jadense", selection } })
     const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(
       `data: ${JSON.stringify({ type: "text-delta", delta: structured() })}\n\ndata: {"type":"finish"}\n\n`, { status: 200 }))
@@ -182,8 +182,8 @@ describe("independent paper analysis", () => {
       services: { readPdf: async () => snapshot(), saveAnnotations: async () => emptySaved() } })
     const body = JSON.parse(String(fetchImpl.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body))
     expect(body.clientContext).toEqual({ version: expect.any(String), feature: "analysis" })
-    expect(body).toMatchObject(selection.kind === "route" ? { routeTier: "premium" } : { modelId: selection.kind === "model" ? "analysis-model" : "deepseek-v4-flash-vision-exp" })
-    expect(body).not.toHaveProperty(selection.kind === "route" ? "modelId" : "routeTier")
+    expect(body).toMatchObject(selection.kind === "auto" ? { selection: { kind: "auto" } } : { modelId: selection.kind === "model" ? "analysis-model" : "deepseek-v4-flash-vision-exp" })
+    expect(body).not.toHaveProperty(selection.kind === "auto" ? "modelId" : "routeTier")
   })
 
   it("backs up readable analysis before writing annotations and updates the same record without touching Chat", async () => {
