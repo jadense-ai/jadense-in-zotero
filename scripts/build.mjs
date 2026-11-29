@@ -1,5 +1,5 @@
 /** 从插件源码构建 XPI，附完整许可文本，并输出同一制品的元数据与 SHA-256 清单。 */
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { cp, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { build as esbuild } from "esbuild"
@@ -36,29 +36,39 @@ await rm(releasePaths.versionDir, { recursive: true, force: true })
 await mkdir(buildDir, { recursive: true })
 await mkdir(releasePaths.versionDir, { recursive: true })
 
-// 只拷贝本地引擎的安装输入和适用声明，避免包含本机 Python 环境及缓存。
-const engineResources = {
-  ocr: new Set([
+// 私有工作区和源码归档使用同一份静态资源清单；额外本地文件不参与 XPI 打包。
+const staticResources = {
+  content: [
+    'analysis.css', 'auto.svg', 'chat.css', 'classification.css', 'classification.xhtml', 'icons/logo-padded.png',
+    'manager.css', 'manager.xhtml', 'onboarding.css', 'pdf-translation-window.xhtml', 'preferences.css',
+    'preferences.xhtml', 'reader-workspace.css', 'settings.css', 'status.css', 'toast.css',
+    'translation-interface.css', 'ui.css',
+  ],
+  'content/source-icons': [
+    'arxiv.svg', 'biorxiv.svg', 'crossref.svg', 'datacite.svg', 'doaj.svg', 'europepmc.svg', 'hal.svg',
+    'inspire.svg', 'medrxiv.svg', 'nasa.svg', 'openalex.svg', 'plos.svg', 'pubmed.svg',
+  ],
+  'content/ocr': [
     'pyproject.toml', 'uv.lock', 'server.py', 'install.ps1', 'install.sh', 'bundles.json', 'install-bundle.ps1',
-    'licenses', 'licenses/NOTICE.md', 'licenses/Apache-2.0.txt', 'licenses/CDLA-Permissive-2.0.txt',
-  ]),
-  'pdf-translation': new Set([
+    'licenses/NOTICE.md', 'licenses/Apache-2.0.txt', 'licenses/CDLA-Permissive-2.0.txt',
+  ],
+  'content/pdf-translation': [
     'pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py',
     'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1',
     'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'LICENSE',
-  ]),
+  ],
+  locale: ['en-US/jadense-in-zotero.ftl', 'zh-CN/jadense-in-zotero.ftl'],
+  _locales: ['en/messages.json', 'zh/messages.json'],
+  icons: ['jadense-16.svg', 'jadense-20.svg', 'jadense-logo.svg'],
 }
-for (const directory of ["content", "locale", "_locales", "icons"]) {
-  const sourceDir = path.join(projectRoot, directory)
-  await cp(sourceDir, path.join(buildDir, directory), {
-    recursive: true,
-    filter(source) {
-      if (directory !== 'content') return true
-      const [engine, ...parts] = path.relative(sourceDir, source).split(path.sep)
-      const resources = Object.hasOwn(engineResources, engine) && engineResources[engine]
-      return !resources || !parts.length || resources.has(parts.join('/'))
-    },
-  })
+for (const [directory, names] of Object.entries(staticResources)) {
+  for (const name of names) {
+    const source = path.join(projectRoot, directory, name)
+    if (!(await lstat(source)).isFile() || await realpath(source) !== source) {
+      throw new Error(`XPI resource must be a regular file at its declared path: ${directory}/${name}`)
+    }
+    await cp(source, path.join(buildDir, directory, name))
+  }
 }
 
 // PDF 文字解析完全离线，模块、worker、CJK 字符表和标准字体随 XPI 分发。

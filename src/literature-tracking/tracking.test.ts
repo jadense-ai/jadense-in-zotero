@@ -253,21 +253,27 @@ it('skips automatic runs when no source is selected', async () => {
 })
 
 describe('generic radar',()=>{
-  it('limits new runs to arXiv without changing saved multi-source interests',async()=>{
+  it('retains the old arXiv scope until sources are confirmed in the interest profile',async()=>{
     const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
     f.store.state.profile={...defaultProfile(),keywords:['learning'],sources:['crossref','openalex']}
     await f.runtime.start()
     expect(f.search).toHaveBeenCalledWith(expect.objectContaining({sources:['arxiv']}))
     expect(f.store.state.profile.sources).toEqual(['crossref','openalex'])
     expect(f.store.state.runs[0]).toMatchObject({mode:'generic',profile:{sources:['arxiv']},status:'complete'})
+    await f.runtime.saveProfile({...f.store.state.profile,sourceSelectionConfirmed:true})
+    await f.runtime.start()
+    expect(f.search).toHaveBeenLastCalledWith(expect.objectContaining({sources:['crossref','openalex']}))
+    expect(f.store.state.runs[0]).toMatchObject({mode:'generic',profile:{sources:['crossref','openalex'],sourceSelectionConfirmed:true},status:'complete'})
   })
   it('runs the daily task when the self Jev key is ready, then skips later attempts',async()=>{
     const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false)
     f.store.state.profile={...defaultProfile(),keywords:['learning'],automatic:true,sources:[]}
     await f.runtime.tick();expect(f.search).not.toHaveBeenCalled()
     f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
+    await f.runtime.saveProfile({...f.store.state.profile,sources:['arxiv','crossref'],sourceSelectionConfirmed:true})
     await f.runtime.tick();await f.runtime.tick()
     expect(f.search).toHaveBeenCalledTimes(1);expect(f.store.state.runs[0].mode).toBe('generic')
+    expect(f.search).toHaveBeenCalledWith(expect.objectContaining({sources:['arxiv','crossref']}))
   })
   it('requires Jev and requires BYOK only for translation or review',async()=>{
     const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false)

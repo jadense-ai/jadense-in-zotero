@@ -37,7 +37,7 @@ Jadense in Zotero 是[攻玉学术（Jadense）](https://jadense.cn/)推出的�
 
 在「发现前沿 → 更多」可运行离线演示，无需配置账号或模型密钥。 [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)
 
-**攻玉模式有什么用？** 在工作台顶栏开启后，文献分类的 Jev 判断可走攻玉账号，无需另配 TypeSafe 密钥；本机 OCR 未就绪时，可选择攻玉 OCR 接力；前沿雷达还可从 arXiv 扩展到 13 个公开文献来源。模式默认关闭，需先连接具备相应权限的攻玉账号；模型调用可能消耗积分。关闭时仍可通过自备密钥使用通用功能。[查看配置步骤](docs/usage-guide.md#jadense-mode)
+**攻玉模式有什么用？** 在工作台顶栏开启后，可通过攻玉账号使用 Jev 分类和攻玉 OCR。模式默认关闭，开启需要连接具备相应权限的账号，调用可能消耗积分。关闭时可用自备 TypeSafe 密钥进行 Jev 分类和前沿初筛。两种模式均可在兴趣档案选择 13 个公开文献源。[查看配置步骤](docs/usage-guide.md#jadense-mode)
 
 离线套装内含新版 [PDF 安装指南](<docs/jadense-in-zotero 离线安装详细流程.pdf>)。
 
