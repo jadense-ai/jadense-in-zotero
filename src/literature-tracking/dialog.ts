@@ -1,6 +1,6 @@
 /** 兴趣档案编辑器：草稿显式保存，模型控件复用攻玉对话目录和自绘选择器。 */
 import type { TrackingRuntime } from './runtime'
-import { range, type Profile } from './model'
+import { profileSources, range, type Profile } from './model'
 import { uiText as t } from '@/zotero/ui-preferences'
 import { modeEnabled } from '@/zotero/jadense-mode-state'
 import { createSourcePicker } from './source-picker'
@@ -18,14 +18,14 @@ export function showGuide(doc: Document, onEdit: () => void) {
   const steps=element(doc,'ol','lt-guide-steps')
   for(const [zh,en] of [
     ['先编辑兴趣档案：添加至少一个兴趣关键词，按 Enter 或点击“添加”确认每个词或短语。','First edit your interests: add at least one keyword. Press Enter or select Add to confirm each word or phrase.'],
-    ['设置检索范围并保存档案：选择最近天数或指定日期范围；通用模式检索 arXiv，攻玉模式可选多个文献源。','Set the search range and save: choose recent days or a date range. Generic mode searches arXiv; Jadense mode can use multiple sources.'],
+    ['选择文献源、最近天数或指定日期范围，再保存档案。','Choose the literature sources and recent days or a date range, then save your profile.'],
     ['点击“开始追踪”查看入选文献；需要每日更新时，在档案中开启“每日自动追踪”。','Select Start tracking to see selected papers. For daily updates, enable Track automatically each day in your interests.'],
   ])steps.append(element(doc,'li','',t(zh,en)))
   const optionsHeading=element(doc,'h3','',t('兴趣档案各项配置','Interest profile settings'))
   const options=element(doc,'div','lt-guide-options')
   for(const [labelZh,descriptionZh,labelEn,descriptionEn] of [
     ['兴趣关键词','每个标签是一条独立检索短语；添加多个短语表示匹配任一兴趣。尽量使用具体的研究主题、方法或领域术语。中文词会先翻译成英文再检索，建议优先填写英文；中文及其他语种文献覆盖不完整。','Keywords','Each tag is a separate search phrase; multiple phrases match any interest. Use specific research topics, methods, or field terms. Chinese keywords are translated into English first, so English is recommended. Coverage of Chinese and other languages is incomplete.'],
-    ['文献来源','通用模式固定检索 arXiv。攻玉模式可选择多个文献源；不同来源覆盖的学科、文献类型、摘要和全文资料各不相同，可在来源旁的介绍中查看。','Literature sources','Generic mode searches arXiv. Jadense mode lets you select multiple sources. Their fields, document types, abstracts, and full-text availability vary; open a source’s information card for details.'],
+    ['文献来源','两种模式均可选择多个文献源。不同来源覆盖的学科、文献类型、摘要和全文资料各不相同，可在来源旁的介绍中查看。','Literature sources','Both modes support multiple sources. Their fields, document types, abstracts, and full-text availability vary. Open a source’s information card for details.'],
     ['检索时间范围','“最近几天”按当前时刻向前回溯相应的 24 小时，默认 3 天；开启“指定日期范围”后，按本机时区选择起止日期，首尾日期都包含在内。','Date range','Recent days goes back that many 24-hour periods from now; the default is 3 days. Turn on Use a date range to choose start and end dates in your local timezone; both dates are included.'],
     ['每轮最多候选篇数','限制每轮最多检索并送交 Jev 初筛的去重文献数，不是最终入选篇数。调高上限可能增加检索和审查时间。','Maximum candidates per run','Sets the maximum number of unique papers retrieved and sent to Jev screening in one run. It is not the number that will be selected. A higher limit may take longer to search and screen.'],
     ['AI 评价','Jev 始终先按兴趣相关性初筛。开启后，AI 只为有摘要且已入选的文献生成约 250–450 字的研究概述、兴趣关联理由和阅读亮点；不改变是否入选，也不是论文质量评级。显示的分数表示与你兴趣的相关性。关闭评价仍会运行 Jev；中文关键词翻译也可能调用文本模型。翻译和评价使用“设置 → 功能配置 → 发现前沿”单独选择的模型，会消耗相应模型额度；通用模式需选 BYOK。','AI review','Jev always screens papers for relevance to your interests. When enabled, AI prepares an overview, explains the match to your interests, and highlights points to read for selected papers that have abstracts, in a Chinese preview of about 250–450 characters. This does not change selection or rate paper quality. Any displayed score is relevance to your interests. Jev still runs when review is off; Chinese keyword translation may also use a text model. Translation and review use the separate model selected under Settings → Feature settings → Discover frontiers and consume its credits. Generic mode requires BYOK.'],
@@ -80,9 +80,10 @@ export function editProfile(doc: Document, runtime: TrackingRuntime) {
     const help=modeHelp.create(t(`${zh}说明`,`${en} information`),t(zh,en),t(helpZh,helpEn));row.append(label,help);modes.append(row)
   }
   body.append(modes)
-  const sourcePicker=modeEnabled(runtime.host)?createSourcePicker(doc,dialog,profile.sources,sources=>{profile.sources=sources}):undefined
-  if(sourcePicker)body.append(sourcePicker.element)
-  else body.append(element(doc,'p','lt-source-fixed',t('文献来源：arXiv。开启攻玉模式后可选择多个文献源。','Literature source: arXiv. Enable Jadense mode to choose multiple sources.')))
+  const mode=modeEnabled(runtime.host)?'jadense':'generic'
+  const sourcePicker=createSourcePicker(doc,dialog,profileSources(profile,mode),sources=>{profile.sources=sources;profile.sourceSelectionConfirmed=true})
+  body.append(sourcePicker.element)
+  if(mode==='generic'&&!profile.sourceSelectionConfirmed)body.append(element(doc,'p','lt-muted',t('通用模式目前仅检索 arXiv。选择并保存其他来源后，手动和自动追踪会把检索词发送给这些来源。','Generic mode currently searches arXiv. Choose and save additional sources to send your search terms to them in manual and automatic tracking.')))
   const toggle = (label:string,checked:boolean,changed:(value:boolean)=>void) => { const wrapper=element(doc,'label','lt-switch'), input=element(doc,'input');input.type='checkbox';input.checked=checked;input.setAttribute('role','switch');input.setAttribute('aria-checked',String(checked));input.addEventListener('change',()=>{input.setAttribute('aria-checked',String(input.checked));changed(input.checked)});wrapper.append(element(doc,'span','',label),input);body.append(wrapper);return input }
   const custom=toggle(t('指定日期范围','Use a date range'),profile.customDates,value=>{profile.customDates=value;dates()})
   const recent=field(t('最近几天','Recent days'),'number',String(profile.days));recent.input.min='1';recent.input.step='1'
@@ -100,7 +101,7 @@ export function editProfile(doc: Document, runtime: TrackingRuntime) {
   const timezone=field(t('时区（本机）','Timezone (local)'),'text',Intl.DateTimeFormat().resolvedOptions().timeZone);timezone.input.readOnly=true
   const limit=field(t('每轮最多候选篇数','Maximum candidates per run'),'number',String(profile.limit));limit.input.min='1';limit.input.step='1'
   body.append(element(doc,'p','lt-muted',t('关闭 AI 评价仍会使用 Jev 初筛；中文检索词翻译也可能消耗模型额度。自动追踪仅在 Zotero 运行且所需配置就绪时执行。','Jev screening and Chinese keyword translation may use model credits even without AI review. Automatic runs require Zotero and the needed configuration.')),feedback)
-  const cleanup=()=>{disposed=true;modeHelp.destroy();sourcePicker?.destroy();from.destroy();to.destroy();dialog.remove()}
+  const cleanup=()=>{disposed=true;modeHelp.destroy();sourcePicker.destroy();from.destroy();to.destroy();dialog.remove()}
   dialog.addEventListener('close',cleanup,{once:true})
   const footer=element(doc,'div','lt-dialog-footer');footer.append(button(doc,t('取消','Cancel'),()=>dialog.close()),button(doc,t('保存档案','Save interests'),()=>{void(async()=>{
     add();if(disposed)return

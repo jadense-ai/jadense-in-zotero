@@ -15,7 +15,7 @@ import { fitTextContext } from '@/chat/token-budget'
 import { responseFormatInstructions } from '@/chat/response-format'
 import { readTypesafeKey } from '@/zotero/classification'
 import { TrackingStore } from './store'
-import { due, localDay, normalizeProfile, normalizeScore, range, type Profile, type Run, type Paper, type Judgment, type PaperReview } from './model'
+import { due, localDay, normalizeProfile, normalizeScore, profileSources, range, type Profile, type Run, type Paper, type Judgment, type PaperReview } from './model'
 import { decisionQuestions, decisionPolicyVersion, jevScore, parseReview, reviewInstructions, reviewResponseFormat } from './evaluation'
 import { searchRelease } from './release-search'
 import { paperIdentity } from './papers'
@@ -130,7 +130,8 @@ export class TrackingRuntime {
   async tick() {
     await this.ready
     const profile = this.store.state.profile
-    if (this.stopped || this.starting || this.running || !this.store.writable || modeEnabled(this.host) && (!readConnection(this.host).token || !profile.sources.some(source => sourceInfo(source))) || radarSetupIssue(this.host, profile.keywords, profile.review, profile.model)) return
+    const mode = modeEnabled(this.host) ? 'jadense' : 'generic'
+    if (this.stopped || this.starting || this.running || !this.store.writable || !profileSources(profile, mode).length || radarSetupIssue(this.host, profile.keywords, profile.review, profile.model)) return
     if (due(profile, this.store.state.schedule.day, this.dependencies.now()) && profile.keywords.length) await this.start('automatic')
   }
   stop() { this.controller?.abort() }
@@ -160,7 +161,7 @@ export class TrackingRuntime {
       }
       const mode: Run['mode'] = modeEnabled(this.host) ? 'jadense' : 'generic'
       const profile = normalizeProfile(this.store.state.profile), now = this.dependencies.now(), dates = range(profile, now)
-      profile.sources = mode === 'generic' ? ['arxiv'] : profile.sources.filter(source => sourceInfo(source))
+      profile.sources = profileSources(profile, mode)
       if (!profile.keywords.length) throw new Error(t('请先填写兴趣关键词', 'Add research interests first'))
       if (!profile.sources.length) throw new Error(t('请选择文献源', 'Choose a literature source'))
       const setupIssue = radarSetupIssue(this.host, profile.keywords, profile.review, profile.model)

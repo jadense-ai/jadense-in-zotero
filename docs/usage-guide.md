@@ -620,23 +620,23 @@ Configure the translation service, model, target language and concise/full scope
 <a id="jadense-mode"></a>
 ## 攻玉模式 / Jadense mode（0.6.8）
 
-工作台顶栏的攻玉 logo 滑块控制此模式，初次使用默认关闭。先在「设置 → 连接攻玉」[连接具备所需权限的攻玉账号](#connect)，再开启模式。开启后，文献分类的 Jev 判断走攻玉账号，无需单独配置 TypeSafe 密钥；本机 OCR 未就绪时可选择攻玉 OCR；前沿雷达可从 arXiv 扩展到 13 个公开来源。模式不会自动发送收费任务，实际使用模型时可能消耗积分。关闭后可继续用自备 TypeSafe 密钥进行文献分类和 arXiv 追踪；原有历史和收藏保留。
+工作台顶栏的攻玉 logo 滑块控制此模式，初次使用默认关闭。先在「设置 → 连接攻玉」[连接具备所需权限的攻玉账号](#connect)，再开启模式。开启后，文献分类和前沿初筛的 Jev 判断走攻玉账号，本机 OCR 未就绪时可选择攻玉 OCR。实际使用模型时可能消耗积分。关闭后，可使用自备 TypeSafe 密钥进行分类和前沿初筛，两种模式共享历史、收藏和文献源选择。
 
-Jadense mode is controlled by the logo switch in the workspace top bar and is off by default. Connect an account with the required plugin permissions under **Settings → Connect to Jadense** before enabling it. The mode routes Jev classification through your Jadense account, offers Jadense OCR when local OCR is unavailable, and unlocks 13 public literature sources in Frontier Radar. Switching it on does not itself start a paid request; actual model use may consume points. With the mode off, your own TypeSafe key can still power classification and arXiv tracking, while history and saved papers remain available.
+Jadense mode is controlled by the logo switch in the workspace top bar and is off by default. Connect an account with the required plugin permissions under **Settings → Connect to Jadense** before enabling it. The mode uses your Jadense account for Jev classification and screening and offers Jadense OCR when local OCR is unavailable. Calls may consume points. With the mode off, your own TypeSafe key supports classification and screening. Both modes share source selection, history, and saved papers.
 
 <a id="literature-radar"></a>
 ## 前沿雷达 / Frontier Radar（0.6.8）
 
-官方完整安装包在工作台侧栏提供「发现前沿」。0.6.22 起源码构建也包含此模块。通用模式固定检索 arXiv，攻玉模式可在兴趣档案中选择 13 个公开来源。切换模式不会删除已有历史或改写档案中的来源选择。
+完整安装包和源码构建均在工作台侧栏提供「发现前沿」。两种模式都可在兴趣档案中选择 13 个公开来源。旧通用档案继续只查 arXiv，直到主动选择并保存其他来源。手动和自动追踪会向所选文献源发送检索词。切换模式保留历史和档案。
 
 1. 打开「前沿雷达 → 编辑兴趣档案」，按 Enter 添加关键词或完整短语。默认检索最近 3 天、每轮最多 30 篇去重候选；也可指定起止日期。通用模式需要在「设置 → 功能配置 → 文献分类」保存 TypeSafe 密钥；攻玉模式需要连接和权限。中文关键词会调用所选文本模型翻译，建议优先输入英文词。
 2. 在「设置 → 功能配置 → 前沿雷达」选择独立文本模型；它用于中文关键词翻译和可选 AI 评价。AI 评价默认关闭；关闭后 Jev 初筛仍可能产生费用。相关性分数表示与兴趣的关联，不代表论文质量；评价仅基于标题与摘要。
 3. 点击开始追踪，或开启每日追踪并设置本机时间（默认 09:00）。自动运行需要 Zotero 保持运行且当前模式所需配置就绪。可停止执行；已提交的模型请求可能继续处理。
 4. 在历史中查看入选论文，展开摘要或结构化 AI 评价；「收藏到」选择文库或分类，「收藏并自动下载 PDF」额外尝试下载。PDF 失败仍保留已收藏条目。演示论文仅在明确收藏后写入文库。
 
-The 0.6.22 source build includes **Discover frontiers** in the workbench sidebar. Open **More → Run offline demo** to try it without credentials. Standard mode searches arXiv; Jadense mode lets you select from 13 public sources. Switching modes preserves prior runs and saved papers.
+Full installs and source builds include **Discover frontiers** in the workbench sidebar. Open **More → Run offline demo** to try it without credentials. Both modes offer 13 public sources. Older profiles in standard mode keep searching arXiv until you select and save other sources. Manual and scheduled tracking then send search terms to the selected sources. Switching modes preserves prior runs and saved papers.
 
-Open **Frontier Radar → Research interests**, add phrases with Enter, and choose a source when Jadense mode is enabled. The defaults are the last three days and 30 deduplicated candidates. Standard mode needs a saved TypeSafe key under **Settings → Feature settings → Literature classification**; Jadense mode needs a connected account and permissions. Set a separate text model under **Feature settings → Frontier Radar** for Chinese keyword translation and optional AI reviews. Reviews are off by default, but Jev screening may still incur charges. Scores express relevance, not paper quality; reviews use titles and abstracts only.
+Open **Frontier Radar → Research interests**, add phrases with Enter, and choose your sources. The defaults are the last three days and 30 deduplicated candidates. Standard mode needs a saved TypeSafe key under **Settings → Feature settings → Literature classification**. Jadense mode needs a connected account and permissions. Set a separate text model under **Feature settings → Frontier Radar** for Chinese keyword translation and optional AI reviews. Reviews are off by default. Jev screening can still incur charges. Scores express relevance to your interests. Reviews use titles and abstracts only.
 
 Start a manual run or schedule daily tracking (09:00 local time by default) while Zotero is running and the selected mode is configured. History keeps earlier results. Save a paper to a library or collection, optionally requesting its PDF; a failed PDF download leaves the saved item intact. Demo papers enter your library only after an explicit save action.
 

@@ -34,7 +34,7 @@ Jadense in Zotero is an open-source AI reading assistant from [Jadense (攻玉�
 
 Run the offline demo under Discover frontiers → More without an account or model key. [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)
 
-**What does Jadense mode do?** Enable it from the workspace top bar to use your Jadense account for Jev classification without a separate TypeSafe key, choose Jadense OCR when local OCR is unavailable, and search across 13 sources in Frontier Radar. It is off by default and requires a connected account with the relevant permissions; model calls may use points. Standard features remain available with your own keys while the mode is off. [Setup steps](docs/usage-guide.md#jadense-mode)
+**What does Jadense mode do?** Enable it from the workspace top bar to use your Jadense account for Jev classification and Jadense OCR. It is off by default. Enabling it requires a connected account with the relevant permissions, and calls may use points. With the mode off, your own TypeSafe key supports Jev classification and screening. In both modes, you can select from 13 public literature sources in your Frontier Radar interest profile. [Setup steps](docs/usage-guide.md#jadense-mode)
 
 The offline suite includes the new [PDF installation guide](<docs/jadense-in-zotero 离线安装详细流程.pdf>) (Chinese).
 
