@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 568" width="1080" height="568" role="img" aria-label="Jadense in Zotero · 核心功能全景图">
+  <rect x="0.5" y="0.5" width="1079" height="567" rx="16" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <circle cx="34" cy="36" r="5.5" fill="#10B981"/>
+  <text x="48" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="700" fill="#0F172A">Jadense in Zotero · 核心功能全景图</text>
+  <text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13" fill="#64748B">在 Zotero 阅读器内一站完成论文翻译、提问核证、笔记整理与前沿追踪</text>
+  <rect x="894" y="24" width="162" height="28" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="975.0" y="42.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="600" fill="#334155">笔记与记录保存在本地</text>
+  <rect x="712" y="24" width="174" height="28" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="799.0" y="42.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="600" fill="#334155">无需注册账号 · 自备密钥</text>
+  <rect x="556" y="24" width="148" height="28" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="630.0" y="42.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="600" fill="#334155">Apache-2.0 免费开源</text>
+  <rect x="24" y="88" width="504" height="184" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="42" y="104" width="36" height="36" rx="9" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <g transform="translate(48,110)" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8M8 3v2M5.5 5c.4 3.2 2.2 5.8 5 7.2M9.8 5c-.6 2.8-2.3 5.2-5.3 7"/><path d="M12.5 19l3.2-8 3.3 8M13.6 16.5h4.3"/></g>
+  <text x="88" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#0F172A">边读边译 · 四种翻译模式</text>
+  <rect x="372" y="109" width="138" height="25" rx="12.5" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="441.0" y="125.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#047857">内置 6 种免密钥翻译</text>
+  <line x1="42" y1="152" x2="510" y2="152" stroke="#E2E8F0"/>
+  <circle cx="49" cy="175.5" r="3" fill="#10B981"/>
+  <text x="60" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">划词浮窗即译：支持 32 种语言，保留数学公式并拆解重点术语</text>
+  <circle cx="49" cy="208.5" r="3" fill="#10B981"/>
+  <text x="60" y="213" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">PDF 原版面对照：保留双栏与图表位置，一键导出中英双语 PDF</text>
+  <circle cx="49" cy="241.5" r="3" fill="#10B981"/>
+  <text x="60" y="246" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">简阅与侧栏全文译文：清爽排版连续通读，点击段落跳回原文</text>
+  <rect x="552" y="88" width="504" height="184" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="570" y="104" width="36" height="36" rx="9" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <g transform="translate(576,110)" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v7A2.5 2.5 0 0 1 17.5 15H10l-4 3.5V15H6.5A2.5 2.5 0 0 1 4 12.5z"/><path d="M9 9.2l2.1 2.1 4.2-4.2"/></g>
+  <text x="616" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#0F172A">提问求证 · 原文溯源与看图</text>
+  <rect x="924" y="109" width="114" height="25" rx="12.5" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="981.0" y="125.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#047857">点角标直达原文</text>
+  <line x1="570" y1="152" x2="1038" y2="152" stroke="#E2E8F0"/>
+  <circle cx="577" cy="175.5" r="3" fill="#10B981"/>
+  <text x="588" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">围绕当前论文追问：可同时关联其他文献及本地 Word / PDF 文件</text>
+  <circle cx="577" cy="208.5" r="3" fill="#10B981"/>
+  <text x="588" y="213" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">证据溯源防瞎编：悬停角标预览原句，点击自动翻页并高亮段落</text>
+  <circle cx="577" cy="241.5" r="3" fill="#10B981"/>
+  <text x="588" y="246" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">框选图表与公式：圈出复杂实验图与谱图，结合整篇论文背景讲解</text>
+  <rect x="24" y="290" width="504" height="184" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="42" y="306" width="36" height="36" rx="9" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <g transform="translate(48,312)" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="12" height="17" rx="2"/><path d="M7.5 7.5h5M7.5 11h5M7.5 14.5h3"/><path d="M16 7h2.5A1.5 1.5 0 0 1 20 8.5V20l-2.5-1.8L15 20V8.5A1.5 1.5 0 0 1 16.5 7z"/></g>
+  <text x="88" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#0F172A">提炼整理 · 批注、OCR 与引文</text>
+  <rect x="376" y="311" width="134" height="25" rx="12.5" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="443.0" y="327.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#047857">普通 PDF 免装环境</text>
+  <line x1="42" y1="354" x2="510" y2="354" stroke="#E2E8F0"/>
+  <circle cx="49" cy="377.5" r="3" fill="#10B981"/>
+  <text x="60" y="382" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">一键文献解析：生成总结与结构化笔记，重点直接存为原生批注</text>
+  <circle cx="49" cy="410.5" r="3" fill="#10B981"/>
+  <text x="60" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">扫描件文字识别：支持一键安装本机离线 OCR，或连第三方云 OCR</text>
+  <circle cx="49" cy="443.5" r="3" fill="#10B981"/>
+  <text x="60" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">查引文与理文件夹：核对 DOI 去重导入参考文献，AI 批量推荐归类</text>
+  <rect x="552" y="290" width="504" height="184" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="570" y="306" width="36" height="36" rx="9" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <g transform="translate(576,312)" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.8-5.8"/><circle cx="12" cy="12" r="1.4" fill="#059669"/></g>
+  <text x="616" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#0F172A">发现前沿 · 13 个公开学术源</text>
+  <rect x="898" y="311" width="140" height="25" rx="12.5" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="968.0" y="327.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#047857">内置免密钥离线演示</text>
+  <line x1="570" y1="354" x2="1038" y2="354" stroke="#E2E8F0"/>
+  <circle cx="577" cy="377.5" r="3" fill="#10B981"/>
+  <text x="588" y="382" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">多数据库追踪：覆盖 arXiv、PubMed、Crossref、OpenAlex 等 13 源</text>
+  <circle cx="577" cy="410.5" r="3" fill="#10B981"/>
+  <text x="588" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">相关性打分初筛：中文词自动译成英文检索，生成 0–10 分与中文看点</text>
+  <circle cx="577" cy="443.5" r="3" fill="#10B981"/>
+  <text x="588" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.2" fill="#334155">一键收藏入库：看中的新论文可连同公开 PDF 直接收进指定文件夹</text>
+  <rect x="24" y="492" width="1032" height="54" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="44" y="523.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="700" fill="#059669">典型使用流程</text>
+  <rect x="148.0" y="502" width="201.0" height="34" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="248.5" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#0F172A">1. 打开论文 PDF</text>
+  <path d="M355.0 519H371.0M366.5 515L371.0 519L366.5 523" fill="none" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="377.0" y="502" width="201.0" height="34" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="477.5" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#0F172A">2. 划词 / 对照读懂</text>
+  <path d="M584.0 519H600.0M595.5 515L600.0 519L595.5 523" fill="none" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="606.0" y="502" width="201.0" height="34" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="706.5" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#0F172A">3. 提问看图 · 核对原文</text>
+  <path d="M813.0 519H829.0M824.5 515L829.0 519L824.5 523" fill="none" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="835.0" y="502" width="201.0" height="34" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="935.5" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#0F172A">4. 存下批注 · 追踪新文献</text>
+</svg>
