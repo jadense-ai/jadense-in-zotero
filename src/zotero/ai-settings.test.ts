@@ -344,13 +344,14 @@ describe("BYOK profile settings", () => {
     expect(readByokConfig(zotero).maxOutputTokens).toBe(96_000)
   })
 
-  it("clears BYOK without changing the active route or Jadense token", () => {
-    const zotero = fakeZotero({ "extensions.jadenseInZotero.token": "jadense-token" })
+  it("clears BYOK without changing the active route or the saved browser connection", () => {
+    const browserPointer = "jadense-login:v1:browser:fixture-device"
+    const zotero = fakeZotero({ "extensions.jadenseInZotero.token": browserPointer })
     saveAiRoute(zotero, "byok")
     saveByokConfig(zotero, { ...defaultByokConfig(), apiKey: "key", model: "gpt" })
     clearByokConfig(zotero)
     expect(readByokConfig(zotero)).toEqual(defaultByokConfig())
     expect(readAiRoute(zotero)).toBe("byok")
-    expect(zotero.values.get("extensions.jadenseInZotero.token")).toBe("jadense-token")
+    expect(zotero.values.get("extensions.jadenseInZotero.token")).toBe(browserPointer)
   })
 })

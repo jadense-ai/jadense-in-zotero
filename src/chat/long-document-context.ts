@@ -18,7 +18,8 @@ export type LongDocumentInput = {
   generate(prompt: string, requestId: string, conversationId: string): Promise<string>
 }
 
-const cost = (text: string) => Math.ceil(tokenCost(text) * 1.2)
+const rawCost = (text: string) => tokenCost(text) * 1.2
+const cost = (text: string) => Math.ceil(rawCost(text))
 export const documentTokenCost = cost
 const evidence = (chunks: Array<Pick<DocumentChunk, 'id' | 'source' | 'pages' | 'text'>>) => JSON.stringify(chunks.map(({ id, source, pages, text }) => ({ id, source, pages, text })))
 
@@ -29,9 +30,12 @@ export function documentChunks(documents: ChatDocument[], sourceNumbers: number[
     let current: DocumentChunk | undefined
     for (const page of document.pages) for (const paragraph of page.paragraphs) {
       if (!paragraph.text.trim()) continue
-      for (const piece of capacitySlices(paragraph.text, Math.max(64, limit - 160), cost)) {
+      const pieces = capacitySlices(paragraph.text, Math.max(64, limit - 160), rawCost)
+      for (let pieceIndex = 0; pieceIndex < pieces.length; pieceIndex++) {
+        const piece = pieces[pieceIndex]
         const pagePrefix = (block: DocumentChunk | undefined) => block?.pages.at(-1)?.pageIndex === page.pageIndex ? '' : `[第 ${page.pageLabel} 页，物理页 ${page.pageIndex + 1}]\n`
-        if (evidenceEnabled || !current || (splitOnHeading && paragraph.heading) || cost(current.text + (current.text ? '\n' : '') + pagePrefix(current) + piece.text) > limit - 160) {
+        const joiner = (block: DocumentChunk | undefined) => block?.text ? (pieceIndex === 0 ? '\n' : '') : ''
+        if (evidenceEnabled || !current || (splitOnHeading && paragraph.heading) || cost(current.text + joiner(current) + pagePrefix(current) + piece.text) > limit - 160) {
           current = { id: `s${sourceNumbers[index]}b${chunks.length + 1}`, source: sourceNumbers[index], pages: [], text: '', document }
           chunks.push(current)
         }
@@ -41,7 +45,7 @@ export function documentChunks(documents: ChatDocument[], sourceNumbers: number[
           current.evidence = { id: current.id, sourceNumber: current.source, source: { ...document.state.source, title: document.source.parentItem?.title ?? document.state.source.title },
             pageIndex: location.pageIndex, pageLabel: location.pageLabel, rects: location.rects, quote: piece.text }
         }
-        current.text += (current.text ? '\n' : '') + pagePrefix(current) + piece.text
+        current.text += joiner(current) + pagePrefix(current) + piece.text
         if (!current.pages.some(row => row.pageIndex === page.pageIndex)) current.pages.push({ pageIndex: page.pageIndex, pageLabel: page.pageLabel })
       }
     }

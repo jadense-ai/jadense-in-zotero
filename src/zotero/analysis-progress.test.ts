@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 回归：OCR 页进展与模型思考事件均续租空闲观察窗口，仍保留绝对总时限。 */
 import { afterEach, expect, it, vi } from 'vitest'
 import { readPdfForAnalysis } from './reader-tools'
@@ -29,7 +30,7 @@ it('finishes an OCR extraction longer than 180 seconds while real page progress 
 
 it('accepts active model reasoning beyond 180 seconds before receiving text', async () => {
   vi.useFakeTimers()
-  const prefs = new Map<string, unknown>([[AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false], ['extensions.jadenseInZotero.token', 'synthetic']])
+  const prefs = new Map<string, unknown>([[AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false], ['extensions.jadenseInZotero.token', browserAccount('synthetic')]])
   const host = { Prefs: { get: (key: string) => prefs.get(key), set: (key: string, value: unknown) => { prefs.set(key, value) } } }
   const send = vi.fn(async input => await new Promise<string>(resolve => {
     const timer = setInterval(() => input.onProgress?.({ stage: 'reasoning' }), 30_000)

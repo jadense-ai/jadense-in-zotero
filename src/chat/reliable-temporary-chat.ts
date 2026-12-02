@@ -116,7 +116,7 @@ export class ReliableTemporaryChatClient extends TemporaryChatClient {
     // 鉴权中间件可能在协议头附加前拒绝；保留 pending 并正确提示更新凭据。
     if ([401, 403].includes(response.status)) {
       await forgetTemporaryAccount(this.options)
-      throw await readJadenseApiError(response, 'Check the current Zotero token and permissions.')
+      throw await readJadenseApiError(response, 'Check that your Jadense account is connected and has permission to use Chat.')
     }
     if (response.headers.get(HEADER) !== '1') { await forgetTemporaryAccount(this.options); throw new Error(uiText('服务器不支持安全恢复，请升级服务器。', 'Upgrade the server to support safe recovery.')) }
     if (response.status === 202) return this.recover(row, input)

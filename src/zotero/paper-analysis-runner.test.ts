@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 import { describe, expect, it, vi } from "vitest"
 
 import { appendPaperAnalysisRecord, readPaperAnalysisHistory } from "@/chat/paper-analysis-history"
@@ -11,7 +12,7 @@ import {
 
 function fakeZotero(options: { token?: string; analysisModel?: unknown; byok?: unknown } = {}) {
   const values = new Map<string, unknown>([[AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false]])
-  if (options.token) values.set("extensions.jadenseInZotero.token", options.token)
+  if (options.token) values.set("extensions.jadenseInZotero.token", browserAccount(options.token))
   if (options.analysisModel !== undefined) values.set("extensions.jadenseInZotero.paperAnalysisModel", JSON.stringify(options.analysisModel))
   if (options.byok !== undefined) values.set("extensions.jadenseInZotero.byokConfig", JSON.stringify(options.byok))
   const zotero: ZoteroLike = {

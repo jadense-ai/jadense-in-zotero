@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 import { describe, expect, it, vi } from "vitest"
 import { JSDOM } from "jsdom"
 import * as runtime from "./runtime"
@@ -24,7 +25,7 @@ function fakeZotero(input: {
   const prefs = new Map<string, unknown>([
     ["extensions.jadenseInZotero.baseUrl", "https://jadense.cn"],
   ])
-  if (input.token) prefs.set("extensions.jadenseInZotero.token", input.token)
+  if (input.token) prefs.set("extensions.jadenseInZotero.token", browserAccount(input.token))
   if (input.defaultFolderId) prefs.set("extensions.jadenseInZotero.defaultFolderId", input.defaultFolderId)
   if (input.includePdf) prefs.set("extensions.jadenseInZotero.collectionUploadIncludePdf", true)
 
@@ -132,7 +133,7 @@ describe("sync panel state", () => {
       expect(panel.dataset.state).toBe("connect")
       control("connect").click()
       expect(callbacks.openConnection).toHaveBeenCalledOnce()
-      setPref("token", "fixture")
+      setPref("token", browserAccount("fixture"))
       expect(panel.dataset.state).toBe("folder")
       expect(control("folder").textContent).toBe("选择目标收藏夹")
       control("folder").click()

@@ -1,5 +1,5 @@
 /** 在 smoke-research 的隔离 profile 中操作真实条目面板、Reader 和工作台。所有记录与连接均由本地夹具提供。 */
-export async function verifySidebarUI({ Zotero, reader, parent, attachment, assert, waitFor, screenshot, report, stage, findManager, config }) {
+export async function verifySidebarUI({ Zotero, reader, parent, attachment, assert, waitFor, screenshot, report, stage, findManager }) {
   const main = Zotero.getMainWindow(), doc = main.document
   const pref = name => 'extensions.jadenseInZotero.' + name
   const visible = node => node?.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0
@@ -140,6 +140,7 @@ export async function verifySidebarUI({ Zotero, reader, parent, attachment, asse
   report.checks.push('reader-generating-owner-return-and-scoped-stop')
 
   await stage('sidebar-library-configuration')
+  const browserAccountPointer = Zotero.Prefs.get(pref('token'))
   Zotero.Prefs.clear(pref('token'))
   Zotero.Prefs.clear(pref('defaultFolderId'))
   Zotero.Prefs.set(pref('collectionUploadIncludePdf'), true)
@@ -159,7 +160,7 @@ export async function verifySidebarUI({ Zotero, reader, parent, attachment, asse
   const authorize = settings.getElementById('jadense-manager-authorize')
   assert(visible(authorize) && !authorize.disabled, 'Account authorization action unavailable')
   // 此专项覆盖侧栏状态；真实浏览器确认和持久化由 smoke-account-upgrade 单独验证。
-  Zotero.Prefs.set(pref('token'), config.token)
+  Zotero.Prefs.set(pref('token'), browserAccountPointer)
   await waitFor(() => Zotero.Prefs.get(pref('defaultFolderId')), 'connected account folder projection')
   // 连接成功后，某些配置会自动选择服务器默认收藏夹；独立核验缺失目标的入口。
   Zotero.Prefs.clear(pref('defaultFolderId'))

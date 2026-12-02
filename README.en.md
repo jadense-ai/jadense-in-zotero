@@ -18,7 +18,7 @@ Jadense in Zotero is a free, open-source desktop plugin for Zotero. Whether you 
 
 **Open-source full client (Apache-2.0) · 6 built-in keyless translation services · Bring your own API key (BYOK) · Local-first notes & chat history**
 
-**[Download v0.6.23 Plugin (.xpi)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23.xpi)** · [Download Windows x64 Complete Offline ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23-windows-x64-offline.zip) · [What it can do](#features) · [Quick start](#quick-start) · [Before you install](#requirements)
+**[Download v0.6.24 Plugin (.xpi)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.24/jadense-in-zotero-v0.6.24.xpi)** · [Download Windows x64 Complete Offline ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.24/jadense-in-zotero-v0.6.24-windows-x64-offline.zip) · [What it can do](#features) · [Quick start](#quick-start) · [Before you install](#requirements)
 
 ---
 
@@ -56,21 +56,21 @@ Your conversations, reading notes, highlights, and translation history are saved
 | **Bring your own API key (BYOK, recommended)** | An API endpoint URL and API key from OpenAI, Anthropic, DeepSeek, OpenRouter, SiliconFlow, or any compatible provider | When you ask a question, translate, or analyze a figure, the plugin sends the needed text or image **directly to your configured provider**, billed under that provider's own rates with no middleman. Folder classification and radar screening also work directly with your own TypeSafe key. |
 | **Optional cloud connection** | Off by default—skip if using BYOK or keyless translation | Settings retain an optional maintainer-hosted cloud connection for users who explicitly authorize it ([details](docs/usage-guide.md#connect)); leaving it disconnected has zero impact on local and BYOK features. |
 
-**About the open-source release (v0.6.22)**: The complete plugin client—including Frontier Radar, paper analysis, all translation modes, sync, and local engine adapters—is published as open source under Apache-2.0 for project-authored client code. To build from source with Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build`, then install `release/zotero/v0.6.23/jadense-in-zotero-v0.6.23.xpi` from Zotero's Plugins Manager. The Windows x64 offline bundle also includes a step-by-step illustrated [PDF offline installation guide](<docs/jadense-in-zotero 离线安装详细流程.pdf>) (in Chinese).
+**About the open-source release (v0.6.22)**: The complete plugin client—including Frontier Radar, paper analysis, all translation modes, sync, and local engine adapters—is published as open source under Apache-2.0 for project-authored client code. To build from source with Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build`, then install `release/zotero/v0.6.24/jadense-in-zotero-v0.6.24.xpi` from Zotero's Plugins Manager. The Windows x64 offline bundle also includes a step-by-step illustrated [PDF offline installation guide](<docs/jadense-in-zotero 离线安装详细流程.pdf>) (in Chinese).
 
 <!-- release-summary:start -->
 ## Recent releases
 
+- [v0.6.24](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24) — The workbench and reader share chat quick commands. Paper analysis supports model-aware chunking and optional sampling. Manual-token users need to reconnect in their browser.
 - [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) — A new getting-started guide, native Auto model selection, and local reflow for Chinese PDF translations.
 - [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22) — The complete plugin client is available as source, including Frontier Radar, paper analysis, translation, sync and local engine adapters. Jadense client code is licensed under Apache-2.0.
 - [v0.6.21](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21) — Update prompts and manual checks offer Baidu Netdisk, Quark Drive, and GitHub. The links remain available when a manual check fails.
 - [v0.6.20](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.20) — One-click browser authorization for optional cloud accounts, plus cleaner BYOK provider and model configuration.
-- [v0.6.19](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.19) — Evidence citations hide duplicate page labels. Switch analysis versions in the Reader and review selected items and PDFs in the workbench.
 
 [Full version history](CHANGELOG.md)
 <!-- release-summary:end -->
 
-See the [v0.6.23 release page](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) for verification details and compatibility notes. Official downloads ship the complete feature set, and the all-in-one offline ZIP bundle currently targets Windows x64.
+See the [v0.6.24 release page](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24) for verification details and compatibility notes. Official downloads ship the complete feature set, and the all-in-one offline ZIP bundle currently targets Windows x64.
 
 ---
 
@@ -91,11 +91,11 @@ See the [v0.6.23 release page](https://github.com/jadense-ai/jadense-in-zotero/r
 
 | Installation method | How to install | Notes |
 | --- | --- | --- |
-| [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | Download the latest `.xpi` file, then open Zotero **Tools → Plugins → gear icon → Install Plugin From File…** | Latest release: [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23), complete with offline bundles and SHA-256 checksums |
+| [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | Download the latest `.xpi` file, then open Zotero **Tools → Plugins → gear icon → Install Plugin From File…** | Latest release: [v0.6.24](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24), complete with offline bundles and SHA-256 checksums |
 | Built-in update check & mirrors | Open **Help → Check for updates** inside the workbench (offers GitHub plus Baidu/Quark mirrors), or Zotero **Tools → Plugins → gear icon → Check for Updates** | If an automatic check does not list the newest GitHub release yet, download and install the `.xpi` manually |
 | Build from source | Follow the [contributor guide (Chinese)](CONTRIBUTING.md#开发与本机验证) to build and install the `.xpi` locally | Includes Frontier Radar and the offline demo |
 
-> **Important tip**: Zotero plugins always end in **`.xpi`**. On GitHub, download `jadense-in-zotero-v0.6.23.xpi` (or unpack the `-windows-x64-offline.zip` bundle on Windows)—**do not try to install GitHub's `Source code (zip)` archive as a plugin**. If you are upgrading from a very early version, check the [upgrade instructions](#upgrade) below first.
+> **Important tip**: Zotero plugins always end in **`.xpi`**. On GitHub, download `jadense-in-zotero-v0.6.24.xpi` (or unpack the `-windows-x64-offline.zip` bundle on Windows)—**do not try to install GitHub's `Source code (zip)` archive as a plugin**. If you are upgrading from a very early version, check the [upgrade instructions](#upgrade) below first.
 
 <a id="ocr-installation"></a>
 
@@ -115,14 +115,14 @@ For manual setup steps on [Windows](docs/local-ocr.md#windows), [Linux](docs/loc
 This component is **only needed for Parallel / In-place PDF Translation** (which preserves two-column page layouts and exports bilingual PDFs). It is completely separate from OCR, and skipping it will not affect selection translation, Reading Mode, sidebar translation, or paper Q&A.
 
 1. **Automatic setup**: Go to **Settings → External dependencies → Layout parsing engine → Prepare PDF translation engine**. On Windows x64, the plugin downloads a prebuilt engine bundle; on other systems, it sets up an isolated Python environment, dependencies, models, and fonts automatically.
-2. **Offline ZIP import (recommended on slow or restricted networks)**: On Windows x64, download the matching engine ZIP (or the complete offline suite) from [v0.6.23 Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) and click **Import offline package**—no preinstalled Python or administrator rights needed.
+2. **Offline ZIP import (recommended on slow or restricted networks)**: On Windows x64, download the matching engine ZIP (or the complete offline suite) from [v0.6.24 Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24) and click **Import offline package**—no preinstalled Python or administrator rights needed.
 3. **Script fallback**: Advanced users can run the [bundled installer scripts](content/pdf-translation/) manually and click **Check installed engine** (note that this path still downloads packages from the internet).
 
 See the [full PDF engine setup and troubleshooting guide](docs/pdf-engine.en.md) for platform details.
 
 ### Tips for restricted networks, proxies, and managed work computers
 
-- **On Windows x64, the complete offline ZIP is the easiest route**: If direct downloads from GitHub are slow or blocked, grab the [complete v0.6.23 offline ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23-windows-x64-offline.zip), install the `.xpi` inside, and import the two included engine ZIPs under **External dependencies** ([step-by-step guide](docs/usage-guide.md#windows-x64-zip-offline-installation); the standalone PDF engine ZIP is about 433 MiB, and the full suite needs roughly 6 GiB of free space). Always match the engine ZIP version with your installed `.xpi`.
+- **On Windows x64, the complete offline ZIP is the easiest route**: If direct downloads from GitHub are slow or blocked, grab the [complete v0.6.24 offline ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.24/jadense-in-zotero-v0.6.24-windows-x64-offline.zip), install the `.xpi` inside, and import the two included engine ZIPs under **External dependencies** ([step-by-step guide](docs/usage-guide.md#windows-x64-zip-offline-installation); the standalone PDF engine ZIP is about 433 MiB, and the full suite needs roughly 6 GiB of free space). Always match the engine ZIP version with your installed `.xpi`.
 - **Why does automatic setup fail even when my browser and AI chat work fine?**: Automatic setup downloads large files from GitHub Release redirect servers in a background PowerShell process. Browser-only proxy extensions do not route PowerShell traffic. If you use an HTTP proxy, configure system/process proxy settings (for manual PowerShell commands, see [proxy setup instructions](docs/pdf-engine.en.md#network-environment), and fully quit and restart Zotero after changing environment variables).
 - **Seeing `install.ps1:41 Invoke-WebRequest` cannot connect?**: That simply means the installer could not reach the server to download the `uv` setup tool—your translation model settings are not the issue. Import the offline package above or check your PowerShell proxy.
 - **Work or university-managed computers**: The installer runs inside your user folder with `-ExecutionPolicy Bypass` and does not need administrator privileges. If corporate Group Policy, AppLocker/WDAC, or antivirus software blocks PowerShell or writes to your Zotero profile, ask your IT administrator to allow per-user access for that folder rather than disabling security checks or running Zotero as administrator. Offline bundles for macOS, Linux, and Windows ARM64 are not yet available.
@@ -159,7 +159,7 @@ You do not need to configure everything on day one. Follow **Install the `.xpi` 
 
 ### 1. Install and open the workbench
 
-1. Download the [v0.6.23 XPI plugin file](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.23/jadense-in-zotero-v0.6.23.xpi) (if you have an older version installed, check the [upgrade notes](#upgrade) first).
+1. Download the [v0.6.24 XPI plugin file](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.24/jadense-in-zotero-v0.6.24.xpi) (if you have an older version installed, check the [upgrade notes](#upgrade) first).
 2. In Zotero, open **Tools → Plugins**, click the gear icon in the top-right corner, choose **Install Plugin From File…**, and select the downloaded `.xpi` file.
 3. Open **Tools → Jadense** or click the plugin icon in the PDF reader toolbar to open the workbench. You can also open **Help → Getting started** for a guided four-step walkthrough.
 
@@ -286,7 +286,7 @@ Keep in mind that "saved locally" does not mean online AI models run offline: as
 
 ### How do I upgrade from an older version?
 
-- **Standard upgrade (`jadense-in-zotero@jadense.cn`)**: Install the new `v0.6.23` `.xpi` file directly over your existing `0.4.x`, `0.5.x`, or `0.6.x` installation in the same Zotero profile. Your BYOK keys, installed local engines, and all saved chats, notes, and translations stay intact, and finished translations are never re-run automatically.
+- **Standard upgrade (`jadense-in-zotero@jadense.cn`)**: Install the new `v0.6.24` `.xpi` file directly over your existing `0.4.x`, `0.5.x`, or `0.6.x` installation in the same Zotero profile. Your BYOK keys, installed local engines, and all saved chats, notes, and translations stay intact, and finished translations are never re-run automatically.
 - **Upgrading from very early `.com` releases (such as `0.3.2`)**: Legacy builds used the old plugin ID `jadense-in-zotero@jadense.com`, which Zotero will not overwrite automatically. **Disable or remove the old plugin first, then install the latest `.xpi` from file**—never keep both enabled at the same time, and do not delete your Zotero profile folder.
 
 See the [full changelog](CHANGELOG.md) for version-by-version release notes.

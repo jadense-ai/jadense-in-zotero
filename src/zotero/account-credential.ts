@@ -1,15 +1,16 @@
-/** 以稳定的 profile 偏好指向本机 Gecko 登录管理器。跨窗口共享缓存，旧版明文凭据可原样读取。 */
+/** 账号请求仅使用浏览器授权保存在 Gecko 登录管理器中的凭据。旧偏好只标记需要重新授权。 */
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 
 export const ACCOUNT_TOKEN_PREF = 'extensions.jadenseInZotero.token'
 const POINTER = 'jadense-login:v1:'
+const NEEDS_AUTHORIZATION = 'jadense-account:authorization-required'
 const LOGIN_ORIGIN = 'chrome://jadense-in-zotero'
 const LOGIN_REALM = 'jadense-account-v1'
 
 export type AccountIdentity = { site: string; sub: string; linkId: string }
 export type AccountCredential = {
-  mode: 'legacy' | 'browser'
+  mode: 'browser'
   baseUrl: string
   token: string
   scopes: string[]
@@ -36,10 +37,15 @@ function loginPlatform(host: ZoteroLike) {
 
 export function credentialPointer(host: ZoteroLike) {
   const value = host.Prefs?.get(ACCOUNT_TOKEN_PREF)
-  return typeof value === 'string' ? value.trim() : ''
+  const saved = typeof value === 'string' ? value.trim() : ''
+  if (!saved || saved === NEEDS_AUTHORIZATION || isCredentialPointer(saved)) return saved
+  // 清除旧偏好中的明文。即使宿主暂时不能写偏好，也只返回迁移标记。
+  try { host.Prefs?.set(ACCOUNT_TOKEN_PREF, NEEDS_AUTHORIZATION) } catch { /* 允许稍后再迁移。 */ }
+  return NEEDS_AUTHORIZATION
 }
 
 export function isCredentialPointer(value: string) { return value.startsWith(POINTER) }
+export function isBrowserCredentialPointer(value: string) { return value.startsWith(POINTER + 'browser:') }
 
 function loginFor(manager: Manager, pointer: string) {
   return manager.findLogins(LOGIN_ORIGIN, null, LOGIN_REALM).find(row => row.username === pointer)
@@ -51,7 +57,7 @@ function restoreCredential(host: Host, pointer: string) {
     const login = manager && loginFor(manager, pointer)
     if (!login) return undefined
     const value = JSON.parse(login.password) as AccountCredential
-    if (!value || !['browser', 'legacy'].includes(value.mode) || !value.token || !value.baseUrl) return undefined
+    if (value?.mode !== 'browser' || !value.token || !value.baseUrl) return undefined
     host.__jadenseAccountCredential = { pointer, credential: value }
     return value
   } catch { return undefined } // 主密码锁定、服务未就绪时保留指针，恢复后重读。
@@ -59,17 +65,16 @@ function restoreCredential(host: Host, pointer: string) {
 
 export function readAccountCredential(host: Host, baseUrl: string): AccountCredential | undefined {
   const pointer = credentialPointer(host)
-  if (!pointer) return undefined
-  if (!isCredentialPointer(pointer)) return { mode: 'legacy', baseUrl, token: pointer, scopes: [] }
+  if (!isBrowserCredentialPointer(pointer)) return undefined
   const cached = host.__jadenseAccountCredential
   const value = cached?.pointer === pointer ? cached.credential : restoreCredential(host, pointer)
-  return value?.baseUrl === baseUrl ? value : undefined
+  return value?.mode === 'browser' && value.baseUrl === baseUrl ? value : undefined
 }
 
 /** 不透明本机归属标记，供同一个 Pref 键下的目录/映射隔离。安全库锁定时不显示上一账号数据。 */
 export function accountDataOwner(host: Host) {
   const pointer = credentialPointer(host)
-  if (!isCredentialPointer(pointer)) return undefined
+  if (!isBrowserCredentialPointer(pointer)) return undefined
   const cached = host.__jadenseAccountCredential
   const credential = cached?.pointer === pointer ? cached.credential : restoreCredential(host, pointer)
   return credential ? credential.dataOwner : 'unavailable:' + pointer

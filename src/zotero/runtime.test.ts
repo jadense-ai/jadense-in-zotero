@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { JadenseFavoriteExportItem } from "@/sync/metadata"
@@ -13,7 +14,6 @@ import {
   readConnection,
   readFavoriteFoldersCache,
   refreshFavoriteFoldersCache,
-  saveConnection,
   saveDefaultFolderId,
   type ZoteroLike,
 } from "./runtime"
@@ -242,11 +242,9 @@ function createFakeZotero() {
     return collection
   }
 
-  saveConnection(zotero, {
-    baseUrl: "http://localhost:3000",
-    token: "jdx_ext_test",
-    defaultFolderId: "folder-1",
-  })
+  prefs.set("extensions.jadenseInZotero.baseUrl", "http://localhost:3000")
+  prefs.set("extensions.jadenseInZotero.token", browserAccount("jdx_ext_test", "http://localhost:3000"))
+  saveDefaultFolderId(zotero, "folder-1")
 
   return {
     zotero,
@@ -442,7 +440,7 @@ describe("Zotero -> Jadense upload", () => {
     expect(ids[0]).toBe(ids[1])
     attachment.file=new Blob(['changed'])
     await pushSelectedItemsToJadense(zotero,{includePdf:true});expect(ids[2]).not.toBe(ids[1])
-    prefs.set('extensions.jadenseInZotero.token','synthetic-other-account')
+    prefs.set('extensions.jadenseInZotero.token',browserAccount('synthetic-other-account', "http://localhost:3000"))
     await pushSelectedItemsToJadense(zotero,{includePdf:true});expect(ids[3]).not.toBe(ids[2])
   })
   it("prevents two windows from dispatching the same pending item",async()=>{
@@ -893,33 +891,10 @@ describe("Jadense connection preferences", () => {
     expect(readConnection(zotero).baseUrl).toBe("http://localhost:3000")
   })
 
-  it("normalizes connection values and clears an empty default folder", () => {
+  it("preserves the browser connection when clearing the selected folder", () => {
     const { zotero, prefs } = createFakeZotero()
-
-    saveConnection(zotero, {
-      baseUrl: " https://jadense.cn/ ",
-      token: " jdx_ext_updated ",
-      defaultFolderId: " folder-2 ",
-    })
-    expect(readConnection(zotero)).toEqual({
-      baseUrl: "https://jadense.cn",
-      token: "jdx_ext_updated",
-      defaultFolderId: "folder-2",
-    })
-
-    // 令牌编辑场景:不传 baseUrl/defaultFolderId 时两者都保持原值。
-    saveConnection(zotero, { token: "jdx_ext_updated" })
-    expect(readConnection(zotero)).toEqual({
-      baseUrl: "https://jadense.cn",
-      token: "jdx_ext_updated",
-      defaultFolderId: "folder-2",
-    })
-
-    saveConnection(zotero, {
-      token: "jdx_ext_updated",
-      defaultFolderId: "",
-    })
-    expect(readConnection(zotero).defaultFolderId).toBe("")
+    saveDefaultFolderId(zotero, "")
+    expect(readConnection(zotero)).toMatchObject({ defaultFolderId: "", token: "jdx_ext_test" })
     expect(prefs.has("extensions.jadenseInZotero.defaultFolderId")).toBe(false)
   })
 

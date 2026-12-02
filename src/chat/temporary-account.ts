@@ -134,7 +134,7 @@ export async function temporaryAccountCapability(options: TemporaryAccountOption
             await sleepWithSignal(HEAD_RETRY_DELAYS_MS[attempt]!, probeController.signal)
             continue
           }
-          throw await readJadenseApiError(response, uiText('请检查当前 Zotero 令牌与对话权限。', 'Check the current Zotero token and chat permissions.'))
+          throw await readJadenseApiError(response, uiText('请确认攻玉账号已连接，并有权使用对话。', 'Check that your Jadense account is connected and has permission to use Chat.'))
         }
         if (response.headers.get('x-jadense-temporary-protocol') !== '1') {
           throw Object.assign(new Error(uiText('服务器不支持安全恢复，请升级服务器。', 'Upgrade the server to support safe recovery.')), { code: 'TEMPORARY_PROTOCOL_UNSUPPORTED' })

@@ -79,16 +79,12 @@ export type PreferencesStrings = {
   statusChecking: string
   statusFailed: string
   updatedAgo: (relative: string) => string
-  tokenLabel: string
   tokenNotConfigured: string
   copy: string
   copied: string
   copyFailed: string
   edit: string
   cancel: string
-  saveToken: string
-  tokenInputPlaceholder: string
-  tokenSaved: string
   disconnect: string
   disconnected: string
   folderTitle: string
@@ -193,16 +189,12 @@ const ZH_STRINGS: PreferencesStrings = {
   statusChecking: "正在验证连接…",
   statusFailed: "连接失败",
   updatedAgo: (relative) => relative === "刚刚" ? "刚刚更新" : `更新于 ${relative}`,
-  tokenLabel: "令牌",
   tokenNotConfigured: "未配置",
   copy: "复制",
   copied: "已复制",
   copyFailed: "复制失败",
   edit: "编辑",
   cancel: "取消",
-  saveToken: "保存",
-  tokenInputPlaceholder: "粘贴新的攻玉令牌",
-  tokenSaved: "令牌已保存。",
   disconnect: "断开连接",
   disconnected: "已断开连接,令牌已从这台电脑的 Zotero 中移除。",
   folderTitle: "攻玉收藏夹",
@@ -307,16 +299,12 @@ const EN_STRINGS: PreferencesStrings = {
   statusChecking: "Verifying connection…",
   statusFailed: "Connection failed",
   updatedAgo: (relative) => `Updated ${relative}`,
-  tokenLabel: "Token",
   tokenNotConfigured: "Not configured",
   copy: "Copy",
   copied: "Copied",
   copyFailed: "Copy failed",
   edit: "Edit",
   cancel: "Cancel",
-  saveToken: "Save",
-  tokenInputPlaceholder: "Paste a new Jadense plugin token",
-  tokenSaved: "Token saved.",
   disconnect: "Disconnect",
   disconnected: "Disconnected. The token was removed from this computer's Zotero.",
   folderTitle: "Jadense favorite folder",

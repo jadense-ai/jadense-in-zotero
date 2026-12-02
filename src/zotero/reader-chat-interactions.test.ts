@@ -130,3 +130,19 @@ it('explains draft, background generation and setup in English', () => {
   sessions.push(session('a', 'Paper A')); runtime.busy = true; runtime.activeSessionID = 'a'; view.refresh()
   expect(document.querySelector('.jdx-reader-other-generation')?.textContent).toContain('“Paper A” is generating a reply.')
 })
+
+it('mounts quick commands above the reader composer and fills/enables sending on click', () => {
+  mount()
+  const toggle = document.querySelector<HTMLButtonElement>('[data-quick-commands-toggle]')!
+  expect(toggle).not.toBeNull()
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  const chip = document.querySelector<HTMLButtonElement>('.jdx-quick-command-chip')!
+  expect(chip).not.toBeNull()
+  chip.click()
+  const input = field<HTMLTextAreaElement>('input')
+  expect(input.value.trim().length).toBeGreaterThan(0)
+  expect(field<HTMLButtonElement>('send').disabled).toBe(false)
+  toggle.click()
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(document.querySelector('.jdx-quick-command-row')).not.toBeNull()
+})

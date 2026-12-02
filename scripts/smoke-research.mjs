@@ -17,6 +17,7 @@ import { verifyJadenseMode } from './smoke-jadense-mode.mjs'
 import { verifyPDFTranslation, verifyPDFTranslationRestart } from './smoke-pdf-translation.mjs'
 import { verifySimpleReading, verifySimpleReadingInterruption, verifySimpleReadingRestart } from './smoke-simple-reading.mjs'
 import { verifySelectionTranslationSize, verifySimpleReadingSize } from './smoke-translation-size.mjs'
+import { seedBrowserAccountFixture } from './smoke-browser-account.mjs'
 /**
  * 实际 XPI 的科研与 UI smoke：独立 profile/data + 合成 PDF/Markdown + localhost AI stub。
  * 临时伴随插件只驱动实际阅读器/Manager UI，不改 release XPI，不加入生产测试后门。
@@ -650,7 +651,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     Zotero.Prefs.set("extensions.jadenseInZotero.baseUrl", config.origin)
     // 合成连续操作不应被可选 Star 邀请抢焦点；邀请状态机由独立测试覆盖。
     Zotero.Prefs.set("extensions.jadenseInZotero.starInvitation", JSON.stringify({ uses: 0, lastPrompt: Date.now(), outcome: "later" }), true)
-    Zotero.Prefs.set("extensions.jadenseInZotero.token", config.token)
+    await seedBrowserAccountFixture(Zotero, config.origin, config.token)
     // 综合夹具显式选定合成目录模型；0.6.10 的一次性默认迁移不适用于后续全新安装。
     if (!config.upgradeXpi && !config.resumeOnly && !config.simpleReadingResume && !config.pdfTranslationResume && !config.featureSettingsResume && !config.longPdfResume && !config.analysisResume) {
       const key = 'extensions.jadenseInZotero.aiModelSettings'
@@ -984,7 +985,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       }
     }
     if (config.sidebarUIOnly) {
-      await verifySidebarUI({ Zotero, reader, parent, attachment, assert, waitFor, screenshot, report, stage, findManager, config })
+      await verifySidebarUI({ Zotero, reader, parent, attachment, assert, waitFor, screenshot, report, stage, findManager })
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
     if (config.sidebarRecoveryOnly) {
@@ -3196,6 +3197,7 @@ async function writeCompanion(extensionsDir, config) {
   zip.file("bootstrap.js", [
     `const SMOKE_CONFIG = ${JSON.stringify(config)};`,
     verifySidebarRecovery.toString(),
+    seedBrowserAccountFixture.toString(),
     verifyClassification.toString(),
     verifyDiagnostics.toString(),
     verifyReaderChat.toString(),

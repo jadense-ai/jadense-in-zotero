@@ -57,7 +57,7 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
     checking = true; const current = revision
     try {
       const catalog = await jadenseAiClient(host).getZoteroAiCapabilities()
-      if (!catalog.decision?.authorized || !catalog.ocr?.authorized) throw new Error(uiText('请在「连接攻玉」中改用账号授权，以使用 Jev 和 OCR。', 'Switch to account authorization in Connect Jadense to use Jev and OCR.'))
+      if (!catalog.decision?.authorized || !catalog.ocr?.authorized) throw new Error(uiText('当前账号连接未获使用 Jev 和 OCR 的授权，请在「连接攻玉」中重新授权。', 'Your connection lacks access to Jev and OCR. Authorize it again in Connect Jadense.'))
       const ready = await localOCRReadiness(host)
       if (disposed || current !== revision || !pending) return
       saveJadenseMode(host, true, ready); pending = false

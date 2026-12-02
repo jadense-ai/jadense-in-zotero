@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 容量来自真实偏好与模型目录；覆盖自动模式、BYOK、完整序列化输入及可选目录失败。 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cachedModelCatalog, hasFreshModelCatalog, refreshModelCatalog, rememberModelCatalog } from './model-catalog'
@@ -9,7 +10,7 @@ import type { ZoteroLike } from './runtime'
 function host(route: 'jadense' | 'byok', contextWindow: number, maxOutputTokens = 96000) {
   const selection = route === 'byok' ? { route, modelId: 'm' } : { route, selection: { kind: 'model', modelId: 'm' } }
   const prefs = new Map<string, unknown>([
-    ['extensions.jadenseInZotero.baseUrl', 'https://synthetic.invalid'], ['extensions.jadenseInZotero.token', 'synthetic'],
+    ['extensions.jadenseInZotero.baseUrl', 'https://synthetic.invalid'], ['extensions.jadenseInZotero.token', browserAccount('synthetic')],
     ['extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: false, models: { chat: selection, translation: selection, analysis: selection, figure: selection } })],
     ['extensions.jadenseInZotero.byokConfig', JSON.stringify({ version: 2, providers: [{ id: 'p', protocol: 'openai', baseUrl: 'https://synthetic.invalid/v1', apiKey: 'synthetic' }], models: [{ id: 'm', providerId: 'p', model: 'synthetic', contextWindow, maxOutputTokens }] })],
   ])
@@ -47,7 +48,7 @@ describe('feature model capacity', () => {
     const selection = { route: 'jadense' as const, selection: { kind: 'model' as const, modelId: 'm' } }
     const prefs = new Map<string, unknown>([
       ['extensions.jadenseInZotero.baseUrl', 'https://jadense.cn'],
-      ['extensions.jadenseInZotero.token', 'synthetic'],
+      ['extensions.jadenseInZotero.token', browserAccount('synthetic')],
       ['extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: false, models: { chat: selection, translation: selection, analysis: selection, figure: selection } })],
     ])
     const value = { Prefs: { get: (key: string) => prefs.get(key), set: (key: string, v: unknown) => prefs.set(key, v) } } as unknown as ZoteroLike

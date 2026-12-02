@@ -1,7 +1,7 @@
 /** 单次浏览器回调只绑定 IPv4 loopback，由系统选择端口；授权码只在 Zotero 内存中交给 PKCE 交换。 */
 import { geckoModules } from './account-credential'
 import type { ZoteroLike } from './runtime'
-import { uiText } from './ui-preferences'
+import { getUiLocale, uiText } from './ui-preferences'
 
 export const CALLBACK_PATH = '/jadense/zotero/callback'
 type Incoming = { method: string; path: string; queryString: string; getHeader(name: string): string }
@@ -12,6 +12,117 @@ type LocalServer = {
   registerPathHandler(path: string, handler: Listener): void
   start(port: number): void
   stop(callback: () => void): void
+}
+
+// 回调页随本次响应送达。样式改动时同步更新 CSP 哈希，回调测试会校验。
+const RECEIPT_STYLE = `
+  :root {
+    color-scheme: light dark;
+    font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --jdx-background: #ffffff;
+    --jdx-text: #111510;
+    --jdx-muted: #53625a;
+    --jdx-green-deep: #0f7c56;
+    --jdx-active-bg: #d4fae8;
+    --jdx-active-text: #07351f;
+    background: var(--jdx-background);
+    color: var(--jdx-text);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --jdx-background: #202723;
+      --jdx-text: #e4eae6;
+      --jdx-muted: #9aa8a1;
+      --jdx-green-deep: #4fe3ab;
+      --jdx-active-bg: #0f2e21;
+      --jdx-active-text: #8ff0c8;
+    }
+  }
+
+  body {
+    box-sizing: border-box;
+    display: grid;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 1.5rem;
+    place-items: center;
+  }
+
+  main {
+    width: min(100%, 30rem);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 1.125rem + 1vw, 2rem);
+    font-weight: 650;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0.5rem 0 0;
+    color: var(--jdx-muted);
+    line-height: 1.65;
+    text-wrap: balance;
+  }
+
+  .receipt-mark {
+    display: grid;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin: 0 auto 1.25rem;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--jdx-active-bg);
+    color: var(--jdx-green-deep);
+  }
+
+  .receipt-mark::before {
+    content: "";
+    width: 1.125rem;
+    height: 0.5625rem;
+    border: solid currentColor;
+    border-width: 0 0 3px 3px;
+    transform: translateY(-2px) rotate(-45deg);
+  }
+
+  ::selection {
+    background: var(--jdx-active-bg);
+    color: var(--jdx-active-text);
+  }
+`
+const RECEIPT_CSP = "default-src 'none'; style-src 'sha256-8D/DBkGKa+o7neKEg0F4oqUGRB42+meLRYTHlzR+5bA='; frame-ancestors 'none'"
+
+/** Gecko httpd.write 接受字节串，使用字符实体保留本地化文案。 */
+function asciiHtmlText(value: string) {
+  return value.replace(/[&<>]|[^\x20-\x7e]/gu, char => `&#${char.codePointAt(0)};`)
+}
+
+/** 收到授权码后提示返回 Zotero 查看实际连接结果。 */
+function renderReceipt() {
+  const title = asciiHtmlText(uiText('已收到授权', 'Authorization received'))
+  const guidance = asciiHtmlText(uiText('请返回 Zotero 查看账号连接状态。', 'Return to Zotero to see your connection status.'))
+  return `<!doctype html>
+<html lang="${getUiLocale()}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${title}</title>
+    <style>${RECEIPT_STYLE}</style>
+  </head>
+  <body>
+    <main>
+      <span class="receipt-mark" aria-hidden="true"></span>
+      <h1>${title}</h1>
+      <p>${guidance}</p>
+    </main>
+  </body>
+</html>`
 }
 
 export function openAccountCallback(host: ZoteroLike, state: string, signal: AbortSignal) {
@@ -32,14 +143,14 @@ export function openAccountCallback(host: ZoteroLike, state: string, signal: Abo
     server.stop(() => {})
   }
   server.registerPathHandler(CALLBACK_PATH, (request, reply) => {
-    const send = (status: number, message: string) => {
+    const send = (status: number, body: string, format: 'plain' | 'html' = 'plain') => {
       reply.setStatusLine('1.1', status, status === 200 ? 'OK' : 'Bad Request')
-      reply.setHeader('Content-Type', 'text/plain; charset=utf-8', false)
+      reply.setHeader('Content-Type', `text/${format}; charset=utf-8`, false)
       reply.setHeader('Cache-Control', 'no-store', false)
       reply.setHeader('Referrer-Policy', 'no-referrer', false)
       reply.setHeader('X-Content-Type-Options', 'nosniff', false)
-      // httpd.write 接收字节串，使用 ASCII 以兼容所有受支持的 Gecko 版本。
-      reply.write(message)
+      if (format === 'html') reply.setHeader('Content-Security-Policy', RECEIPT_CSP, false)
+      reply.write(body)
     }
     let authority = ''
     try { authority = request.getHeader('Host') } catch { /* 拒绝没有 Host 的请求。 */ }
@@ -57,7 +168,7 @@ export function openAccountCallback(host: ZoteroLike, state: string, signal: Abo
     const code = params.get('code')
     if (!code || params.getAll('code').length !== 1) { send(400, 'Missing authorization code.'); return }
     consumed = true
-    send(200, 'Authorization received. Return to Zotero to see your connection status.')
+    send(200, renderReceipt(), 'html')
     accept(code)
   })
   server.start(-1)

@@ -1,3 +1,5 @@
+import { browserAccount } from "../../test/browser-account"
+import { readConnection } from "./runtime"
 import { readFileSync } from "node:fs"
 import { JSDOM } from "jsdom"
 
@@ -94,7 +96,7 @@ function fakeZotero(input: {
   const prefs = new Map<string, unknown>([
     ["extensions.jadenseInZotero.baseUrl", "https://jadense.cn"],
   ])
-  if (input.token) prefs.set("extensions.jadenseInZotero.token", input.token)
+  if (input.token) prefs.set("extensions.jadenseInZotero.token", browserAccount(input.token))
   if (input.defaultFolderId) prefs.set("extensions.jadenseInZotero.defaultFolderId", input.defaultFolderId)
   if (input.includePdf) prefs.set("extensions.jadenseInZotero.collectionUploadIncludePdf", true)
   if (input.aiRoute) prefs.set("extensions.jadenseInZotero.aiRoute", input.aiRoute)
@@ -621,7 +623,7 @@ describe("manager connection indicator", () => {
 
   it.each([
     [402, "POINTS_INSUFFICIENT", "打开签到页领取积分"],
-    [403, "insufficient_scope", "改用账号授权"],
+    [403, "insufficient_scope", "重新授权"],
   ] as const)("uses typed %s errors for actionable chat recovery", (status, code, expected) => {
     expect(friendlyChatError(new JadenseApiError({
       status, code, body: "{}", message: "request rejected",
@@ -1030,7 +1032,7 @@ describe("manager page state", () => {
       canExportItems: false,
       uploadIssues: expect.arrayContaining(["授权已失效，请在「设置 → 连接攻玉」中重新连接账号。"]),
     })
-    expect(jadense.Prefs?.get("extensions.jadenseInZotero.token")).toBe(token)
+    expect(readConnection(jadense).token).toBe(token)
 
     const byok = fakeZotero({
       token,

@@ -251,7 +251,7 @@ export class TemporaryChatClient {
   }
   private async sendRecorded(input: TemporaryChatSendInput) {
     if (!this.baseUrl) throw new Error(uiText("请先配置攻玉服务器地址。", "Configure the Jadense server URL first."))
-    if (!this.token) throw new Error(uiText("请先配置包含对话权限的 Zotero 令牌。", "Configure a Zotero token with chat permission first."))
+    if (!this.token) throw new Error(uiText("请先在「设置 → 连接攻玉」中连接攻玉账号。", "Connect your Jadense account in Settings → Connect Jadense first."))
     reportProgress(input.onProgress, { stage: 'sent' })
     // 新服务器拥有格式提示；旧服务器继续收到原有字段提示，普通文本调用不新增探测。
     let gatewayOwnsFormatPrompt = false

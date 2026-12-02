@@ -50,7 +50,7 @@ import {
   retainCompletedChunksV3,
   type AnalysisChunkPlan,
 } from './analysis-input'
-import { readAnalysisAnnotationSuggestion } from './analysis-settings'
+import { readAnalysisAnnotationSuggestion, readAnalysisMode, type AnalysisMode } from './analysis-settings'
 import { attachAnalysisCandidates, fillAnalysisSummary, localAnalysisSummary } from './analysis-summary'
 import { analysisHistoryStore } from './analysis-history-store'
 
@@ -214,6 +214,9 @@ export async function runIndependentPaperAnalysis(input: {
   const defaults = defaultServices(input.zotero, input.fetchImpl)
   const services = { ...defaults, ...input.services }
 
+  const analysisMode: AnalysisMode = task?.inputPlan?.analysisMode
+    ?? (!task || task.generation === 'new' && !task.repair ? readAnalysisMode(input.zotero) : 'chunked')
+
   notify(input.onProgress, uiText("正在读取 PDF 原文与句子位置…", "Reading PDF text and sentence positions…"))
   let existingSnapshot = task?.snapshot
   if (!existingSnapshot && task) {
@@ -221,6 +224,7 @@ export async function runIndependentPaperAnalysis(input: {
   }
   const snapshot = existingSnapshot ?? await analysisStage(input.signal, uiText('读取 PDF', 'Reading PDF'), 180_000, (signal, progress) => services.readPdf(input.zotero, input.itemID, {
     signal,
+    mode: analysisMode,
     onNotice: message => { if (!signal.aborted) notify(input.onProgress, message) },
     onProgress: ({ pagesRead, totalPages }) => { if (!signal.aborted) { progress(); notify(input.onProgress, uiText(`正在读取 PDF：${pagesRead} / ${totalPages} 页…`, `Reading PDF: ${pagesRead} / ${totalPages} pages…`)) } },
     onActivity: progress,
@@ -263,7 +267,7 @@ export async function runIndependentPaperAnalysis(input: {
   }
   if (!plan && (!task || task.generation === 'new' && !task.repair)) {
     const budget = modelRequestBudget(input.zotero, 'analysis', { structured: true, selection: model.selection })
-    plan = planAnalysisInput(snapshot, Math.max(1, budget.input - 512), budget.output, coverageText(snapshot, false), suggestedMaxAnnotations, task?.id ?? requestID)
+    plan = planAnalysisInput(snapshot, Math.max(1, budget.input - 512), budget.output, coverageText(snapshot, false), suggestedMaxAnnotations, task?.id ?? requestID, analysisMode)
     if (plan.version === 3 && plan.chunks?.length === 1 && task) {
       plan.chunks[0].requestID = task.requestID
       plan.chunks[0].operationID = task.operationID ?? task.id
@@ -606,7 +610,7 @@ export async function runIndependentPaperAnalysis(input: {
               task.stage = 'annotations'
             }
           } else {
-            const reducePrompt = buildAnalysisReducePrompt(plan, Math.min(plan.inputTokens, 24_000))
+            const reducePrompt = buildAnalysisReducePrompt(plan, plan.inputTokens)
             if (!reducePrompt) {
               useLocalSummary()
             } else {
@@ -903,7 +907,13 @@ export async function runIndependentPaperAnalysis(input: {
     generationError = new RequestExecutionError(generationWarning, 'partial', response, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
     task.generation = 'terminal'
   }
-  const coverageWarnings = splitAnalysisWarnings(snapshot.coverage.warnings)
+  const sampledPassageNotice = plan?.sampledPassages && plan.sampledPassages.selected < plan.sampledPassages.total
+    ? [uiText(
+        `为控制解析长度，均匀选取 ${plan.sampledPassages.selected}/${plan.sampledPassages.total} 个可定位原句；结论仅基于这些原句。`,
+        `Analysis uses an evenly sampled ${plan.sampledPassages.selected}/${plan.sampledPassages.total} passages with usable coordinates; conclusions are limited to these passages.`,
+      )]
+    : []
+  const coverageWarnings = splitAnalysisWarnings([...snapshot.coverage.warnings, ...sampledPassageNotice])
   const warnings = [
     ...(generationWarning ? [generationWarning] : []),
     ...degradedChunkWarnings,

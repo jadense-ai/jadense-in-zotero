@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 0.4.2 行为回归：完整来源覆盖、零 AI 常规引用、无副作用核验与恢复。 */
 import { describe, it, expect, vi } from "vitest"
 // 本文件隔离模型执行/恢复；目录冷启动、断网和容量读取由 model-budget 与 translation-budget 接缝回归覆盖。
@@ -37,7 +38,7 @@ function memoryStore() {
   const paths = { profileDir: "/fixture", join: (...parts: string[]) => parts.join("/"), filename: (path: string) => path.split("/").at(-1)! }
   return { store: new DocumentStore(io, paths), reload: () => new DocumentStore(io, paths), files, io }
 }
-const configured = () => new Map<string, unknown>([["extensions.jadenseInZotero.token", "synthetic-only"], ['extensions.jadenseInZotero.referenceAIEnabled', true], ['extensions.jadenseInZotero.autoFollowChatModel', false]])
+const configured = () => new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("synthetic-only")], ['extensions.jadenseInZotero.referenceAIEnabled', true], ['extensions.jadenseInZotero.autoFollowChatModel', false]])
 function response(value: unknown) { return new Response(`data: ${JSON.stringify({ type: "text-delta", delta: JSON.stringify(value) })}\n\ndata: ${JSON.stringify({ type: "finish" })}\n\n`, { status: 200 }) }
 
 
@@ -158,7 +159,7 @@ describe("complete PDF and reference evidence", () => {
     expect(fetchImpl).not.toHaveBeenCalled(); expect(task.completed).toBe(1); expect(task.referenceAI?.pausedReason).toBeTruthy(); jobs.dispose()
   })
   it('defaults AI off even with an existing token and completes non-AI verification', async () => {
-    const fixture = host([['References', '[1] Unknown alpha', '[2] Unknown beta']], new Map([['extensions.jadenseInZotero.token', 'synthetic-only']]))
+    const fixture = host([['References', '[1] Unknown alpha', '[2] Unknown beta']], new Map([['extensions.jadenseInZotero.token', browserAccount('synthetic-only')]]))
     const memory = memoryStore(), fetchImpl = vi.fn()
     const jobs = new DocumentJobs(fixture.zotero, fetchImpl, memory.store)
     const task = await jobs.start('references', 11); await jobs.idle()

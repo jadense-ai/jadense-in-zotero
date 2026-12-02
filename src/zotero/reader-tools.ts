@@ -4,6 +4,7 @@ import { lifecycleTrace } from './lifecycle-diagnostics'
 import { show as showToast, type ToastHandle } from './ui/toast'
 import { analysisRuntime } from './analysis-runtime'
 import { analysisOCREnabled, readDocument } from './document-extraction'
+import type { AnalysisMode } from './analysis-settings'
 import { ocrEngine } from './cloud-ocr-config'
 import { readPDFTextPage, snapshotPDFChars, type TextLayerPDF } from './pdf-document'
 import { openAnalysisSidebar } from './reader-sidebar'
@@ -238,10 +239,19 @@ export type PdfAnalysisSnapshot = {
 export type SavedAnalysisAnnotations = { created: number; skipped: number; failed: number; unprocessed: number; warnings: string[]; issueCode?: string }
 
 const AI_TAG = "Jadense AI"
+export const SAMPLED_ANALYSIS_MAX_PAGES = 80
 const writes = new WeakMap<ZoteroReaderHost, Map<number, Promise<SavedAnalysisAnnotations>>>()
 const sentenceSegmenter = new Intl.Segmenter(undefined, { granularity: "sentence" })
 const EXTRACTION_YIELD_BUDGET_MS = 12
 const EXTRACTION_YIELD_MAX_PAGES = 2
+
+/** 均匀抽取包含首尾的索引，供可选“抽样截断”解析模式复用。 */
+export function sampleAnalysisIndexes(total: number, count: number): number[] {
+  if (total <= 0 || count <= 0) return []
+  if (count >= total) return Array.from({ length: total }, (_, index) => index)
+  if (count === 1) return [0]
+  return Array.from({ length: count }, (_, index) => Math.round(index * (total - 1) / (count - 1)))
+}
 const ANNOTATION_CHECKPOINT_BATCH_SIZE = 8
 const ANNOTATION_YIELD_EVERY = 5
 
@@ -467,9 +477,9 @@ function paperMetadata(item: PdfItem): PaperAnalysisMetadata {
 export async function readPdfForAnalysis(
   zotero: ZoteroReaderHost,
   itemID: number,
-  options: { signal?: AbortSignal; onProgress?: (progress: { pagesRead: number; totalPages: number }) => void; onNotice?: (message: string) => void; onActivity?: () => void } = {},
+  options: { signal?: AbortSignal; mode?: AnalysisMode; onProgress?: (progress: { pagesRead: number; totalPages: number }) => void; onNotice?: (message: string) => void; onActivity?: () => void } = {},
 ): Promise<PdfAnalysisSnapshot> {
-  const { signal, onProgress } = options
+  const { signal, onProgress, mode = 'chunked' } = options
   abortIfNeeded(signal)
   const item = await getPdfItem(zotero, itemID)
   let modificationTime: number | null | undefined
@@ -484,7 +494,11 @@ export async function readPdfForAnalysis(
       options.onActivity?.()
       options.onNotice?.(message)
     }, useOCR)
-    const candidates: PdfAnalysisPassage[] = document.pages.flatMap(page => page.paragraphs.flatMap((paragraph, index) => {
+    const ocrPageIndexes = mode === 'sampled' && document.pages.length > SAMPLED_ANALYSIS_MAX_PAGES
+      ? sampleAnalysisIndexes(document.pages.length, SAMPLED_ANALYSIS_MAX_PAGES)
+      : document.pages.map((_, index) => index)
+    const selectedOcrPages = ocrPageIndexes.map(index => document.pages[index])
+    const candidates: PdfAnalysisPassage[] = selectedOcrPages.flatMap(page => page.paragraphs.flatMap((paragraph, index) => {
       const rects = paragraph.rects.filter(validRect)
       if (!paragraph.text.trim()) return []
       return [{ id: paragraph.id, text: paragraph.text, pageIndex: page.pageIndex, pageLabel: page.pageLabel,
@@ -492,10 +506,17 @@ export async function readPdfForAnalysis(
     }))
     if (candidates.some(passage => passage.position.rects.length)) {
       const passages = candidates, metadata = paperMetadata(item)
+      const ocrWarnings = selectedOcrPages.flatMap(page => page.warning ? [page.warning] : [])
+      if (selectedOcrPages.length < document.pages.length) {
+        ocrWarnings.push(uiText(
+          `长文献均匀抽取 ${selectedOcrPages.length}/${document.pages.length} 页（包括末页），未读取全部正文。`,
+          `This long document was sampled evenly across ${selectedOcrPages.length}/${document.pages.length} pages, including the last page. Not all text was read.`,
+        ))
+      }
       return { itemID: item.id, libraryID: item.libraryID, itemKey: item.key, title: metadata.title, metadata,
         ...(typeof document.source.modificationTime === 'number' ? { attachmentModificationTime: document.source.modificationTime } : {}), passages,
-        coverage: { pagesRead: document.pages.length, totalPages: document.pages.length, pageNumbers: document.pages.map(page => page.pageIndex + 1),
-          limited: passages.length < candidates.length || document.pages.some(page => Boolean(page.warning)), warnings: document.pages.flatMap(page => page.warning ? [page.warning] : []) } }
+        coverage: { pagesRead: selectedOcrPages.length, totalPages: document.pages.length, pageNumbers: selectedOcrPages.map(page => page.pageIndex + 1),
+          limited: selectedOcrPages.length < document.pages.length || passages.length < candidates.length || selectedOcrPages.some(page => Boolean(page.warning)), warnings: ocrWarnings } }
     }
   }
   if (useOCR) {
@@ -516,8 +537,10 @@ export async function readPdfForAnalysis(
   }
   let labels: string[] | null = null
   try { labels = pdf.getPageLabels ? await withAbort(pdf.getPageLabels(), signal) : null } catch { abortIfNeeded(signal) }
-  // 提取完整原文；模型容量仅影响后续请求规划，不永久抽样或丢弃页/句子。
-  const pageIndexes = Array.from({ length: pdf.numPages }, (_, index) => index)
+  // 默认全量提取可读页；仅当用户显式选择“抽样截断”且超过 80 页时均匀抽页（含首尾页）。
+  const pageIndexes = mode === 'sampled' && pdf.numPages > SAMPLED_ANALYSIS_MAX_PAGES
+    ? sampleAnalysisIndexes(pdf.numPages, SAMPLED_ANALYSIS_MAX_PAGES)
+    : Array.from({ length: pdf.numPages }, (_, index) => index)
   const pageNumbers: number[] = []
   const emptyPages: number[] = []
   const candidates: PdfAnalysisPassage[] = []

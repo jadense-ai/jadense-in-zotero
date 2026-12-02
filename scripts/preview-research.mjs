@@ -27,7 +27,12 @@ function installPreviewHost() {
   const requestedUiLanguage = new URLSearchParams(location.search).get("ui-language")
   if (["zh-CN", "en-US", "system"].includes(requestedUiLanguage)) preferences["extensions.jadenseInZotero.displayLanguage"] = requestedUiLanguage
   preferences["extensions.jadenseInZotero.baseUrl"] = location.origin
-  preferences["extensions.jadenseInZotero.token"] = "synthetic-fixture-token-not-a-credential"
+  const accountPointer = "jadense-login:v1:browser:preview-device"
+  preferences["extensions.jadenseInZotero.token"] = accountPointer
+  window.Services = { logins: { findLogins: () => [{
+    username: accountPointer,
+    password: JSON.stringify({ mode: "browser", baseUrl: location.origin, token: "synthetic-fixture-token-not-a-credential", scopes: [] }),
+  }] } }
   preferences["extensions.jadenseInZotero.managerThemeDark"] ??= false
   const annotations = Array.isArray(saved.annotations) ? saved.annotations : []
   let requests = Number(saved.requests) || 0
@@ -142,8 +147,7 @@ function installPreviewHost() {
     Prefs: {
       get: (key) => preferences[key],
       set: (key, value) => {
-        preferences[key] = key.endsWith(".baseUrl") ? location.origin
-          : key.endsWith(".token") ? "synthetic-fixture-token-not-a-credential" : value
+        preferences[key] = key.endsWith(".baseUrl") ? location.origin : value
         persist()
         for (const { callback, key: observedKey } of preferenceObservers.values()) if (observedKey === key) callback()
       },

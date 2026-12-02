@@ -14,7 +14,7 @@ export function jadenseAiClient(host: ZoteroLike) {
   return new JadenseApiClient({ ...connection, fetchImpl: win?.fetch.bind(win) })
 }
 export function requireAiCapability(value: AiCapability) {
-  if (!value?.authorized) throw new Error(uiText('请在「连接攻玉」中改用账号授权，以使用 Jev 和 OCR。', 'Switch to account authorization to use Jev and OCR.'))
+  if (!value?.authorized) throw new Error(uiText('当前账号连接未获使用 Jev 和 OCR 的授权，请在「连接攻玉」中重新授权。', 'Your connection lacks access to Jev and OCR. Authorize it again in Connect Jadense.'))
   if (!value.available || !value.modelId) throw new Error(uiText('此项攻玉服务当前不可用，请检查订阅或联系管理员配置模型。', 'This Jadense service is unavailable. Check your subscription or ask an administrator to configure it.'))
 }
 export async function snapshotJadenseAi(host: ZoteroLike, capability: 'decision' | 'ocr', signal?: AbortSignal) {

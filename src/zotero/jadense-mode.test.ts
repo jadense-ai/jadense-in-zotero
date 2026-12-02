@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 模式状态机与真实派发边界回归；只使用合成连接与响应。 */
 import { describe, expect, it, vi } from 'vitest'
 import { modeEnabled, MODE_PREF, OCR_ENGINE_PREF, saveJadenseMode, saveOCREngine } from './jadense-mode-state'
@@ -75,7 +76,7 @@ it('cancels a hanging host request without replay and never dispatches a pre-can
   expect(fetchImpl).toHaveBeenCalledOnce()
 })
 it('reuses completed Jev results and stable identities after loss of optional disk cache', async () => {
-  const h = host(); h.values.set('extensions.jadenseInZotero.token', 'synthetic')
+  const h = host(); h.values.set('extensions.jadenseInZotero.token', browserAccount('synthetic'))
   let revision = 1
   const catalog = vi.spyOn(JadenseApiClient.prototype, 'getZoteroAiCapabilities').mockImplementation(async () => ({ userId: 'owner', decision: { authorized: true, available: true, enabled: true, modelId: 'jev', revision, displayName: 'Jev', reason: null }, ocr: {} as never }))
   const dispatch = vi.spyOn(JadenseApiClient.prototype, 'zoteroAiRequest').mockResolvedValue({ answers: { classification: { choice: 'one', confidence: .8 } } })

@@ -104,6 +104,7 @@
   overflow:auto; resize:none;
 }
 .jdx-reader-workspace .jdx-chat-composer textarea::placeholder { color:var(--jdx-muted) !important; -webkit-text-fill-color:var(--jdx-muted); opacity:1; }
+.jdx-reader-chat .jdx-chat-quick-commands { margin-bottom:4px; }
 .jdx-reader-chat .jdx-chat-compose-field:focus-within { border-color:var(--jdx-green-deep); outline:1px solid var(--jdx-green-deep); outline-offset:-2px; }
 .jdx-reader-chat .jdx-chat-composer-footer { gap:4px; }
 .jdx-reader-chat .jdx-chat-composer-meta { min-width:0; gap:4px; }

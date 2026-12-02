@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /**
  * 验证真实 Chat 客户端到文献解析历史的恢复链路。
  * 使用本地 SSE 代替 Provider，仅替换 PDF 读取和原生写入，确保协议失败不能变成批注写入。
@@ -16,7 +17,7 @@ import { AUTO_FOLLOW_CHAT_MODEL_PREF_KEY } from "./ai-settings"
 function fakeZotero(route: "jadense" | "byok"): ZoteroLike {
   const values = new Map<string, unknown>([
     [AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false],
-    ["extensions.jadenseInZotero.token", "fixture-token"],
+    ["extensions.jadenseInZotero.token", browserAccount("fixture-token")],
     ["extensions.jadenseInZotero.baseUrl", "https://jadense.test"],
     ["extensions.jadenseInZotero.paperAnalysisModel", JSON.stringify(route === "jadense"
       ? { route, selection: { kind: "model", modelId: "fixture-model" } }

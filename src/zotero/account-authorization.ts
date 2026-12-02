@@ -1,6 +1,6 @@
 /** 系统浏览器完成账号授权。一次性 PKCE 回调、凭据更换和取消由同一 Zotero host 协调。 */
 import { openAccountCallback } from './account-loopback'
-import { credentialPointer, forgetStoredCredential, persistCredential, readAccountCredential, type AccountIdentity } from './account-credential'
+import { credentialPointer, forgetStoredCredential, isBrowserCredentialPointer, persistCredential, readAccountCredential, type AccountIdentity } from './account-credential'
 import { clearAccountData, clearConnection, initializeAccountConnection, readConnection, rekeyAccountUploadAttempts, type ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 
@@ -39,7 +39,7 @@ export function readJadenseAuthorizationState(host: Host) {
   const connection = readConnection(host)
   const pointer = credentialPointer(host)
   const credential = readAccountCredential(host, connection.baseUrl)
-  const mode = credential?.mode ?? (pointer ? (pointer.includes(':legacy:') ? 'legacy' : 'browser') : 'disconnected')
+  const mode = !pointer ? 'disconnected' : isBrowserCredentialPointer(pointer) ? 'browser' : 'legacy'
   return { mode, available: Boolean(credential?.token), pending: Boolean(host.__jadenseBrowserAuthorization), scopes: credential?.scopes ?? [] }
 }
 

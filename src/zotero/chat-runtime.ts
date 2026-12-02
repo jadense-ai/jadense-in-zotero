@@ -83,7 +83,7 @@ export function friendlyChatError(error: unknown) {
   if (subscription) return subscription
   if (error instanceof JadenseApiError && error.status === 401) return uiText('授权已失效，请在「设置 → 连接攻玉」中重新连接账号。', 'Jadense token invalid or expired. Reconnect in Settings → Connect Jadense.')
   if (error instanceof JadenseApiError && error.code?.toUpperCase() === 'POINTS_INSUFFICIENT') return uiText('当前可用积分不足。请在「连接攻玉」的「用户信息」打开签到页领取积分，或补充积分后重试。', 'Not enough available points. Open the check-in page from Your account under Connect Jadense, or add points and try again.')
-  if (error instanceof JadenseApiError && error.code?.toLowerCase() === 'insufficient_scope') return uiText('当前令牌缺少本地对话权限，请在「设置」的「连接攻玉」中改用账号授权。', 'This token lacks local Chat permission. Switch to account authorization in Connect Jadense under Settings.')
+  if (error instanceof JadenseApiError && error.code?.toLowerCase() === 'insufficient_scope') return uiText('当前连接缺少对话权限，请在「设置 → 连接攻玉」中重新授权。', 'Your connection lacks Chat access. Authorize it again in Settings → Connect Jadense.')
   if (error instanceof JadenseApiError && error.status >= 500) return uiText('攻玉服务暂时不可用，请稍后重试。', 'Jadense is temporarily unavailable. Please try again later.')
   if ((error instanceof Error && error.name === 'AbortError') || /abort/i.test(message)) return uiText('已停止生成。', 'Generation stopped.')
   return redactChatImageDataUrls(message)

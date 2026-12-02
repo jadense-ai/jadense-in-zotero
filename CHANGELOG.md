@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 0.6.24 — 2026-12-02
+
+- 工作台与阅读器共享 AI 对话快捷指令。可使用四条内置示例，也可保存自己的提示词，点击后填入当前草稿。
+- 文献解析默认按模型容量处理全文，超长文献分块后汇总。也可选「抽样截断」以节省用量，结果会注明覆盖范围。整篇批注默认建议 30 条，清空后由模型决定。
+- 攻玉账号统一使用系统浏览器授权。使用旧手工令牌的用户升级后须重新连接。
+
+- The workbench and reader share chat quick commands. Choose from four examples or save your own prompts and insert them into the current draft.
+- Analyze papers in model-sized sections or sample passages to save tokens. The default suggestion is 30 annotations per paper.
+- Jadense accounts now use browser authorization. If you used a manual token, reconnect after upgrading.
+
 ## 0.6.23 — 2026-11-30
 
 - 入门教学新增功能介绍。AI 配置和文档引擎安装均可按需跳过，攻玉账号可在系统浏览器授权。

@@ -63,6 +63,11 @@ async function nativeCheck(config) {
     await openManager()
     const control = id => doc.getElementById('jadense-manager-' + id)
     const pref = () => Zotero.Prefs.get('extensions.jadenseInZotero.token')
+    const checkRetiredLogin = async () => {
+      await until(() => control('authorize')?.dataset.authState === 'legacy', 'browser migration action')
+      check(pref() !== config.legacy, 'Manual credential remained in preferences')
+      check(doc.getElementById('jadense-conn-refresh')?.hidden, 'Manual credential enabled the account panel')
+    }
     if (phase === 'legacy-save') {
       control('token-edit')?.click()
       control('token-input').value = config.legacy
@@ -70,20 +75,21 @@ async function nativeCheck(config) {
       control('token-save').click()
       await until(() => pref() === config.legacy, 'legacy saved in old settings')
     }
-    if (phase === 'authorize') {
-      check(!pref(), 'Fresh profile unexpectedly contains a token')
+    if (phase === 'authorize' || phase === 'upgrade') {
+      if (phase === 'upgrade') await checkRetiredLogin()
+      else check(!pref(), 'Fresh profile unexpectedly contains a token')
       const authorize = control('authorize')
       check(authorize && !authorize.disabled, 'Missing enabled browser authorization button')
       authorize.click()
     }
-    if (['authorize','official-restart'].includes(phase)) {
+    if (['authorize','upgrade','official-restart'].includes(phase)) {
       await until(() => String(pref()).startsWith('jadense-login:v1:browser:'), 'credential pointer browser')
       const services = win.Services ?? Services
       const matches = services.logins.findLogins('chrome://jadense-in-zotero', null, 'jadense-account-v1')
       const item = matches.find(row => row.username === pref())
       check(item && JSON.parse(item.password).token === config.official, 'Native login manager did not preserve the fixture credential')
     }
-    const kind = ['authorize','official-restart'].includes(phase) ? 'official' : 'legacy'
+    const kind = ['authorize','upgrade','official-restart'].includes(phase) ? 'official' : 'legacy'
     const expectedName = kind === 'official' ? 'Synthetic Official' : 'Synthetic Legacy'
     const checkBusiness = async () => {
       const counts = async () => (await win.fetch(config.origin + '/fixture/count?kind=' + kind)).json()
@@ -130,11 +136,12 @@ async function nativeCheck(config) {
       await until(() => Zotero.Reader._registeredListeners.some(item => item.pluginID === config.pluginId && item.type === 'renderToolbar' && item !== previousListener), 'runtime reloaded without restart')
       manager?.close()
       await openManager()
-      await checkBusiness()
+      if (phase === 'legacy-save') await checkRetiredLogin()
+      else await checkBusiness()
       await checkCandidate()
     }
     Services.prefs.savePrefFile(null)
-    await report({state:'passed', version, installed:step.installVersion, hotBusiness:!!step.install})
+    await report({state:'passed', version, installed:step.installVersion, hotBusiness:!!step.install && phase !== 'legacy-save', manualBlockedAfterUpgrade:!!step.install && phase === 'legacy-save'})
   } catch (failure) {
     error = String(failure)
     await report({state:'failed', error})
@@ -277,6 +284,7 @@ async function main() {
     await writeFile(config.phaseFile, JSON.stringify({phase,install,installVersion}))
     await writeFile(config.report,'{}')
     seen = []
+    const launchesBefore = browserLaunches
     const stdout = await open(path.join(output,phase + '-stdout.log'),'w'), stderr = await open(path.join(output,phase + '-stderr.log'),'w')
     const child = spawn(zotero,['-no-remote','-profile',config.profile,'-datadir',config.data,'-ZoteroDebugText'], {windowsHide:true,stdio:['ignore',stdout.fd,stderr.fd]})
     let launchError
@@ -293,10 +301,11 @@ async function main() {
       }
       assert.equal(result.state,'passed',phase + ' timeout at ' + result.stage)
       assert.equal(result.version,version)
-      assert.ok(seen.includes(['authorize','official-restart'].includes(phase) ? 'official' : 'legacy'))
-      assert.equal(browserLaunches, ['authorize','official-restart'].includes(phase) ? 1 : 0)
+      assert.ok(seen.includes(['authorize','upgrade','official-restart'].includes(phase) ? 'official' : 'legacy'))
+      if (phase === 'upgrade') assert.ok(!seen.includes('legacy'))
+      assert.equal(browserLaunches - launchesBefore, ['authorize','upgrade'].includes(phase) ? 1 : 0)
       assert.deepEqual(fixtureErrors,[])
-      summaries.push({phase,version,sha256,installed:result.installed,hotBusiness:result.hotBusiness,accountAndFolders:true,browserLaunches,exchanged})
+      summaries.push({phase,version,sha256,installed:result.installed,hotBusiness:result.hotBusiness,manualBlockedAfterUpgrade:result.manualBlockedAfterUpgrade,accountAndFolders:true,browserLaunches,exchanged})
       console.log(phase + ' passed (' + version + ')')
     } finally {
       if (result?.pid) {
@@ -322,7 +331,7 @@ async function main() {
       const fresh = await prepare('fresh')
       await run(fresh,'authorize',args.includes('--browser-upgrade') ? frozenPrevious : frozenNext,frozenNext)
       await run(fresh,'official-restart',frozenNext)
-      assert.equal(exchanged,1)
+      assert.equal(exchanged, args.includes('--official-only') || args.includes('--browser-upgrade') ? 1 : 2)
     }
     passed = true
   } finally {

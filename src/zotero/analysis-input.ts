@@ -1,7 +1,8 @@
 /**
  * 完整解析原文的请求规划与分层合并。
- * - v3 计划将单块输入上限（目标 10,000 tokens，硬上限 min(inputTokens, 12,000 tokens)）与模型大窗口解耦，
- *   采用 O(1) 增量估算、优先按学术章节标题或页边界切块，并在多页文献尾部跳过纯 References 列表（保留 Appendix）。
+ * - v3 计划按所选模型上下文可用输入预算的 85% 动态估算单块上限，大多数文献单次完整解析；
+ *   仅在正文确实超出单块预算时按章节标题或页边界均衡分块（跳过多页文献尾部纯 References，保留 Appendix）。
+ * - 可选“抽样截断”模式在跳过尾部参考文献后按单块预算与 1,200 句 / 120,000 字符均匀抽样，单次请求完成。
  * - 热检查点仅保存紧凑索引区间（ranges）与每块独立计费幂等围栏（requestID / operationID），不持久化全文 prompts 副本。
  * - 完整保留 v1 / v2 旧版计划类型的恢复与分层合并逻辑，确保升级前冻结任务零重发、零降级。
  */
@@ -17,12 +18,19 @@ import {
 } from '@/chat/paper-analysis'
 import type { ExecutionState, RequestIssue } from '@/chat/request-feedback'
 import { responseFormatInstructions } from '@/chat/response-format'
+import { normalizeAnalysisMode, type AnalysisMode } from './analysis-settings'
 import { capacitySlices } from './translation-chunks'
 import { textTokenCost } from './model-budget'
-import type { PdfAnalysisSnapshot } from './reader-tools'
+import { sampleAnalysisIndexes, type PdfAnalysisSnapshot } from './reader-tools'
 
-export const TARGET_ANALYSIS_CHUNK_INPUT_TOKENS = 10_000
-export const MAX_ANALYSIS_CHUNK_INPUT_TOKENS = 12_000
+export const ANALYSIS_CHUNK_INPUT_RATIO = 0.85
+export const SAMPLED_ANALYSIS_MAX_PASSAGES = 1200
+export const SAMPLED_ANALYSIS_MAX_TEXT_CHARS = 120_000
+
+/** 按所选模型可用输入预算的 85% 估算单块硬上限，为不同 Provider 分词器差异留出安全余量。 */
+export function resolveAnalysisChunkBudget(inputTokens: number): number {
+  return Math.max(1, Math.floor(Math.max(1, inputTokens) * ANALYSIS_CHUNK_INPUT_RATIO))
+}
 
 /** 紧凑原文切片区间：连续完整原句压成一条 {from, to}，超长单句切片附带 {start, end}。 */
 export type AnalysisPassageRange = {
@@ -75,6 +83,8 @@ export type AnalysisInputPlan = {
   incomplete?: true
   coverage?: string
   chunks?: AnalysisChunkPlan[]
+  analysisMode?: AnalysisMode
+  sampledPassages?: { selected: number; total: number }
   skippedReferencesCount?: number
   summaryRequest?: AnalysisSummaryRequestState
   suggestedMaxAnnotations?: number
@@ -265,7 +275,7 @@ export function buildAnalysisChunkPrompt(
   })
 }
 
-/** O(1) 增量估算 + 章节/页自然边界切分；超长单句才降级二分，仍引用原始完整 passageId 与真实坐标。 */
+/** 按模型上下文动态规划单块上限；全文可装下时不拆块，超限时按章节/页均衡切块或按可选抽样模式单次完成。 */
 export function planAnalysisInput(
   snapshot: PdfAnalysisSnapshot,
   inputTokens: number,
@@ -273,11 +283,12 @@ export function planAnalysisInput(
   coverage?: string,
   suggestedMaxAnnotations?: number,
   taskID?: string,
+  analysisMode: AnalysisMode = 'chunked',
 ): AnalysisInputPlan {
+  const mode = normalizeAnalysisMode(analysisMode)
   const normalizedMaxAnnotations = normalizeAnnotationSuggestion(suggestedMaxAnnotations)
-  const resolvedCoverage = coverage ?? defaultCoverageNotice(snapshot)
-  const effectiveInputTokens = Math.max(1, Math.min(inputTokens, MAX_ANALYSIS_CHUNK_INPUT_TOKENS))
-  const softTargetTokens = Math.min(effectiveInputTokens, TARGET_ANALYSIS_CHUNK_INPUT_TOKENS)
+  let resolvedCoverage = coverage ?? defaultCoverageNotice(snapshot)
+  const effectiveInputTokens = resolveAnalysisChunkBudget(inputTokens)
 
   const emptyPrompt = buildPaperAnalysisPrompt({
     title: snapshot.metadata.title,
@@ -291,117 +302,212 @@ export function planAnalysisInput(
 
   const { indexes, skippedReferencesCount } = selectAnalyzablePassageIndexes(snapshot)
 
-  type PendingPiece = { passageIndex: number; start?: number; end?: number; text: string }
-  type PlannedSeed = { ranges: AnalysisPassageRange[]; pageStart: number; pageEnd: number; heading?: string }
-  const seeds: PlannedSeed[] = []
-  let currentRanges: AnalysisPassageRange[] = []
-  let currentPageStart = 1
-  let currentPageEnd = 1
-  let currentHeading: string | undefined
-  let lastPageIndex = -1
-  let used = fixedCost
-
-  const flushChunk = () => {
-    if (!currentRanges.length) return
-    seeds.push({
-      ranges: currentRanges,
-      pageStart: currentPageStart,
-      pageEnd: currentPageEnd,
-      ...(currentHeading ? { heading: currentHeading } : {}),
-    })
-    currentRanges = []
-    currentHeading = undefined
-    lastPageIndex = -1
-    used = fixedCost
-  }
-
-  for (const passageIndex of indexes) {
-    const passage = snapshot.passages[passageIndex]
-    const headingTitle = passageHeadingTitle(passage)
+  const rowCosts = new Array<number>(indexes.length)
+  let totalContentTokens = 0
+  let hasOversizedRow = false
+  for (let i = 0; i < indexes.length; i++) {
+    const passage = snapshot.passages[indexes[i]]
     const fastRowJson = JSON.stringify({
       id: passage.id,
       text: passage.text,
       pageIndex: passage.pageIndex,
       pageLabel: passage.pageLabel,
     })
-    const fastRowCost = Math.ceil(textTokenCost(fastRowJson)) + 2
-
-    if (fastRowCost <= maxSingleRowTokens) {
-      const naturalHeadingBreak = currentRanges.length > 0 && Boolean(headingTitle) && used >= softTargetTokens * 0.65
-      const naturalPageBreak = currentRanges.length > 0 && passage.pageIndex !== lastPageIndex && used >= softTargetTokens * 0.85
-      const hardCapBreak = currentRanges.length > 0 && used + fastRowCost > effectiveInputTokens
-      if (hardCapBreak || naturalHeadingBreak || naturalPageBreak) {
-        flushChunk()
-      }
-      const pageNum = passage.pageIndex + 1
-      if (!currentRanges.length) {
-        currentPageStart = pageNum
-        currentPageEnd = pageNum
-        if (headingTitle) currentHeading = headingTitle
-      } else {
-        currentPageStart = Math.min(currentPageStart, pageNum)
-        currentPageEnd = Math.max(currentPageEnd, pageNum)
-        if (!currentHeading && headingTitle) currentHeading = headingTitle
-      }
-      appendRange(currentRanges, passageIndex)
-      lastPageIndex = passage.pageIndex
-      used += fastRowCost
-      continue
-    }
-
-    // 罕见超长单句回退：仅对超出单块容量的单句做容量切片与精确复核，保持字符与原始 passageId 不丢。
-    const room = Math.max(1, maxSingleRowTokens - Math.ceil(textTokenCost(JSON.stringify({
-      id: passage.id,
-      text: '',
-      pageIndex: passage.pageIndex,
-      pageLabel: passage.pageLabel,
-    }))) - 8)
-    const pending: PendingPiece[] = capacitySlices(passage.text, room, textTokenCost).map(slice => ({
-      passageIndex,
-      start: slice.start === 0 && slice.end === passage.text.length ? undefined : slice.start,
-      end: slice.start === 0 && slice.end === passage.text.length ? undefined : slice.end,
-      text: slice.text,
-    }))
-    while (pending.length) {
-      const part = pending.shift()!
-      const partJson = JSON.stringify({
-        id: passage.id,
-        text: part.text,
-        pageIndex: passage.pageIndex,
-        pageLabel: passage.pageLabel,
-      })
-      const partRowCost = Math.ceil(textTokenCost(partJson)) + 2
-      if (fixedCost + partRowCost > effectiveInputTokens && [...part.text].length > 1) {
-        const units = [...part.text]
-        const middle = Math.ceil(units.length / 2)
-        const leftText = units.slice(0, middle).join('')
-        const rightText = units.slice(middle).join('')
-        const baseOffset = part.start ?? 0
-        pending.unshift(
-          { passageIndex, start: baseOffset, end: baseOffset + leftText.length, text: leftText },
-          { passageIndex, start: baseOffset + leftText.length, end: baseOffset + leftText.length + rightText.length, text: rightText },
-        )
-        continue
-      }
-      if (currentRanges.length && used + partRowCost > effectiveInputTokens) {
-        flushChunk()
-      }
-      const pageNum = passage.pageIndex + 1
-      if (!currentRanges.length) {
-        currentPageStart = pageNum
-        currentPageEnd = pageNum
-        if (headingTitle) currentHeading = headingTitle
-      } else {
-        currentPageStart = Math.min(currentPageStart, pageNum)
-        currentPageEnd = Math.max(currentPageEnd, pageNum)
-      }
-      appendRange(currentRanges, part.passageIndex, part.start, part.end)
-      lastPageIndex = passage.pageIndex
-      used += partRowCost
-    }
+    const cost = Math.ceil(textTokenCost(fastRowJson)) + 2
+    rowCosts[i] = cost
+    totalContentTokens += cost
+    if (cost > maxSingleRowTokens) hasOversizedRow = true
   }
 
-  flushChunk()
+  type PendingPiece = { passageIndex: number; start?: number; end?: number; text: string }
+  type PlannedSeed = { ranges: AnalysisPassageRange[]; pageStart: number; pageEnd: number; heading?: string }
+  const seeds: PlannedSeed[] = []
+  let sampledPassages: { selected: number; total: number } | undefined
+
+  const buildSingleSeedFromPositions = (positions: number[]): PlannedSeed | undefined => {
+    const ranges: AnalysisPassageRange[] = []
+    let pageStart = Infinity
+    let pageEnd = 0
+    let heading: string | undefined
+    for (const pos of positions) {
+      const passageIndex = indexes[pos]
+      const passage = snapshot.passages[passageIndex]
+      const pageNum = passage.pageIndex + 1
+      pageStart = Math.min(pageStart, pageNum)
+      pageEnd = Math.max(pageEnd, pageNum)
+      if (!heading) heading = passageHeadingTitle(passage)
+      appendRange(ranges, passageIndex)
+    }
+    if (!ranges.length) return undefined
+    return { ranges, pageStart, pageEnd, ...(heading ? { heading } : {}) }
+  }
+
+  if (mode === 'sampled') {
+    // 抽样截断模式：在跳过参考文献后，同时受 1,200 句 / 120,000 字符与所选模型 85% 单块预算约束，保证单次请求完成。
+    const contentTokenBudget = Math.max(1, effectiveInputTokens - fixedCost)
+    let count = Math.min(indexes.length, SAMPLED_ANALYSIS_MAX_PASSAGES)
+    let picked = sampleAnalysisIndexes(indexes.length, count)
+    const measurePicked = (positions: number[]) => {
+      let chars = 0
+      let tokens = 0
+      for (const pos of positions) {
+        chars += snapshot.passages[indexes[pos]].text.length
+        tokens += rowCosts[pos]
+      }
+      return { chars, tokens }
+    }
+    let stats = measurePicked(picked)
+    while (count > 1 && (stats.chars > SAMPLED_ANALYSIS_MAX_TEXT_CHARS || stats.tokens > contentTokenBudget)) {
+      const charRatio = stats.chars > SAMPLED_ANALYSIS_MAX_TEXT_CHARS ? SAMPLED_ANALYSIS_MAX_TEXT_CHARS / stats.chars : 1
+      const tokenRatio = stats.tokens > contentTokenBudget ? contentTokenBudget / stats.tokens : 1
+      count = Math.max(1, Math.min(count - 1, Math.floor(count * Math.min(charRatio, tokenRatio))))
+      picked = sampleAnalysisIndexes(indexes.length, count)
+      stats = measurePicked(picked)
+    }
+
+    if (picked.length === 1 && rowCosts[picked[0]] > maxSingleRowTokens) {
+      const passageIndex = indexes[picked[0]]
+      const passage = snapshot.passages[passageIndex]
+      const room = Math.max(1, maxSingleRowTokens - Math.ceil(textTokenCost(JSON.stringify({
+        id: passage.id,
+        text: '',
+        pageIndex: passage.pageIndex,
+        pageLabel: passage.pageLabel,
+      }))) - 8)
+      const firstSlice = capacitySlices(passage.text, room, textTokenCost)[0]
+      const sliceEnd = firstSlice ? Math.min(firstSlice.end, SAMPLED_ANALYSIS_MAX_TEXT_CHARS) : Math.min(passage.text.length, SAMPLED_ANALYSIS_MAX_TEXT_CHARS)
+      const pageNum = passage.pageIndex + 1
+      const heading = passageHeadingTitle(passage)
+      seeds.push({
+        ranges: [{ from: passageIndex, to: passageIndex, start: 0, end: sliceEnd }],
+        pageStart: pageNum,
+        pageEnd: pageNum,
+        ...(heading ? { heading } : {}),
+      })
+    } else {
+      const seed = buildSingleSeedFromPositions(picked)
+      if (seed) seeds.push(seed)
+    }
+
+    if (picked.length < indexes.length) {
+      sampledPassages = { selected: picked.length, total: indexes.length }
+      resolvedCoverage = `${resolvedCoverage} Selected ${picked.length}/${indexes.length} analyzable passages evenly under sampling truncation mode; conclusions apply only to these passages.`
+    }
+  } else if (!hasOversizedRow && fixedCost + totalContentTokens <= effectiveInputTokens) {
+    // 整篇正文可在所选模型单块预算内一次装下：直接单次请求完成，不触发多余分块与 Reduce。
+    const seed = buildSingleSeedFromPositions(Array.from({ length: indexes.length }, (_, i) => i))
+    if (seed) seeds.push(seed)
+  } else {
+    const perChunkContentBudget = Math.max(1, effectiveInputTokens - fixedCost)
+    const estimatedChunkCount = Math.max(2, Math.ceil(totalContentTokens / perChunkContentBudget))
+    const balancedTarget = fixedCost + Math.ceil((totalContentTokens / estimatedChunkCount) * 1.05)
+    const softTargetTokens = Math.min(Math.floor(effectiveInputTokens * 0.92), balancedTarget)
+
+    let currentRanges: AnalysisPassageRange[] = []
+    let currentPageStart = 1
+    let currentPageEnd = 1
+    let currentHeading: string | undefined
+    let lastPageIndex = -1
+    let used = fixedCost
+
+    const flushChunk = () => {
+      if (!currentRanges.length) return
+      seeds.push({
+        ranges: currentRanges,
+        pageStart: currentPageStart,
+        pageEnd: currentPageEnd,
+        ...(currentHeading ? { heading: currentHeading } : {}),
+      })
+      currentRanges = []
+      currentHeading = undefined
+      lastPageIndex = -1
+      used = fixedCost
+    }
+
+    for (let idx = 0; idx < indexes.length; idx++) {
+      const passageIndex = indexes[idx]
+      const passage = snapshot.passages[passageIndex]
+      const headingTitle = passageHeadingTitle(passage)
+      const fastRowCost = rowCosts[idx]
+
+      if (fastRowCost <= maxSingleRowTokens) {
+        const naturalHeadingBreak = currentRanges.length > 0 && Boolean(headingTitle) && used >= softTargetTokens * 0.72
+        const naturalPageBreak = currentRanges.length > 0 && passage.pageIndex !== lastPageIndex && used >= softTargetTokens * 0.88
+        const hardCapBreak = currentRanges.length > 0 && used + fastRowCost > effectiveInputTokens
+        if (hardCapBreak || naturalHeadingBreak || naturalPageBreak) {
+          flushChunk()
+        }
+        const pageNum = passage.pageIndex + 1
+        if (!currentRanges.length) {
+          currentPageStart = pageNum
+          currentPageEnd = pageNum
+          if (headingTitle) currentHeading = headingTitle
+        } else {
+          currentPageStart = Math.min(currentPageStart, pageNum)
+          currentPageEnd = Math.max(currentPageEnd, pageNum)
+          if (!currentHeading && headingTitle) currentHeading = headingTitle
+        }
+        appendRange(currentRanges, passageIndex)
+        lastPageIndex = passage.pageIndex
+        used += fastRowCost
+        continue
+      }
+
+      // 罕见超长单句回退：仅对超出单块容量的单句做容量切片与精确复核，保持字符与原始 passageId 不丢。
+      const room = Math.max(1, maxSingleRowTokens - Math.ceil(textTokenCost(JSON.stringify({
+        id: passage.id,
+        text: '',
+        pageIndex: passage.pageIndex,
+        pageLabel: passage.pageLabel,
+      }))) - 8)
+      const pending: PendingPiece[] = capacitySlices(passage.text, room, textTokenCost).map(slice => ({
+        passageIndex,
+        start: slice.start === 0 && slice.end === passage.text.length ? undefined : slice.start,
+        end: slice.start === 0 && slice.end === passage.text.length ? undefined : slice.end,
+        text: slice.text,
+      }))
+      while (pending.length) {
+        const part = pending.shift()!
+        const partJson = JSON.stringify({
+          id: passage.id,
+          text: part.text,
+          pageIndex: passage.pageIndex,
+          pageLabel: passage.pageLabel,
+        })
+        const partRowCost = Math.ceil(textTokenCost(partJson)) + 2
+        if (fixedCost + partRowCost > effectiveInputTokens && [...part.text].length > 1) {
+          const units = [...part.text]
+          const middle = Math.ceil(units.length / 2)
+          const leftText = units.slice(0, middle).join('')
+          const rightText = units.slice(middle).join('')
+          const baseOffset = part.start ?? 0
+          pending.unshift(
+            { passageIndex, start: baseOffset, end: baseOffset + leftText.length, text: leftText },
+            { passageIndex, start: baseOffset + leftText.length, end: baseOffset + leftText.length + rightText.length, text: rightText },
+          )
+          continue
+        }
+        if (currentRanges.length && used + partRowCost > effectiveInputTokens) {
+          flushChunk()
+        }
+        const pageNum = passage.pageIndex + 1
+        if (!currentRanges.length) {
+          currentPageStart = pageNum
+          currentPageEnd = pageNum
+          if (headingTitle) currentHeading = headingTitle
+        } else {
+          currentPageStart = Math.min(currentPageStart, pageNum)
+          currentPageEnd = Math.max(currentPageEnd, pageNum)
+        }
+        appendRange(currentRanges, part.passageIndex, part.start, part.end)
+        lastPageIndex = passage.pageIndex
+        used += partRowCost
+      }
+    }
+
+    flushChunk()
+  }
+
   if (!seeds.length) {
     const fallbackPage = (snapshot.passages[0]?.pageIndex ?? 0) + 1
     seeds.push({ ranges: [], pageStart: fallbackPage, pageEnd: fallbackPage })
@@ -428,6 +534,8 @@ export function planAnalysisInput(
     level: 0,
     coverage: resolvedCoverage,
     chunks,
+    analysisMode: mode,
+    ...(sampledPassages ? { sampledPassages } : {}),
     ...(skippedReferencesCount > 0 ? { skippedReferencesCount } : {}),
     ...(normalizedMaxAnnotations !== undefined ? { suggestedMaxAnnotations: normalizedMaxAnnotations } : {}),
   }

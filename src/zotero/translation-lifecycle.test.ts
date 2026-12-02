@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 攻玉模拟线协议贯穿真实可靠客户端、简阅任务和状态；不调用外部模型。 */
 import { afterEach, expect, it, vi } from 'vitest'
 import { SimpleReadingJobs, readingTransport } from './simple-reading-jobs'
@@ -13,7 +14,7 @@ const identity = { source: { itemID: 1, libraryID: 1, itemKey: 'K', title: 'Fixt
 const languages = { sourceLanguage: 'en' as const, targetLanguage: 'zh-CN' as const }
 function fixture(fetchImpl: typeof fetch) {
   const files = new Map<string, string>(), prefs = new Map<string, unknown>([
-    ['extensions.jadenseInZotero.baseUrl', 'http://127.0.0.1:34567'], ['extensions.jadenseInZotero.token', 'synthetic'],
+    ['extensions.jadenseInZotero.baseUrl', 'http://127.0.0.1:34567'], ['extensions.jadenseInZotero.token', browserAccount('synthetic', 'http://127.0.0.1:34567')],
     ['extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: false, models: { translation: { route: 'jadense', selection: { kind: 'default' } } } })],
   ])
   vi.stubGlobal('PathUtils', { profileDir: '/fixture', join: (...parts: string[]) => parts.join('/'), filename: (p: string) => p.split('/').at(-1) })

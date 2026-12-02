@@ -8,6 +8,7 @@ import { JadenseApiClient, type JadenseChatModelCatalog } from '@/jadense/api'
 import { chatRuntime, type SelectionQuote } from './chat-runtime'
 import { mountChatComposer } from './chat-composer-ui'
 import { bindChatEvidenceToggle } from './chat-evidence-settings'
+import { bindChatQuickCommands } from './chat-quick-commands-ui'
 import { renderMessage, nearLatest, followMessageUpdate, updateLatestButton } from './chat-message-ui'
 import { createJdxSelect } from './ui/select'
 import { element } from './ui/controls'
@@ -247,6 +248,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     if (follow) messageList.scrollTop = messageList.scrollHeight
     updateLatestButton(elements)
   }; watch(dock, fitDock)
+  cleanups.push(bindChatQuickCommands(dock, host, { surface: 'reader', input, onLayoutChange: fitDock }))
   void collectSourceForItem(host, itemID, { includeText: false }).then(value => {
     if (disposed) return
     source = value

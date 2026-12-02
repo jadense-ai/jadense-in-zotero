@@ -148,7 +148,7 @@ export function createConnectionPanelController(
     const { zotero, profile, points, profileError, pointsError, accountBusy, updatedAt } = snapshot
     const view = resolveConnectionViewState(zotero, { invalidToken: snapshot.invalidToken })
     const connection = zotero ? readConnection(zotero) : { baseUrl: "https://jadense.cn", token: "", defaultFolderId: "" }
-    const isActiveConnected = view.state === "connected" || view.state === "legacy"
+    const isActiveConnected = view.state === "connected"
 
     card.dataset.connectionState = view.state
     if (authorizeBtn && zotero) {
@@ -196,7 +196,7 @@ export function createConnectionPanelController(
         disconnected: { tone: "idle", label: uiText("未连接", "Not connected") },
         pending: { tone: "pending", label: uiText("等待确认", "Waiting") },
         connected: { tone: "connected", label: uiText("已连接", "Connected") },
-        legacy: { tone: "warning", label: uiText("旧版令牌", "Legacy token") },
+        legacy: { tone: "warning", label: uiText("需要账号授权", "Authorization required") },
         locked: { tone: "warning", label: uiText("密码库已锁定", "Vault locked") },
         invalid: { tone: "error", label: uiText("授权已失效", "Expired") },
       }
@@ -207,9 +207,7 @@ export function createConnectionPanelController(
 
     if (metaEl) {
       if (isActiveConnected) {
-        const authMethod = view.state === "legacy"
-          ? uiText("旧版手动令牌", "Legacy manual token")
-          : uiText("浏览器安全授权", "Browser sign-in")
+        const authMethod = uiText("浏览器安全授权", "Browser sign-in")
         const relative = updatedAt ? formatRelativeTime(updatedAt, getUiLocale()) : ""
         const freshness = accountBusy
           ? uiText("正在刷新…", "Refreshing…")
@@ -288,8 +286,8 @@ export function createConnectionPanelController(
         callout.hidden = false
         callout.dataset.tone = "warning"
         calloutText.textContent = uiText(
-          "当前正在使用旧版手动令牌。建议点击上方「改用账号授权」升级为浏览器安全授权，由本机密码管理器安全保存并支持远程管理设备。",
-          "Connected with a legacy manual token. Switch to account authorization above to store credentials in Zotero's password manager and manage devices remotely.",
+          "旧版连接需要重新授权。点击「改用账号授权」，在浏览器中确认后即可连接这台设备。",
+          "This connection needs authorization. Select Switch to account authorization and confirm in your browser to connect this device.",
         )
         calloutRetry.hidden = true
       } else {

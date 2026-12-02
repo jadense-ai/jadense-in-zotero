@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 import { saveFeatureModelSelection } from './ai-settings'
 /** 新版真实调度契约：OCR 边界用有序块夹具，网络用可控流；不安装模型。 */
 import { describe, expect, it, vi } from 'vitest'
@@ -41,7 +42,7 @@ function fixture(texts = ['First sentence.', 'Second sentence.']) {
   mock.read.mockReset(); mock.ensure.mockReset(); mock.ensure.mockResolvedValue(undefined)
   const source = { itemID: 1, itemKey: 'PDF1', libraryID: 1, title: 'Synthetic paper', modificationTime: 1 }
   const document = projectOCR({ pages: texts.map((text, i) => ({ pageIndex: i, blocks: [{ text, locations: [{ pageIndex: i, rects: [[0, 0, 100, 100]] }] }] })) }, source)
-  const prefs = new Map<string, unknown>([['extensions.jadenseInZotero.token', 'synthetic-test-only'], ['extensions.jadenseInZotero.documentOCR', true]])
+  const prefs = new Map<string, unknown>([['extensions.jadenseInZotero.token', browserAccount('synthetic-test-only')], ['extensions.jadenseInZotero.documentOCR', true]])
   const host = { Items: { get: () => ({ id: 1, key: 'PDF1', libraryID: 1, isPDFAttachment: () => true, attachmentModificationTime: 1 }) }, Prefs: { get: (key: string) => prefs.get(key), set: (key: string, value: unknown) => prefs.set(key, value) } } as unknown as ZoteroLike
   mock.read.mockResolvedValue(document)
   return { host, prefs, document }
@@ -409,7 +410,7 @@ it('resumes saved Markdown without OCR when models are removed', async () => {
 
 it('pauses when the active credential changes and retains a visible reason', async () => {
   const { host, prefs } = fixture(['Text '.repeat(4000)])
-  const fetch = vi.fn(async () => { prefs.set('extensions.jadenseInZotero.token', 'changed-test-token'); return reply('译文') })
+  const fetch = vi.fn(async () => { prefs.set('extensions.jadenseInZotero.token', browserAccount('changed-test-token')); return reply('译文') })
   const jobs = new DocumentJobs(host, fetch, durableStore().create())
   const task = await jobs.start('translation', 1); await jobs.idle()
   expect(task.status).toBe('paused'); expect(task.issue?.code).toBe('CONFIG_CHANGED'); expect(fetch).toHaveBeenCalledOnce()

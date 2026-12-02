@@ -85,7 +85,10 @@ describe("account connection presentation helpers", () => {
     expect(resolveConnectionViewState(createHost()).state).toBe("disconnected")
     expect(resolveConnectionViewState(createHost({ pending: true })).state).toBe("pending")
     expect(resolveConnectionViewState(createHost({ token: "legacy-token" })).state).toBe("legacy")
-    expect(resolveConnectionViewState(createHost({ token: "legacy-token" }), { invalidToken: "legacy-token" }).state).toBe("invalid")
+    expect(resolveConnectionViewState(createHost({ token: "legacy-token" }))).toMatchObject({ state: "legacy", available: false })
+    expect(resolveConnectionViewState(createHost({
+      browserLogin: { pointer: "jadense-login:v1:browser:ok", baseUrl: "https://jadense.cn", token: "browser-token" },
+    }), { invalidToken: "browser-token" }).state).toBe("invalid")
     expect(resolveConnectionViewState(createHost({ lockedPointer: "jadense-login:v1:browser:abc" })).state).toBe("locked")
     expect(resolveConnectionViewState(createHost({
       browserLogin: { pointer: "jadense-login:v1:browser:ok", baseUrl: "https://jadense.cn", token: "browser-token" },
@@ -235,7 +238,7 @@ describe("Manager connection panel controller", () => {
       expect(panel.querySelector<HTMLButtonElement>("#jadense-manager-disconnect")?.disabled).toBe(false)
       expect(panel.querySelector<HTMLElement>("#jadense-conn-callout")?.hidden).toBe(true)
 
-      // 3. Legacy token: prompts gentle upgrade to browser authorization
+      // 旧配置只能发起浏览器授权，不能显示已登录的账号资料或刷新业务 API。
       controller.render({
         zotero: createHost({ token: "old-token" }),
         invalidToken: null,
@@ -250,6 +253,8 @@ describe("Manager connection panel controller", () => {
         includePdfDefault: false,
       })
       expect(panel.querySelector("#jadense-conn-card")?.getAttribute("data-connection-state")).toBe("legacy")
+      expect(panel.querySelector<HTMLElement>("#jadense-conn-snapshot")?.hidden).toBe(true)
+      expect(panel.querySelector<HTMLElement>("#jadense-conn-refresh")?.hidden).toBe(true)
       expect(panel.querySelector<HTMLElement>("#jadense-conn-callout")?.hidden).toBe(false)
       expect(panel.querySelector("#jadense-conn-callout")?.getAttribute("data-tone")).toBe("warning")
       expect(panel.querySelector<HTMLButtonElement>("#jadense-manager-authorize")?.classList.contains("jdx-manager-primary")).toBe(true)

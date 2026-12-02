@@ -312,3 +312,530 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
 .jdx-chat-message-image > button[aria-expanded="true"] { cursor: zoom-out; }
 .jdx-chat-message-image > button[aria-expanded="true"] img { max-height: none; }
 .jdx-chat-message-image > span { font-size: calc(12px * var(--jdx-font-scale,1)); overflow-wrap: anywhere; opacity: .75; }
+
+/* 快捷指令栏：位于输入卡片上方，整组控件保持统一的 --jdx-surface 表面背景。
+   收起且存在指令时展示单行可滚轮横向滚动的标题胶囊条，展开后在同卡片内切换完整视图与管理/编辑。 */
+.jdx-chat-quick-commands {
+  min-width: 0;
+  margin-bottom: 6px;
+  border: 1px solid var(--jdx-line);
+  border-radius: 12px;
+  background: var(--jdx-surface);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.jdx-chat-quick-commands[data-expanded="false"][data-has-strip="false"] {
+  border-radius: 12px;
+}
+.jdx-quick-commands-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+  background: var(--jdx-surface);
+}
+.jdx-chat-quick-commands[data-expanded="true"] .jdx-quick-commands-header {
+  justify-content: space-between;
+  gap: 4px 8px;
+  border-bottom: 1px solid var(--jdx-line);
+}
+.jdx-quick-commands-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jdx-text);
+  font: inherit;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.jdx-quick-commands-toggle:hover {
+  background: var(--jdx-press-bg);
+  color: var(--jdx-text);
+}
+.jdx-quick-commands-toggle-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jdx-quick-commands-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  padding: 0 3px;
+  color: var(--jdx-muted);
+  font-size: calc(11px * var(--jdx-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.jdx-quick-commands-count[hidden] { display: none; }
+.jdx-quick-commands-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--jdx-line);
+}
+.jdx-quick-commands-divider[hidden] { display: none; }
+.jdx-quick-commands-strip {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.jdx-quick-commands-strip::-webkit-scrollbar { display: none; }
+.jdx-quick-commands-strip[hidden] { display: none; }
+.jdx-quick-commands-strip .jdx-quick-command-chip {
+  flex: none;
+  max-width: 220px;
+  min-height: 26px;
+  padding: 3px 10px;
+}
+.jdx-quick-commands-icon,
+.jdx-quick-commands-chevron {
+  flex: none;
+  display: block;
+}
+.jdx-quick-commands-chevron {
+  color: var(--jdx-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.14s ease;
+}
+.jdx-quick-commands-toggle[aria-expanded="true"] .jdx-quick-commands-chevron {
+  transform: none;
+}
+.jdx-quick-commands-header-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.jdx-quick-commands-header-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jdx-muted);
+  font: inherit;
+  font-size: calc(11px * var(--jdx-font-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.jdx-quick-commands-header-btn:hover:not(:disabled) {
+  background: var(--jdx-press-bg);
+  color: var(--jdx-text);
+}
+.jdx-quick-commands-header-btn[aria-pressed="true"],
+.jdx-quick-commands-header-btn[aria-expanded="true"] {
+  border-color: var(--jdx-green);
+  background: var(--jdx-active-bg);
+  color: var(--jdx-active-text);
+}
+.jdx-quick-commands-header-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.jdx-quick-commands-panel {
+  background: var(--jdx-surface);
+}
+.jdx-quick-commands-panel[hidden] { display: none; }
+.jdx-quick-commands-status {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--jdx-line);
+  background: var(--jdx-surface);
+  color: var(--jdx-muted);
+  font-size: calc(11px * var(--jdx-font-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.jdx-chat-quick-commands[data-expanded="false"] .jdx-quick-commands-status {
+  border-top: 1px solid var(--jdx-line);
+  border-bottom: 0;
+}
+.jdx-quick-commands-status:empty { display: none; }
+.jdx-quick-commands-status[data-kind="error"] { color: var(--jdx-red); }
+.jdx-quick-commands-status[data-kind="success"] { color: var(--jdx-green-deep); }
+
+/* 独立新建/编辑模态弹窗：与主确认框风格一致，整卡采用统一 --jdx-surface 背景。 */
+.jdx-quick-command-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 10010;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  color: var(--jdx-text);
+  font: calc(13px * var(--jdx-font-scale, 1))/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.jdx-quick-command-dialog * { box-sizing: border-box; }
+.jdx-quick-command-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(17 21 16 / 0.32);
+  backdrop-filter: blur(2px);
+}
+.jdx-quick-command-dialog-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  margin: 0;
+  border: 1px solid var(--jdx-line);
+  border-radius: 12px;
+  background: var(--jdx-surface);
+  color: var(--jdx-text);
+  box-shadow: var(--jdx-popup-shadow, 0 8px 28px rgb(0 0 0 / 0.16));
+  overflow: hidden;
+}
+.jdx-quick-command-dialog-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--jdx-line);
+  background: var(--jdx-surface);
+}
+.jdx-quick-command-dialog-title {
+  margin: 0;
+  color: var(--jdx-text);
+  font-size: calc(15px * var(--jdx-font-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+}
+.jdx-quick-command-dialog-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jdx-muted);
+  cursor: pointer;
+}
+.jdx-quick-command-dialog-close:hover {
+  background: var(--jdx-press-bg);
+  color: var(--jdx-text);
+}
+.jdx-quick-command-dialog-body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--jdx-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--jdx-line-strong) transparent;
+}
+.jdx-quick-command-dialog-status {
+  color: var(--jdx-muted);
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.jdx-quick-command-dialog-status:empty { display: none; }
+.jdx-quick-command-dialog-status[data-kind="error"] { color: var(--jdx-red); }
+.jdx-quick-command-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.jdx-quick-command-field label {
+  color: var(--jdx-muted);
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  font-weight: 500;
+}
+.jdx-quick-command-dialog .jdx-quick-command-field :is(input, textarea) {
+  appearance: none !important;
+  box-sizing: border-box !important;
+  width: 100%;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 7px 10px;
+  border: 1px solid var(--jdx-line-strong) !important;
+  border-radius: 6px;
+  background: var(--jdx-surface) !important;
+  color: var(--jdx-text) !important;
+  -webkit-text-fill-color: var(--jdx-text);
+  caret-color: var(--jdx-text);
+  font: inherit;
+  font-size: calc(13px * var(--jdx-font-scale, 1));
+  line-height: 1.55;
+}
+.jdx-quick-command-dialog .jdx-quick-command-field input { min-height: 34px; }
+.jdx-quick-command-dialog .jdx-quick-command-field textarea {
+  min-height: 112px;
+  max-height: 240px;
+  resize: vertical;
+  overflow-y: auto;
+}
+.jdx-quick-command-dialog .jdx-quick-command-field :is(input, textarea)::placeholder {
+  color: var(--jdx-placeholder) !important;
+  -webkit-text-fill-color: var(--jdx-placeholder);
+  opacity: 1;
+}
+.jdx-quick-command-dialog .jdx-quick-command-field :is(input, textarea):focus {
+  border-color: var(--jdx-green) !important;
+  outline: 2px solid rgb(22 207 140 / 0.18);
+  outline-offset: 0;
+}
+.jdx-quick-command-dialog-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--jdx-line);
+  background: var(--jdx-surface);
+}
+.jdx-quick-command-dialog :is(button):focus-visible {
+  outline: 2px solid var(--jdx-green);
+  outline-offset: 2px;
+}
+.jdx-quick-command-save,
+.jdx-quick-command-cancel,
+.jdx-quick-commands-empty-btn,
+.jdx-quick-command-confirm-cancel,
+.jdx-quick-command-confirm-danger {
+  appearance: none;
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid var(--jdx-line-strong);
+  border-radius: 6px;
+  background: var(--jdx-surface);
+  color: var(--jdx-text);
+  font: inherit;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  cursor: pointer;
+}
+.jdx-quick-command-save {
+  border-color: var(--jdx-green);
+  background: var(--jdx-green);
+  color: #07351f;
+  font-weight: 600;
+}
+.jdx-quick-command-save:hover { filter: brightness(0.96); }
+.jdx-quick-command-cancel:hover,
+.jdx-quick-commands-empty-btn:hover,
+.jdx-quick-command-confirm-cancel:hover {
+  background: var(--jdx-press-bg);
+}
+.jdx-quick-command-confirm-danger {
+  border-color: rgb(180 35 24 / 0.35);
+  color: var(--jdx-red);
+}
+.jdx-quick-command-confirm-danger:hover {
+  background: rgb(180 35 24 / 0.08);
+}
+
+.jdx-quick-commands-body {
+  max-height: 144px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--jdx-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--jdx-line-strong) transparent;
+}
+.jdx-quick-commands-body:empty { display: none; }
+.jdx-quick-command-chip {
+  appearance: none;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--jdx-line);
+  border-radius: 999px;
+  background: var(--jdx-surface);
+  color: var(--jdx-text);
+  font: inherit;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.jdx-quick-command-chip:hover {
+  border-color: var(--jdx-green);
+  background: var(--jdx-active-bg);
+  color: var(--jdx-active-text);
+}
+
+.jdx-quick-commands-rows {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+}
+.jdx-quick-command-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+.jdx-quick-command-row:hover { background: var(--jdx-subtle); }
+.jdx-quick-command-row[data-editing="true"] {
+  border-color: var(--jdx-green);
+  background: var(--jdx-active-bg);
+}
+.jdx-quick-command-row-use {
+  appearance: none;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--jdx-text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.jdx-quick-command-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  font-weight: 600;
+}
+.jdx-quick-command-row-preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--jdx-muted);
+  font-size: calc(11px * var(--jdx-font-scale, 1));
+}
+.jdx-quick-command-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.jdx-quick-command-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--jdx-muted);
+  cursor: pointer;
+}
+.jdx-quick-command-icon-btn:hover {
+  background: var(--jdx-press-bg);
+  color: var(--jdx-text);
+}
+.jdx-quick-command-delete-btn:hover {
+  background: rgb(180 35 24 / 0.1);
+  color: var(--jdx-red);
+}
+.jdx-quick-command-row-confirm {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-color: rgb(180 35 24 / 0.28);
+  background: rgb(180 35 24 / 0.04);
+  padding: 6px 8px;
+}
+.jdx-quick-command-confirm-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--jdx-text);
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+}
+.jdx-quick-command-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.jdx-quick-commands-empty {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--jdx-surface);
+}
+.jdx-quick-commands-empty-note {
+  margin: 0;
+  color: var(--jdx-muted);
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.5;
+}
+.jdx-quick-commands-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jdx-chat-quick-commands :is(button):focus-visible {
+  outline: 2px solid var(--jdx-green);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jdx-quick-commands-toggle,
+  .jdx-quick-commands-chevron,
+  .jdx-quick-command-chip {
+    transition: none;
+  }
+}
+@media (max-height: 740px) {
+  .jdx-quick-commands-body { max-height: 112px; }
+  .jdx-quick-command-dialog .jdx-quick-command-field textarea { min-height: 84px; }
+}
+@container reader-chat (max-width: 380px) {
+  .jdx-quick-commands-header { padding: 4px 6px; gap: 4px; }
+  .jdx-quick-commands-strip .jdx-quick-command-chip { max-width: 160px; }
+  .jdx-quick-commands-header-btn { width: 26px; padding: 0; justify-content: center; }
+  .jdx-quick-commands-header-btn span { display: none; }
+  .jdx-quick-commands-body { max-height: 116px; }
+  .jdx-quick-command-row-confirm { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,7 +1,8 @@
 /** 工作台和侧栏的同一输入区模板；只解析静态自有 XHTML，不插入用户内容。 */
 import { CHAT_FILE_ACCEPT } from '@/chat/file-input'
 import { getUiLocale } from './ui-preferences'
-export const CHAT_COMPOSER_MARKUP = `<div class="jdx-chat-status-panel"><div id="jadense-chat-status" class="jdx-manager-inline-status" role="status"></div></div>
+export const CHAT_COMPOSER_MARKUP = `<div class="jdx-chat-quick-commands" data-chat-quick-commands="true"></div>
+                  <div class="jdx-chat-status-panel"><div id="jadense-chat-status" class="jdx-manager-inline-status" role="status"></div></div>
                   <form id="jadense-chat-form" class="jdx-chat-composer">
                     <div class="jdx-chat-compose-field">
                       <div id="jadense-chat-image-preview" class="jdx-chat-image-preview" aria-label="待发送附件" data-ui-en-aria-label="Attachment ready to send" hidden="hidden"></div>

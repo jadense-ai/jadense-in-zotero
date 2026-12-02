@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 前沿雷达回归：输入/日期、执行中断、缓存/历史恢复、自动收费去重和真实原生导入边界。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultProfile, due, normalizeProfile, point, range } from './model'
@@ -36,7 +37,7 @@ function storeFixture(raw?: string) {
   return {store,io,disk:()=>disk}
 }
 function fixture(raw?: string) {
-  const prefs=new Map<string,unknown>([['extensions.jadenseInZotero.jadenseMode',true],['extensions.jadenseInZotero.token','fixture-token'],['extensions.jadenseInZotero.baseUrl','https://fixture.invalid']])
+  const prefs=new Map<string,unknown>([['extensions.jadenseInZotero.jadenseMode',true],['extensions.jadenseInZotero.token',browserAccount('fixture-token')],['extensions.jadenseInZotero.baseUrl','https://fixture.invalid']])
   const host={Prefs:{get:(key:string)=>prefs.get(key),set:(key:string,value:unknown)=>prefs.set(key,value),clear:(key:string)=>prefs.delete(key)}} as ZoteroLike
   const f=storeFixture(raw),session:Session={account:'owner',judge:vi.fn(async()=>({accepted:true})),translate:vi.fn(async()=> 'machine learning'),review:vi.fn(async()=> ({text:'基于标题与摘要：测试预评'}))}
   const search=vi.fn(async(input:Parameters<import('./runtime').Dependencies['search']>[0])=>{await input.onPage(demoPapers.slice(0,2),2)})
@@ -79,7 +80,7 @@ describe('run lifecycle',()=>{
   it('all-keyword mode keeps failed translations instead of broadening the run',async()=>{const f=await configured();f.store.state.profile.searchMode='all';vi.mocked(f.session.translate).mockRejectedValue(new Error('unavailable'));await f.runtime.start();expect(f.store.state.runs[0].keywords).toEqual(['研究','retrieval']);expect(f.search).toHaveBeenCalledWith(expect.objectContaining({searchMode:'all',keywords:['研究','retrieval']}));expect(f.store.state.runs[0].warnings[0]).toContain('保留原关键词')})
   it('invalid Jev result is incomplete instead of rejected',async()=>{const f=await configured();vi.mocked(f.session.judge).mockRejectedValue(new Error('invalid'));await f.runtime.start();expect(f.store.state.runs[0].candidates.every(row=>row.decision==='failed')).toBe(true)})
   it('disabling mode stops dispatch after the in-flight call',async()=>{const f=await configured();vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);return {accepted:true}});await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(1);expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].status).toBe('stopped')})
-  it('changing accounts stops dispatch and does not review under new identity',async()=>{const f=await configured();vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.token','new-account');return {accepted:true}});await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].status).toBe('stopped')})
+  it('changing accounts stops dispatch and does not review under new identity',async()=>{const f=await configured();vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.token',browserAccount('new-account'));return {accepted:true}});await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].status).toBe('stopped')})
   it('does not start while mode is off',async()=>{const f=await configured();f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);await expect(f.runtime.start()).rejects.toThrow();expect(f.search).not.toHaveBeenCalled()})
   it('keeps a run snapshot when interests change while searching',async()=>{const f=await configured();f.search.mockImplementation(async input=>{f.store.state.profile.keywords=['changed'];await input.onPage(demoPapers.slice(0,1),1)});await f.runtime.start();expect(f.store.state.runs[0].profile.keywords).toEqual(['研究','retrieval'])})
   it('persists one daily attempt even when retrieval fails',async()=>{const f=await configured();f.store.state.profile.automatic=true;f.search.mockRejectedValue(new Error('offline'));await f.runtime.tick();await f.runtime.tick();expect(f.search).toHaveBeenCalledTimes(1)})

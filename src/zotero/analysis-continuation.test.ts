@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 真实运行时/runner/磁盘格式的故障注入；模型、PDF 和 Zotero 原生写入使用合成边界。 */
 import { afterEach, expect, it, vi } from 'vitest'
 // 本文件只注入执行/磁盘故障；目录冷启动和断网由容量接缝测试覆盖，不访问公网元数据。
@@ -35,7 +36,7 @@ it('does not advance an empty batch or reset the repair limit when no readable c
   expect(svc.saveAnnotations).not.toHaveBeenCalled()
 })
 function fixture() {
-  const prefs = new Map<string, unknown>([[AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false], ['extensions.jadenseInZotero.token', 'synthetic'],
+  const prefs = new Map<string, unknown>([[AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false], ['extensions.jadenseInZotero.token', browserAccount('synthetic')],
     ['extensions.jadenseInZotero.paperAnalysisModel', JSON.stringify({ route: 'jadense', selection: { kind: 'model', modelId: 'fixture' } })]])
   const host = { Prefs: { get: (key: string) => prefs.get(key), set: (key: string, value: unknown) => { prefs.set(key, value) } } }
   const files = new Map<string, string>()

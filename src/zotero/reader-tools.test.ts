@@ -209,6 +209,16 @@ describe("Zotero PDF analysis snapshot", () => {
     expect(snapshot.coverage.warnings).toEqual([])
   })
 
+  it("evenly samples up to 80 pages including the last page when sampled mode is selected", async () => {
+    const fixture = host(Array.from({ length: 96 }, (_, index) => page(`This is a supported sentence from physical page ${index + 1}.`)))
+    const snapshot = await readPdfForAnalysis(fixture.zotero, 11, { mode: "sampled" })
+    expect(fixture.pdf.getPageData).toHaveBeenCalledTimes(80)
+    expect(snapshot.passages[0].pageIndex).toBe(0)
+    expect(snapshot.passages.at(-1)!.pageIndex).toBe(95)
+    expect(snapshot.coverage).toMatchObject({ pagesRead: 80, totalPages: 96, limited: true })
+    expect(snapshot.coverage.warnings.some(warning => warning.includes("80/96"))).toBe(true)
+  })
+
   it("stops promptly while native extraction is pending", async () => {
     const fixture = host()
     const controller = new AbortController()

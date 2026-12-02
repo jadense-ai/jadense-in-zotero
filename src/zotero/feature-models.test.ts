@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 功能模型偏好回归：自动跟随、逐功能配置、旧配置迁移与图片追问。 */
 import { describe, expect, it } from "vitest"
 import { createLocalChatSession } from "@/chat/local-chat-store"
@@ -7,11 +8,11 @@ import {
   readAutoFollowChatModel, readFeatureModelSelection, saveAutoFollowChatModel, saveFeatureModelSelection, saveByokModel, saveByokProvider, selectByokModel, deleteByokModel,
 } from "./ai-settings"
 import { activeAiState, createReaderFigureChatSession } from "./manager-page"
-import { saveConnection, type ZoteroLike } from "./runtime"
+import { initializeAccountConnection, type ZoteroLike } from "./runtime"
 
 function fixture(initial: Record<string, unknown> = {}) {
   const values = new Map<string, unknown>(Object.entries({
-    "extensions.jadenseInZotero.token": "synthetic-token",
+    "extensions.jadenseInZotero.token": browserAccount("synthetic-token"),
     "extensions.jadenseInZotero.byokConfig": JSON.stringify({
       version: 2, activeProviderId: "one", activeModelId: "one-model",
       providers: ["one", "two"].map(id => ({ id, name: id, protocol: "openai-chat-completions", baseUrl: `https://${id}.test/v1`, apiKey: `${id}-key` })),
@@ -53,7 +54,8 @@ describe("feature model configuration modes", () => {
     expect(featureModelState(zotero, feature)).toMatchObject({ ready: false, selection: { route: "jadense" } })
     expect(values.has(FEATURE_MODEL_PREF_KEYS[feature])).toBe(false)
 
-    saveConnection(zotero, { token: "synthetic-token" })
+    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+    initializeAccountConnection(zotero)
     expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "jadense", selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } })
     expect(featureModelState(zotero, feature).ready).toBe(true)
   })
@@ -72,7 +74,8 @@ describe("feature model configuration modes", () => {
 
   it("keeps the Jadense initial choice when BYOK is configured later", () => {
     const { zotero } = fixture({ "extensions.jadenseInZotero.token": "", "extensions.jadenseInZotero.byokConfig": "" })
-    saveConnection(zotero, { token: "synthetic-token" })
+    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+    initializeAccountConnection(zotero)
     saveByokProvider(zotero, {
       id: "provider", name: "Provider", protocol: "openai-chat-completions",
       baseUrl: "https://provider.test/v1", apiKey: "provider-key",
@@ -88,7 +91,8 @@ describe("feature model configuration modes", () => {
       baseUrl: "https://provider.test/v1", apiKey: "provider-key",
     })
     saveByokModel(zotero, { id: "first-model", providerId: "provider", name: "First", model: "first" })
-    saveConnection(zotero, { token: "synthetic-token" })
+    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+    initializeAccountConnection(zotero)
     for (const feature of AI_FEATURES) expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "byok", modelId: "first-model" })
   })
 
@@ -96,7 +100,8 @@ describe("feature model configuration modes", () => {
     const { zotero, values } = fixture({ "extensions.jadenseInZotero.token": "" })
     expect(featureModelState(zotero, "chat").ready).toBe(false)
     saveFeatureModelSelection(zotero, "translation", { route: "byok", modelId: "two-model" })
-    saveConnection(zotero, { token: "synthetic-token" })
+    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+    initializeAccountConnection(zotero)
     expect(featureModelState(zotero, "chat")).toMatchObject({ ready: true, selection: { selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } } })
     expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, route: "byok", config: { model: "two-api-model" } })
     expect(featureModelState(zotero, "chat", "synthetic-token").ready).toBe(false)

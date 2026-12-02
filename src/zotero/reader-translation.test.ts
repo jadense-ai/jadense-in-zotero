@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 // 本文件隔离模型执行/恢复；目录冷启动、断网和容量读取由 model-budget 与 translation-budget 接缝回归覆盖。
 vi.mock('./model-catalog', async original => ({ ...await original<typeof import('./model-catalog')>(), refreshModelCatalog: async () => {} }))
@@ -79,7 +80,7 @@ describe("reader translation runtime", () => {
   })
 
   it.each(["AI_MODEL_SELECTION_PLAN_REQUIRED", "AI_USER_ROUTE_PLAN_REQUIRED"])("explains %s from the sending endpoint without retries or catalog dependency", async code => {
-    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", "synthetic-token"]])
+    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("synthetic-token")]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => new Response(JSON.stringify({ code, error: "Request rejected" }), { status: 403 }))
     await expect(translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })).rejects.toThrow("当前订阅不支持所选模型。请在「设置 → 功能配置」更换可用模型")
@@ -89,7 +90,7 @@ describe("reader translation runtime", () => {
   })
 
   it.each([{ kind: "model", modelId: "translation-model" }, { kind: "auto" }] as const)("dispatches its own Jadense $kind without inheriting Chat", async selection => {
-    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", "synthetic-token"]])
+    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("synthetic-token")]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "missing-chat-model" })
     saveFeatureModelSelection(zotero, "translation", { route: "jadense", selection })
@@ -102,7 +103,7 @@ describe("reader translation runtime", () => {
   })
 
   it("does not dispatch a deleted translation model or fall back to the working Chat model", async () => {
-    const zotero = zoteroWithPreferences(new Map([["extensions.jadenseInZotero.token", "synthetic-token"]]), readerSourceItems())
+    const zotero = zoteroWithPreferences(new Map([["extensions.jadenseInZotero.token", browserAccount("synthetic-token")]]), readerSourceItems())
     saveFeatureModelSelection(zotero, "translation", { route: "byok", modelId: "deleted" })
     const fetchImpl = vi.fn()
     await expect(translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })).rejects.toThrow("已删除或配置不完整")
@@ -111,7 +112,7 @@ describe("reader translation runtime", () => {
 
   it("uses an isolated AI request and archives source/result without creating chat history", async () => {
     const values = new Map<string, unknown>([
-      ["extensions.jadenseInZotero.token", "test-token"],
+      ["extensions.jadenseInZotero.token", browserAccount("test-token")],
       ["extensions.jadenseInZotero.baseUrl", "https://jadense.test"],
     ])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
@@ -149,7 +150,7 @@ describe("reader translation runtime", () => {
   })
 
   it("drops a redundant AI translation label from streamed text and saved history", async () => {
-    const zotero = zoteroWithPreferences(new Map([["extensions.jadenseInZotero.token", "test-token"]]), readerSourceItems())
+    const zotero = zoteroWithPreferences(new Map([["extensions.jadenseInZotero.token", browserAccount("test-token")]]), readerSourceItems())
     const fetchImpl = vi.fn(async () => new Response(
       'data: {"type":"text-delta","delta":"译文：\\n图 8 展示结果。"}\n\ndata: {"type":"finish"}\n\n', { status: 200 }))
     const onTextDelta = vi.fn()
@@ -160,7 +161,7 @@ describe("reader translation runtime", () => {
   })
 
   it.each(["jadense", "byok"] as const)("applies article defaults and sentence overrides to %s without changing article preferences", async (route) => {
-    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", "test-token"]])
+    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("test-token")]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     saveAiRoute(zotero, route)
     if (route === "byok") saveByokConfig(zotero, {
@@ -193,7 +194,7 @@ describe("reader translation runtime", () => {
   })
 
   it("completes translation when the optional article preference cannot be read", async () => {
-    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", "test-token"]])
+    const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("test-token")]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     zotero.Prefs!.get = (key) => {
       if (key.startsWith(ARTICLE_TRANSLATION_LANGUAGES_PREF_PREFIX)) throw new Error("Preference unavailable")
@@ -219,7 +220,7 @@ describe("reader translation runtime", () => {
 
   it("does not dispatch or persist a new record when the physical attachment identity cannot be verified", async () => {
     const values = new Map<string, unknown>([
-      ["extensions.jadenseInZotero.token", "test-token"],
+      ["extensions.jadenseInZotero.token", browserAccount("test-token")],
       ["extensions.jadenseInZotero.baseUrl", "https://jadense.test"],
     ])
     const fetchImpl = vi.fn() as unknown as typeof fetch
@@ -234,11 +235,11 @@ describe("reader translation runtime", () => {
   })
 
   it.each([
-    [403, "insufficient_scope", /改用账号授权/],
+    [403, "insufficient_scope", /重新授权/],
     [402, "POINTS_INSUFFICIENT", /攻玉学术主页.*签到领积分或补充积分/],
   ] as const)("turns structured %s failures into actionable translation guidance", async (status, code, expected) => {
     const values = new Map<string, unknown>([
-      ["extensions.jadenseInZotero.token", "test-token"],
+      ["extensions.jadenseInZotero.token", browserAccount("test-token")],
       ["extensions.jadenseInZotero.baseUrl", "https://jadense.test"],
     ])
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: "request rejected", code }), {

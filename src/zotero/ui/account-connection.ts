@@ -60,7 +60,7 @@ export function resolveConnectionViewState(
       hostLabel,
     }
   }
-  if (mode !== "disconnected" && !auth.available) {
+  if (mode === "browser" && !auth.available) {
     return {
       state: "locked",
       authButtonState: "locked",
@@ -238,7 +238,7 @@ export function renderAccountButton(
   }
 }
 
-/** 先持久化新连接再更新界面；从旧令牌迁移失败时仍可使用旧连接。 */
+/** 确认新凭据已持久化后才显示已连接，迁移失败时可再次发起 OAuth。 */
 export function wireAccountButton(
   button: HTMLButtonElement,
   host: ZoteroLike,
@@ -262,7 +262,7 @@ export function wireAccountButton(
       status(uiText("已读取本机账号。", "Saved account restored."), "success")
       return
     }
-    if (state.mode !== "disconnected" && !state.available) {
+    if (state.mode === "browser" && !state.available) {
       status(uiText("请解锁 Zotero 密码管理器，然后重试。", "Unlock the Zotero password manager and try again."), "error")
       return
     }

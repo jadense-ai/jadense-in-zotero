@@ -7,6 +7,7 @@ import { spawn, execFile } from 'node:child_process'
 import path from 'node:path'
 import JSZip from 'jszip'
 import { createResearchFixturePdf } from './smoke-research.mjs'
+import { seedBrowserAccountFixture } from './smoke-browser-account.mjs'
 
 async function nativeHarness(config) {
   const checks=[],assert=(value,message)=>{if(!value)throw new Error(message)},delay=ms=>Zotero.Promise.delay(ms)
@@ -21,7 +22,7 @@ async function nativeHarness(config) {
     Zotero.Prefs.set('extensions.jadenseInZotero.quickStartShown',true)
     Zotero.Prefs.set('extensions.jadenseInZotero.displayLanguage',config.appearanceLanguage,true)
     Zotero.Prefs.set('extensions.jadenseInZotero.baseUrl',config.origin)
-    Zotero.Prefs.set('extensions.jadenseInZotero.token','jdx_ext_synthetic_upload_smoke')
+    await seedBrowserAccountFixture(Zotero, config.origin, 'jdx_ext_synthetic_upload_smoke')
     Zotero.Prefs.set('extensions.jadenseInZotero.defaultFolderId','folder-test')
     if(config.phase===3){
       assert(Object.keys(JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.pdfUploadAttempts',true)||'{}')).length===0,'Completed intent survived cold start')
@@ -136,7 +137,7 @@ try {
   for(const phase of [1,2,3]){
     const report=path.join(root,`native-${phase}.json`),config={phase,report,origin,pdf,secondPdf,dataDir,appearanceLanguage,previewCheck:process.argv.includes('--preview'),preview:path.join(dataDir,'saved-preview.pdf')}
     const zip=new JSZip().file('manifest.json',JSON.stringify({manifest_version:2,name:'PDF isolated smoke',version:'1.0.0',applications:{zotero:{id:'pdf-upload-smoke@synthetic.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'10.0.*'}}}))
-    zip.file('bootstrap.js',nativeHarness.toString()+`\nfunction startup(){void nativeHarness(${JSON.stringify(config)});}function shutdown(){}function install(){}function uninstall(){}`)
+    zip.file('bootstrap.js',seedBrowserAccountFixture.toString()+'\n'+nativeHarness.toString()+`\nfunction startup(){void nativeHarness(${JSON.stringify(config)});}function shutdown(){}function install(){}function uninstall(){}`)
     await writeFile(path.join(extensions,'pdf-upload-smoke@synthetic.invalid.xpi'),await zip.generateAsync({type:'nodebuffer'}))
     const stdout=await open(path.join(root,`native-${phase}.stdout.log`),'w'),stderr=await open(path.join(root,`native-${phase}.stderr.log`),'w')
     const before=requests.length,child=spawn(executable,['-no-remote','-profile',profile,'-datadir',dataDir,'-ZoteroDebugText'],{windowsHide:true,stdio:['ignore',stdout.fd,stderr.fd]})

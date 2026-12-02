@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 实际可靠客户端 + 内存执行日志：丢失 POST 响应后只 GET 原执行，不重复派发模型。 */
 import { expect, it, vi } from 'vitest'
 // 本文件隔离模型执行/恢复；目录冷启动、断网和容量读取由 model-budget 与 translation-budget 接缝回归覆盖。
@@ -17,7 +18,7 @@ vi.mock('@/chat/temporary-request-store', async () => {
 
 it('recovers the original operation and only then persists one result', async () => {
   const prefs = new Map<string, unknown>([
-    [AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false], ['extensions.jadenseInZotero.token', 'fixture'],
+    [AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, false], ['extensions.jadenseInZotero.token', browserAccount('fixture')],
     ['extensions.jadenseInZotero.baseUrl', 'https://fixture.invalid'],
     ['extensions.jadenseInZotero.paperAnalysisModel', JSON.stringify({ route: 'jadense', selection: { kind: 'model', modelId: 'fixture' } })],
   ])

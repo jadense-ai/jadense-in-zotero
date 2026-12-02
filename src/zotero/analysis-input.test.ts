@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 真实解析入口的模型预算、定长章节分块、容错并发与检查点恢复，生成只使用合成响应。 */
 import { describe, expect, it, vi } from 'vitest'
 import { runIndependentPaperAnalysis } from './paper-analysis-runner'
@@ -6,9 +7,15 @@ import { textTokenCost } from './model-budget'
 import { responseFormatInstructions } from '@/chat/response-format'
 import type { PdfAnalysisSnapshot } from './reader-tools'
 import type { ZoteroLike } from './runtime'
-import { ANALYSIS_ANNOTATION_SUGGESTION_PREF } from './analysis-settings'
+import { ANALYSIS_ANNOTATION_SUGGESTION_PREF, ANALYSIS_MODE_PREF } from './analysis-settings'
 import { LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT } from '@/chat/paper-analysis'
-import { MAX_ANALYSIS_CHUNK_INPUT_TOKENS, buildAnalysisChunkPrompt, planAnalysisInput } from './analysis-input'
+import {
+  SAMPLED_ANALYSIS_MAX_PASSAGES,
+  SAMPLED_ANALYSIS_MAX_TEXT_CHARS,
+  buildAnalysisChunkPrompt,
+  planAnalysisInput,
+  resolveAnalysisChunkBudget,
+} from './analysis-input'
 import { RequestExecutionError } from '@/chat/request-feedback'
 
 function fixture(context: number, pageCount = 192) {
@@ -38,30 +45,33 @@ function fixture(context: number, pageCount = 192) {
 }
 
 describe('model-aware independent analysis', () => {
-  it.each([8192, 1048576])('caps per-chunk input at <=12k tokens even on a %i-token model while covering all passages and writing once', async context => {
-    const { host, snapshot } = fixture(context), seen = new Set<string>()
-    const saveAnnotations = vi.fn(async () => ({ created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }))
-    const send = vi.fn(async input => {
-      const prompt = input.messages[0].text as string
-      const estimate = textTokenCost(JSON.stringify(input.messages)) + textTokenCost(responseFormatInstructions(input.responseFormat))
-      expect(estimate + input.maxOutputTokens + Math.max(256, Math.ceil(context * .02))).toBeLessThan(context)
-      if (!prompt.startsWith('Combine ALL')) {
-        expect(textTokenCost(prompt)).toBeLessThanOrEqual(MAX_ANALYSIS_CHUNK_INPUT_TOKENS + 256)
+  it('scales per-chunk limit to 85% of model input budget: chunks on 8K and finishes in 1 call on 1M while covering all passages', async () => {
+    for (const context of [8192, 1048576]) {
+      const { host, snapshot } = fixture(context), seen = new Set<string>()
+      const saveAnnotations = vi.fn(async () => ({ created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }))
+      const send = vi.fn(async input => {
+        const prompt = input.messages[0].text as string
+        const estimate = textTokenCost(JSON.stringify(input.messages)) + textTokenCost(responseFormatInstructions(input.responseFormat))
+        expect(estimate + input.maxOutputTokens + Math.max(256, Math.ceil(context * .02))).toBeLessThan(context)
+        for (const match of prompt.matchAll(/"id":"(p\d+-s0)"/g)) seen.add(match[1])
+        expect(saveAnnotations).not.toHaveBeenCalled()
+        return JSON.stringify({ summary: 'Combined evidence', sections: [], annotations: [{ passageId: 'p0-s0', category: 'claim', comment: 'Supported observation' }] })
+      })
+      await runIndependentPaperAnalysis({ zotero: host, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
+        services: { readPdf: async () => snapshot, send, saveAnnotations, validateSource: async () => {} } })
+      expect(seen.size).toBe(192)
+      expect(saveAnnotations).toHaveBeenCalledOnce()
+      if (context === 8192) {
+        expect(send.mock.calls.length).toBeGreaterThan(2)
+      } else {
+        expect(send).toHaveBeenCalledOnce()
       }
-      for (const match of prompt.matchAll(/"id":"(p\d+-s0)"/g)) seen.add(match[1])
-      expect(saveAnnotations).not.toHaveBeenCalled()
-      return JSON.stringify({ summary: 'Combined evidence', sections: [], annotations: [{ passageId: 'p0-s0', category: 'claim', comment: 'Supported observation' }] })
-    })
-    await runIndependentPaperAnalysis({ zotero: host, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
-      services: { readPdf: async () => snapshot, send, saveAnnotations, validateSource: async () => {} } })
-    expect(seen.size).toBe(192)
-    expect(saveAnnotations).toHaveBeenCalledOnce()
-    expect(send.mock.calls.length).toBeGreaterThan(2)
+    }
   })
 
-  it('sends a single request without extra Reduce overhead for short papers under the 12k chunk cap', async () => {
-    const { host, snapshot } = fixture(1048576, 12)
-    const send = vi.fn(async () => JSON.stringify({ summary: 'Short paper summary', sections: [], annotations: [{ passageId: 'p0-s0', category: 'claim', comment: 'Short note' }] }))
+  it('sends a single request without extra Reduce overhead when a paper fits within 85% of model input budget', async () => {
+    const { host, snapshot } = fixture(131072, 48)
+    const send = vi.fn(async () => JSON.stringify({ summary: 'Single-pass summary', sections: [], annotations: [{ passageId: 'p0-s0', category: 'claim', comment: 'Single-pass note' }] }))
     const saveAnnotations = vi.fn(async () => ({ created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }))
     await runIndependentPaperAnalysis({ zotero: host, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
       services: { readPdf: async () => snapshot, send, saveAnnotations, validateSource: async () => {} } })
@@ -69,7 +79,7 @@ describe('model-aware independent analysis', () => {
     expect(saveAnnotations).toHaveBeenCalledOnce()
   })
 
-  it('plans 100 pages (4,000 passages) in O(1) incremental time, splits on headings, skips trailing References, and keeps Appendix', () => {
+  it('plans 100 pages (4,000 passages) fast, skips trailing References, keeps Appendix, and adapts chunk count to model budget', () => {
     const passages: PdfAnalysisSnapshot['passages'] = []
     for (let page = 0; page < 100; page++) {
       for (let s = 0; s < 40; s++) {
@@ -103,32 +113,89 @@ describe('model-aware independent analysis', () => {
       passages,
       coverage: { pagesRead: 100, totalPages: 100, limited: false, pageNumbers: Array.from({ length: 100 }, (_, i) => i + 1), warnings: [] },
     }
+
+    // 中小上下文模型（32K 可用输入 -> 85% = 27.2K）：按章节均衡拆块，每块不超上限
     const start = performance.now()
-    const plan = planAnalysisInput(snapshot, 500_000, 16_000, undefined, 40, '10000000-0000-4000-8000-000000000001')
+    const mediumPlan = planAnalysisInput(snapshot, 32_000, 8_000, undefined, 40, '10000000-0000-4000-8000-000000000001')
     const elapsedMs = performance.now() - start
 
     expect(elapsedMs).toBeLessThan(250)
-    expect(plan.version).toBe(3)
-    expect(plan.prompts).toEqual([])
-    expect(JSON.stringify(plan).length).toBeLessThan(8_000)
-    expect(plan.chunks!.length).toBeGreaterThanOrEqual(8)
-    expect(plan.chunks!.length).toBeLessThanOrEqual(26)
-    for (let idx = 0; idx < plan.chunks!.length; idx++) {
-      expect(textTokenCost(buildAnalysisChunkPrompt(snapshot, plan, idx))).toBeLessThanOrEqual(MAX_ANALYSIS_CHUNK_INPUT_TOKENS + 256)
+    expect(mediumPlan.version).toBe(3)
+    expect(mediumPlan.analysisMode).toBe('chunked')
+    expect(mediumPlan.prompts).toEqual([])
+    expect(JSON.stringify(mediumPlan).length).toBeLessThan(8_000)
+    expect(mediumPlan.chunks!.length).toBeGreaterThanOrEqual(4)
+    expect(mediumPlan.chunks!.length).toBeLessThanOrEqual(12)
+    const mediumCap = resolveAnalysisChunkBudget(32_000)
+    for (let idx = 0; idx < mediumPlan.chunks!.length; idx++) {
+      expect(textTokenCost(buildAnalysisChunkPrompt(snapshot, mediumPlan, idx))).toBeLessThanOrEqual(mediumCap + 256)
     }
-    expect(plan.skippedReferencesCount).toBe(9 * 40) // pages 86..94 (indices 85..93) skipped
+    expect(mediumPlan.skippedReferencesCount).toBe(9 * 40) // pages 86..94 (indices 85..93) skipped
 
-    const allPromptText = plan.chunks!.map((_, idx) => buildAnalysisChunkPrompt(snapshot, plan, idx)).join('\n')
+    const allPromptText = mediumPlan.chunks!.map((_, idx) => buildAnalysisChunkPrompt(snapshot, mediumPlan, idx)).join('\n')
     expect(allPromptText).toContain('p0-s1')
     expect(allPromptText).toContain('p84-s39')
     expect(allPromptText).not.toContain('"id":"p85-s1"')
     expect(allPromptText).not.toContain('"id":"p93-s39"')
     expect(allPromptText).toContain('"id":"p94-s1"')
     expect(allPromptText).toContain('"id":"p99-s39"')
+
+    // 大上下文模型（500K 可用输入 -> 85% = 425K）：整篇直接单块完成，不额外拆块
+    const largePlan = planAnalysisInput(snapshot, 500_000, 16_000, undefined, 40, '10000000-0000-4000-8000-000000000002')
+    expect(largePlan.chunks).toHaveLength(1)
+    expect(largePlan.skippedReferencesCount).toBe(9 * 40)
+  })
+
+  it('supports optional sampled truncation mode in a single request on both small and large models', async () => {
+    // 8K 小模型下：按模型 85% 预算均匀抽样，保证仅发 1 次请求
+    const small = fixture(8192, 192)
+    small.host.Prefs!.set(ANALYSIS_MODE_PREF, 'sampled', true)
+    const smallSend = vi.fn(async input => {
+      const prompt = input.messages[0].text as string
+      expect(textTokenCost(prompt)).toBeLessThanOrEqual(8192)
+      expect(prompt).toContain('"id":"p0-s0"')
+      expect(prompt).toContain('"id":"p191-s0"')
+      return JSON.stringify({ summary: 'Sampled small summary', sections: [], annotations: [{ passageId: 'p0-s0', category: 'claim', comment: 'First finding' }] })
+    })
+    const smallTask = newAnalysisTask(42)
+    const smallResult = await runIndependentPaperAnalysis({
+      zotero: small.host,
+      itemID: 42,
+      fetchImpl: vi.fn(),
+      signal: new AbortController().signal,
+      task: smallTask,
+      checkpoint: async () => true,
+      services: {
+        readPdf: async (_host, _id, opts) => {
+          expect(opts?.mode).toBe('sampled')
+          return small.snapshot
+        },
+        send: smallSend,
+        saveAnnotations: async () => ({ created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }),
+        validateSource: async () => {},
+      },
+    })
+    expect(smallSend).toHaveBeenCalledOnce()
+    expect(smallTask.inputPlan?.analysisMode).toBe('sampled')
+    expect(smallTask.inputPlan?.sampledPassages?.selected).toBeLessThan(192)
+    expect(smallResult.record.warnings).toEqual([])
+    expect(smallResult.record.coverageWarnings?.some(w => w.includes('均匀选取'))).toBe(true)
+
+    // 1M 大模型 + 超 1,200 句长文：按 1,200 句 / 120,000 字符均匀抽样，切实省 Token 且仅发 1 次请求
+    const huge = fixture(1048576, 1500)
+    const sampledPlan = planAnalysisInput(huge.snapshot, 900_000, 32_000, undefined, 30, '10000000-0000-4000-8000-000000000003', 'sampled')
+    expect(sampledPlan.analysisMode).toBe('sampled')
+    expect(sampledPlan.chunks).toHaveLength(1)
+    expect(sampledPlan.sampledPassages).toBeDefined()
+    expect(sampledPlan.sampledPassages!.selected).toBeLessThanOrEqual(SAMPLED_ANALYSIS_MAX_PASSAGES)
+    const sampledPrompt = buildAnalysisChunkPrompt(huge.snapshot, sampledPlan, 0)
+    const material = JSON.parse(sampledPrompt.slice(sampledPrompt.lastIndexOf('\n') + 1)) as { passages: Array<{ text: string }> }
+    expect(material.passages.length).toBeLessThanOrEqual(SAMPLED_ANALYSIS_MAX_PASSAGES)
+    expect(material.passages.reduce((sum, p) => sum + p.text.length, 0)).toBeLessThanOrEqual(SAMPLED_ANALYSIS_MAX_TEXT_CHARS)
   })
 
   it('isolates a single failed chunk during 2-way concurrent Map and still delivers remaining pages and annotations', async () => {
-    const { host, snapshot } = fixture(1048576), task = newAnalysisTask(42)
+    const { host, snapshot } = fixture(16384), task = newAnalysisTask(42)
     let activeNow = 0
     let maxConcurrent = 0
     const send = vi.fn(async input => {
@@ -248,7 +315,7 @@ describe('model-aware independent analysis', () => {
     task.snapshot = snapshot; task.generation = 'pending'
     task.inputPlan = { ...planAnalysisInput(snapshot, 1000000, 1000), version: 1, prompts: ['Frozen legacy prompt'], results: [], level: 0 }
     host.Prefs!.set('extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: false, models: { analysis: { route: 'jadense', selection: { kind: 'default' } } } }), true)
-    host.Prefs!.set('extensions.jadenseInZotero.token', 'synthetic-token', true)
+    host.Prefs!.set('extensions.jadenseInZotero.token', browserAccount('synthetic-token'), true)
     const send = vi.fn(async input => {
       expect(input.messages[0].text).toBe('Frozen legacy prompt')
       expect(input.responseFormat).toEqual(LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT)

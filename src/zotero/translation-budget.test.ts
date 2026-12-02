@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 预算跨设置/目录/请求的接缝：真实偏好与目录解析，仅替换 HTTP 和宿主。 */
 import { JSDOM } from 'jsdom'
 import { describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,7 @@ import { pdfTranslationBudget } from './pdf-translation-jobs'
 function fixture(byok = false) {
   const prefs = new Map<string, unknown>([
     ['extensions.jadenseInZotero.baseUrl', 'http://127.0.0.1:1234'],
-    ['extensions.jadenseInZotero.token', 'synthetic'],
+    ['extensions.jadenseInZotero.token', browserAccount('synthetic', 'http://127.0.0.1:1234')],
     ['extensions.jadenseInZotero.autoFollowChatModel', false],
     ['extensions.jadenseInZotero.fullTranslationModel', JSON.stringify({ route: 'jadense', selection: { kind: 'model', modelId: 'large' } })],
   ])

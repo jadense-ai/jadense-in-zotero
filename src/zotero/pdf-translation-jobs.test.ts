@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 任务身份与真实状态流回归；仅替换宿主 I/O 和排版进程。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import path from 'node:path'
@@ -91,7 +92,7 @@ it.each([401, 403])('automatically resumes credential-blocked HTTP %i only after
   await vi.waitFor(() => expect(resolveTemporaryAccount).toHaveBeenCalledTimes(4))
   expect(runPDFWorker).not.toHaveBeenCalled()
   vi.mocked(resolveTemporaryAccount).mockResolvedValue({ account: 'synthetic-owner-source', verified: true })
-  preferences.set('extensions.jadenseInZotero.token', 'synthetic-rotated')
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-rotated'))
   changed()
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   expect(vi.mocked(runPDFWorker).mock.calls[0][1].directory).toBe(pdfTaskDirectory(task.id))
@@ -165,12 +166,12 @@ it('waits for an outstanding user cancellation on shutdown without issuing anoth
 
 it('resumes under a rotated credential for the verified same account and retains the task cache directory', async () => {
   kind = 'ai'
-  preferences.set('extensions.jadenseInZotero.token', 'synthetic-before')
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-before'))
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   const directory = vi.mocked(runPDFWorker).mock.calls[0][1].directory
   task.status = 'partial'
-  preferences.set('extensions.jadenseInZotero.token', 'synthetic-after')
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-after'))
   jobs.retry(task.id)
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   expect(vi.mocked(runPDFWorker).mock.calls[1][1].directory).toBe(directory)

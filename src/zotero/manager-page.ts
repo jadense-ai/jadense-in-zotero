@@ -30,6 +30,7 @@ import { wireDiagnosticsPanel } from "./diagnostics-panel"
 import { wireOCRSettings } from './ocr-settings'
 import { mountChatComposer } from "./chat-composer-ui"
 import { bindChatEvidenceToggle } from './chat-evidence-settings'
+import { bindChatQuickCommands } from "./chat-quick-commands-ui"
 import { chatRuntime, friendlyChatError, type PreparedChat } from "./chat-runtime"
 import { ReliableByokChatClient as ByokChatClient } from '@/chat/reliable-byok-chat'
 /**
@@ -2376,7 +2377,7 @@ async function refreshJadenseChatModelCatalog(
     if (generation !== chatModelCatalogGeneration || !sameConnection(zotero, snapshot)) return
     chatModelCatalogStatus = "error"
     chatModelCatalogError = error instanceof JadenseApiError && error.code === "insufficient_scope"
-      ? uiText("当前令牌或服务版本暂未开放模型目录；对话仍可使用已选模型。", "The model catalog is unavailable for this token or service version. Chat can still use the selected model.")
+      ? uiText("当前账号或服务版本暂未开放模型目录。对话仍可使用已选模型。", "The model catalog is unavailable for this account or service version. Chat can still use the selected model.")
       : error instanceof Error ? error.message : uiText("模型目录暂时无法加载。", "Cannot load the model catalog right now.")
   } finally {
     clearTimeout(timeout)
@@ -2462,8 +2463,8 @@ export function accountErrorMessage(error: unknown, area: "profile" | "points") 
   const kind = classifyJadenseAccountError(error)
   if (kind === "invalid-token") return uiText("本次账号请求未通过验证，请重试。", "This request could not be authenticated. Please retry.")
   if (kind === "insufficient-scope") {
-    if (area === "profile") return uiText("当前令牌缺少账号资料权限；请在「设置 → 连接攻玉」中改用账号授权。", "This token lacks profile permission. Switch to account authorization in Settings → Connect Jadense.")
-    return uiText("当前令牌缺少积分读取权限；请在「设置 → 连接攻玉」中改用账号授权。", "This token lacks points-read permission. Switch to account authorization in Settings → Connect Jadense.")
+    if (area === "profile") return uiText("当前连接缺少账号资料权限，请在「设置 → 连接攻玉」中重新授权。", "Your connection lacks profile access. Authorize it again in Settings → Connect Jadense.")
+    return uiText("当前连接缺少积分读取权限，请在「设置 → 连接攻玉」中重新授权。", "Your connection lacks access to points. Authorize it again in Settings → Connect Jadense.")
   }
   const message = error instanceof JadenseApiError && error.status >= 500
     ? uiText("攻玉服务暂时不可用，请稍后重试。", "Jadense is temporarily unavailable. Please try again later.")
@@ -3481,15 +3482,17 @@ function disableForMissingZotero(elements: ManagerElements) {
  */
 function syncChatDockOffset(dock: HTMLElement) {
   const reading = dock.parentElement
-  if (!reading) return
+  if (!reading) return () => {}
   const update = () => {
     reading.style.setProperty("--jdx-chat-dock-height", `${Math.ceil(dock.getBoundingClientRect().height)}px`)
   }
   update()
-  if (typeof ResizeObserver !== "function") return
-  const observer = new ResizeObserver(update)
-  observer.observe(dock)
-  window.addEventListener("unload", () => observer.disconnect(), { once: true })
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(update)
+    observer.observe(dock)
+    window.addEventListener("unload", () => observer.disconnect(), { once: true })
+  }
+  return update
 }
 
 /** 只联动显示偏好；不重建内容、不触碰草稿，也不订阅会取消 AI 的操作配置。 */
@@ -3576,7 +3579,12 @@ export function initJadenseManagerPage() {
   elements.navGuide.addEventListener("click", () => setActiveSection(elements, "guide"))
   wireDiagnosticsPanel(document, zotero, () => setActiveSection(elements, 'diagnostics'), () => setActiveSection(elements, 'chat'))
   wireManagerHelp(document, zotero as (ZoteroLike & { launchURL?: (url: string) => void }) | null, (window as ManagerWindow).JadenseInZotero?.pluginID ?? "jadense-in-zotero@jadense.cn")
-  syncChatDockOffset(elements.chatDock)
+  const updateChatDockOffset = syncChatDockOffset(elements.chatDock)
+  window.addEventListener("unload", bindChatQuickCommands(elements.chatDock, zotero, {
+    surface: "manager",
+    input: elements.chatInput,
+    onLayoutChange: updateChatDockOffset,
+  }), { once: true })
   wireSettingsTabs(elements, zotero, section === "settings-ocr" ? "ocr" : section === "settings-connection" ? "connection" : section === "settings-features" ? "features" : "general")
   const openExternalJadenseUrl = (url: string, onError: (message: string) => void) => {
     if (!zotero) return

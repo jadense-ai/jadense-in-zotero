@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { spawn, execFileSync } from 'node:child_process'
 import JSZip from 'jszip'
 import { build } from 'esbuild'
+import { seedBrowserAccountFixture } from './smoke-browser-account.mjs'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),temp=await mkdtemp(path.join(tmpdir(),'jadense-tracking-smoke-'))
 const language=process.argv.includes('--en')?'en-US':'zh-CN'
 const helper=await build({stdin:{contents:"export {makeDemo,demoPapers} from './src/literature-tracking/demo'; export {demoReviews} from './src/literature-tracking/demo-reviews'; export {createSourcePicker} from './src/literature-tracking/source-picker'; export {sources} from './src/literature-tracking/sources'; export {parsePubmed,fetchSourcePage} from './src/literature-tracking/source-search'; export {initializeUiLocale} from './src/zotero/ui-preferences'; export {importPaper} from './src/literature-tracking/import';",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'iife',globalName:'RadarTest',target:'firefox128'})
@@ -55,7 +56,9 @@ async function harness(config) {
     assert(checkedSources().includes('crossref'),'generic source picker lets users add Crossref')
     genericDialog.close();await wait(()=>!genericDialog.isConnected,'generic mode profile closed')
     assert(!runtime.store.state.profile.sourceSelectionConfirmed,'cancelling source edits leaves the prior scope')
-    Zotero.Prefs.set('extensions.jadenseInZotero.jadenseMode',true,true);Zotero.Prefs.set('extensions.jadenseInZotero.token','isolated-fixture-token');await Zotero.Promise.delay(150)
+    Zotero.Prefs.set('extensions.jadenseInZotero.jadenseMode',true,true)
+    await seedBrowserAccountFixture(Zotero, 'https://jadense.cn', 'isolated-fixture-token')
+    await Zotero.Promise.delay(150)
     edit();let dialog=await wait(()=>doc.querySelector('dialog.lt-dialog[open]'),'dialog')
     assert(dialog.querySelector('.lt-keyword-help').textContent.includes(config.language==='en-US'?'English keywords are recommended':'建议使用英文关键词'),'keyword help localized')
     assert(dialog.querySelectorAll('[name="lt-search-mode"]').length===2,'profile provides both Web search modes')
@@ -269,7 +272,7 @@ async function harness(config) {
   }catch(error){report.state='failed';report.error=`${String(error)}\n${error.stack||''}`;await persist()}
 }
 const zip=new JSZip();zip.file('manifest.json',JSON.stringify({manifest_version:2,name:'Private tracking smoke',version:'1.0',applications:{zotero:{id:'tracking-smoke@jadense.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'*'}}}))
-zip.file('bootstrap.js',`${helper.outputFiles[0].text}\n${harness.toString()}\nfunction startup(){void harness(${JSON.stringify({reportPath,pdfPath,temp,language})})}\nfunction shutdown(){}\nfunction install(){}\nfunction uninstall(){}`)
+zip.file('bootstrap.js',`${helper.outputFiles[0].text}\n${seedBrowserAccountFixture.toString()}\n${harness.toString()}\nfunction startup(){void harness(${JSON.stringify({reportPath,pdfPath,temp,language})})}\nfunction shutdown(){}\nfunction install(){}\nfunction uninstall(){}`)
 await writeFile(path.join(extensions,'tracking-smoke@jadense.invalid.xpi'),await zip.generateAsync({type:'nodebuffer'}))
 const stdout=await open(path.join(temp,'stdout.log'),'w'),stderr=await open(path.join(temp,'stderr.log'),'w')
 const child=spawn(process.argv[2]||'D:/Program Files/Zotero/zotero.exe',['-no-remote','-profile',profile,'-datadir',data,'-ZoteroDebugText'],{windowsHide:true,stdio:['ignore',stdout.fd,stderr.fd]})

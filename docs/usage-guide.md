@@ -4,6 +4,7 @@
 
 新用户可先读[快速入门](quick-start.md)和[安装教程](installation.md)。0.6.22 源码包含完整客户端。在工作台打开「发现前沿 → 更多 → 运行离线演示」，无需账号或密钥。以下版本章节记录各次发行当时的功能和下载情况。
 
+- [0.6.24 快捷指令与文献解析](#update-0624)
 - [0.6.22 完整客户端与离线演示](#update-0622)
 - [0.6.21 更新提示与下载渠道](#update-0621)
 - [0.6.20 浏览器账号授权与模型配置](#update-0620)
@@ -18,6 +19,18 @@
 - [0.6.2 更新提示与阅读入口](#release-062)
 - [0.6.10 引擎存储、BYOK 档位与升级](#update-0610)
 - [0.6.9 简阅、模型与翻译反馈](#simple-reading-069)
+
+<a id="update-0624"></a>
+
+## 0.6.24 快捷指令与文献解析 / Quick commands and paper analysis
+
+- 工作台与阅读器共享 AI 对话快捷指令。可使用四条内置示例，也可保存自己的提示词，点击后填入当前草稿。
+- 文献解析默认按模型容量处理全文，超长文献分块后汇总。也可选「抽样截断」以节省用量，结果会注明覆盖范围。整篇批注默认建议 30 条，清空后由模型决定。
+- 攻玉账号统一使用系统浏览器授权。使用旧手工令牌的用户升级后须重新连接。
+
+- The workbench and reader share chat quick commands. Choose from four examples or save your own prompts and insert them into the current draft.
+- Analyze papers in model-sized sections or sample passages to save tokens. The default suggestion is 30 annotations per paper.
+- Jadense accounts now use browser authorization. If you used a manual token, reconnect after upgrading.
 
 <a id="update-0622"></a>
 
@@ -41,11 +54,11 @@ In the workbench, open **Help → Check for updates**. When a newer version is a
 
 ## 0.6.20 浏览器账号授权与模型配置 / Browser authorization and model settings
 
-在 Zotero 的「设置 → 连接攻玉」点击「连接攻玉账号」，在浏览器核对账号后点击「授权并连接」。返回 Zotero，在「攻玉学术 → 用户信息」确认账号。同一 Zotero 配置覆盖安装或重启后可继续使用原连接。旧手工令牌沿用原权限和有效期，可在方便时点击「改用账号授权」。在攻玉网站的「设置 → 集成 → Zotero 插件」可查看和单独断开设备。
+在 Zotero 的「设置 → 连接攻玉」点击「连接攻玉账号」。已有旧版手工令牌的用户点击「改用账号授权」。在浏览器核对账号后点击「授权并连接」，返回 Zotero，在「攻玉学术 → 用户信息」确认账号。同一 Zotero 配置覆盖安装或重启后可继续使用已授权的连接。在攻玉网站的「设置 → 集成 → Zotero 插件」可查看和单独断开设备。
 
 在工作台或 Zotero 原生设置打开「BYOK」，选择提供商后可在同一列表添加或编辑模型，并查看上下文、输出上限、图像与思考能力摘要。
 
-Open **Settings → Connect Jadense** in Zotero and choose **Connect Jadense account**. Check your account in the browser, choose **Authorize and connect**, then return to Zotero and confirm the account under **Jadense → Your account**. The same Zotero profile retains its connection after an upgrade or restart. Existing manual tokens keep their original permissions and expiry. Switch to account authorization when you are ready, and manage individual devices in **Settings → Integrations → Zotero** on the Jadense website.
+Open **Settings → Connect Jadense** in Zotero and choose **Connect Jadense account**. If you previously used a manual token, choose **Switch to account authorization**. Check your account in the browser, choose **Authorize and connect**, then return to Zotero and confirm the account under **Jadense → Your account**. The same Zotero profile retains its browser-authorized connection after an upgrade or restart. Manage individual devices in **Settings → Integrations → Zotero** on the Jadense website.
 
 Open **BYOK** in the workbench or Zotero preferences to add and edit models for a provider and review context, output limits, image support and thinking capabilities in the model list.
 
@@ -366,7 +379,7 @@ BYOK 是 Bring Your Own Key：使用自己在模型服务商处申请的 API 密
 
 ### 2.4 连接攻玉
 
-1. 在 Zotero 的「设置 → 连接攻玉」点击「连接攻玉账号」。旧版手工令牌仍可继续使用，也可点击「改用账号授权」。
+1. 在 Zotero 的「设置 → 连接攻玉」点击「连接攻玉账号」。如果显示「改用账号授权」，点击它并在浏览器确认。
 2. 在浏览器核对攻玉账号，点击「授权并连接」后返回 Zotero。
 3. 在「设置 → 功能配置」选择账号可用的模型；默认自动跟随对话模型的规则与 BYOK 相同。
 4. 到「攻玉学术 → 用户信息」查看账号、订阅和积分。签到通过网页完成，再刷新插件中的状态。

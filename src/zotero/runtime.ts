@@ -1222,29 +1222,6 @@ export function readConnection(zotero: ZoteroLike): JadenseConnection {
   }
 }
 
-// 攻玉地址由插件固定(DEFAULT_BASE_URL),UI 不再提供编辑入口;
-// 存量的 baseUrl pref 仍由 readConnection() 读取并迁移。baseUrl 入参仅保留给
-// 测试/开发环境手动覆盖,UI 一律不传。
-export function saveConnection(zotero: ZoteroLike, input: { token: string; defaultFolderId?: string | null; baseUrl?: string }) {
-  if (!input.token.trim()) throw new Error(uiText("请先连接攻玉账号。", "Connect your Jadense account first."))
-
-  if (input.baseUrl !== undefined) {
-    const baseUrl = migrateBaseUrl(input.baseUrl)
-    if (!baseUrl) throw new Error(uiText("请填写攻玉 Webapp 地址。", "Enter the Jadense web app URL."))
-    zotero.Prefs?.set(PREF_BASE_URL, baseUrl)
-  }
-  zotero.Prefs?.set(PREF_TOKEN, input.token.trim())
-  initializeAccountConnection(zotero)
-  // defaultFolderId 缺省(undefined)表示不改动已有选择;显式传空(含 null)则清除。
-  if (input.defaultFolderId === undefined) return
-  const folderId = input.defaultFolderId?.trim() ?? ""
-  if (folderId) {
-    setAccountPreference(zotero, PREF_DEFAULT_FOLDER_ID, folderId)
-  } else {
-    zotero.Prefs?.clear(PREF_DEFAULT_FOLDER_ID)
-  }
-}
-
 export function initializeAccountConnection(zotero: ZoteroLike) {
   try {
     if (!prefString(zotero, AI_INITIAL_MODEL_PREF_KEY)) zotero.Prefs?.set(AI_INITIAL_MODEL_PREF_KEY, JSON.stringify({ route: 'jadense' }))

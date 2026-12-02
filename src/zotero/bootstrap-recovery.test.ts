@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 驱动真实 bootstrap 生命周期，验证局部失败与等待期间卸载不会破坏其他入口。 */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const mock = vi.hoisted(() => ({ preferences: vi.fn(), panel: vi.fn(), menus: vi.fn(), tools: vi.fn(), figures: vi.fn(), jobs: vi.fn(), chat: vi.fn(), stopJobs: vi.fn(), stopChat: vi.fn(), unmenus: vi.fn(), restore: vi.fn(), stopAnalysis: vi.fn(), initializePDF: vi.fn() }))
@@ -100,7 +101,7 @@ it('silently warms temporary capability on startup when connected without degrad
   const win = { document: { readyState: 'complete' }, navigator: { platform: 'test' }, fetch: fetchSpy }
   const prefs = new Map<string, unknown>([
     ['extensions.jadenseInZotero.baseUrl', 'https://jadense.cn'],
-    ['extensions.jadenseInZotero.token', 'jdx_ext_warmup'],
+    ['extensions.jadenseInZotero.token', browserAccount('jdx_ext_warmup')],
   ])
   host = {
     uiReadyPromise: Promise.resolve(),

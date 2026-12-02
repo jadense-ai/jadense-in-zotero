@@ -47,7 +47,7 @@ function friendlyTranslationError(error: unknown) {
     return uiText("当前可用积分不足。请前往攻玉学术主页签到领积分或补充积分后重试。", "Insufficient points. Visit the Jadense academic homepage to check in or add points, then try again.")
   }
   return error instanceof JadenseApiError && error.code?.toLowerCase() === "insufficient_scope"
-    ? uiText("当前令牌缺少翻译所需的对话权限，请在「连接攻玉」中改用账号授权。", "This token lacks the chat permission required for translation. Switch to account authorization in “Connect Jadense”.")
+    ? uiText("当前连接缺少翻译所需的对话权限，请在「设置 → 连接攻玉」中重新授权。", "Translation requires Chat access. Authorize your connection again in Settings → Connect Jadense.")
     : message
 }
 
@@ -92,7 +92,8 @@ export async function translateReaderSelection(input: {
       const budget = translationModelBudget(input.zotero)
       const prompt = (text: string) => buildTranslationPrompt({ text, title, citation, pageLabel: input.action.pageLabel, ...languages })
       const limit = Math.max(1, Math.min(budget.sourceTokens, budget.contextWindow - budget.maxOutputTokens - Math.max(256, Math.ceil(budget.contextWindow * .02)) - textTokenCost(JSON.stringify(prompt(''))) - 64))
-      const parts = capacitySlices(selectedText, limit, text => Math.max(0, textTokenCost(JSON.stringify(text)) - 2 / 3))
+      const quoteCost = textTokenCost('""')
+      const parts = capacitySlices(selectedText, limit, text => Math.max(0, textTokenCost(JSON.stringify(text)) - quoteCost))
       const results: string[] = []
       for (const [index, part] of parts.entries()) {
       const result = await translationScheduler(input.zotero).run({ address: model.route === 'byok' ? model.config!.baseUrl : connection.baseUrl, task: id, signal: input.signal, fetchImpl: input.fetchImpl }, async (network, signal) => {

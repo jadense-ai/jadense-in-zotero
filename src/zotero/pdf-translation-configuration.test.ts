@@ -1,3 +1,4 @@
+import { browserAccount } from "../../test/browser-account"
 /** 使用真实模型偏好和任务存取复现旧成果恢复；仅替换宿主 I/O、账户探针和排版进程。 */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import path from 'node:path'
@@ -82,12 +83,12 @@ it('distinguishes changed PDF bytes from unchanged translation settings', async 
 
 it('keeps real AI settings stable across optional metadata, folder, hidden service and same-account token changes', async () => {
   model('synthetic-model')
-  pref('extensions.jadenseInZotero.token', 'synthetic-token')
+  pref('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
   pref('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify({ kind: 'ai', service: 'google' }), true)
   vi.mocked(preparePDFEngine).mockImplementationOnce(async () => {
     rememberModelCatalog(host, { options: [], defaultSelection: { kind: 'model', modelId: 'synthetic-model' } })
     pref('extensions.jadenseInZotero.defaultFolderId', 'synthetic-folder')
-    pref('extensions.jadenseInZotero.token', 'synthetic-rotated-token')
+    pref('extensions.jadenseInZotero.token', browserAccount('synthetic-rotated-token'))
     pref('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify({ kind: 'ai', service: 'bing', extra: true }), true)
   })
   const task = await jobs().start(1)
@@ -98,7 +99,7 @@ it('keeps real AI settings stable across optional metadata, folder, hidden servi
 
 it('still stops a real model change before engine dispatch', async () => {
   model('synthetic-model')
-  pref('extensions.jadenseInZotero.token', 'synthetic-token')
+  pref('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
   pref('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify({ kind: 'ai' }), true)
   vi.mocked(preparePDFEngine).mockImplementationOnce(async () => { model('different-model') })
   const task = await jobs().start(1)

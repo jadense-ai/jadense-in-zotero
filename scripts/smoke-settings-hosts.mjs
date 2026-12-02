@@ -81,13 +81,11 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   selectNative('general'); selectNative('byok')
   assert(native('byok-provider-name').value === 'Unsaved provider draft', 'Native tab switching discarded the provider draft')
   selectNative('jadense')
-  const savedToken = Zotero.Prefs.get('extensions.jadenseInZotero.token')
-  native('token-edit').click(); native('token-input').value = 'synthetic-unsaved-token'
+  const savedConnection = Zotero.Prefs.get('extensions.jadenseInZotero.token')
+  assert(native('authorize') && !native('token-input'), 'Expected browser account authorization in native settings')
   selectNative('general'); selectNative('jadense')
-  assert(native('token-input').value === 'synthetic-unsaved-token', 'Tab switching discarded the token draft')
-  native('token-cancel').click()
-  assert(Zotero.Prefs.get('extensions.jadenseInZotero.token') === savedToken && native('token-edit-row').hidden, 'Token Cancel changed saved credentials')
-  report.checks.push('settings-native-provider-model-save', 'settings-native-tab-drafts', 'settings-native-token-cancel')
+  assert(Zotero.Prefs.get('extensions.jadenseInZotero.token') === savedConnection, 'Tab switching changed the saved account')
+  report.checks.push('settings-native-provider-model-save', 'settings-native-tab-drafts', 'settings-native-browser-authorization')
 
   const assertPanel = (win, panel, label) => {
     const box = panel.getBoundingClientRect()

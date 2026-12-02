@@ -1,4 +1,5 @@
 /** 使用合成账号与宿主适配器，覆盖安全保存、浏览器握手及升级后重开。 */
+import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { authorizeJadenseAccount, cancelJadenseAuthorization, checkJadenseCredential, disconnectJadenseAccount, readJadenseAuthorizationState } from './account-authorization'
 import { ACCOUNT_TOKEN_PREF } from './account-credential'
@@ -45,18 +46,28 @@ function fixture() {
   const callback = (query: string, authority = '127.0.0.1:20012') => {
     const response = { setStatusLine: vi.fn(), setHeader: vi.fn(), write: vi.fn() }
     listener({ method: 'GET', path: CALLBACK_PATH, queryString: query, getHeader: () => authority }, response)
-    return response.setStatusLine.mock.calls[0][1]
+    return { status: response.setStatusLine.mock.calls[0][1], response }
   }
-  return { host, prefs, manager, rows, fetch, launch, stop, callback }
+  function seedBrowserAccount() {
+    const pointer = 'jadense-login:v1:browser:prior'
+    const login = new Login()
+    login.username = pointer
+    login.password = JSON.stringify({ mode: 'browser', baseUrl: 'https://jadense.cn', token: 'prior-device-session', scopes: [], identity: { site: 'cn', sub: 'account', linkId: 'prior-link' } })
+    rows.set(pointer, login)
+    prefs.set(ACCOUNT_TOKEN_PREF, pointer)
+  }
+  return { host, prefs, manager, rows, fetch, launch, stop, callback, seedBrowserAccount }
 }
 
 describe('Zotero account authorization', () => {
-  it('reads the existing legacy credential after restart without silently changing its grant or storage', () => {
+  it.each(['old', 'jadense-login:v1:legacy:old'])('requires browser authorization after restarting with an old manual credential %s', pointer => {
     const f = fixture()
-    f.prefs.set(ACCOUNT_TOKEN_PREF, 'old')
+    f.prefs.set(ACCOUNT_TOKEN_PREF, pointer)
     f.prefs.set('extensions.jadenseInZotero.defaultFolderId', 'existing-folder')
-    expect(f.prefs.get(ACCOUNT_TOKEN_PREF)).toBe('old')
-    expect(readConnection({ Prefs: f.host.Prefs, getMainWindow: f.host.getMainWindow })).toMatchObject({ token: 'old', defaultFolderId: 'existing-folder' })
+    const restarted = { Prefs: f.host.Prefs, getMainWindow: f.host.getMainWindow }
+    expect(readConnection(restarted).token).toBe('')
+    if (pointer === 'old') expect(f.prefs.get(ACCOUNT_TOKEN_PREF)).not.toBe(pointer)
+    expect(readJadenseAuthorizationState(restarted)).toMatchObject({ mode: 'legacy', available: false })
     expect(f.fetch).not.toHaveBeenCalled()
     expect(f.launch).not.toHaveBeenCalled()
   })
@@ -74,14 +85,14 @@ describe('Zotero account authorization', () => {
     await expect(completed).rejects.toThrow()
     expect(f.prefs.get(ACCOUNT_TOKEN_PREF)).toBe('old')
     expect(readConnection(f.host).defaultFolderId).toBe('private-folder')
-    expect(readJadenseAuthorizationState(f.host)).toMatchObject({ mode: 'legacy', available: true })
+    expect(readJadenseAuthorizationState(f.host)).toMatchObject({ mode: 'legacy', available: false })
     expect(f.rows.size).toBe(0)
     expect(f.fetch.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'DELETE', headers: { Authorization: 'Bearer synthetic-browser-value' } })
   })
 
   it('binds one callback to state, host and PKCE, keeps same-account destinations and revokes only this device', async () => {
     const f = fixture()
-    f.prefs.set(ACCOUNT_TOKEN_PREF, 'old')
+    f.seedBrowserAccount()
     f.prefs.set('extensions.jadenseInZotero.defaultFolderId', 'existing-folder')
     const completed = authorizeJadenseAccount(f.host)
     expect(authorizeJadenseAccount(f.host)).toBe(completed)
@@ -90,10 +101,19 @@ describe('Zotero account authorization', () => {
     expect(url.searchParams.has('code_verifier')).toBe(false)
     expect(url.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:20012' + CALLBACK_PATH)
     const query = 'code=synthetic-code&state=' + url.searchParams.get('state')
-    expect(f.callback('code=synthetic-code&state=wrong')).toBe(400)
-    expect(f.callback(query, 'unrelated.invalid')).toBe(400)
-    expect(f.callback(query)).toBe(200)
-    expect(f.callback(query)).toBe(400)
+    expect(f.callback('code=synthetic-code&state=wrong').status).toBe(400)
+    expect(f.callback(query, 'unrelated.invalid').status).toBe(400)
+    const { status, response } = f.callback(query)
+    expect(status).toBe(200)
+    expect(response.setHeader).toHaveBeenCalledWith('Content-Type', 'text/html; charset=utf-8', false)
+    const html = response.write.mock.calls[0][0] as string
+    expect(Buffer.byteLength(html)).toBe(html.length)
+    expect(html).not.toContain('synthetic-code')
+    const css = /<style>([\s\S]+?)<\/style>/.exec(html)?.[1]
+    const hash = createHash('sha256').update(css ?? '').digest('base64')
+    expect(response.setHeader).toHaveBeenCalledWith('Content-Security-Policy',
+      expect.stringContaining(`style-src 'sha256-${hash}'`), false)
+    expect(f.callback(query).status).toBe(400)
     await completed
     expect(f.stop).toHaveBeenCalledOnce()
     const exchange = f.fetch.mock.calls.find(([, init]) => init.method === 'POST')![1]
@@ -109,7 +129,7 @@ describe('Zotero account authorization', () => {
     expect(f.fetch.mock.calls.at(-1)?.[1].method).toBe('DELETE')
   })
 
-  it('clears only the prior account projections when the new identity is different', async () => {
+  it('migrates a manual profile using only the new authorization and isolates previously unverified account data', async () => {
     const f = fixture()
     f.prefs.set(ACCOUNT_TOKEN_PREF, 'old')
     f.prefs.set('extensions.jadenseInZotero.defaultFolderId', 'private-folder')
@@ -120,29 +140,27 @@ describe('Zotero account authorization', () => {
       baseSet(key, value)
       if (key === ACCOUNT_TOKEN_PREF) observedFolders.push(readConnection(f.host).defaultFolderId)
     }
-    const original = f.fetch.getMockImplementation()!
-    f.fetch.mockImplementation(async (url, init) => {
-      if (new Headers(init.headers).get('authorization') === 'Bearer old') return Response.json({ site: 'cn', sub: 'different', link_id: 'old-link', source: 'jadense-in-zotero' })
-      return original(url, init)
-    })
     const completed = authorizeJadenseAccount(f.host)
     await vi.waitFor(() => expect(f.launch).toHaveBeenCalled())
     const state = new URL(f.launch.mock.calls[0][0]).searchParams.get('state')
     f.callback('code=synthetic&state=' + state)
     await completed
     expect(readConnection(f.host).defaultFolderId).toBe('')
-    expect(observedFolders).toEqual([''])
+    expect(observedFolders.at(-1)).toBe('')
+    expect(f.fetch.mock.calls.every(([, init]) => new Headers(init.headers).get('authorization') !== 'Bearer old')).toBe(true)
     expect(f.prefs.get('extensions.jadenseInZotero.byokConfig')).toBe('keep-me')
   })
 
-  it('retains the old connection on cancellation and distinguishes authoritative rejection from network failures', async () => {
+  it('keeps a manual profile signed out on cancellation and distinguishes authoritative rejection from network failures', async () => {
     const f = fixture(); f.prefs.set(ACCOUNT_TOKEN_PREF, 'old')
     const completed = authorizeJadenseAccount(f.host)
     await vi.waitFor(() => expect(f.launch).toHaveBeenCalled())
     cancelJadenseAuthorization(f.host)
     await expect(completed).rejects.toThrow()
     expect(f.stop).toHaveBeenCalledOnce()
-    expect(readConnection(f.host).token).toBe('old')
+    expect(readConnection(f.host).token).toBe('')
+    expect(f.fetch).not.toHaveBeenCalled()
+    f.seedBrowserAccount()
     for (const [status, expected] of [[401, 'invalid'], [403, 'unavailable'], [503, 'unavailable']] as const) {
       expect(await checkJadenseCredential(readConnection(f.host), async () => new Response(null, { status }))).toBe(expected)
     }
