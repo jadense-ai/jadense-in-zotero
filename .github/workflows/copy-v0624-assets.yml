@@ -1,0 +1,64 @@
+name: Copy verified v0.6.24 release assets
+on:
+  push:
+    branches: [codex/zotero-0.6.24-asset-transfer]
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ed5a602b35c83bfca06bf4a91d73facffb2c433c
+          persist-credentials: false
+      - name: Transfer only missing assets to the existing release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          from pathlib import Path
+          from hashlib import file_digest
+          import json, shutil, subprocess as sp, zipfile, os
+          repo='jadense-ai/jadense-in-zotero'
+          tag='v0.6.24'
+          dst=Path(os.environ['RUNNER_TEMP'])/'verified-assets'
+          dst.mkdir()
+          entries=[{'name': 'jadense-in-zotero-v0.6.24.xpi', 'date': [2026, 12, 2, 14, 0, 54], 'system': 0, 'attr': 2176188416, 'size': 4455438, 'sha': '929dc07f7f2f3930ec57972669d1b227eec0f98edffee3b7f7d1f432e5dfc2a5'}, {'name': 'jadense-pdf-engine-0.6.4-1-windows-x64.zip', 'date': [2026, 12, 2, 14, 5, 28], 'system': 0, 'attr': 2176188416, 'size': 454424663, 'sha': '579e19fc3e09ff1532f739aa0ab2c715a9047396daca23fb427bb82f4c7c9ebd'}, {'name': 'jadense-ocr-engine-2.126.0-3.9.2-1-windows-x64.zip', 'date': [2026, 11, 27, 4, 41, 4], 'system': 0, 'attr': 2176188416, 'size': 856821566, 'sha': '775db6909dece9aef9b1a0a5f17de79638ab50f42efc1da298d2b93e2af66901'}, {'name': 'jadense-in-zotero 离线安装详细流程.pdf', 'date': [2026, 12, 2, 14, 5, 44], 'system': 0, 'attr': 25165824, 'size': 242882, 'sha': '2a8e8bda4953728d0192f1f19a052c0ffce362d8383b8ba664d5f03392514d4a'}]
+          def sha(path):
+              with path.open('rb') as f: return file_digest(f,'sha256').hexdigest()
+          def github(*args):
+              return sp.check_output(['gh',*args],text=True)
+          def draft():
+              obj=json.loads(github('api','repos/'+repo+'/releases/465880483'))
+              assert obj['tag_name']==tag and obj['draft']
+              return {a['name']:a for a in obj['assets']}
+          draft()
+          for entry in entries:
+              n=entry['name']
+              if n.endswith('.pdf'):
+                  p=Path('docs')/n
+              else:
+                  p=dst/n
+                  github('release','download',tag if n.endswith('.xpi') else 'v0.6.23','-R',repo,'-p',n,'-D',str(dst))
+              assert p.stat().st_size==entry['size'] and sha(p)==entry['sha'],n
+              entry['p']=p
+          offline=dst/'jadense-in-zotero-v0.6.24-windows-x64-offline.zip'
+          with zipfile.ZipFile(offline,'x',compression=zipfile.ZIP_STORED) as archive:
+              for entry in entries:
+                  info=zipfile.ZipInfo(entry['name'],tuple(entry['date']))
+                  info.file_size=entry['size']
+                  info.create_system=entry['system']
+                  info.external_attr=entry['attr']
+                  with entry['p'].open('rb') as src, archive.open(info,'w') as target:
+                      shutil.copyfileobj(src,target,1024*1024)
+          assert sha(offline)=='0a2ea5079d1b1374a57753b6bcdcfdb837eeaa2b97b3f4ff4573c276dcc67d3c'
+          print('Verified all four input files and the exact original offline ZIP digest.',flush=True)
+          for p,digest in [(e['p'],e['sha']) for e in entries if e['name'].endswith('.zip')]+[(offline,'0a2ea5079d1b1374a57753b6bcdcfdb837eeaa2b97b3f4ff4573c276dcc67d3c')]:
+              current=draft().get(p.name)
+              if current is None:
+                  github('release','upload',tag,'-R',repo,str(p))
+                  current=draft().get(p.name)
+              assert current and current['state']=='uploaded' and current['size']==p.stat().st_size and current['digest']=='sha256:'+digest,p.name
+              print('Verified release asset:',p.name,flush=True)
