@@ -26,12 +26,12 @@
 ## 0.7.0 对话管理与 PDF 大纲翻译 / Conversation management and PDF outline translation
 
 - 从工作台的对话列表或阅读器历史打开「对话管理」，搜索标题和正文，置顶、归档或还原会话。首次升级会导入旧版仍保留的对话。[对话整理与备份](quick-start.md#15-结果在哪里)
-- 在对话输入框打开「快捷指令」，进入管理窗口排序、复制或批量删除指令。
-- 在 Zotero PDF 阅读器打开原生大纲，在大纲工具栏翻译、编辑译文或切换原文。在工作台「设置 → 功能配置 → 大纲翻译」选择手动或导入新 PDF 时自动翻译。大纲使用选文翻译配置的服务。
+- 在对话输入框打开「快捷指令」，进入管理页面排序、复制所选提示词或批量删除指令。
+- 在 Zotero PDF 阅读器打开原生大纲，在大纲工具栏翻译、编辑译文或切换原文。导入新 PDF 时默认自动翻译。在工作台「设置 → 功能配置 → 常规设置 → 大纲翻译」可改为手动。大纲使用选文翻译配置的服务。
 
 - Open **Manage conversations** from the workbench list or reader history to search titles and messages, pin chats, and archive or restore them. The first upgrade imports conversations still available from the previous version.
-- Open **Quick commands** in the chat composer to manage, reorder, duplicate, or delete commands in bulk.
-- Open the native outline in the Zotero PDF reader to translate it, edit the translated titles, or switch back to the originals. In the workbench, choose manual translation or automatic translation for newly imported PDFs under **Settings → Feature settings → Outline translation**. Outlines use the service configured for selection translation.
+- Open **Quick commands** in the chat composer to reorder commands, copy selected prompts to the clipboard, or delete commands in bulk.
+- Open the native outline in the Zotero PDF reader to translate it, edit the translated titles, or switch back to the originals. By default, newly imported PDF outlines are translated automatically. Switch to manual under **Settings → Feature settings → General settings → Outline translation**. Outlines use the service configured for selection translation.
 
 <a id="update-0624"></a>
 
