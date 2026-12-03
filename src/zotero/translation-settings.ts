@@ -1,5 +1,5 @@
 /** 文章翻译偏好只写当前 Zotero profile；通过本地条目身份归属到父文献，同篇 PDF 共用偏好。 */
-import { normalizeTranslationLanguages, type TranslationLanguages } from "@/chat/translation-languages"
+import { DEFAULT_TRANSLATION_LANGUAGES, normalizeTranslationLanguages, type TranslationLanguages } from "@/chat/translation-languages"
 
 export const ARTICLE_TRANSLATION_LANGUAGES_PREF_PREFIX = "extensions.jadenseInZotero.articleTranslationLanguages."
 
@@ -48,13 +48,17 @@ async function articlePreferenceKey(zotero: TranslationSettingsHost, itemID: num
 }
 
 /** 偏好读取不可用或格式漂移只恢复默认语言，不成为翻译请求的准入条件。 */
-export async function readArticleTranslationLanguages(zotero: TranslationSettingsHost, itemID: number): Promise<TranslationLanguages> {
+export async function readArticleTranslationLanguages(
+  zotero: TranslationSettingsHost,
+  itemID: number,
+  fallback: TranslationLanguages = DEFAULT_TRANSLATION_LANGUAGES,
+): Promise<TranslationLanguages> {
   try {
     const key = await articlePreferenceKey(zotero, itemID)
     const raw = key ? zotero.Prefs?.get(key, true) : undefined
-    return normalizeTranslationLanguages(typeof raw === "string" ? JSON.parse(raw) : raw)
+    return normalizeTranslationLanguages(typeof raw === "string" ? JSON.parse(raw) : raw, fallback)
   } catch {
-    return normalizeTranslationLanguages(undefined)
+    return normalizeTranslationLanguages(undefined, fallback)
   }
 }
 

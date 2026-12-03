@@ -24,6 +24,25 @@ function setup() {
 }
 
 describe('PDF request preparation', () => {
+  it('retains the same newest turns as the serialized token budget for long bilingual conversations', async () => {
+    const { host } = setup()
+    const capacity = { ...chatDocumentCapacity(host, 'chat'), input: 2600 }
+    const messages = Array.from({ length: 251 }, (_, i) => ({
+      id: String(i), role: i % 2 ? 'assistant' as const : 'user' as const,
+      text: '测量 "claim" 🧪\n'.repeat(1 + i % 5),
+    }))
+    const expected = [...messages]
+    const cost = () => documentTokenCost(JSON.stringify(expected.map(m => ({ role: m.role, content: m.text }))))
+    while (expected.length > 1 && cost() > capacity.input - 512) {
+      expected.shift()
+      if (expected.length > 1 && expected[0].role === 'assistant') expected.shift()
+    }
+    const result = await prepareDocumentRequest({ host, feature: 'chat', sources: [], messages, imageCount: 0, capacity,
+      signal: new AbortController().signal, modelIdentity: 'fixture', progress: vi.fn(), update: vi.fn(), generate: vi.fn() })
+    expect(result.messages).toEqual(expected)
+    expect(result.messages.at(-1)?.id).toBe('250')
+    expect(result.reading?.notice).toContain('省略较早对话')
+  })
   it('budgets multi-PDF text, history, image and output while finding both tail pages', async () => {
     const f = setup()
     const input = { host: f.host, feature: 'chat' as const, sources: f.docs.map(row => row.source),

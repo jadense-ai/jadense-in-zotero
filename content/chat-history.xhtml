@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" class="jdx-history-window" lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title data-ui-en="Manage conversations">对话管理</title>
+    <link rel="stylesheet" href="manager.css" />
+    <link rel="stylesheet" href="chat-history.css" />
+    <script defer="defer" src="chat-history.js"></script>
+  </head>
+  <body>
+    <main id="jadense-chat-history">
+      <header class="jdx-history-header">
+        <h1 data-ui-en="Manage conversations">对话管理</h1>
+        <label class="jdx-history-search">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+          <input id="jdx-history-search" type="search" placeholder="搜索标题或消息" data-ui-en-placeholder="Search titles or messages" aria-label="搜索标题或消息" data-ui-en-aria-label="Search titles or messages" />
+        </label>
+        <div class="jdx-history-tabs" role="tablist" aria-label="对话范围" data-ui-en-aria-label="Conversation scope">
+          <button type="button" class="jdx-history-tab" data-scope="all" role="tab" id="jdx-history-all" aria-controls="jdx-history-results" aria-selected="true" data-ui-en="All">全部</button>
+          <button type="button" class="jdx-history-tab" data-scope="pinned" role="tab" id="jdx-history-pinned" aria-controls="jdx-history-results" aria-selected="false" tabindex="-1" data-ui-en="Pinned">已置顶</button>
+          <button type="button" class="jdx-history-tab" data-scope="archived" role="tab" id="jdx-history-archived" aria-controls="jdx-history-results" aria-selected="false" tabindex="-1" data-ui-en="Archived">已归档</button>
+        </div>
+      </header>
+      <div id="jdx-history-results" role="tabpanel" aria-labelledby="jdx-history-all">
+        <div class="jdx-history-tools">
+          <label><input type="checkbox" id="jdx-history-select-page" /><span data-ui-en="Select this page">选择本页</span></label>
+          <div id="jdx-history-bulk" hidden="hidden">
+            <span id="jdx-history-selected"></span>
+            <button type="button" id="jdx-history-bulk-archive" data-ui-en="Archive">归档</button>
+            <button type="button" id="jdx-history-bulk-restore" data-ui-en="Restore">还原</button>
+            <button type="button" id="jdx-history-clear" data-ui-en="Clear selection">清除选择</button>
+          </div>
+        </div>
+        <div id="jdx-history-scroll">
+          <ul id="jdx-history-list" aria-label="对话" data-ui-en-aria-label="Conversations"></ul>
+          <p id="jdx-history-empty" hidden="hidden"></p>
+        </div>
+      </div>
+      <footer class="jdx-history-footer">
+        <div class="jdx-history-feedback"><span id="jdx-history-status" role="status"></span><button type="button" id="jdx-history-retry" hidden="hidden" data-ui-en="Retry">重试</button></div>
+        <div class="jdx-history-pager">
+          <button type="button" id="jdx-history-prev" data-ui-en="Previous">上一页</button>
+          <span id="jdx-history-page"></span>
+          <button type="button" id="jdx-history-next" data-ui-en="Next">下一页</button>
+        </div>
+      </footer>
+      <dialog id="jdx-history-edit" aria-labelledby="jdx-history-edit-title">
+        <form method="dialog">
+          <h2 id="jdx-history-edit-title"></h2>
+          <p id="jdx-history-edit-note"></p>
+          <input id="jdx-history-title-input" type="text" maxlength="80" aria-label="对话标题" data-ui-en-aria-label="Conversation title" />
+          <div class="jdx-history-dialog-actions">
+            <button type="button" id="jdx-history-cancel" data-ui-en="Cancel">取消</button>
+            <button type="submit" id="jdx-history-confirm"></button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

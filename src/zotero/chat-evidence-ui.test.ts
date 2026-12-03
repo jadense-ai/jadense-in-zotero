@@ -23,6 +23,33 @@ function fixture() {
 }
 
 describe('chat evidence UI', () => {
+  it('labels interrupted and incomplete replies outside the copied Markdown and still explains an empty interruption', async () => {
+    const f = fixture(), writeText = vi.fn(async () => {})
+    f.host.getMainWindow = () => ({ navigator: { clipboard: { writeText } } }) as unknown as Window & typeof globalThis
+    const failed = { ...f.message, text: '**Partial**', status: 'failed' as const }
+    renderMessage(f.elements, f.host, { ...failed, interrupted: true }, f.wrapper)
+    expect(f.wrapper.dataset.stopped).toBe('true')
+    expect(f.wrapper.querySelector('.jdx-chat-message-outcome')?.textContent).toContain('已保留接收的内容')
+    f.wrapper.querySelector<HTMLButtonElement>('[data-copy-message]')!.click()
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('**Partial**'))
+    renderMessage(f.elements, f.host, failed, f.wrapper)
+    expect(f.wrapper.dataset.stopped).toBe('false')
+    expect(f.wrapper.querySelector('.jdx-chat-message-outcome')?.textContent).toContain('未完成')
+    renderMessage(f.elements, f.host, { ...failed, text: '', interrupted: true }, f.wrapper)
+    expect(f.wrapper.querySelector<HTMLElement>('.jdx-chat-message-body')?.hidden).toBe(true)
+    expect(f.wrapper.textContent).toContain('回复已中断')
+    f.dom.window.close()
+  })
+  it('updates and removes the original PDF action when only the message research metadata changes', () => {
+    const f = fixture()
+    const research = { source: { itemID: 2, libraryID: 7, itemKey: 'PDF2', title: 'Source' }, pages: [] }
+    expect(f.wrapper.querySelector('[data-open-research]')).toBeNull()
+    renderMessage(f.elements, f.host, { ...f.message, research }, f.wrapper)
+    expect(f.wrapper.querySelector('[data-open-research]')).not.toBeNull()
+    renderMessage(f.elements, f.host, { ...f.message, research: undefined }, f.wrapper)
+    expect(f.wrapper.querySelector('[data-open-research]')).toBeNull()
+    f.dom.window.close()
+  })
   it('shows only the locally bound citation for legacy PDF labels during streaming and history replay', async () => {
     const f = fixture()
     const entry = f.message.evidence!.entries[0]

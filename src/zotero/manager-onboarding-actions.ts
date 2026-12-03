@@ -1,5 +1,5 @@
 /** 入门引导的真实操作边界：复用 Chat 与本机引擎服务，只有明确点击才调用。 */
-import { createLocalChatSession, readLocalChatState } from '@/chat/local-chat-store'
+import { createLocalChatSession } from '@/chat/local-chat-store'
 import { chatRuntime } from './chat-runtime'
 import { checkLocalOCR } from './local-ocr'
 import { PDF_ENGINE, pdfPlatform, pdfRuntimeRoot } from './pdf-translation-runtime'
@@ -11,12 +11,13 @@ import type { ZoteroLike } from './runtime'
 export async function sendOnboardingHello(host: ZoteroLike, onCreated: () => void = () => {}) {
   const runtime = chatRuntime(host)
   if (runtime.busy) return { success: false, error: uiText('请等待当前对话完成，再发送你好。', 'Wait for the current conversation to finish, then send hello.') }
+  await runtime.history.ready()
   const session = createLocalChatSession(runtime.preferences, { title: uiText('入门教学：你好', 'Getting started: Hello') })
   onCreated()
   const accepted = await runtime.send({ sessionID: session.id, prompt: '你好', feature: 'chat',
     prepare: async () => ({ requestText: '你好', requireComplete: true }),
   })
-  const reply = readLocalChatState(runtime.preferences).sessions.find(item => item.id === session.id)?.messages.at(-1)
+  const reply = runtime.history.cached(session.id)?.messages.at(-1)
   const success = accepted && runtime.statusKind === 'success' && reply?.role === 'assistant' && reply.status === 'complete' && Boolean(reply.text.trim())
   return { success: Boolean(success), ...(success ? {} : { error: runtime.status || uiText('尚未收到完整回复，请检查配置后重试。', 'No complete reply was received. Check the configuration and try again.') }) }
 }

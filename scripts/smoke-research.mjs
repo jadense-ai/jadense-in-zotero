@@ -1,3 +1,5 @@
+/* global smokeChatSnapshot, clearSmokeConversations */
+import { smokeChatFixtureBundle } from './smoke-chat-fixtures.mjs'
 import { verifyTranslationFiles } from './smoke-translation-files.mjs'
 import { verifyFeatureSettings, verifyFeatureSettingsRestart } from './smoke-feature-settings.mjs'
 import { verifyEngineStorage } from './smoke-engine-storage.mjs'
@@ -598,25 +600,24 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     while (Date.now() < deadline) {
       const value = await predicate()
       if (value) return value
-      const failed = messages().find((message) => message.role === "assistant" && message.status === "failed")
+      const failed = (await messages()).find((message) => message.role === "assistant" && message.status === "failed")
       if (failed) throw new Error(`Release Chat failed: ${failed.text}`)
       await Zotero.Promise.delay(100)
     }
     throw new Error(`Timed out waiting for ${label}`)
   }
-  // 与 release runtime 的 Prefs 投影使用同一分支，不能改为 global=true 的另一套键。
-  const localState = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.localChatState") || "{}")
+  const localState = () => smokeChatSnapshot(Zotero)
   const chatModelId = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.aiModelSettings", true) || "{}").models?.chat?.selection?.modelId
   const translationState = () => JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.translationHistory") || "{}")
   const analysisState = () => Zotero.__jadenseAnalysisHistoryStore?.hasFileStorage?.()
     ? { version: 1, records: Zotero.__jadenseAnalysisHistoryStore.records() }
     : JSON.parse(Zotero.Prefs.get("extensions.jadenseInZotero.paperAnalysisHistory") || "{}")
-  const currentSession = () => {
-    const state = localState()
+  const currentSession = async () => {
+    const state = (await localState())
     return state.sessions?.find((session) => session.id === state.activeSessionId)
   }
-  const messages = () => (localState().sessions || []).flatMap((session) => session.messages || [])
-  const completed = () => messages().filter((message) => message.role === "assistant" && message.status === "complete")
+  const messages = async () => ((await localState()).sessions || []).flatMap((session) => session.messages || [])
+  const completed = async () => (await messages()).filter((message) => message.role === "assistant" && message.status === "complete")
   const findManagers = () => {
     const managers = []
     const windows = Services.wm.getEnumerator(null)
@@ -653,7 +654,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     Zotero.Prefs.set("extensions.jadenseInZotero.starInvitation", JSON.stringify({ uses: 0, lastPrompt: Date.now(), outcome: "later" }), true)
     await seedBrowserAccountFixture(Zotero, config.origin, config.token)
     // 综合夹具显式选定合成目录模型；0.6.10 的一次性默认迁移不适用于后续全新安装。
-    if (!config.upgradeXpi && !config.resumeOnly && !config.simpleReadingResume && !config.pdfTranslationResume && !config.featureSettingsResume && !config.longPdfResume && !config.analysisResume) {
+    if (!config.upgradeXpi && !config.resumeOnly && !config.simpleReadingResume && !config.pdfTranslationResume && !config.featureSettingsResume && !config.jadenseModeResume && !config.longPdfResume && !config.analysisResume) {
       const key = 'extensions.jadenseInZotero.aiModelSettings'
       const settings = JSON.parse(Zotero.Prefs.get(key, true) || '{}')
       Zotero.Prefs.set(key, JSON.stringify({ ...settings, version: 1, followChatModel: settings.followChatModel !== false,
@@ -734,8 +735,8 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       report.checks.push("in-process-xpi-upgrade")
     }
     // 升级夹具曾打开旧版 Chat 以预热样式；清空隔离 profile 的本地功能数据，验证 0.3.1 首次解析不会创建 Chat。
+    await clearSmokeConversations(Zotero)
     for (const key of [
-      "extensions.jadenseInZotero.localChatState",
       "extensions.jadenseInZotero.translationHistory",
       "extensions.jadenseInZotero.paperAnalysisHistory",
     ]) Zotero.Prefs.clear(key)
@@ -1041,15 +1042,15 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       await verifyEngineStorage({ Zotero, assert, waitFor, screenshot, report, findManager, findWindowContaining, config })
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
-    if (config.jadenseModeOnly && !config.jadenseModeResume) {
-      await stage('jadense-mode')
-      await verifyJadenseMode({ Zotero, reader, assert, waitFor, screenshot, report, findManager, findWindowContaining })
-      report.state = 'passed'; report.stage = 'complete'; await persist(); return
-    }
     if (config.jadenseModeResume) {
       assert(Zotero.Prefs.get('extensions.jadenseInZotero.jadenseMode', true) === true, 'Cold restart lost mode')
       assert(Zotero.Prefs.get('extensions.jadenseInZotero.ocrEngine', true) === 'glm', 'Cold restart lost manual OCR choice')
       report.checks.push('mode-native-cold-restart')
+      report.state = 'passed'; report.stage = 'complete'; await persist(); return
+    }
+    if (config.jadenseModeOnly) {
+      await stage('jadense-mode')
+      await verifyJadenseMode({ Zotero, reader, assert, waitFor, screenshot, report, findManager, findWindowContaining })
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
     if (config.translationFilesOnly) {
@@ -1143,12 +1144,17 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       assert(doc.documentElement.getAttribute("customtitlebar") === "true", "Verified Windows host did not enable its integrated titlebar")
       assert(manager.getComputedStyle(element("titlebar")).getPropertyValue("-moz-window-dragging") === "drag", "Titlebar is not a native drag region")
       assert(manager.getComputedStyle(element("github")).getPropertyValue("-moz-window-dragging") === "no-drag", "Interactive control remains draggable")
+      assert(element("titlebar").querySelector("button") === element("manager-sidebar-toggle"), "Navigation toggle is not the first shell control")
+      assert(!element("titlebar").querySelector('#jadense-home, #jadense-check-in, [role="switch"]'), "Removed titlebar controls remain present")
+      report.checks.push("titlebar-removes-mode-and-check-in")
       if (!config.titlebarOnly) {
-        const launchURL = Zotero.launchURL, helpLinks = []
-        Zotero.launchURL = url => helpLinks.push(url)
-        try { element("home").click(); element("github").click(); element("check-in").click() } finally { Zotero.launchURL = launchURL }
-        assert(helpLinks.join(",") === "https://jadense.cn,https://github.com/jadense-ai/jadense-in-zotero,https://jadense.cn/app", "Shell links did not use the system-browser API with fixed destinations")
-        assert(element("titlebar").querySelector("button") === element("manager-sidebar-toggle"), "Navigation toggle is not the first shell control")
+        const helpLinks = []
+        const openLink = (id) => {
+          const launchURL = Zotero.launchURL
+          Zotero.launchURL = url => helpLinks.push(url)
+          try { element(id).click() } finally { Zotero.launchURL = launchURL }
+        }
+        openLink("github")
         const original = manager
         readerDoc.querySelector(".jadense-reader-brand").click()
         assert(findManager() === original, "Reopening created another Manager")
@@ -1163,11 +1169,16 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         const installedVersion = (await ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID(config.pluginID)).version
         await waitFor(() => element("help-version").textContent.includes(installedVersion), "runtime installed version")
         assert(element("help-dialog").open, "About is not modal")
+        openLink("help-website")
+        assert(helpLinks.join(",") === "https://github.com/jadense-ai/jadense-in-zotero,https://jadense.cn", "GitHub and About did not use the system-browser API with fixed destinations")
         element("help-dialog").close()
         await Zotero.Promise.delay(50)
         assert(doc.activeElement === element("help-toggle"), "Dialog did not restore focus")
         // 使用真实 Gecko 比较器，并仅替换可选 GitHub GET；不发送外网请求。
         const fetchBefore = manager.fetch
+        const updateStates = /^\d+(?:\.\d+)*$/u.test(installedVersion)
+          ? ["available", "latest", "ahead", "failure"]
+          : ["available", "ahead", "failure"]
         let updateRequests = 0, mode = "available"
         manager.fetch = async (url, options) => {
           if (String(url).includes("api.github.com/repos/jadense-ai/jadense-in-zotero/releases/latest")) {
@@ -1180,7 +1191,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         }
         try {
           assert(updateRequests === 0, "Opening help checked updates automatically")
-          for (const state of ["available", "latest", "ahead", "failure"]) {
+          for (const state of updateStates) {
             mode = state
             element("help-update").click()
             await waitFor(() => !element("help-retry").disabled, "manual update " + state)
@@ -1191,7 +1202,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
           }
           mode = "latest"; element("help-retry").click()
           await waitFor(() => !element("help-retry").disabled, "update retry")
-          assert(updateRequests === 5, "Unexpected update polling")
+          assert(updateRequests === updateStates.length + 1, "Unexpected update polling")
         } finally { manager.fetch = fetchBefore; element("help-dialog").close() }
         await waitFor(() => doc.activeElement === element("help-toggle"), "update dialog focus restored before window controls")
       }
@@ -1232,7 +1243,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         }
       }
       report.checks.push("unified-shell-geometry", "titlebar-minimize-maximize-restore", "window-reuse", "native-content-light-dark-compact")
-      if (!config.titlebarOnly) report.checks.push("shell-home-github-and-check-in-links", "help-keyboard-and-focus", "runtime-installed-version", "gecko-version-numeric-order", "updates-manual-only-all-states-retry")
+      if (!config.titlebarOnly) report.checks.push("shell-github-and-about-website-links", "help-keyboard-and-focus", "runtime-installed-version", "gecko-version-numeric-order", "updates-manual-only-and-retry")
       element("window-close").click()
       await waitFor(() => manager.closed, "titlebar close")
       report.checks.push("titlebar-close")
@@ -1299,12 +1310,12 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       await showSelection()
       await waitFor(() => !translationPanel.hidden && translationState().records.length > count, 'automatic selection translation')
       await Zotero.Promise.delay(500)
-      const before = localState().sessions?.length ?? 0
-      const previousIDs = (localState().sessions ?? []).map(session => session.id)
+      const before = (await localState()).sessions?.length ?? 0
+      const previousIDs = ((await localState()).sessions ?? []).map(session => session.id)
       save({ behavior: 'quote' })
       await showSelection()
-      await waitFor(() => localState().sessions?.length === before + 1 && localState().sessions.some(session => !previousIDs.includes(session.id) && session.sources.some(source => source.kind === 'quote' && source.text === first.annotationText)), 'automatic quote source association')
-      const session = localState().sessions.find(session => !previousIDs.includes(session.id))
+      await waitFor(async () => (await localState()).sessions?.length === before + 1 && (await localState()).sessions.some(session => !previousIDs.includes(session.id) && session.sources.some(source => source.kind === 'quote' && source.text === first.annotationText)), 'automatic quote source association')
+      const session = (await localState()).sessions.find(session => !previousIDs.includes(session.id))
       assert(session.messages.length === 0 && session.sources.some(source => source.kind === 'file' && source.itemID === attachment.id), 'Auto quote sent a message or lost its PDF')
       const sidebar = await waitFor(() => [...main.document.querySelectorAll('.jdx-reader-workspace')].find(root => !root.hidden && root.dataset.page === 'chat'), 'automatic quote sidebar')
       assert(sidebar.querySelector('textarea')?.value.includes(first.annotationText), 'Quote draft is missing from sidebar')
@@ -1446,9 +1457,23 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       && toolbarButton("attach").title.includes("发起新对话")
       && toolbarButton("attach").getAttribute("aria-label").includes("当前文献"), "Reader question entry does not describe its document and new-conversation behavior")
     report.checks.push("installed-native-toolbar")
+    if (config.chatSidebarOnly) {
+      // 对话专项使用真实工具条打开工作台，但不依赖品牌图形、引用菜单或教学的独立验收。
+      await stage('reader-chat-history')
+      Zotero.Prefs.set('extensions.jadenseInZotero.quickStartShown', true)
+      readerDoc.querySelector('.jadense-reader-brand').click()
+      manager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'Reader Chat Manager')
+      await verifyReaderChat({ Zotero, reader, manager, assert, waitFor, screenshot, report })
+      report.state = 'passed'; await persist(); return
+    }
     const brand = readerDoc.querySelector('[data-jadense-reader-tools="renderToolbar"] .jadense-reader-brand svg')
     assert(brand?.namespaceURI === "http://www.w3.org/2000/svg" && brand.querySelectorAll("path").length === 3, "Reader toolbar is missing the existing inline brand icon")
-    assert(brand.parentElement.textContent.trim() === "" && brand.getBBox().width > 0 && brand.getBoundingClientRect().width === 20, "Reader brand is still text or is not visibly sized")
+    const logoButton = brand.parentElement, iconBounds = brand.getBoundingClientRect(), buttonBounds = logoButton.getBoundingClientRect()
+    assert(logoButton.textContent.trim() === "" && brand.getBBox().width > 0 && iconBounds.width === 20, "Reader brand is still text or is not visibly sized")
+    assert(!logoButton.querySelector(".jadense-reader-runtime-label")?.getClientRects().length, "Empty runtime label takes up space in the idle logo button")
+    const left = iconBounds.left - buttonBounds.left, right = buttonBounds.right - iconBounds.right
+    const top = iconBounds.top - buttonBounds.top, bottom = buttonBounds.bottom - iconBounds.bottom
+    assert(Math.abs(left - right) < 0.5 && Math.abs(top - bottom) < 0.5, `Idle logo has unequal insets (left ${left}, right ${right}, top ${top}, bottom ${bottom})`)
     assert(brand.closest("[data-jadense-reader-tools]").getAttribute("aria-label") === "Jadense 阅读工具", "Reader icon lost the toolbar accessible name")
     report.checks.push("reader-inline-brand-logo")
     assert(!readerDoc.querySelector('[data-jadense-article-languages], button[aria-label="文章翻译语言设置"]')
@@ -1464,14 +1489,13 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     toolbarButton("quote").click()
     const notice = await waitFor(() => readerDoc.querySelector(".jdx-toast-stack[data-position=anchor] .jdx-toast"), "local missing-selection hint")
     assert(notice.textContent.includes("先选中") && notice.getAttribute("role") === "status", "Missing selection hint is not visible and accessible")
-    assert(!findManager() && messages().length === 0, "Missing selection unexpectedly opened Manager or created a Chat message")
+    assert(!findManager() && (await messages()).length === 0, "Missing selection unexpectedly opened Manager or created a Chat message")
     pressKey(reader._iframeWindow, "Escape")
     assert(!notice.isConnected, "Escape did not dismiss the local hint")
     report.checks.push("empty-selection-stays-in-reader", "reader-hint-keyboard-dismissal")
 
     await stage("reader-logo-opens-manager")
-    const logoButton = brand.parentElement
-    const beforeLogoChatState = JSON.stringify(localState())
+    const beforeLogoChatState = JSON.stringify((await localState()))
     assert(logoButton.localName === "button" && logoButton.getAttribute("aria-label") === "打开攻玉工作台"
       && !logoButton.hasAttribute("aria-hidden") && logoButton.tabIndex === 0, "Reader logo is not an accessible Manager button")
     logoButton.click()
@@ -1492,8 +1516,8 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       }
       await waitFor(() => !quickStart.open, "quick-start dismissal")
     }
-    const logoSession = currentSession()
-    assert(JSON.stringify(localState()) === beforeLogoChatState
+    const logoSession = (await currentSession())
+    assert(JSON.stringify((await localState())) === beforeLogoChatState
       && (!logoSession || (logoSession.messages.length === 0 && logoSession.sources.length === 0)), "Reader logo changed Chat state or dispatched a paper action")
     if (config.modelToastOnly) {
       await stage('model-admission-toast')
@@ -1545,30 +1569,26 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       report.checks.push('native-model-lock-pointer-keyboard-toast-no-save', 'native-unlocked-model-save', 'native-model-toast-compact-150', 'native-zotero-host-document-error-toast')
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
-    if (config.chatSidebarOnly) {
-      await verifyReaderChat({ Zotero, reader, manager, assert, waitFor, screenshot, report })
-      report.state = 'passed'; await persist(); return
-    }
     const logoDraft = manager.document.getElementById("jadense-chat-input")
     logoDraft.value = "Synthetic unsent logo draft"
     logoButton.click()
     assert(findManagers().length === 1 && findManager() === manager && logoDraft.value === "Synthetic unsent logo draft"
-      && JSON.stringify(localState()) === beforeLogoChatState, "Reader logo reset Chat or opened a duplicate Manager")
+      && JSON.stringify((await localState())) === beforeLogoChatState, "Reader logo reset Chat or opened a duplicate Manager")
     report.checks.push("reader-logo-opens-manager", "reader-logo-reuses-manager-without-chat-action")
     manager.close()
     await waitFor(() => !findManager(), "logo Manager closed")
     // 清除本断言新建的空会话，保留后续首次解析不创建 Chat 的隔离前提。
-    Zotero.Prefs.clear("extensions.jadenseInZotero.localChatState")
+    await clearSmokeConversations(Zotero)
 
     await stage("fresh-profile-analysis-no-chat")
-    const freshChatState = JSON.stringify(localState())
+    const freshChatState = JSON.stringify((await localState()))
     toolbarButton("analyze").click()
     await waitFor(() => {
       const brand = readerDoc.querySelector('.jadense-reader-brand')
       if (brand?.dataset.runtime === 'error') throw new Error(`Independent analysis failed: ${brand.title}`)
       return analysisState().records?.length === 1 && brand?.dataset.runtime === 'complete'
     }, "fresh-profile independent analysis")
-    assert(JSON.stringify(localState()) === freshChatState && !(localState().sessions?.length),
+    assert(JSON.stringify((await localState())) === freshChatState && !((await localState()).sessions?.length),
       "Opening analysis on a fresh profile created or changed local Chat")
     readerDoc.querySelector('.jadense-reader-brand').click()
     await waitFor(() => [...Zotero.getMainWindow().document.querySelectorAll('.jdx-reader-workspace')].some(root => !root.hidden && root.dataset.page === 'summary'), 'reader analysis summary sidebar')
@@ -1718,11 +1738,11 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       view._setSelectionRanges()
       await waitFor(() => !readerDoc.querySelector('[data-jadense-reader-tools="renderTextSelectionPopup"]'), "cleared native text selection after " + exit)
     }
-    const chatBeforeCanceledCapture = JSON.stringify(localState())
+    const chatBeforeCanceledCapture = JSON.stringify((await localState()))
     await selectCapture()
     await screenshot("reader-manual-capture-selected", figureWindow)
     figureOverlay.querySelector('[data-jadense-action="exitFigure"]').click()
-    const chatAfterCanceledCapture = JSON.stringify(localState())
+    const chatAfterCanceledCapture = JSON.stringify((await localState()))
     const captureStateSummary = (json) => {
       const state = JSON.parse(json)
       return { activeSessionId: state.activeSessionId, sessions: state.sessions?.map((session) => ({ id: session.id, messageCount: session.messages?.length })) }
@@ -1743,20 +1763,20 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await verifyTextDragAfterCapture("Escape")
     await selectCapture()
     figureOverlay.querySelector('[data-jadense-conversation-target="new"]').click()
-    await waitFor(() => currentSession()?.messages?.some((message) => message.role === "assistant"
+    await waitFor(async () => (await currentSession())?.messages?.some((message) => message.role === "assistant"
       && message.status === "complete" && message.text === config.captureMarker) && managerIdle(), "manual PDF capture image interpretation")
-    const captureSession = currentSession()
+    const captureSession = (await currentSession())
     assert(captureSession.title === "图片解读：Synthetic research smoke paper"
       && captureSession.messages.some((message) => message.role === "user" && message.text.includes("页码：2")
         && message.text.includes("图注：未识别到高置信图注"))
       && captureSession.sources.some((source) => source.kind === "file" && source.itemID === attachment.id),
     "Manual PDF capture lost its literature, selected page, or optional-caption fallback")
     figureOverlay.querySelector('[data-jadense-conversation-target="current"]').click()
-    await waitFor(() => currentSession()?.messages?.some((message) => message.role === "assistant"
+    await waitFor(async () => (await currentSession())?.messages?.some((message) => message.role === "assistant"
       && message.status === "complete" && message.text === config.captureCurrentMarker) && managerIdle(), "manual PDF capture append to current conversation")
-    assert(currentSession().id === captureSession.id && currentSession().title === captureSession.title
-      && JSON.stringify(currentSession().sources) === JSON.stringify(captureSession.sources)
-      && !JSON.stringify(localState()).includes("data:image/") && attachment.getAnnotations().length === 2,
+    assert((await currentSession()).id === captureSession.id && (await currentSession()).title === captureSession.title
+      && JSON.stringify((await currentSession()).sources) === JSON.stringify(captureSession.sources)
+      && !JSON.stringify((await localState())).includes("data:image/") && attachment.getAnnotations().length === 2,
     "Manual capture changed existing sources, persisted image bytes, or wrote a PDF annotation")
     figureOverlay.querySelector('[data-jadense-action="exitFigure"]').click()
     report.checks.push("native-manual-pdf-crop-without-sdt-image", "capture-selection-frame-three-actions", "capture-mouse-does-not-select-pdf-text", "capture-release-does-not-retain-native-drag", "capture-exit-and-escape-restore-native-selection", "capture-exit-and-escape-no-chat", "capture-no-caption-page-context", "capture-two-conversation-targets", "capture-no-annotation-or-image-persistence")
@@ -1801,7 +1821,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       "Figure UI was inserted into the top or selection toolbar")
     const toolbarSignature = Array.from(readerDoc.querySelectorAll('[data-jadense-reader-tools="renderToolbar"] [data-jadense-action]'))
       .map((button) => `${button.dataset.jadenseAction}:${button.textContent.trim()}`).join("|")
-    const sessionCountBeforeFigure = localState().sessions?.length ?? 0
+    const sessionCountBeforeFigure = (await localState()).sessions?.length ?? 0
     await reader.navigate({ pageIndex: figurePageIndex })
     const pageView = await waitFor(() => {
       const candidate = figureWindow.PDFViewerApplication?.pdfViewer?.getPageView?.(figurePageIndex)
@@ -1845,30 +1865,30 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await waitFor(() => figureDocument.activeElement === currentFigureConversationButton, "current figure action keyboard focus")
     await screenshot("reader-figure-selected", figureWindow)
     newFigureConversationButton.click()
-    const figureStreaming = await waitFor(() => {
+    const figureStreaming = await waitFor(async () => {
       const figureNotice = figureDocument.querySelector("[data-jadense-figure-notice]")
       if (figureNotice && !figureNotice.hidden) throw new Error(`Figure submission failed in Reader: ${figureNotice.textContent}`)
-      const session = currentSession()
+      const session = (await currentSession())
       const node = manager.document.querySelector('.jdx-chat-message[data-role="assistant"][data-status="streaming"]')
       return session?.title === `图片解读：${config.figureCaption}`
         && node?.textContent.includes(config.figureMarker.slice(0, Math.ceil(config.figureMarker.length / 2))) ? node : null
     }, "streaming figure interpretation")
     assert(figureStreaming.dataset.status === "streaming", "Figure response was only rendered after stream completion")
     await screenshot("manager-figure-streaming", manager)
-    await waitFor(() => currentSession()?.messages?.some((message) => message.role === "assistant"
+    await waitFor(async () => (await currentSession())?.messages?.some((message) => message.role === "assistant"
       && message.status === "complete" && message.text === config.figureMarker) && managerIdle(), "completed figure interpretation")
-    const figureSessionId = currentSession().id
-    const firstFigureUser = currentSession().messages.find((message) => message.role === "user")
-    assert((localState().sessions?.length ?? 0) === sessionCountBeforeFigure + 1
+    const figureSessionId = (await currentSession()).id
+    const firstFigureUser = (await currentSession()).messages.find((message) => message.role === "user")
+    assert(((await localState()).sessions?.length ?? 0) === sessionCountBeforeFigure + 1
       && firstFigureUser?.text.includes("请解读这张图片。")
       && firstFigureUser.text.includes("文献：Synthetic research smoke paper")
       && firstFigureUser.text.includes(`图注：${config.figureCaption}`)
       && firstFigureUser.text.includes("附件：已附图"),
     "Figure action did not create the expected dedicated visible conversation")
-    assert(currentSession().sources.some((source) => source.kind === "item" && source.itemID === parent.id)
-      && currentSession().sources.some((source) => source.kind === "file" && source.itemID === attachment.id),
+    assert((await currentSession()).sources.some((source) => source.kind === "item" && source.itemID === parent.id)
+      && (await currentSession()).sources.some((source) => source.kind === "file" && source.itemID === attachment.id),
     "New figure conversation did not automatically associate the literature and PDF")
-    assert(!JSON.stringify(localState()).includes("data:image/"), "Figure data URL leaked into persisted local Chat state")
+    assert(!JSON.stringify((await localState())).includes("data:image/"), "Figure data URL leaked into persisted local Chat state")
     const figureMessageImage = await waitFor(() => {
       const image = manager.document.querySelector(`[data-message-id="${firstFigureUser.id}"] .jdx-chat-message-image img`)
       return image?.naturalWidth > 0 ? image : null
@@ -1892,49 +1912,49 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     figureFollowupInput.dispatchEvent(new manager.Event("input", Components.utils.cloneInto({ bubbles: true }, manager)))
     await waitFor(() => !manager.document.getElementById("jadense-chat-send").disabled, "Figure follow-up Send button")
     manager.document.getElementById("jadense-chat-send").click()
-    await waitFor(() => currentSession()?.id === figureSessionId && currentSession().messages?.some((message) => message.role === "assistant"
+    await waitFor(async () => (await currentSession())?.id === figureSessionId && (await currentSession()).messages?.some((message) => message.role === "assistant"
       && message.status === "complete" && message.text === config.figureFollowupMarker) && managerIdle(), "figure follow-up with in-window image")
-    assert(!JSON.stringify(localState()).includes("data:image/")
+    assert(!JSON.stringify((await localState())).includes("data:image/")
       && toolbarSignature === Array.from(readerDoc.querySelectorAll('[data-jadense-reader-tools="renderToolbar"] [data-jadense-action]'))
         .map((button) => `${button.dataset.jadenseAction}:${button.textContent.trim()}`).join("|")
       && !readerDoc.querySelector('[data-jadense-reader-tools="renderTextSelectionPopup"]'),
     "Figure conversation persisted image bytes or changed the top/selection toolbars")
-    const figureSessionTitle = currentSession().title
-    const figureSources = JSON.stringify(currentSession().sources)
+    const figureSessionTitle = (await currentSession()).title
+    const figureSources = JSON.stringify((await currentSession()).sources)
     currentFigureConversationButton.click()
-    await waitFor(() => currentSession()?.id === figureSessionId && currentSession().messages?.some((message) => message.role === "assistant"
+    await waitFor(async () => (await currentSession())?.id === figureSessionId && (await currentSession()).messages?.some((message) => message.role === "assistant"
       && message.status === "complete" && message.text === config.figureCurrentMarker) && managerIdle(), "figure append to current conversation")
-    assert((localState().sessions?.length ?? 0) === sessionCountBeforeFigure + 1
-      && currentSession().title === figureSessionTitle
-      && JSON.stringify(currentSession().sources) === figureSources,
+    assert(((await localState()).sessions?.length ?? 0) === sessionCountBeforeFigure + 1
+      && (await currentSession()).title === figureSessionTitle
+      && JSON.stringify((await currentSession()).sources) === figureSources,
     "Appending a figure changed the current conversation identity, title, or sources")
     await waitFor(() => Array.from(manager.document.querySelectorAll('.jdx-chat-message-image img')).filter(image => image.naturalWidth > 0).length === 2,
       "both figure messages retain their own image")
     report.checks.push("native-sdt-figure-hover-and-lock", "figure-independent-reader-tools", "figure-two-conversation-targets", "figure-actions-keyboard", "figure-actions-viewport-clamped", "figure-caption-multimodal-chat", "figure-new-conversation-auto-sources", "figure-streaming-response", "figure-in-window-followup-image", "figure-data-url-not-persisted", "jadense-chat-configured-qwen-3.8-flash")
 
     await stage("reader-question-new-conversation")
-    const beforeQuestionState = JSON.stringify(localState())
-    const beforeQuestionIDs = new Set(localState().sessions.map(session => session.id))
+    const beforeQuestionState = JSON.stringify((await localState()))
+    const beforeQuestionIDs = new Set((await localState()).sessions.map(session => session.id))
     assert(toolbarButton("attach").textContent.trim() === "提问" && toolbarButton("attach").title.includes("发起新对话"), "Reader question entry lost its new-conversation label")
     toolbarButton("attach").click()
     const readerSidebar = await waitFor(() => Zotero.getMainWindow().document.querySelector(`.jdx-reader-workspace[data-reader-item="${reader.itemID}"]`), "Reader Chat shell")
     const readerChat = readerSidebar.querySelector(".jdx-reader-chat")
     await waitFor(() => readerChat?.dataset.chatSession === "", "new Reader question draft")
-    assert(JSON.stringify(localState()) === beforeQuestionState
+    assert(JSON.stringify((await localState())) === beforeQuestionState
       && readerChat.querySelector(".jdx-chat-association").textContent.includes("发送时将关联"), "Opening Reader question persisted a session before send")
     const readerQuestionInput = readerChat.querySelector("textarea")
     readerQuestionInput.value = "SYNTHETIC_SIDEBAR_QUESTION"
     readerQuestionInput.dispatchEvent(new (Zotero.getMainWindow().Event)("input", { bubbles: true }))
     readerChat.querySelector("form").requestSubmit()
-    const questionInSidebar = await waitFor(() => localState().sessions.find(session => !beforeQuestionIDs.has(session.id) && session.sources.some(source => source.itemID === attachment.id)), "new Reader question session")
+    const questionInSidebar = await waitFor(async () => (await localState()).sessions.find(session => !beforeQuestionIDs.has(session.id) && session.sources.some(source => source.itemID === attachment.id)), "new Reader question session")
     const questionSessionId = questionInSidebar.id
-    await waitFor(() => localState().sessions.find(session => session.id === questionSessionId)?.messages.some(message => message.role === "assistant" && message.status === "complete") && managerIdle(), "Reader question response")
+    await waitFor(async () => (await localState()).sessions.find(session => session.id === questionSessionId)?.messages.some(message => message.role === "assistant" && message.status === "complete") && managerIdle(), "Reader question response")
     const questionInManager = await waitFor(() => manager.document.querySelector(`[data-session-id="${questionSessionId}"]`), "Reader session shared to Manager")
     questionInManager.click()
     manager = await waitFor(findManager, "actual release Manager")
-    await waitFor(() => managerIdle() && currentSession()?.sources?.some((source) => source.kind === "file" && source.itemID === attachment.id), "question document association")
-    assert(currentSession().id === questionSessionId && currentSession().messages.some(message => message.role === "user" && message.text === "SYNTHETIC_SIDEBAR_QUESTION")
-      && currentSession().title.includes(parent.getField("title")), "Reader question session lost its sent prompt or paper title")
+    await waitFor(async () => managerIdle() && (await currentSession())?.sources?.some((source) => source.kind === "file" && source.itemID === attachment.id), "question document association")
+    assert((await currentSession()).id === questionSessionId && (await currentSession()).messages.some(message => message.role === "user" && message.text === "SYNTHETIC_SIDEBAR_QUESTION")
+      && (await currentSession()).title.includes(parent.getField("title")), "Reader question session lost its sent prompt or paper title")
     assert(!manager.document.getElementById("jadense-chat-analyze-paper")
       && !manager.document.querySelector('[data-action="analyze"], .jdx-chat-source-analyze'), "Analysis remains an ambiguous action inside Chat")
     report.managerInitialWindow = {
@@ -1948,19 +1968,19 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     report.checks.push("reader-question-label", "reader-question-new-local-session", "analysis-reader-only", "wider-screen-bounded-manager")
 
     await stage("native-conversation-resource-picker")
-    const beforePickerIDs = new Set(localState().sessions.map(session => session.id))
+    const beforePickerIDs = new Set((await localState()).sessions.map(session => session.id))
     toolbarButton("attach").click()
     await waitFor(() => readerChat.dataset.chatSession === "", "second Reader question draft")
     const pickerInput = readerChat.querySelector("textarea")
     pickerInput.value = "SYNTHETIC_SIDEBAR_QUESTION picker"
     pickerInput.dispatchEvent(new (Zotero.getMainWindow().Event)("input", { bubbles: true }))
     readerChat.querySelector("form").requestSubmit()
-    const pickerSession = await waitFor(() => localState().sessions.find(session => !beforePickerIDs.has(session.id) && session.sources.some(source => source.itemID === attachment.id)), "resource-picker conversation")
+    const pickerSession = await waitFor(async () => (await localState()).sessions.find(session => !beforePickerIDs.has(session.id) && session.sources.some(source => source.itemID === attachment.id)), "resource-picker conversation")
     const pickerSessionId = pickerSession.id
-    await waitFor(() => localState().sessions.find(session => session.id === pickerSessionId)?.messages.some(message => message.role === "assistant" && message.status === "complete") && managerIdle(), "resource-picker conversation response")
+    await waitFor(async () => (await localState()).sessions.find(session => session.id === pickerSessionId)?.messages.some(message => message.role === "assistant" && message.status === "complete") && managerIdle(), "resource-picker conversation response")
     const pickerInManager = await waitFor(() => manager.document.querySelector(`[data-session-id="${pickerSessionId}"]`), "resource conversation in Manager")
     pickerInManager.click()
-    await waitFor(() => currentSession()?.id === pickerSessionId && managerIdle(), "resource conversation selected")
+    await waitFor(async () => (await currentSession())?.id === pickerSessionId && managerIdle(), "resource conversation selected")
     await Zotero.getMainWindow().ZoteroPane.selectItem(otherPaper.id)
     const detailsToggle = manager.document.getElementById("jadense-chat-details-toggle")
     if (detailsToggle.getAttribute("aria-expanded") !== "true") detailsToggle.click()
@@ -2020,13 +2040,13 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       ;(report.nativePickers ??= []).push({ buttonId, canceled: selectedIDs === null, returnedToManager: Services.focus.activeWindow === manager })
     }
     await chooseSources("jadense-chat-attach-items", [parent.id])
-    assert(currentSession().sources.length === 2
-      && currentSession().sources.some((source) => source.kind === "item" && source.itemID === parent.id)
-      && currentSession().sources.some((source) => source.kind === "file" && source.itemID === attachment.id),
+    assert((await currentSession()).sources.length === 2
+      && (await currentSession()).sources.some((source) => source.kind === "item" && source.itemID === parent.id)
+      && (await currentSession()).sources.some((source) => source.kind === "file" && source.itemID === attachment.id),
       "Chat item association used the main-window selection instead of the picker")
     await chooseSources("jadense-chat-attach-files", [attachment.id])
-    assert(currentSession().sources.some((source) => source.kind === "file" && source.itemID === attachment.id)
-      && !currentSession().sources.some((source) => source.itemID === otherPaper.id), "Chat file association ignored the native attachment choice")
+    assert((await currentSession()).sources.some((source) => source.kind === "file" && source.itemID === attachment.id)
+      && !(await currentSession()).sources.some((source) => source.itemID === otherPaper.id), "Chat file association ignored the native attachment choice")
     const sourceGroups = manager.document.querySelectorAll(".jdx-chat-source-group")
     assert(sourceGroups.length === 1 && sourceGroups[0].querySelector("summary").textContent.includes(parent.getField("title")),
       "Generic PDF title is not grouped under its owning literature")
@@ -2037,19 +2057,19 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     remainingGroup.querySelector("summary").click()
     assert(!remainingGroup.open && removedGroup.open, "Source removal focus fixture did not retain a collapsed adjacent literature")
     removedGroup.querySelector(".jdx-chat-source-group-remove").click()
-    await waitFor(() => currentSession().sources.length === 1, "remove visible literature while another group is collapsed")
+    await waitFor(async () => (await currentSession()).sources.length === 1, "remove visible literature while another group is collapsed")
     const remainingSummary = manager.document.querySelector(".jdx-chat-source-group > summary")
     assert(manager.document.activeElement === remainingSummary && remainingSummary.textContent.includes(otherPaper.getField("title")),
       `Source removal focused the wrong element: ${JSON.stringify({ active: manager.document.activeElement?.outerHTML?.slice(0, 240), remaining: remainingSummary?.outerHTML?.slice(0, 240) })}`)
     remainingSummary.click()
     manager.document.querySelector(".jdx-chat-source-group-remove").click()
-    await waitFor(() => currentSession().sources.length === 0, "remove literature group from this conversation")
+    await waitFor(async () => (await currentSession()).sources.length === 0, "remove literature group from this conversation")
     assert(!Zotero.Items.get(parent.id).deleted && !Zotero.Items.get(attachment.id).deleted && !Zotero.Items.get(otherPaper.id).deleted,
       "Removing a conversation association deleted its Zotero literature or file")
     await chooseSources("jadense-chat-attach-files", [attachment.id])
-    const sourcesBeforeCancel = JSON.stringify(currentSession().sources)
+    const sourcesBeforeCancel = JSON.stringify((await currentSession()).sources)
     await chooseSources("jadense-chat-attach-items", null)
-    assert(JSON.stringify(currentSession().sources) === sourcesBeforeCancel && currentSession().id === pickerSessionId,
+    assert(JSON.stringify((await currentSession()).sources) === sourcesBeforeCancel && (await currentSession()).id === pickerSessionId,
       "Canceling the resource picker changed the current conversation")
     report.checks.push("native-item-picker", "native-file-picker", "picker-independent-of-main-selection", "native-picker-cancel-no-op", "native-picker-returns-to-manager", "generic-pdf-grouped-by-literature", "group-removal-keeps-zotero-content", "source-removal-focus-visible-group-summary")
 
@@ -2064,9 +2084,9 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       .find((candidate) => candidate.dataset.sessionId === pickerSessionId)
     assert(questionSessionButton && pickerSessionButton, "Draft persistence fixture lost a source conversation")
     questionSessionButton.click()
-    await waitFor(() => currentSession().id === questionSessionId, "question conversation before draft restore")
+    await waitFor(async () => (await currentSession()).id === questionSessionId, "question conversation before draft restore")
     pickerSessionButton.click()
-    await waitFor(() => currentSession().id === pickerSessionId && draftInput.value === retainedDraft, "resource conversation draft restore")
+    await waitFor(async () => (await currentSession()).id === pickerSessionId && draftInput.value === retainedDraft, "resource conversation draft restore")
     for (const [toggleID, panelID] of [
       ["jadense-manager-sidebar-toggle", "jadense-chat-sessions"],
       ["jadense-chat-details-toggle", "jadense-chat-source-panel"],
@@ -2079,7 +2099,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       toggle.click()
       assert(toggle.getAttribute("aria-expanded") === "true" && manager.getComputedStyle(panel).display !== "none", "Conversation panel did not expand: " + panelID)
     }
-    assert(draftInput.value === retainedDraft && JSON.stringify(currentSession().sources) === sourcesBeforeCancel,
+    assert(draftInput.value === retainedDraft && JSON.stringify((await currentSession()).sources) === sourcesBeforeCancel,
       "Collapsing conversation panels changed the draft or resource associations")
     assert(!manager.document.getElementById("jadense-chat-details-close"), "Conversation details still expose a duplicate sidebar collapse button")
     assert(!manager.document.getElementById("jadense-chat-details-count"), "Conversation details header still exposes a linked-resource count")
@@ -2089,7 +2109,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     report.checks.push("conversation-list-collapse-expand", "conversation-details-collapse-expand", "panel-toggles-preserve-draft-and-sources")
 
     await stage("first-analysis")
-    const chatBeforeAnalysis = JSON.stringify(localState())
+    const chatBeforeAnalysis = JSON.stringify((await localState()))
     assert(analysisState().records?.length === 1, "Fresh analysis history was lost or old Chat was migrated into it")
     await Zotero.Reader.open(attachment.id)
     toolbarButton("analyze").click()
@@ -2099,7 +2119,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     toolbarButton("analyze").click()
     await waitFor(() => analysisState().records?.length === 2 && managerIdle()
       && manager.document.getElementById("jadense-analysis-stop").hidden, "first independent analysis completion")
-    assert(JSON.stringify(localState()) === chatBeforeAnalysis, "Reader analysis created or changed a local Chat conversation")
+    assert(JSON.stringify((await localState())) === chatBeforeAnalysis, "Reader analysis created or changed a local Chat conversation")
     const firstAnalysisRecord = analysisState().records[0]
     assert(firstAnalysisRecord.source.itemID === attachment.id
       && firstAnalysisRecord.source.libraryID === attachment.libraryID
@@ -2151,7 +2171,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await stage("repeat-analysis")
     toolbarButton("analyze").click()
     await waitFor(() => analysisState().records?.length === 3 && managerIdle(), "repeat independent analysis completion")
-    assert(JSON.stringify(localState()) === chatBeforeAnalysis, "Repeated analysis changed local Chat")
+    assert(JSON.stringify((await localState())) === chatBeforeAnalysis, "Repeated analysis changed local Chat")
     assert(analysisState().records[1].notes === firstAnalysisRecord.notes && analysisState().records[1].summary === firstAnalysisRecord.summary, "New analysis changed the prior analysis content")
     assert(manager.document.querySelectorAll('.jdx-analysis-record').length < analysisState().records.length, "Repeated analyses were not grouped by PDF")
     annotations = attachment.getAnnotations()
@@ -2179,13 +2199,13 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await screenshot("reader-selection-popup")
     await verifySelectionPopupBounds(popup, "zh-CN")
     popup.querySelector('[data-jadense-action="quote"]').click()
-    await waitFor(() => currentSession().sources.some((source) => source.kind === "quote" && source.text === first.annotationText && source.pageIndex === 0), "quoted source in local Chat")
+    await waitFor(async () => (await currentSession()).sources.some((source) => source.kind === "quote" && source.text === first.annotationText && source.pageIndex === 0), "quoted source in local Chat")
     assert(manager.document.querySelectorAll(".jdx-chat-source-group").length === 1,
       "Quote and PDF from the same literature appear as unrelated resource groups")
     report.checks.push("native-popup-quote", "literature-pdf-and-quote-one-group")
     await stage("translate-selection")
     popup = await showSelection()
-    const messagesBeforeTranslation = messages().length
+    const messagesBeforeTranslation = (await messages()).length
     popup.querySelector('[data-jadense-action="translate"]').click()
     const translationPanel = await waitFor(() => {
       const panel = readerDoc.querySelector('[data-jadense-translation-panel]:not([hidden])')
@@ -2247,7 +2267,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       && translationState().records[0].result.sourceLanguage === "法语"
       && translationState().records[0].result.targetLanguage === "德语", "Next selection reused the sentence override instead of the article languages")
     report.checks.push("configured-pdf-translation-shortcut", "translation-shortcut-same-selection-and-panel")
-    assert(messages().length === messagesBeforeTranslation, "Reader translation unexpectedly wrote to local Chat history")
+    assert((await messages()).length === messagesBeforeTranslation, "Reader translation unexpectedly wrote to local Chat history")
     assert(attachment.getAnnotations().length === 2, "Translation unexpectedly modified annotations")
     if (config.screenshots) {
       const previousTheme = manager.document.documentElement.dataset.theme
@@ -2280,7 +2300,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await screenshot("manager-translation-history", manager)
     const restoredPickerButton = await waitFor(() => manager.document.querySelector(`[data-session-id="${pickerSessionId}"]`), "resource conversation after returning to Chat")
     restoredPickerButton.click()
-    await waitFor(() => currentSession()?.id === pickerSessionId, "resource conversation restored after returning to Chat")
+    await waitFor(async () => (await currentSession())?.id === pickerSessionId, "resource conversation restored after returning to Chat")
     report.checks.push("native-popup-translation", "translation-markdown-and-formula", "translation-no-chat-or-annotation-side-effects", "translation-history-page", "translation-title-native-reader-page")
 
     await stage("native-manager-window-controls")
@@ -2292,16 +2312,16 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     assert((flags & chrome.CHROME_TITLEBAR) !== 0 && (flags & chrome.CHROME_WINDOW_RESIZE) !== 0, "Manager lost native titlebar/resize capabilities required by either shell")
     assert(["minimize", "maximize", "restore"].every((method) => typeof manager[method] === "function"), "Native Manager window controls are unavailable")
     report.managerChromeFlags = { value: flags >>> 0, dialog: false, titlebar: true, integrated: manager.document.documentElement.getAttribute("customtitlebar") === "true", resizable: true }
-    const sessionBeforeControls = localState().activeSessionId
-    const messageCountBeforeControls = messages().length
+    const sessionBeforeControls = (await localState()).activeSessionId
+    const messageCountBeforeControls = (await messages()).length
     const reopenManager = async (expectedState) => {
       // 必须走 release 的入口触发 focus；smoke 自己 restore 会掩盖最小化恢复缺陷。
-      const previousSessionId = currentSession().id
+      const previousSessionId = (await currentSession()).id
       logoButton.click()
       await waitFor(() => manager.windowState === expectedState, "Manager restored by reader entry", 8_000)
       const opened = findManagers()
       assert(opened.length === 1 && opened[0] === manager, "Reader entry created another Manager")
-      assert(currentSession().id === previousSessionId && messages().length === messageCountBeforeControls,
+      assert((await currentSession()).id === previousSessionId && (await messages()).length === messageCountBeforeControls,
         "Reader brand entry changed the conversation")
     }
     manager.restore()
@@ -2317,7 +2337,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await reopenManager(manager.STATE_MAXIMIZED)
     manager.restore()
     await waitFor(() => manager.windowState === manager.STATE_NORMAL, "restored Manager", 8_000)
-    assert(localState().sessions.some((session) => session.id === sessionBeforeControls) && messages().length === messageCountBeforeControls,
+    assert((await localState()).sessions.some((session) => session.id === sessionBeforeControls) && (await messages()).length === messageCountBeforeControls,
       "Window controls lost the previous conversation")
     // 独立解析不覆盖旧会话草稿；回到解析前的资源会话，继续验证普通 Markdown 对话。
     for (const sessionId of [pickerSessionId]) {
@@ -2325,7 +2345,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         .find((candidate) => candidate.dataset.sessionId === sessionId)
       assert(button, "Previous local conversation disappeared from the session list")
       button.click()
-      await waitFor(() => currentSession().id === sessionId, "previous local conversation")
+      await waitFor(async () => (await currentSession()).id === sessionId, "previous local conversation")
       const restoredDraft = manager.document.getElementById("jadense-chat-input").value
       assert(restoredDraft.startsWith(retainedDraft) && restoredDraft.includes("引用原文"),
         `Reader actions discarded the previous draft or its explicitly appended quote: ${JSON.stringify(restoredDraft)}`)
@@ -2446,12 +2466,12 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await Zotero.Promise.delay(150)
     await screenshot("native-preferences-byok", preferencesWindow)
     const savedByokBeforeTest = Zotero.Prefs.get("extensions.jadenseInZotero.byokConfig")
-    const messagesBeforeByokTest = messages().length
+    const messagesBeforeByokTest = (await messages()).length
     preferencesWindow.document.getElementById("jadense-in-zotero-byok-model-new").click()
     preferencesWindow.document.getElementById("jadense-in-zotero-byok-model").value = "synthetic-unsaved-test-model"
     preferencesWindow.document.getElementById("jadense-in-zotero-byok-test").click()
     await waitFor(() => preferencesWindow.document.getElementById("jadense-in-zotero-byok-status").dataset.kind === "success", "native BYOK test request")
-    assert(Zotero.Prefs.get("extensions.jadenseInZotero.byokConfig") === savedByokBeforeTest && messages().length === messagesBeforeByokTest,
+    assert(Zotero.Prefs.get("extensions.jadenseInZotero.byokConfig") === savedByokBeforeTest && (await messages()).length === messagesBeforeByokTest,
       "BYOK test saved its form or changed Chat history")
     preferencesWindow.close()
     manager.focus()
@@ -2526,7 +2546,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     assert(selectedAnalysisModel, "Saved BYOK model is unavailable to independent analysis")
     const globalRouteBeforeAnalysis = Zotero.Prefs.get("extensions.jadenseInZotero.aiRoute")
     const globalByokBeforeAnalysis = Zotero.Prefs.get("extensions.jadenseInZotero.byokConfig")
-    const chatBeforeByokAnalysis = JSON.stringify(localState())
+    const chatBeforeByokAnalysis = JSON.stringify((await localState()))
     const historyBeforeByokAnalysis = analysisState().records.length
     Zotero.Prefs.set("extensions.jadenseInZotero.paperAnalysisModel", JSON.stringify({ route: "byok", modelId: "deleted-smoke-model" }))
     manager.document.getElementById("jadense-manager-nav-analysis").click()
@@ -2557,7 +2577,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await screenshot("manager-analysis-config-error", manager)
     toolbarButton("analyze").click()
     await waitFor(() => manager.document.getElementById("jadense-analysis-status").dataset.kind === "error", "stale BYOK analysis rejection")
-    assert(analysisState().records.length === historyBeforeByokAnalysis && JSON.stringify(localState()) === chatBeforeByokAnalysis,
+    assert(analysisState().records.length === historyBeforeByokAnalysis && JSON.stringify((await localState())) === chatBeforeByokAnalysis,
       "Stale BYOK analysis wrote history or Chat")
 
     manager.document.getElementById("jadense-manager-nav-settings").click()
@@ -2593,7 +2613,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     manager.document.getElementById("jadense-manager-nav-analysis").click()
     toolbarButton("analyze").click()
     await waitFor(() => analysisState().records?.length === historyBeforeByokAnalysis + 1 && managerIdle(), "selected BYOK analysis completion")
-    assert(JSON.stringify(localState()) === chatBeforeByokAnalysis
+    assert(JSON.stringify((await localState())) === chatBeforeByokAnalysis
       && Zotero.Prefs.get("extensions.jadenseInZotero.aiRoute") === globalRouteBeforeAnalysis
       && Zotero.Prefs.get("extensions.jadenseInZotero.byokConfig") === globalByokBeforeAnalysis,
     "BYOK analysis changed Chat history, global route, or active BYOK model")
@@ -2614,7 +2634,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     byokInput.dispatchEvent(new manager.Event("input", Components.utils.cloneInto({ bubbles: true }, manager)))
     await waitFor(() => !manager.document.getElementById("jadense-chat-send").disabled, "BYOK Send button")
     manager.document.getElementById("jadense-chat-send").click()
-    await waitFor(() => completed().some((message) => message.text === config.byokMarker), "direct BYOK response")
+    await waitFor(async () => (await completed()).some((message) => message.text === config.byokMarker), "direct BYOK response")
     manager.document.getElementById("jadense-manager-nav-settings").click()
     manager.document.getElementById("jadense-settings-tab-features").click()
     featureChatSelect.querySelector(".jdx-select-trigger").click()
@@ -2624,7 +2644,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       .find((candidate) => candidate.dataset.sessionId === sessionBeforeControls)
     assert(researchSessionButton, "BYOK route test lost the research conversation")
     researchSessionButton.click()
-    await waitFor(() => currentSession().id === sessionBeforeControls, "research conversation after BYOK")
+    await waitFor(async () => (await currentSession()).id === sessionBeforeControls, "research conversation after BYOK")
     report.checks.push("manager-byok-real-controls", "byok-direct-chat-completions")
 
     await stage("ordinary-markdown-chat")
@@ -2693,20 +2713,21 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     selection.removeAllRanges()
     selection.addRange(prefixRange)
     report.checks.push("streaming-markdown-rendered", "conversation-details-stop-visible-while-busy")
-    await waitFor(() => completed().some((message) => message.text === config.markdown.assistant)
+    await waitFor(async () => (await completed()).some((message) => message.text === config.markdown.assistant)
       && manager.document.getElementById("jadense-chat-stop").hidden, "ordinary Markdown completion")
     assert(prefixRange.toString() === prefix && selection.toString() === prefix, "Completing Markdown emphasis cleared the selected stable prefix")
     selection.removeAllRanges()
     report.checks.push("streaming-markdown-prefix-selection-preserved")
+    const markdownMessages = (await messages())
     const markdownNode = (role) => {
-      const saved = messages().find((message) => message.role === role && message.text === config.markdown[role])
+      const saved = markdownMessages.find((message) => message.role === role && message.text === config.markdown[role])
       return Array.from(manager.document.querySelectorAll(".jdx-chat-message")).find((node) => node.dataset.messageId === saved?.id)
     }
-    const verifyMarkdown = () => {
+    const verifyMarkdown = async () => {
       for (const role of ["user", "assistant"]) {
         const node = markdownNode(role)
         const body = node?.querySelector(".jdx-chat-message-body")
-        assert(body, `Missing rendered ${role} Markdown: ${JSON.stringify({ saved: messages().filter(message => message.role === role && message.text === config.markdown[role]).map(message => message.id), dom: Array.from(manager.document.querySelectorAll(".jdx-chat-message")).map(item => ({ id: item.dataset.messageId, role: item.dataset.role, text: item.textContent.slice(0, 80) })) })}`)
+        assert(body, `Missing rendered ${role} Markdown: ${JSON.stringify({ saved: (await messages()).filter(message => message.role === role && message.text === config.markdown[role]).map(message => message.id), dom: Array.from(manager.document.querySelectorAll(".jdx-chat-message")).map(item => ({ id: item.dataset.messageId, role: item.dataset.role, text: item.textContent.slice(0, 80) })) })}`)
         for (const selector of ["h2", "strong", "em", "blockquote", "ul > li", "ul > li > p", "ol > li", "pre > code", "table thead", "table tbody", "a[href]"]) {
           assert(body.querySelector(selector), role + " Markdown is missing " + selector)
         }
@@ -2728,7 +2749,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         const links = Array.from(body.querySelectorAll("a[href]"))
         assert(links.every((link) => /^(https?:\/\/|mailto:)/i.test(link.getAttribute("href"))), role + " Markdown exposed a privileged or executable link")
         assert(links.some((link) => link.getAttribute("href") === config.origin + "/markdown-image-" + role + ".png"), role + " Markdown image is not a click-only link")
-        assert(messages().some((message) => message.role === role && message.text === config.markdown[role]), role + " stored message no longer contains original Markdown")
+        assert((await messages()).some((message) => message.role === role && message.text === config.markdown[role]), role + " stored message no longer contains original Markdown")
       }
       assert(manager.__jadenseSmokeMarkupExecuted !== true && manager.wrappedJSObject?.__jadenseSmokeMarkupExecuted !== true, "Raw Markdown HTML executed in Manager")
       assert(!manager.document.querySelector('article[data-research="true"]')
@@ -2736,7 +2757,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         && manager.document.querySelectorAll("#jadense-analysis-history .jdx-analysis-record").length >= 1,
       "Ordinary Chat leaked analysis cards or displaced independent analysis history")
     }
-    verifyMarkdown()
+    await verifyMarkdown()
     report.checks.push("user-and-assistant-markdown", "markdown-lists-code-tables-links", "markdown-literal-html-and-safe-links", "markdown-original-source-preserved", "markdown-paragraph-and-list-spacing")
 
     await stage("markdown-history-reload")
@@ -2745,8 +2766,8 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await waitFor(() => manager.document !== documentBeforeReload && markdownNode("assistant")?.querySelector("table"), "Markdown history after Manager reload")
     const researchAfterReload = await waitFor(() => manager.document.querySelector(`[data-session-id="${sessionBeforeControls}"]`), "research conversation after Manager reload")
     researchAfterReload.click()
-    await waitFor(() => !manager.document.getElementById("jadense-manager-section-chat").hidden && currentSession()?.id === sessionBeforeControls, "Chat after Manager reload")
-    verifyMarkdown()
+    await waitFor(async () => !manager.document.getElementById("jadense-manager-section-chat").hidden && (await currentSession())?.id === sessionBeforeControls, "Chat after Manager reload")
+    await verifyMarkdown()
     report.checks.push("markdown-history-reload", "independent-analysis-history-preserved-after-chat-reload")
 
     if (config.screenshots) {
@@ -2908,7 +2929,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
 
     report.annotationCount = 2
     await stage("chat-image-upload-and-reload")
-    const uploadSessionID = currentSession().id
+    const uploadSessionID = (await currentSession()).id
     const uploadBlob = await manager.fetch(fixtureImageDataUrl).then(response => response.blob())
     const uploadFile = new manager.File(manager.Array.of(uploadBlob), "synthetic-upload.png", Components.utils.cloneInto({ type: "image/png" }, manager))
     const selectImage = (mode = "file") => {
@@ -2949,14 +2970,14 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     await waitFor(() => managerIdle() && !manager.document.getElementById("jadense-chat-send").disabled, "image-only send enabled")
     await screenshot("manager-image-upload-preview", manager)
     manager.document.getElementById("jadense-chat-send").click()
-    await waitFor(() => managerIdle() && currentSession().messages.some(message => message.text === "SYNTHETIC_IMAGE_UPLOAD_VERIFIED"), "image-only response")
-    const uploadedMessage = currentSession().messages.find(message => message.image)
+    await waitFor(async () => managerIdle() && (await currentSession()).messages.some(message => message.text === "SYNTHETIC_IMAGE_UPLOAD_VERIFIED"), "image-only response")
+    const uploadedMessage = (await currentSession()).messages.find(message => message.image)
     assert(uploadedMessage.image.origin === "upload", "Upload did not persist its own image reference")
     const oldImageDocument = manager.document
     manager.location.reload()
     await waitFor(() => manager.document !== oldImageDocument && manager.document.querySelector('.jdx-chat-message-image img')?.naturalWidth > 0, "uploaded image after reload")
     manager.document.querySelector(`[data-session-id="${uploadSessionID}"]`).click()
-    assert(currentSession().id === uploadSessionID && !JSON.stringify(localState()).includes("data:image/"), "Image reload changed history or embedded image bytes")
+    assert((await currentSession()).id === uploadSessionID && !JSON.stringify((await localState())).includes("data:image/"), "Image reload changed history or embedded image bytes")
     const imageButton = manager.document.querySelector('.jdx-chat-message-image button')
     imageButton.click()
     assert(imageButton.getAttribute("aria-expanded") === "true", "Message image could not be expanded")
@@ -2965,7 +2986,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     followup.value = "继续解读这张图片"
     followup.dispatchEvent(new manager.Event("input", Components.utils.cloneInto({ bubbles: true }, manager)))
     manager.document.getElementById("jadense-chat-send").click()
-    await waitFor(() => managerIdle() && currentSession().messages.filter(message => message.text === "SYNTHETIC_IMAGE_UPLOAD_VERIFIED").length === 2, "reloaded image follow-up")
+    await waitFor(async () => managerIdle() && (await currentSession()).messages.filter(message => message.text === "SYNTHETIC_IMAGE_UPLOAD_VERIFIED").length === 2, "reloaded image follow-up")
     await screenshot("manager-image-upload-history", manager)
     // 同一轮重开后读取原有两张阅读器图片，验证它们也使用持久化附件显示。
     manager.document.querySelector(`[data-session-id="${figureSessionId}"]`).click()
@@ -2987,7 +3008,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     const beforeMissingImageReload = manager.document
     manager.location.reload()
     await waitFor(() => manager.document !== beforeMissingImageReload && manager.document.querySelector(`[data-message-id="${firstFigureUser.id}"] .jdx-chat-message-image`)?.textContent.includes("图片不可用"), "missing image local fallback")
-    assert(currentSession().messages.length > 2, "Missing image removed readable conversation history")
+    assert((await currentSession()).messages.length > 2, "Missing image removed readable conversation history")
     report.checks.push("chat-image-upload-preview-remove", "chat-image-draft-session-isolation", "chat-image-paste-drop", "chat-image-only-send", "chat-image-message-expand", "chat-image-history-reload", "chat-image-reloaded-followup", "figure-images-history-reload", "missing-image-history-fallback")
     }
     await stage("document-research-042")
@@ -3149,7 +3170,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     assert(!semanticBody.querySelector('button,details'), "Semantic prose contains source controls")
     await screenshot("semantic-full-complete", Zotero.getMainWindow())
     report.checks.push("full-native-header-removal", "full-native-cross-column-page-paragraph", "full-semantic-continuous-layout")
-    report.assistantMessages = completed().length
+    report.assistantMessages = (await completed()).length
     if (config.documentRestart) {
       // 只修改合成任务：保留前面成果，模拟最后一个请求尚未完成时进程退出。
       const page = await jobs.store.page(fullTask.id, fullTask.totalPages - 1)
@@ -3196,6 +3217,7 @@ async function writeCompanion(extensionsDir, config) {
   }))
   zip.file("bootstrap.js", [
     `const SMOKE_CONFIG = ${JSON.stringify(config)};`,
+    await smokeChatFixtureBundle(),
     verifySidebarRecovery.toString(),
     seedBrowserAccountFixture.toString(),
     verifyClassification.toString(),
@@ -3345,11 +3367,11 @@ async function main() {
         assistant: createMarkdownFixture("assistant", stub.origin),
       },
       machineOnly: argv.includes('--machine-only'), machineLive: argv.includes('--machine-live'),
-      jadenseModeOnly: argv.includes('--jadense-mode-only'),
       pdfReflowOnly: argv.includes('--pdf-reflow-only'),
       translationFilesOnly: argv.includes('--translation-files-only'), pdfTranslationOnly: argv.includes('--pdf-translation-only'), pdfStatusOnly: argv.includes('--pdf-status-only'), pdfAI: argv.includes('--pdf-ai'), pdfPartial: argv.includes('--pdf-partial'), pdfViewerFixture: argValue(argv, '--pdf-viewer-fixture') ? path.resolve(argValue(argv, '--pdf-viewer-fixture')) : undefined, pdfEngineArchive: argValue(argv, '--pdf-engine-archive') ? path.resolve(argValue(argv, '--pdf-engine-archive')) : undefined, pdfEngineSettingsCheck: argv.includes('--pdf-engine-settings-check'), pdfEngineOnly: argv.includes('--pdf-engine-only'), pdfEngineSetupOnly: argv.includes('--pdf-engine-setup-only'),
       sidebarRecoveryOnly: argv.includes('--sidebar-recovery-only'), sidebarHostCollapseOnly: argv.includes('--sidebar-host-collapse-only'), sidebarUIOnly: argv.includes('--sidebar-ui-only'),
       classificationOnly: argv.includes('--classification-only'),
+      jadenseModeOnly: argv.includes('--jadense-mode-only'),
       chatFilesOnly: argv.includes('--chat-files-only'), cloudOCROnly: argv.includes('--cloud-ocr-only'), settingsSimplificationOnly: argv.includes('--settings-simplification-only'), featureSettingsOnly: argv.includes('--settings-simplification-only') || argv.includes('--feature-settings-only') || argv.includes('--analysis-annotation-settings-only'), analysisAnnotationSettingsOnly: argv.includes('--analysis-annotation-settings-only'), engineStorageOnly: argv.includes('--engine-storage-only'), engineStorageParent: argValue(argv, '--engine-storage-parent'),
       analysisRuntimeOnly: argv.includes('--analysis-runtime-only'), diagnosticsOnly: argv.includes('--diagnostics-only'), selectionOnly: argv.includes('--selection-only'), modelToastOnly: argv.includes('--model-toast-only'), literatureOnly: argv.includes('--literature-only'), ocrOnly: argv.includes('--ocr-only'), chatSidebarOnly: argv.includes("--chat-sidebar-only"), shellOnly: argv.includes("--shell-only"), titlebarOnly: argv.includes("--titlebar-only"), screenshots: argv.includes("--screenshots"), screenshotDir: smokeRoot, appearanceLanguage, documentsOnly: argv.includes("--documents-only"), analysisOnly: argv.includes("--analysis-only"), sidebarOnly: argv.includes("--sidebar-only"), documentRestart: argv.includes("--document-restart"), glassProbe: argv.includes("--glass-probe"),
     }
@@ -3443,10 +3465,15 @@ async function main() {
       if (stub.requests.filter(row => row.kind === 'long-pdf-summary').length !== summariesBefore) throw new Error('Cold restart unnecessarily regenerated document summaries')
       report.checks.push(...restored.checks, 'native-cold-restart-summary-reuse')
     }
-    if (argv.includes('--feature-settings-only') || argv.includes('--jadense-mode-only')) {
+    if (argv.includes('--feature-settings-only') || companionConfig.jadenseModeOnly) {
       await stopIsolatedProcess(child, profileDir)
       const savedReport = path.join(smokeRoot, 'settings-restart-report.json')
-      await writeCompanion(extensionsDir, { ...companionConfig, featureSettingsResume: argv.includes('--feature-settings-only'), jadenseModeResume: argv.includes('--jadense-mode-only'), reportPath: savedReport })
+      await writeCompanion(extensionsDir, {
+        ...companionConfig,
+        featureSettingsResume: argv.includes('--feature-settings-only'),
+        jadenseModeResume: companionConfig.jadenseModeOnly,
+        reportPath: savedReport,
+      })
       child = spawn(executable, ['-no-remote', '-profile', profileDir, '-datadir', dataDir, '-ZoteroDebugText'], { windowsHide: true, stdio: ['ignore', stdout.fd, stderr.fd] })
       const deadline = Date.now() + 60000
       let restored
@@ -3498,11 +3525,11 @@ async function main() {
       if (stub.requests.some(request => !['model-catalog', 'account-profile', 'points-status'].includes(request.kind))) throw new Error('Sidebar recovery dispatched a business request')
       report.checks.push('no-generation-or-upload-request')
     }
-    if (!companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only") && (stub.requests.filter((request) => request.kind === "upload-metadata").length !== 2
+    if (!companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only") && (stub.requests.filter((request) => request.kind === "upload-metadata").length !== 2
       || stub.requests.filter((request) => request.kind === "upload-pdf").length !== 1)) {
       throw new Error("Expected two metadata uploads and exactly one multipart PDF; missing or disabled PDFs must not dispatch files")
     }
-    if (!companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only") && (stub.requests.filter((request) => request.kind === "analysis-jadense").length !== 3
+    if (!companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only") && (stub.requests.filter((request) => request.kind === "analysis-jadense").length !== 3
       || stub.requests.filter((request) => request.kind === "analysis-byok").length !== 1
       || stub.requests.filter((request) => request.kind === "translation").length !== 3
       || stub.requests.filter((request) => request.kind === "markdown").length !== 1
@@ -3519,7 +3546,7 @@ async function main() {
     }
     if (stub.requests.some((request) => request.kind === "points-check-in")) throw new Error("Plugin UI must never dispatch a direct check-in POST")
     report.checks.push("no-plugin-check-in-post")
-    if (!argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
+    if (!companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
     await writeFile(reportPath, JSON.stringify(report, null, 2))
     await writeFile(path.join(smokeRoot, "request-summary.json"), JSON.stringify(stub.requests, null, 2))
     passed = true

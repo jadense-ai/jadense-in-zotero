@@ -1,0 +1,72 @@
+/* 独立管理窗口与工作台共享主题、字号和焦点；只让当页结果滚动。 */
+.jdx-history-window, .jdx-history-window body { min-width: 0; min-height: 0; height: 100%; }
+#jadense-chat-history {
+  height: 100%; padding: 20px 24px 12px; display: flex; flex-direction: column;
+  color: var(--jdx-text); background: var(--jdx-background);
+}
+#jadense-chat-history [hidden] { display: none !important; }
+#jadense-chat-history :is(h1,h2,p,ul) { margin: 0; }
+#jadense-chat-history :is(button,input) { font: inherit; }
+#jadense-chat-history button {
+  color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px;
+  padding: 4px 8px; min-height: 30px; cursor: pointer;
+}
+#jadense-chat-history button:hover:enabled { background: var(--jdx-subtle); }
+#jadense-chat-history button:disabled { opacity: .48; cursor: default; }
+#jadense-chat-history :focus-visible { outline: 2px solid var(--jdx-green-deep); outline-offset: -2px; }
+#jadense-chat-history input { accent-color: var(--jdx-green-deep); caret-color: var(--jdx-text); }
+#jadense-chat-history input[type=checkbox] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.jdx-history-header { display: grid; gap: 12px; }
+.jdx-history-header h1 { font-size: 1.55em; font-weight: 650; }
+.jdx-history-search {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; min-height: 36px;
+  background: var(--jdx-surface-sunken); border: 1px solid var(--jdx-line-strong); border-radius: 7px; color: var(--jdx-muted);
+}
+.jdx-history-search:focus-within { border-color: var(--jdx-green-deep); }
+#jadense-chat-history .jdx-history-search input {
+  border: 0; width: 100%; min-width: 0; padding: 0; outline: 0; background: transparent; color: var(--jdx-text);
+}
+.jdx-history-search input::placeholder { color: var(--jdx-muted); }
+.jdx-history-tabs { display: flex; align-items: end; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--jdx-line); }
+#jadense-chat-history .jdx-history-tab { border-radius: 4px 4px 0 0; padding: 6px 12px; border-bottom: 2px solid transparent; color: var(--jdx-muted); }
+#jadense-chat-history .jdx-history-tab[aria-selected=true] { color: var(--jdx-text); border-bottom-color: var(--jdx-green-deep); font-weight: 600; }
+#jdx-history-results { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.jdx-history-tools, #jdx-history-bulk, .jdx-history-footer, .jdx-history-pager, .jdx-history-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.jdx-history-tools { padding: 6px 8px; min-height: 44px; border-bottom: 1px solid var(--jdx-line); color: var(--jdx-muted); }
+.jdx-history-tools label { display: inline-flex; gap: 10px; align-items: center; }
+#jdx-history-bulk { margin-inline-start: auto; }
+#jdx-history-scroll { flex: 1; overflow: auto; min-height: 0; scrollbar-gutter: stable; }
+#jdx-history-list { list-style: none; padding: 0; }
+.jdx-history-row { display: grid; align-items: center; gap: 4px 10px; grid-template-columns: auto minmax(0,1fr) auto; padding: 6px 8px; border-bottom: 1px solid var(--jdx-line); }
+.jdx-history-row:focus-within, .jdx-history-row:hover { background: var(--jdx-surface-sunken); }
+.jdx-history-row:has(input:checked) { background: var(--jdx-active-bg); }
+#jadense-chat-history .jdx-history-open { display: grid; gap: 2px; padding: 2px 4px; text-align: start; }
+.jdx-history-row-title { font-weight: 600; }
+.jdx-history-row-title, .jdx-history-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jdx-history-snippet, .jdx-history-meta { color: var(--jdx-muted); font-size: .92em; }
+.jdx-history-meta { display: flex; gap: 3px 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.jdx-history-actions { display: flex; align-items: center; }
+#jadense-chat-history .jdx-history-actions button { display: grid; place-items: center; width: 32px; height: 32px; padding: 4px; color: var(--jdx-muted); }
+#jadense-chat-history .jdx-history-actions [aria-pressed=true] { color: var(--jdx-green-deep); }
+#jadense-chat-history .jdx-history-actions [data-action=remove]:hover { color: var(--jdx-red); }
+.jdx-history-actions svg { width: 16px; height: 16px; }
+#jadense-chat-history #jdx-history-empty { padding: 32px 12px; text-align: center; color: var(--jdx-muted); }
+.jdx-history-footer { justify-content: space-between; padding: 8px 0 0; border-top: 1px solid var(--jdx-line); min-height: 42px; }
+.jdx-history-feedback { flex: 1; color: var(--jdx-muted); overflow-wrap: anywhere; }
+.jdx-history-feedback [data-kind=error] { color: var(--jdx-red); }
+.jdx-history-pager { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--jdx-muted); }
+#jadense-chat-history :is(.jdx-history-pager,.jdx-history-dialog-actions) button { border-color: var(--jdx-line-strong); color: var(--jdx-text); }
+#jdx-history-edit { border: 1px solid var(--jdx-line-strong); border-radius: 8px; width: min(400px, calc(100% - 24px)); background: var(--jdx-surface); color: var(--jdx-text); padding: 18px; }
+#jdx-history-edit::backdrop { background: rgb(0 0 0 / .3); }
+#jdx-history-edit form { display: grid; gap: 14px; }
+#jdx-history-edit h2 { font-size: 1.2em; }
+#jdx-history-edit p { overflow-wrap: anywhere; }
+#jdx-history-edit input { width: 100%; background: var(--jdx-surface); color: var(--jdx-text); border: 1px solid var(--jdx-line-strong); border-radius: 6px; padding: 6px 8px; }
+.jdx-history-dialog-actions { display: flex; gap: 8px; justify-content: end; }
+#jadense-chat-history #jdx-history-confirm[data-danger=true] { color: var(--jdx-red); }
+@media (max-width: 540px) {
+  #jadense-chat-history { padding: 12px 10px 8px; }
+  .jdx-history-row { grid-template-columns: auto minmax(0,1fr); row-gap: 0; }
+  .jdx-history-actions { grid-column: 2; }
+  #jdx-history-bulk { margin-inline-start: 0; }
+}

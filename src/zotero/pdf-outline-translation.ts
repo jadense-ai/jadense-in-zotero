@@ -1,0 +1,368 @@
+import type { TranslationLanguages } from '@/chat/translation-languages'
+import { translateOutlineTitles } from './outline-translation-service'
+import { observeOutlineTranslationMode, readOutlineTranslationMode } from './outline-translation-mode'
+import { readPDFOutline } from './pdf-outline-source'
+import type { ZoteroLike } from './runtime'
+import { readArticleTranslationLanguages } from './translation-settings'
+import { uiText } from './ui-preferences'
+
+export type OutlineTitle = { title: string; items: OutlineTitle[] }
+export interface OutlineTranslations { key: string; titles: string[] }
+export interface OutlineTranslationRuntime {
+  lookup(itemID: number, outline: OutlineTitle[]): Promise<OutlineTranslations | null>
+  translate(itemID: number, outline: OutlineTitle[]): Promise<OutlineTranslations>
+  save(itemID: number, outline: OutlineTitle[], previous: OutlineTranslations, titles: string[]): Promise<OutlineTranslations>
+  subscribe(itemID: number, onChange: () => void): () => void
+}
+
+const EDIT_ERRORS = {
+  unavailable: ['当前 PDF 附件不可用。', 'This PDF attachment is unavailable.'],
+  stale: ['大纲译文已变化，请重新打开编辑器。', 'The outline translation changed. Reopen the editor and try again.'],
+  invalid: ['请为每个大纲条目填写译文。', 'Enter a translation for each outline entry.'],
+  storage: ['无法保存大纲译文，请重试。', 'Could not save the outline translation. Try again.'],
+} as const
+
+export class OutlineTranslationEditError extends Error {
+  constructor(readonly code: keyof typeof EDIT_ERRORS) {
+    const [zh, en] = EDIT_ERRORS[code]
+    super(uiText(zh, en))
+    this.name = 'OutlineTranslationEditError'
+  }
+}
+
+type Attachment = {
+  id: number
+  libraryID: number
+  key: string
+  deleted?: boolean
+  isPDFAttachment(): boolean
+  getFilePathAsync(): Promise<string | false>
+}
+type NotifierObserver = { notify(event: string, type: string, ids: number[]): void }
+type OutlineHost = ZoteroLike & {
+  Notifier?: {
+    registerObserver(observer: NotifierObserver, types: string[], name: string): string
+    unregisterObserver(id: string): void
+  }
+}
+
+type OutlineTarget = { key: string; titles: string[]; languages: TranslationLanguages; attachment: Attachment }
+type Job = {
+  controller: AbortController
+  requested?: OutlineTarget
+  targetKey?: string
+  fileDownloaded: boolean
+  promise: Promise<OutlineTranslations | null>
+}
+
+type Storage = {
+  IOUtils?: {
+    makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown>
+    readUTF8(path: string): Promise<string>
+    writeUTF8(path: string, text: string, options: { tmpPath: string }): Promise<unknown>
+  }
+  PathUtils?: { profileDir: string; join(...parts: string[]): string }
+}
+
+const DEFAULT_LANGUAGES = { sourceLanguage: 'auto', targetLanguage: 'zh-CN' }
+const PENDING_DOWNLOADS_PREF = 'extensions.jadenseInZotero.outlinePendingDownloads'
+
+function outlineRows(outline: OutlineTitle[]) {
+  const rows: Array<[title: string, childCount: number]> = []
+  const pending = outline.slice().reverse()
+  while (pending.length) {
+    const node = pending.pop()!
+    rows.push([node.title, node.items.length])
+    for (let index = node.items.length - 1; index >= 0; index--) pending.push(node.items[index])
+  }
+  return rows
+}
+
+function sameAttachment(first: Attachment, second: Attachment | null) {
+  return first.id === second?.id && first.libraryID === second.libraryID && first.key === second.key
+}
+
+function validTitles(value: unknown, originals: string[]): value is string[] {
+  return Array.isArray(value) && value.length === originals.length
+    && originals.every((original, index) => typeof value[index] === 'string' && (!original.trim() || value[index].trim()))
+}
+
+class OutlineCache {
+  private unsaved = new Map<string, string[]>()
+
+  async read(target: OutlineTarget): Promise<OutlineTranslations | null> {
+    const { key, titles: originals } = target
+    const unsaved = this.unsaved.get(key)
+    if (unsaved) return { key, titles: unsaved.slice() }
+    try {
+      const { IOUtils: io, PathUtils: paths } = globalThis as typeof globalThis & Storage
+      if (!io || !paths) return null
+      const row = JSON.parse(await io.readUTF8(paths.join(paths.profileDir, 'jadense-pdf-outlines', `${key}.json`)))
+      if (row?.version === 1 && validTitles(row.titles, originals)) return { key, titles: row.titles }
+    } catch { /* 缓存缺失或损坏时可再次翻译。 */ }
+    return null
+  }
+
+  async write(result: OutlineTranslations, allowMemoryFallback = false) {
+    const { key, titles } = result
+    if (allowMemoryFallback) this.unsaved.set(key, titles.slice())
+    try {
+      const { IOUtils: io, PathUtils: paths } = globalThis as typeof globalThis & Storage
+      if (!io || !paths) throw new Error('Outline storage unavailable')
+      const directory = paths.join(paths.profileDir, 'jadense-pdf-outlines')
+      await io.makeDirectory(directory, { ignoreExisting: true })
+      const path = paths.join(directory, `${key}.json`)
+      await io.writeUTF8(path, JSON.stringify({ version: 1, titles }), { tmpPath: `${path}.tmp` })
+      this.unsaved.delete(key)
+    } catch {
+      if (!allowMemoryFallback) throw new OutlineTranslationEditError('storage')
+    }
+  }
+}
+
+export class PDFOutlineTranslation implements OutlineTranslationRuntime {
+  private readonly cache = new OutlineCache()
+  private readonly listeners = new Map<number, Set<() => void>>()
+  private readonly jobs = new Map<number, Job>()
+  private readonly newItems = new Map<number, string | null>()
+  private readonly stopMode: () => void
+  private observer?: string
+  private stopped = false
+  private queue = Promise.resolve()
+  private writes = Promise.resolve()
+  private network?: { win: Window; fetch: typeof fetch }
+
+  constructor(private readonly host: OutlineHost, pluginID: string) {
+    this.loadWaitingDownloads()
+    this.stopMode = observeOutlineTranslationMode(host, () => this.applyMode())
+    try {
+      this.observer = host.Notifier?.registerObserver({ notify: this.notify }, ['item', 'file'], `${pluginID}-outline-translation`)
+    } catch { /* 独立的手动入口仍可用。 */ }
+  }
+
+  private applyMode() {
+    if (readOutlineTranslationMode(this.host) !== 'manual') return
+    const hadWaitingDownloads = Array.from(this.newItems.values()).some(Boolean)
+    this.newItems.clear()
+    if (hadWaitingDownloads) this.saveWaitingDownloads()
+    for (const job of this.jobs.values()) if (!job.requested) job.controller.abort()
+  }
+
+  private loadWaitingDownloads() {
+    try {
+      const entries: unknown = JSON.parse(String(this.host.Prefs?.get(PENDING_DOWNLOADS_PREF, true) ?? '[]'))
+      if (!Array.isArray(entries) || !entries.length) return
+      if (readOutlineTranslationMode(this.host) !== 'automatic') {
+        this.host.Prefs?.clear(PENDING_DOWNLOADS_PREF, true)
+        return
+      }
+      for (const row of entries) {
+        if (Array.isArray(row) && Number.isSafeInteger(row[0]) && row[0] > 0 && typeof row[1] === 'string' && /^[1-9]\d*-[a-z0-9]{8}$/iu.test(row[1])) {
+          this.newItems.set(row[0], row[1])
+        }
+      }
+    } catch { /* 无历史记录也能监听后续导入。 */ }
+  }
+
+  private saveWaitingDownloads() {
+    const entries = Array.from(this.newItems).filter(([, identity]) => identity !== null)
+    try { this.host.Prefs?.set(PENDING_DOWNLOADS_PREF, JSON.stringify(entries), true) } catch { /* 本会话仍可跟踪尚未下载的附件。 */ }
+  }
+
+  private forgetImport(itemID: number) {
+    const waiting = this.newItems.get(itemID)
+    this.newItems.delete(itemID)
+    if (waiting) this.saveWaitingDownloads()
+  }
+
+  private notify = (event: string, type: string, ids: number[]) => {
+    if (this.stopped) return
+    if (type === 'item' && (event === 'delete' || event === 'trash')) {
+      for (const id of ids) {
+        this.forgetImport(id)
+        this.jobs.get(id)?.controller.abort()
+      }
+      return
+    }
+    if (readOutlineTranslationMode(this.host) !== 'automatic') return
+    const added = type === 'item' && event === 'add'
+    const downloaded = type === 'file' && event === 'download'
+    if (!added && !downloaded) return
+    for (const id of ids) {
+      if (!Number.isSafeInteger(id) || id < 1) continue
+      if (added && !this.newItems.has(id)) this.newItems.set(id, null)
+      if (!this.newItems.has(id)) continue
+      const active = this.jobs.get(id)
+      if (downloaded && active) active.fileDownloaded = true
+      void this.start(id).catch(() => { /* 导入后静默运行，必要时由用户手动重试。 */ })
+    }
+  }
+
+  private async attachment(itemID: number): Promise<Attachment | null> {
+    const item = await this.host.Items?.get?.(itemID) as Attachment | undefined
+    if (!item || item.id !== itemID || item.deleted || !item.isPDFAttachment?.()) return null
+    return Number.isSafeInteger(item.libraryID) && item.libraryID > 0 && /^[a-z0-9]{8}$/iu.test(item.key) ? item : null
+  }
+
+  private async target(attachment: Attachment, outline: OutlineTitle[]): Promise<OutlineTarget> {
+    const rows = outlineRows(outline)
+    const languages = await readArticleTranslationLanguages(this.host, attachment.id, DEFAULT_LANGUAGES)
+    const bytes = new TextEncoder().encode(JSON.stringify([languages.sourceLanguage, languages.targetLanguage, rows]))
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    return { key: `${attachment.libraryID}-${attachment.key}-${fingerprint}`, titles: rows.map(([title]) => title), languages, attachment }
+  }
+
+  async lookup(itemID: number, outline: OutlineTitle[]) {
+    if (this.stopped || !outline.length) return null
+    const attachment = await this.attachment(itemID)
+    return attachment ? this.cache.read(await this.target(attachment, outline)) : null
+  }
+
+  async translate(itemID: number, outline: OutlineTitle[]) {
+    if (!outline.length) throw new Error(uiText('当前 PDF 没有可翻译的大纲。', 'This PDF has no outline to translate.'))
+    const attachment = await this.attachment(itemID)
+    if (!attachment) throw new Error(uiText('当前 PDF 附件不可用。', 'This PDF attachment is unavailable.'))
+    const target = await this.target(attachment, outline)
+    const active = this.jobs.get(itemID)
+    const activeKey = active?.targetKey ?? active?.requested?.key
+    // A request already sent for a different outline or language cannot satisfy this click.
+    if (active && activeKey && activeKey !== target.key) await active.promise.catch(() => {})
+    let result = await this.start(itemID, target)
+    // 已开始请求的后台任务可能来自不同的大纲版本，以当前阅读器为准。
+    if (result?.key !== target.key) result = await this.start(itemID, target)
+    if (result?.key !== target.key) throw new Error(uiText('大纲已变化，请重试。', 'The outline changed. Try again.'))
+    return result
+  }
+
+  save(itemID: number, outline: OutlineTitle[], previous: OutlineTranslations, titles: string[]) {
+    const { key } = previous
+    const baseline = previous.titles.slice()
+    const revised = titles.slice()
+    return this.enqueueWrite(async () => {
+      const attachment = await this.attachment(itemID)
+      if (this.stopped || !attachment) throw new OutlineTranslationEditError('unavailable')
+      const target = await this.target(attachment, outline)
+      const current = key === target.key ? await this.cache.read(target) : null
+      if (!current || baseline.length !== current.titles.length || current.titles.some((title, index) => title !== baseline[index])) {
+        throw new OutlineTranslationEditError('stale')
+      }
+      if (!validTitles(revised, target.titles)) throw new OutlineTranslationEditError('invalid')
+      const stillCurrent = sameAttachment(attachment, await this.attachment(itemID))
+      if (this.stopped || !stillCurrent) throw new OutlineTranslationEditError('unavailable')
+      const result = { key, titles: revised }
+      await this.cache.write(result)
+      this.publish(itemID)
+      return result
+    })
+  }
+
+  subscribe(itemID: number, onChange: () => void) {
+    const listeners = this.listeners.get(itemID) ?? new Set()
+    this.listeners.set(itemID, listeners)
+    listeners.add(onChange)
+    return () => {
+      listeners.delete(onChange)
+      if (!listeners.size) this.listeners.delete(itemID)
+    }
+  }
+
+  private publish(itemID: number) {
+    for (const listener of this.listeners.get(itemID) ?? []) {
+      try { listener() } catch { /* 一个窗口离开阅读器时，其余窗口仍可更新。 */ }
+    }
+  }
+
+  private enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
+    const pending = this.writes.then(operation)
+    this.writes = pending.then(() => {}, () => {})
+    return pending
+  }
+
+  private start(itemID: number, requested?: OutlineTarget): Promise<OutlineTranslations | null> {
+    if (this.stopped) return Promise.reject(new DOMException('Aborted', 'AbortError'))
+    const current = this.jobs.get(itemID)
+    if (current && !current.controller.signal.aborted) {
+      current.requested ??= requested
+      return current.promise
+    }
+    const job: Job = { controller: new AbortController(), requested, fileDownloaded: false, promise: Promise.resolve(null) }
+    job.promise = this.queue.then(() => this.run(itemID, job)).finally(() => {
+      if (this.jobs.get(itemID) === job) this.jobs.delete(itemID)
+    })
+    this.jobs.set(itemID, job)
+    this.queue = job.promise.then(() => {}, () => {})
+    return job.promise
+  }
+
+  private fetch() {
+    const win = this.host.getMainWindow?.()
+    if (!win) return globalThis.fetch
+    if (this.network?.win !== win) this.network = { win, fetch: win.fetch.bind(win) }
+    return this.network.fetch
+  }
+
+  private async run(itemID: number, job: Job): Promise<OutlineTranslations | null> {
+    const { signal } = job.controller
+    signal.throwIfAborted()
+    if (!job.requested && readOutlineTranslationMode(this.host) !== 'automatic') return null
+    const attachment = await this.attachment(itemID)
+    if (!attachment) { this.forgetImport(itemID); return null }
+
+    let outline: OutlineTitle[] = []
+    const sourceIdentity = `${attachment.libraryID}-${attachment.key}`
+    const waiting = this.newItems.get(itemID)
+    if (!job.requested) {
+      if (waiting && waiting !== sourceIdentity) { this.forgetImport(itemID); return null }
+      let path = await attachment.getFilePathAsync()
+      if (!path && job.fileDownloaded) path = await attachment.getFilePathAsync()
+      signal.throwIfAborted()
+      if (path || job.requested) this.forgetImport(itemID)
+      else if (waiting !== sourceIdentity) {
+        this.newItems.set(itemID, sourceIdentity)
+        this.saveWaitingDownloads()
+      }
+      if (path && !job.requested) {
+        try { outline = await readPDFOutline(this.host, path, signal) }
+        catch (error) { if (!job.requested) throw error }
+      }
+    } else {
+      this.forgetImport(itemID)
+    }
+
+    signal.throwIfAborted()
+    const inferred = !job.requested && outline.length ? await this.target(attachment, outline) : null
+    const target = job.requested ?? inferred
+    if (!target || !sameAttachment(target.attachment, attachment)) return null
+    job.targetKey = target.key
+    const saved = await this.cache.read(target)
+    signal.throwIfAborted()
+    if (saved) return saved
+    const titles = await translateOutlineTitles(this.host, target.titles, target.languages, this.fetch(), signal)
+    if (!validTitles(titles, target.titles)) throw new Error(uiText('大纲译文不完整，请重试。', 'The outline translation is incomplete. Try again.'))
+    return this.enqueueWrite(async () => {
+      const stillCurrent = sameAttachment(attachment, await this.attachment(itemID))
+      signal.throwIfAborted()
+      if (!stillCurrent) return null
+      const current = await this.cache.read(target)
+      signal.throwIfAborted()
+      if (current) return current
+      const result = { key: target.key, titles }
+      await this.cache.write(result, true)
+      signal.throwIfAborted()
+      this.publish(itemID)
+      return result
+    })
+  }
+
+  dispose() {
+    if (this.stopped) return
+    this.stopped = true
+    for (const job of this.jobs.values()) job.controller.abort()
+    this.jobs.clear()
+    this.newItems.clear()
+    this.listeners.clear()
+    this.stopMode()
+    try { if (this.observer !== undefined) this.host.Notifier?.unregisterObserver(this.observer) } catch { /* 宿主可能已关闭。 */ }
+  }
+}

@@ -2,7 +2,7 @@
 
 [返回项目首页](../README.md) · [上一章：快速入门](quick-start.md)
 
-下载 v0.6.22 XPI，或按[源码构建步骤](../CONTRIBUTING.md#开发与本机验证)生成同版 XPI。在 Zotero 插件管理器选择“从文件安装插件”。配图展示 Windows 桌面菜单。
+下载 v0.7.0 XPI，或按[源码构建步骤](../CONTRIBUTING.md#开发与本机验证)生成同版 XPI。在 Zotero 插件管理器选择“从文件安装插件”。配图展示 Windows 桌面菜单。
 
 本章的目标是让 Zotero 能打开插件工作台。接通 AI 服务和完成第一次翻译，请继续阅读[第 1 章的实践路线](quick-start.md#14-第一次使用路线翻译一段论文)。
 
@@ -15,7 +15,7 @@
 | 需要确认的内容 | 本版说明 |
 | --- | --- |
 | Zotero 版本 | 插件声明兼容 Zotero 8.0 至 10.0.*；Zotero 7 不在本版声明范围内 |
-| 操作系统 | Zotero 桌面版可在 Windows、macOS、Linux 使用；0.6.22 源码候选的安装和升级已在 Windows 11 / Zotero 10.0.8 上验证 |
+| 操作系统 | Zotero 桌面版可在 Windows、macOS、Linux 使用；0.7.0 开发期间在 Windows / Zotero 10.0.8 上验证了隔离配置中的对话升级 |
 | 普通安装包 | `.xpi` 是安装到 Zotero 的插件文件，不按操作系统分别下载 |
 | 完整离线套装 | 仅面向 Windows x64，也就是常见的 Intel、AMD 64 位 Windows 电脑；不适用于 Windows ARM、macOS 或 Linux |
 | 磁盘空间 | 使用完整离线套装时，建议至少预留约 6 GB，供下载、解压和安装使用 |
@@ -45,10 +45,10 @@
 
 ### 从哪里下载
 
-可从[攻玉官网插件页](https://jadense.cn/plugin/zotero)进入下载，或直接打开 [v0.6.22 正式版发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)。官网显示的版本可能与本文不同，按本文练习时请核对文件名。
+可从[攻玉官网插件页](https://jadense.cn/plugin/zotero)进入下载，或直接打开 [v0.7.0 正式版发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0)。官网显示的版本可能与本文不同，按本文练习时请核对文件名。
 
-- [下载普通安装包](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22.xpi)：文件名为 `jadense-in-zotero-v0.6.22.xpi`。
-- [下载 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.6.22/jadense-in-zotero-v0.6.22-windows-x64-offline.zip)：文件名为 `jadense-in-zotero-v0.6.22-windows-x64-offline.zip`。
+- [下载普通安装包](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi)：文件名为 `jadense-in-zotero-v0.7.0.xpi`。
+- [下载 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip)：文件名为 `jadense-in-zotero-v0.7.0-windows-x64-offline.zip`。
 
 离线手册也提供百度网盘、夸克网盘的公开分享链接和提取码。打开对应分享后，选择与 XPI 同版本的 Windows x64 完整离线套装。
 
@@ -73,7 +73,7 @@ GitHub 发布页中的 **Assets** 就是附件列表，收起时点击展开。�
 1. 打开 Zotero 桌面程序。
 2. 在顶部菜单点击 **工具 → 插件**，打开插件管理器。
 3. 点击插件管理器右上角的 **齿轮按钮**，选择 **从文件安装插件**。如果界面为英文，对应 **Install Add-on From File…**。
-4. 找到刚才下载或解压得到的 `jadense-in-zotero-v0.6.22.xpi`，选中并打开。
+4. 找到刚才下载或解压得到的 `jadense-in-zotero-v0.7.0.xpi`，选中并打开。
 5. 根据 Zotero 的提示完成安装；需要重启时按提示重启。安装后可主动退出并重新打开 Zotero，再检查入口。
 
 ![Zotero 插件管理器，右上角是用于打开安装菜单的齿轮按钮](images/guide-install-plugin-manager.png)
@@ -86,7 +86,7 @@ GitHub 发布页中的 **Assets** 就是附件列表，收起时点击展开。�
 
 先做下面三项检查：
 
-1. **看插件列表**：在“工具 → 插件”中能找到 **Jadense in Zotero**，版本为 **0.6.22**，处于启用状态。
+1. **看插件列表**：在“工具 → 插件”中能找到 **Jadense in Zotero**，版本为 **0.7.0**，处于启用状态。
 2. **看工具菜单**：在 Zotero 的“工具”菜单中能找到 **Jadense**。
 3. **打开工作台**：点击 **工具 → Jadense → 打开攻玉工作台**，能看到插件窗口。
 
@@ -169,7 +169,7 @@ Zotero 插件管理器的齿轮菜单也提供检查更新功能。这个自动�
 - [第 1 章：快速入门](quick-start.md)：安装完成后，先成功翻译一段话。
 - [现有指南：AI 配置](usage-guide.md#configure-ai)：连接攻玉或使用自己的服务密钥。
 - [现有指南：完整离线套装安装](usage-guide.md#windows-x64-zip-离线安装)：查看安装环境和引擎故障的进一步处理。
-- [v0.6.22 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22)：核对本版下载、兼容声明、实测环境和已知限制。
+- [v0.7.0 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0)：核对本版下载、兼容声明、实测环境和已知限制。
 - [Zotero 官方插件安装说明](https://www.zotero.org/support/plugins)：核对桌面版插件安装方式。
 
 可保存[离线安装手册](<jadense-in-zotero 离线安装详细流程.pdf>)，查阅下载入口和安装步骤。

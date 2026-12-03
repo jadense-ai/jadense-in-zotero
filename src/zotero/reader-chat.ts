@@ -1,6 +1,7 @@
 import { createModelSelect } from './ui/model-select'
 /** Reader 对话视图：共享工作台消息/输入组件，视图选择和草稿不写入全局 activeSessionId。 */
-import { readLocalChatState } from '@/chat/local-chat-store'
+import { QuickChatHistory, ChatTranscriptWindow } from './chat-history-view'
+import { openChatHistoryWindow } from './chat-history-window'
 import type { ChatUploadInput } from '@/chat/file-input'
 import { readChatUpload } from './chat-files'
 import { renderUploadDraft } from './chat-attachment-ui'
@@ -9,7 +10,7 @@ import { chatRuntime, type SelectionQuote } from './chat-runtime'
 import { mountChatComposer } from './chat-composer-ui'
 import { bindChatEvidenceToggle } from './chat-evidence-settings'
 import { bindChatQuickCommands } from './chat-quick-commands-ui'
-import { renderMessage, nearLatest, followMessageUpdate, updateLatestButton } from './chat-message-ui'
+import { nearLatest, followMessageUpdate, updateLatestButton } from './chat-message-ui'
 import { createJdxSelect } from './ui/select'
 import { element } from './ui/controls'
 import { uiText } from './ui-preferences'
@@ -50,7 +51,11 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   const elements = { messageList, chatLatest, chatStatus }
   const newTitle = uiText('新对话', 'New conversation')
   const draftTitle = element(doc, 'strong', 'jdx-reader-draft-title', newTitle), history = element(doc, 'div')
-  selector.append(draftTitle, history)
+  const manage = element(doc, 'button', 'jdx-chat-history-link', uiText('管理', 'Manage'))
+  manage.type = 'button'; manage.setAttribute('aria-haspopup', 'dialog')
+  manage.title = uiText('管理对话', 'Manage conversations'); manage.setAttribute('aria-label', manage.title)
+  selector.classList.add('jdx-reader-chat-history')
+  selector.append(draftTitle, history, manage)
   const sessions = createJdxSelect(history, { compact: true, portal: true, ariaLabel: uiText('切换对话', 'Switch conversation'), popupWidth: 280 })
   cleanups.push(() => sessions.destroy())
   const models = createModelSelect(get('model-select'), { portal: true, modelNoticeInPopup: true, ariaLabel: uiText('对话模型', 'Chat model') })
@@ -61,28 +66,49 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   let sessionID = '', image: ChatUploadInput | undefined, creating = false, readingImage = false, newConversationDraft = false
   let source: Awaited<ReturnType<typeof collectSourceForItem>> = null
   let catalog: JadenseChatModelCatalog = { options: [], defaultSelection: null }, catalogReady = false
+  let releaseSelection: (() => void) | undefined
+  const holdSelection = (id: string) => {
+    releaseSelection?.(); releaseSelection = id ? runtime.history.retain(id) : undefined
+  }
+  cleanups.push(() => releaseSelection?.())
   let sessionOptionsKey = '', modelOptionsKey = '', imageGeneration = 0
   let newSessionGeneration = 0
   let firstSendPending = false
   let needsConnection = false
   const saveDraft = () => drafts.set(sessionID, { text: input.value, image, scroll: messageList.scrollTop })
   const error = (value: unknown) => { if (disposed) return; chatStatus.textContent = value instanceof Error ? value.message : String(value); chatStatus.dataset.state = 'error' }
+  const quick = new QuickChatHistory(runtime.history, update, error)
+  const transcript = new ChatTranscriptWindow(runtime.history, host, elements, update, error)
+  const retryHistory = element(doc, 'button', 'jdx-reader-return-chat', uiText('重新读取对话', 'Retry conversation history'))
+  retryHistory.type = 'button'; retryHistory.hidden = true
+  dock.querySelector('.jdx-chat-status-panel')!.append(retryHistory)
+  retryHistory.onclick = () => { void runtime.history.flush().then(() => quick.retry()).catch(error) }
+  cleanups.push(() => { quick.close(); transcript.reset('') })
+  manage.onclick = () => {
+    if (!openChatHistoryWindow(host, win, openConversation)) error(uiText('无法打开对话管理窗口。', 'The conversation manager could not open.'))
+  }
   const renderImage = () => {
     renderUploadDraft(preview, image, () => { image = undefined; saveDraft(); renderImage(); update(); attach.focus() })
   }
   function update() {
     if (disposed) return
     root.dataset.chatSession = sessionID
-    const state = readLocalChatState(runtime.preferences)
-    if (sessionID && !state.sessions.some(session => session.id === sessionID)) { select(''); return }
-    const session = state.sessions.find(session => session.id === sessionID)
-    const ordered = [...state.sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    const key = JSON.stringify(ordered.map(session => [session.id, session.title]))
+    const session = runtime.history.cached(sessionID)
+    if (sessionID && !session) { select(''); return }
+    const ordered = quick.read()
+    retryHistory.hidden = !runtime.history.error && !quick.failed
+    const key = JSON.stringify([sessionID, session?.title, ordered.map(row => [row.id, row.title, row.pinnedAt])])
     if (key !== sessionOptionsKey) {
-      history.hidden = ordered.length === 0; draftTitle.hidden = !history.hidden
+      history.hidden = !sessionID && ordered.length === 0; draftTitle.hidden = !history.hidden
       if (history.hidden) sessions.close()
-      sessions.setOptions([{ value: '', label: newTitle }, ...ordered.map(session => ({ value: session.id, label: session.title }))], sessionID); sessionOptionsKey = key
-    } else sessions.setValue(sessionID)
+      const options = ordered.map(row => ({ value: row.id, label: row.title, group: row.pinnedAt ? uiText('已置顶', 'Pinned') : uiText('最近对话', 'Recent') }))
+      sessions.setOptions([{ value: '', label: newTitle }, ...options], sessionID)
+      if (session && !ordered.some(row => row.id === sessionID)) {
+        const label = history.querySelector<HTMLElement>('.jdx-select-value')
+        if (label) label.textContent = session.title
+      }
+      sessionOptionsKey = key
+    }
     const follow = nearLatest(elements), top = messageList.scrollTop
     if (!session?.messages.length) {
       if (!messageList.querySelector('.jdx-chat-empty')) {
@@ -92,14 +118,9 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
       }
     } else {
       messageList.querySelector('.jdx-chat-empty')?.remove()
-      const existing = new Map(Array.from(messageList.children).map(child => [(child as HTMLElement).dataset.messageId, child as HTMLElement]))
-      session.messages.forEach((message, index) => {
-        const node = renderMessage(elements, host, message, existing.get(message.id)); existing.delete(message.id)
-        if (messageList.children[index] !== node) messageList.insertBefore(node, messageList.children[index] ?? null)
-      })
-      existing.forEach(node => node.remove())
+      transcript.render(session)
     }
-    if (follow && !root.hidden) followMessageUpdate(elements, true, top)
+    if (!transcript.navigating && follow && !root.hidden) followMessageUpdate(elements, true, top)
     const linked = source && session?.sources.some(item => item.kind === 'file' && item.libraryID === source!.libraryID && item.itemKey === source!.itemKey)
     association.textContent = linked ? uiText(`已关联：${source!.title}`, `Linked: ${source!.title}`)
       : uiText(`发送时将关联当前 PDF：${source?.title ?? '…'}`, `Sending will link this PDF: ${source?.title ?? '…'}`)
@@ -112,7 +133,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     configureFeatureModelThinking(models, host, feature, catalog)
     const issue = ai.route === 'jadense' && catalogReady ? jadenseChatModelSelectionIssue(catalog, ai.selection.route === 'jadense' ? ai.selection.selection ?? { kind: 'default' } : { kind: 'default' }) : ''
     send.disabled = !ai.ready || !!issue || runtime.busy || creating || (!sessionID && firstSendPending) || readingImage || (!input.value.trim() && !image)
-    const generating = state.sessions.find(session => session.id === runtime.activeSessionID)?.title
+    const generating = runtime.history.cached(runtime.activeSessionID)?.title
     stop.hidden = !runtime.busy || runtime.activeSessionID !== sessionID
     stop.title = generating ? uiText(`停止生成：${generating}`, `Stop generating: ${generating}`) : uiText('停止生成', 'Stop generating')
     stop.setAttribute('aria-label', stop.title)
@@ -136,21 +157,30 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     updateLatestButton(elements)
   }
   const syncStatus = () => {
-    chatStatus.textContent = runtime.activeSessionID === sessionID ? runtime.status : ''
-    chatStatus.dataset.state = runtime.statusKind
+    chatStatus.textContent = runtime.history.error || (runtime.activeSessionID === sessionID ? runtime.status : '')
+    chatStatus.dataset.state = runtime.history.error ? 'error' : runtime.statusKind
   }
-  const select = (id: string) => {
+  const select = (id: string, scroll = true) => {
     ++newSessionGeneration; creating = false
-    saveDraft(); sessionID = id
+    saveDraft(); sessionID = id; holdSelection(id); transcript.reset(id)
     newConversationDraft = id === ''
     const draft = drafts.get(id); input.value = draft?.text ?? ''; image = draft?.image
     messageList.replaceChildren(); syncStatus(); renderImage(); update()
-    win.requestAnimationFrame(() => { messageList.scrollTop = draft?.scroll ?? messageList.scrollHeight; updateLatestButton(elements) })
+    if (scroll) win.requestAnimationFrame(() => { if (sessionID === id && !transcript.awayFromLatest) messageList.scrollTop = draft?.scroll ?? messageList.scrollHeight; updateLatestButton(elements) })
   }
-  sessions.onChange(select)
+  async function openConversation(id: string, messageID?: string) {
+    const generation = ++newSessionGeneration
+    if (id && !runtime.history.cached(id)) {
+      if (!await runtime.history.load(id) || disposed || generation !== newSessionGeneration) return
+    }
+    if (disposed) return
+    select(id, !messageID)
+    if (messageID) await transcript.reveal(id, messageID)
+  }
+  sessions.onChange(id => { void openConversation(id).catch(error) })
   returnChat.onclick = () => {
     const id = runtime.activeSessionID
-    if (runtime.busy && id && readLocalChatState(runtime.preferences).sessions.some(session => session.id === id)) { select(id); input.focus() }
+    if (runtime.busy && id) { void openConversation(id).then(() => input.focus()).catch(error) }
   }
   configure.onclick = () => {
     const opened = openManagerWindow({ zotero: host, win: host.getMainWindow?.() ?? win as Window & typeof globalThis,
@@ -175,7 +205,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   }
   /** 首次发送取得真实会话后，迁移当前输入和附件，之后新建的草稿从空白开始。 */
   function promoteDraft(id: string) {
-    sessionID = id; newConversationDraft = false; drafts.delete('')
+    sessionID = id; holdSelection(id); newConversationDraft = false; drafts.delete('')
     saveDraft(); syncStatus(); update()
   }
   form.addEventListener('submit', async event => {
@@ -231,7 +261,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   root.addEventListener('dragover', event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault() })
   root.addEventListener('drop', event => { const value = event.dataTransfer?.files?.[0]; if (value) { event.preventDefault(); void attachImage(value) } })
   stop.onclick = () => { if (runtime.busy && runtime.activeSessionID === sessionID) runtime.stop() }
-  chatLatest.onclick = () => { messageList.scrollTop = messageList.scrollHeight; updateLatestButton(elements) }
+  chatLatest.onclick = () => { transcript.reset(sessionID); update(); messageList.scrollTop = messageList.scrollHeight; updateLatestButton(elements) }
   messageList.addEventListener('scroll', () => updateLatestButton(elements), { passive: true })
   const unsubscribe = runtime.subscribe(() => { if (disposed) return; syncStatus(); void refreshCatalog(); update() })
   cleanups.push(unsubscribe)
@@ -249,11 +279,11 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     updateLatestButton(elements)
   }; watch(dock, fitDock)
   cleanups.push(bindChatQuickCommands(dock, host, { surface: 'reader', input, onLayoutChange: fitDock }))
-  void collectSourceForItem(host, itemID, { includeText: false }).then(value => {
+  void collectSourceForItem(host, itemID, { includeText: false }).then(async value => {
     if (disposed) return
     source = value
-    const related = readLocalChatState(runtime.preferences).sessions.find(session => session.sources.some(item => item.kind === 'file' && item.libraryID === value?.libraryID && item.itemKey === value?.itemKey))
-    if (related && !newConversationDraft && !sessionID && !input.value && !image && !readingImage) select(related.id)
+    const related = value && (await runtime.history.list({ scope: 'active', libraryID: value.libraryID, itemKey: value.itemKey, limit: 1 })).items[0]
+    if (!disposed && related && !newConversationDraft && !sessionID && !input.value && !image && !readingImage) await openConversation(related.id)
     update()
   }).catch(error)
   let catalogController = new AbortController(), catalogIdentity = '', catalogUpdatedAt = 0, catalogLoading = false

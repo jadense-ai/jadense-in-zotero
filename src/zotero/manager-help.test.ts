@@ -1,7 +1,7 @@
 /** 帮助更新边界测试：真实版本委托 Gecko，网络失败不进入业务流程。 */
 import { JSDOM } from "jsdom"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { checkLatestRelease, compareGeckoVersions, installedPluginVersion, JADENSE_WORKBENCH_URL, LATEST_RELEASE_API, openHelpLink, releaseNotes, releaseSummary, RELEASES_URL, REPOSITORY_URL, visibleReleaseNotes, wireManagerHelp } from "./manager-help"
+import { checkLatestRelease, compareGeckoVersions, installedPluginVersion, LATEST_RELEASE_API, openHelpLink, releaseNotes, releaseSummary, RELEASES_URL, REPOSITORY_URL, visibleReleaseNotes, wireManagerHelp } from "./manager-help"
 import { BAIDU_NETDISK_URL, QUARK_DRIVE_URL } from "./update-channels"
 import { supportsIntegratedTitlebar } from "./manager-titlebar"
 
@@ -67,9 +67,6 @@ describe("manual release checks", () => {
     expect(launchURL).toHaveBeenCalledWith("https://github.com/jadense-ai/jadense-in-zotero")
     expect(() => openHelpLink(null, REPOSITORY_URL)).toThrow()
   })
-  it("uses the workbench for the titlebar check-in action", () => {
-    expect(JADENSE_WORKBENCH_URL).toBe("https://jadense.cn/app")
-  })
   it("keeps Windows integrated chrome across host and OS updates", () => {
     for (const [version, build] of [["10.0.2", "26200"], ["10.0.3", "26200"], ["10.0.4", "22631"], ["9.0", "26100"]]) expect(supportsIntegratedTitlebar("WINNT", version, build)).toBe(true)
     expect(supportsIntegratedTitlebar("WINNT")).toBe(true)
@@ -79,7 +76,6 @@ describe("manual release checks", () => {
   it("shows three download channels in manual update checks when an update is available or check fails", async () => {
     const dom = new JSDOM(`<!doctype html><html><head></head><body>
       <button id="jadense-github"></button>
-      <button id="jadense-check-in"></button>
       <button id="jadense-help-toggle"></button>
       <div id="jadense-help-menu" hidden>
         <button id="jadense-manager-nav-guide"></button>

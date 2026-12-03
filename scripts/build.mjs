@@ -39,8 +39,8 @@ await mkdir(releasePaths.versionDir, { recursive: true })
 // 私有工作区和源码归档使用同一份静态资源清单；额外本地文件不参与 XPI 打包。
 const staticResources = {
   content: [
-    'analysis.css', 'auto.svg', 'chat.css', 'classification.css', 'classification.xhtml', 'icons/logo-padded.png',
-    'manager.css', 'manager.xhtml', 'onboarding.css', 'pdf-translation-window.xhtml', 'preferences.css',
+    'analysis.css', 'auto.svg', 'chat.css', 'chat-history.css', 'chat-history.xhtml', 'classification.css', 'classification.xhtml', 'icons/logo-padded.png',
+    'manager.css', 'manager.xhtml', 'onboarding.css', 'pdf-outline-loader.mjs', 'pdf-translation-window.xhtml', 'preferences.css',
     'preferences.xhtml', 'reader-workspace.css', 'settings.css', 'status.css', 'toast.css',
     'translation-interface.css', 'ui.css',
   ],
@@ -138,17 +138,20 @@ for (const file of await listFiles(buildDir)) {
 const settingsRevision = sha256(await readFile(path.join(buildDir, 'content/settings.css'))).slice(0, 12)
 const preferencesCssPath = path.join(buildDir, 'content/preferences.css')
 await writeFile(preferencesCssPath, (await readFile(preferencesCssPath, 'utf8')).replace('"settings.css"', `"settings.css?v=${settingsRevision}"`))
-await build({
-  entryPoints: [path.join(projectRoot, 'src/zotero/classification-page.ts')],
-  outfile: path.join(buildDir, 'content/classification.js'),
-  bundle: true, format: 'iife', target: 'firefox140', sourcemap: false, legalComments: 'none',
-})
-const classificationHtmlPath = path.join(buildDir, 'content/classification.xhtml')
-let classificationHtml = await readFile(classificationHtmlPath, 'utf8')
-for (const fileName of ['manager.css', 'status.css', 'classification.css', 'classification.js']) {
-  classificationHtml = classificationHtml.replace(`"${fileName}"`, `"${fileName}?v=${sha256(await readFile(path.join(buildDir, 'content', fileName))).slice(0, 12)}"`)
+for (const [pageName, styles] of [['classification', ['manager.css', 'status.css', 'classification.css']], ['chat-history', ['manager.css', 'chat-history.css']]]) {
+  await build({
+    entryPoints: [path.join(projectRoot, `src/zotero/${pageName}-page.ts`)],
+    outfile: path.join(buildDir, `content/${pageName}.js`),
+    bundle: true, format: 'iife', target: 'firefox140', sourcemap: false, legalComments: 'none',
+  })
+  const htmlPath = path.join(buildDir, `content/${pageName}.xhtml`)
+  let html = await readFile(htmlPath, 'utf8')
+  for (const fileName of [...styles, `${pageName}.js`]) {
+    const revision = sha256(await readFile(path.join(buildDir, 'content', fileName))).slice(0, 12)
+    html = html.replace(`"${fileName}"`, `"${fileName}?v=${revision}"`)
+  }
+  await writeFile(htmlPath, html)
 }
-await writeFile(classificationHtmlPath, classificationHtml)
 const managerHtmlPath = path.join(buildDir, "content/manager.xhtml")
 let managerHtml = await readFile(managerHtmlPath, "utf8")
 for (const fileName of ["manager.css", "ui.css", "chat.css", "analysis.css", "classification.css", "settings.css", "onboarding.css", "manager.js"]) {

@@ -81,6 +81,131 @@
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-settings-detail [data-external-dependency="layout"] .jdx-feature-model-row { grid-template-columns: minmax(0, 1fr); }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-settings-detail [role="status"]:empty { display: none; }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-settings-link { border: 0; padding: 0; min-height: 0; background: transparent; color: var(--settings-green); font: inherit; cursor: pointer; }
+
+[data-chat-quick-commands-settings] {
+  --jdx-command-list-control: 30px;
+  --jdx-command-list-actions: calc(2 * var(--jdx-command-list-control) + 2px);
+  --jdx-command-list-columns: var(--jdx-command-list-control) var(--jdx-command-list-control) minmax(0, 1fr) var(--jdx-command-list-actions);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+[data-chat-quick-commands-settings] .jdx-quick-commands-panel:has(.jdx-quick-command-list-heading:not([hidden])) {
+  border: 1px solid var(--settings-line);
+  border-radius: 8px;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-selection-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-inline-start: auto;
+  color: var(--settings-muted);
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.5;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-bulk-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--settings-line);
+  border-radius: 6px;
+  background: var(--jdx-subtle);
+}
+[data-chat-quick-commands-settings] button:disabled { opacity: 0.5; cursor: default; }
+[data-chat-quick-commands-settings] .jdx-quick-commands-body {
+  max-height: none;
+  overflow: visible;
+}
+[data-chat-quick-commands-settings] .jdx-quick-commands-rows { display: grid; gap: 0; padding: 0; }
+[data-chat-quick-commands-settings] :is(.jdx-quick-command-list-heading, .jdx-quick-command-row:not(.jdx-quick-command-row-confirm)) {
+  display: grid;
+  grid-template-columns: var(--jdx-command-list-columns);
+  align-items: center;
+  column-gap: 6px;
+  min-height: 38px;
+  padding: 3px 8px;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-list-heading {
+  border-radius: 7px 7px 0 0;
+  background: var(--jdx-subtle);
+  color: var(--settings-muted);
+  font-size: calc(11px * var(--jdx-font-scale, 1));
+  font-weight: 600;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-list-heading .jdx-quick-command-row-text { grid-column: 3; color: inherit; }
+[data-chat-quick-commands-settings] .jdx-quick-command-row-text {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: 10px;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-list-heading .jdx-quick-command-row-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-checkbox {
+  display: grid;
+  place-items: center;
+  width: var(--jdx-command-list-control);
+  height: var(--jdx-command-list-control);
+  cursor: pointer;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-checkbox input[type="checkbox"] {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--settings-green);
+  cursor: pointer;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-row {
+  position: relative;
+  border-radius: 0;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-row:not(.jdx-quick-command-row-confirm) {
+  border: 0;
+  border-block-start: 1px solid var(--settings-line);
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-row:last-child {
+  border-end-start-radius: 7px;
+  border-end-end-radius: 7px;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-row:has(input:checked) { background: var(--settings-active); }
+[data-chat-quick-commands-settings] .jdx-quick-command-row[data-dragging="true"] { opacity: 0.5; }
+[data-chat-quick-commands-settings] .jdx-quick-command-row[data-drop-placement]::after {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--settings-green);
+  pointer-events: none;
+  content: "";
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-row[data-drop-placement="before"]::after { top: -2px; }
+[data-chat-quick-commands-settings] .jdx-quick-command-row[data-drop-placement="after"]::after { bottom: -2px; }
+[data-chat-quick-commands-settings] .jdx-quick-command-icon-btn {
+  width: var(--jdx-command-list-control);
+  height: var(--jdx-command-list-control);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+[data-chat-quick-commands-settings] .jdx-quick-command-icon-btn:hover:not(:disabled) { background: var(--jdx-press-bg); }
+[data-chat-quick-commands-settings] .jdx-quick-command-reorder:not(:disabled) { cursor: grab; }
+[data-chat-quick-commands-settings] .jdx-quick-command-reorder:active:not(:disabled) { cursor: grabbing; }
+[data-chat-quick-commands-settings] .jdx-quick-command-reorder:disabled { opacity: 0.35; cursor: default; }
+[data-chat-quick-commands-settings] .jdx-quick-command-reorder svg { stroke-width: 3; }
+
+@container (max-width: 380px) {
+  [data-chat-quick-commands-settings] { --jdx-command-list-control: 26px; }
+  [data-chat-quick-commands-settings] .jdx-quick-command-selection-summary { margin-inline-start: 0; }
+  [data-chat-quick-commands-settings] .jdx-quick-command-row-confirm { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* 原生偏好宽度由宿主决定；统一组件在可用容器内折叠，不靠整窗断点猜测。 */
 /* 设置表单优先完整显示模型名称；对话输入框继续使用紧凑触发器。 */
 #jadense-manager-section-settings .jdx-model-select { width: 100%; max-width: 100%; }
@@ -551,6 +676,32 @@
 #jadense-manager-section-settings .jdx-conn-feedback:not(:has(> :not([hidden]):not(:empty))) {
   display: none;
 }
+#jadense-connection-mode { min-width: 0; padding: 0 22px 16px; }
+#jadense-connection-mode .jdx-mode-control { display: grid; justify-items: start; gap: 4px; }
+#jadense-connection-mode .jdx-mode-switch {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 34px;
+  padding: 4px; margin-inline-start: -4px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--settings-text); font: inherit; font-weight: 600; text-align: start; cursor: pointer;
+}
+#jadense-connection-mode .jdx-mode-switch:hover { background: var(--settings-rail); }
+#jadense-connection-mode .jdx-mode-track {
+  box-sizing: border-box; width: 46px; height: 26px; flex: none; padding: 2px; border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--settings-muted) 40%, transparent);
+  background: color-mix(in srgb, var(--settings-muted) 22%, transparent);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+#jadense-connection-mode .jdx-mode-thumb {
+  display: flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--settings-surface); box-shadow: 0 1px 2px #0002;
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1);
+}
+#jadense-connection-mode .jdx-mode-logo { display: block; width: 12px; height: 12px; color: var(--settings-muted); transition: color 180ms ease; }
+#jadense-connection-mode .jdx-mode-switch[aria-checked="true"] .jdx-mode-track { background: var(--settings-active); border-color: var(--settings-green); }
+#jadense-connection-mode .jdx-mode-switch[aria-checked="true"] .jdx-mode-thumb { transform: translateX(20px); }
+#jadense-connection-mode .jdx-mode-switch[aria-checked="true"] .jdx-mode-logo { color: var(--settings-green); }
+@media (prefers-reduced-motion: reduce) {
+  #jadense-connection-mode :is(.jdx-mode-track, .jdx-mode-thumb, .jdx-mode-logo) { transition: none; }
+}
 #jadense-manager-section-settings .jdx-conn-callout {
   display: flex; align-items: center; gap: 10px; padding: 10px 13px;
   border: 1px solid var(--settings-line); border-radius: 6px; background: var(--settings-rail);
@@ -741,6 +892,7 @@
 @container (max-width: 440px) {
   #jadense-manager-section-settings .jdx-conn-header { padding: 16px; }
   #jadense-manager-section-settings .jdx-conn-feedback { padding: 0 16px 14px; }
+  #jadense-connection-mode { padding: 0 16px 14px; }
   #jadense-manager-section-settings .jdx-conn-capabilities { padding: 16px; }
   #jadense-manager-section-settings .jdx-conn-snapshot { grid-template-columns: minmax(0, 1fr); }
   #jadense-manager-section-settings .jdx-conn-metric { padding: 12px 16px; }

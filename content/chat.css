@@ -130,9 +130,8 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
 
 .jdx-chat-message[data-status="failed"] .jdx-chat-message-body {
   padding: 10px 14px;
-  border-color: rgb(180 35 24 / 0.22);
-  color: var(--jdx-red);
-  background: rgb(180 35 24 / 0.04);
+  border-color: var(--jdx-line);
+  color: inherit;
 }
 .jdx-chat-message[data-stopped="true"] .jdx-chat-message-body { border-color: var(--jdx-line); color: var(--jdx-muted); background: var(--jdx-sidebar); }
 
@@ -359,7 +358,7 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
   font-weight: 500;
   line-height: 1.3;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 .jdx-quick-commands-toggle:hover {
   background: var(--jdx-press-bg);
@@ -484,192 +483,14 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
 .jdx-quick-commands-status[data-kind="error"] { color: var(--jdx-red); }
 .jdx-quick-commands-status[data-kind="success"] { color: var(--jdx-green-deep); }
 
-/* 独立新建/编辑模态弹窗：与主确认框风格一致，整卡采用统一 --jdx-surface 背景。 */
-.jdx-quick-command-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 10010;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  color: var(--jdx-text);
-  font: calc(13px * var(--jdx-font-scale, 1))/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-.jdx-quick-command-dialog * { box-sizing: border-box; }
-.jdx-quick-command-dialog-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgb(17 21 16 / 0.32);
-  backdrop-filter: blur(2px);
-}
-.jdx-quick-command-dialog-panel {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: min(460px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  margin: 0;
-  border: 1px solid var(--jdx-line);
-  border-radius: 12px;
-  background: var(--jdx-surface);
-  color: var(--jdx-text);
-  box-shadow: var(--jdx-popup-shadow, 0 8px 28px rgb(0 0 0 / 0.16));
-  overflow: hidden;
-}
-.jdx-quick-command-dialog-header {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--jdx-line);
-  background: var(--jdx-surface);
-}
-.jdx-quick-command-dialog-title {
-  margin: 0;
-  color: var(--jdx-text);
-  font-size: calc(15px * var(--jdx-font-scale, 1));
-  font-weight: 600;
-  line-height: 1.4;
-}
-.jdx-quick-command-dialog-close {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--jdx-muted);
-  cursor: pointer;
-}
-.jdx-quick-command-dialog-close:hover {
-  background: var(--jdx-press-bg);
-  color: var(--jdx-text);
-}
-.jdx-quick-command-dialog-body {
-  display: grid;
-  gap: 12px;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 16px;
-  background: var(--jdx-surface);
-  scrollbar-width: thin;
-  scrollbar-color: var(--jdx-line-strong) transparent;
-}
-.jdx-quick-command-dialog-status {
-  color: var(--jdx-muted);
-  font-size: calc(12px * var(--jdx-font-scale, 1));
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.jdx-quick-command-dialog-status:empty { display: none; }
-.jdx-quick-command-dialog-status[data-kind="error"] { color: var(--jdx-red); }
-.jdx-quick-command-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.jdx-quick-command-field label {
-  color: var(--jdx-muted);
-  font-size: calc(12px * var(--jdx-font-scale, 1));
-  font-weight: 500;
-}
-.jdx-quick-command-dialog .jdx-quick-command-field :is(input, textarea) {
-  appearance: none !important;
-  box-sizing: border-box !important;
-  width: 100%;
-  min-width: 0;
-  margin: 0 !important;
-  padding: 7px 10px;
-  border: 1px solid var(--jdx-line-strong) !important;
-  border-radius: 6px;
-  background: var(--jdx-surface) !important;
-  color: var(--jdx-text) !important;
-  -webkit-text-fill-color: var(--jdx-text);
-  caret-color: var(--jdx-text);
-  font: inherit;
-  font-size: calc(13px * var(--jdx-font-scale, 1));
-  line-height: 1.55;
-}
-.jdx-quick-command-dialog .jdx-quick-command-field input { min-height: 34px; }
-.jdx-quick-command-dialog .jdx-quick-command-field textarea {
-  min-height: 112px;
-  max-height: 240px;
-  resize: vertical;
-  overflow-y: auto;
-}
-.jdx-quick-command-dialog .jdx-quick-command-field :is(input, textarea)::placeholder {
-  color: var(--jdx-placeholder) !important;
-  -webkit-text-fill-color: var(--jdx-placeholder);
-  opacity: 1;
-}
-.jdx-quick-command-dialog .jdx-quick-command-field :is(input, textarea):focus {
-  border-color: var(--jdx-green) !important;
-  outline: 2px solid rgb(22 207 140 / 0.18);
-  outline-offset: 0;
-}
-.jdx-quick-command-dialog-actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--jdx-line);
-  background: var(--jdx-surface);
-}
-.jdx-quick-command-dialog :is(button):focus-visible {
-  outline: 2px solid var(--jdx-green);
-  outline-offset: 2px;
-}
-.jdx-quick-command-save,
-.jdx-quick-command-cancel,
-.jdx-quick-commands-empty-btn,
-.jdx-quick-command-confirm-cancel,
-.jdx-quick-command-confirm-danger {
-  appearance: none;
-  min-height: 30px;
-  padding: 5px 12px;
-  border: 1px solid var(--jdx-line-strong);
-  border-radius: 6px;
-  background: var(--jdx-surface);
-  color: var(--jdx-text);
-  font: inherit;
-  font-size: calc(12px * var(--jdx-font-scale, 1));
-  cursor: pointer;
-}
-.jdx-quick-command-save {
-  border-color: var(--jdx-green);
-  background: var(--jdx-green);
-  color: #07351f;
-  font-weight: 600;
-}
-.jdx-quick-command-save:hover { filter: brightness(0.96); }
-.jdx-quick-command-cancel:hover,
-.jdx-quick-commands-empty-btn:hover,
-.jdx-quick-command-confirm-cancel:hover {
-  background: var(--jdx-press-bg);
-}
-.jdx-quick-command-confirm-danger {
-  border-color: rgb(180 35 24 / 0.35);
-  color: var(--jdx-red);
-}
-.jdx-quick-command-confirm-danger:hover {
-  background: rgb(180 35 24 / 0.08);
-}
-
 .jdx-quick-commands-body {
-  max-height: 144px;
+  --jdx-quick-command-row-size: calc(max(26px, 18px * var(--jdx-font-scale, 1) + 4px) + 10px);
+  /* Three complete rows, including the list padding and gaps. */
+  max-height: calc(3 * var(--jdx-quick-command-row-size) + 16px);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-block: 6px;
   background: var(--jdx-surface);
   scrollbar-width: thin;
   scrollbar-color: var(--jdx-line-strong) transparent;
@@ -692,7 +513,7 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 .jdx-quick-command-chip:hover {
   border-color: var(--jdx-green);
@@ -705,96 +526,15 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
   gap: 2px;
   padding: 6px;
 }
-.jdx-quick-command-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-}
-.jdx-quick-command-row:hover { background: var(--jdx-subtle); }
-.jdx-quick-command-row[data-editing="true"] {
-  border-color: var(--jdx-green);
-  background: var(--jdx-active-bg);
-}
 .jdx-quick-command-row-use {
   appearance: none;
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-  padding: 2px 4px;
+  min-height: 26px;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--jdx-text);
   text-align: start;
   font: inherit;
   cursor: pointer;
-}
-.jdx-quick-command-row-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(12px * var(--jdx-font-scale, 1));
-  font-weight: 600;
-}
-.jdx-quick-command-row-preview {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--jdx-muted);
-  font-size: calc(11px * var(--jdx-font-scale, 1));
-}
-.jdx-quick-command-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
-.jdx-quick-command-icon-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--jdx-muted);
-  cursor: pointer;
-}
-.jdx-quick-command-icon-btn:hover {
-  background: var(--jdx-press-bg);
-  color: var(--jdx-text);
-}
-.jdx-quick-command-delete-btn:hover {
-  background: rgb(180 35 24 / 0.1);
-  color: var(--jdx-red);
-}
-.jdx-quick-command-row-confirm {
-  grid-template-columns: minmax(0, 1fr) auto;
-  border-color: rgb(180 35 24 / 0.28);
-  background: rgb(180 35 24 / 0.04);
-  padding: 6px 8px;
-}
-.jdx-quick-command-confirm-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--jdx-text);
-  font-size: calc(12px * var(--jdx-font-scale, 1));
-}
-.jdx-quick-command-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 
 .jdx-quick-commands-empty {
@@ -828,14 +568,26 @@ button.jdx-analysis-page:focus-visible { outline: 2px solid var(--jdx-green); ou
   }
 }
 @media (max-height: 740px) {
-  .jdx-quick-commands-body { max-height: 112px; }
-  .jdx-quick-command-dialog .jdx-quick-command-field textarea { min-height: 84px; }
+  .jdx-quick-commands-body { max-height: calc(2 * var(--jdx-quick-command-row-size) + 14px); }
 }
 @container reader-chat (max-width: 380px) {
   .jdx-quick-commands-header { padding: 4px 6px; gap: 4px; }
   .jdx-quick-commands-strip .jdx-quick-command-chip { max-width: 160px; }
   .jdx-quick-commands-header-btn { width: 26px; padding: 0; justify-content: center; }
   .jdx-quick-commands-header-btn span { display: none; }
-  .jdx-quick-commands-body { max-height: 116px; }
   .jdx-quick-command-row-confirm { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 两端的历史翻页都放在消息时间顺序中，让阅读位置与键盘焦点保持一致。 */
+.jdx-chat-page-button, .jdx-chat-history-link {
+  color: var(--jdx-muted); background: transparent; border: 0; border-radius: 4px;
+  font: inherit; cursor: pointer; padding: 4px 7px;
+}
+.jdx-chat-page-button { align-self: center; display: block; margin: 4px auto; font-size: .875em; }
+.jdx-chat-page-button:hover, .jdx-chat-history-link:hover { color: var(--jdx-text); background: var(--jdx-active-bg); }
+.jdx-chat-page-button:focus-visible, .jdx-chat-history-link:focus-visible { outline: 2px solid var(--jdx-green-deep); outline-offset: 1px; }
+.jdx-chat-page-button:disabled { opacity: .6; cursor: default; }
+
+.jdx-chat-message-outcome { margin: 4px 0 0; color: var(--jdx-muted); font-size: .85em; }
+.jdx-chat-message[data-status="failed"]:not([data-stopped="true"]) .jdx-chat-message-outcome { color: var(--jdx-red); }
+.jdx-chat-message-body[hidden] { display: none; }

@@ -1,7 +1,7 @@
 /** 多视图共享运行时的行为回归；全部使用合成附件、Prefs 和本地模型 stub。 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatRuntime } from './chat-runtime'
-import { createLocalChatSession, readLocalChatState, selectLocalChatSession } from '@/chat/local-chat-store'
+import { appendLocalChatMessage, createLocalChatSession, readLocalChatState, selectLocalChatSession } from '@/chat/local-chat-store'
 import { saveByokModel, saveByokProvider, saveFeatureModelSelection } from './ai-settings'
 import type { ZoteroLike } from './runtime'
 import { CHAT_EVIDENCE_PREF_KEY } from './chat-evidence-settings'
@@ -123,6 +123,17 @@ describe('shared Reader Chat lifecycle', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(readLocalChatState(runtime.preferences).sessions[0].sources[0].warning).toBeTruthy()
   })
+  it('continues using the most recent attachment even after fifty newer messages leave it outside the display page', async () => {
+    const { runtime, fetch } = harness()
+    const session = createLocalChatSession(runtime.preferences)
+    await runtime.send({ sessionID: session.id, prompt: 'Read my file', image: { name: 'source.txt', size: 12, mimeType: 'text/plain', text: 'attachment-marker-4219' } })
+    for (let i = 0; i < 60; i++) appendLocalChatMessage(runtime.preferences, session.id, { id: 'extra-' + i, role: 'user', text: 'newer', createdAt: new Date().toISOString() })
+    const cached = runtime.history.cached(session.id)!
+    cached.messages = cached.messages.slice(-50)
+    expect(cached.messages.some(row => row.file)).toBe(false)
+    await runtime.send({ sessionID: session.id, prompt: 'Recall my file' })
+    expect(String(fetch.mock.calls.at(-1)?.[1]?.body)).toContain('attachment-marker-4219')
+  })
   it('unsubscribing a closed view does not stop a request or another view updates', async () => {
     const { runtime } = harness()
     const closed = vi.fn(), open = vi.fn()
@@ -154,7 +165,52 @@ describe('shared Reader Chat lifecycle', () => {
     const result = await Promise.race([sending, new Promise<'hung'>(resolve => setTimeout(() => resolve('hung'), 100))])
     expect(result).not.toBe('hung')
     expect(runtime.busy).toBe(false)
-    expect(readLocalChatState(runtime.preferences).sessions[0].messages.at(-1)?.text).toBe('已停止生成。')
+    expect(readLocalChatState(runtime.preferences).sessions[0].messages.at(-1)).toMatchObject({ status: 'failed', text: '', interrupted: true })
+  })
+  it('keeps a partial reply archived when the user stops generation, and restores it only on a new user turn', async () => {
+    const { runtime, fetch } = harness()
+    const session = createLocalChatSession(runtime.preferences, { title: 'Paper discussion' })
+    const encoder = new TextEncoder()
+    fetch.mockImplementationOnce(async () => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"First paragraph"}}]}\n\n')) },
+    }), { headers: { 'Content-Type': 'text/event-stream' } }))
+    const generating = runtime.send({ sessionID: session.id, prompt: 'Question' })
+    await vi.waitFor(() => expect(runtime.history.cached(session.id)?.messages.at(-1)?.text).toBe('First paragraph'))
+    await runtime.history.setPinned([session.id], true)
+    await runtime.history.setArchived([session.id], true)
+    runtime.stop(); await generating
+    expect(runtime.history.cached(session.id)).toMatchObject({ archivedAt: expect.any(String), pinnedAt: null })
+    expect(runtime.history.cached(session.id)?.messages.at(-1)).toMatchObject({ status: 'failed', interrupted: true, text: 'First paragraph' })
+    expect(runtime.history.activeSessionId).toBe(session.id)
+    await runtime.send({ sessionID: session.id, prompt: 'Continue' })
+    expect(runtime.history.cached(session.id)?.archivedAt).toBeNull()
+  })
+  it('keeps a draft and closes the pending message if the first disk commit fails, without dispatching a request', async () => {
+    const { runtime, fetch } = harness()
+    const session = createLocalChatSession(runtime.preferences)
+    const accepted = vi.fn()
+    vi.spyOn(runtime.history, 'flush').mockRejectedValueOnce(new Error('Synthetic disk error'))
+    expect(await runtime.send({ sessionID: session.id, prompt: 'Keep my draft', onAccepted: accepted })).toBe(false)
+    await runtime.history.flush()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(accepted).not.toHaveBeenCalled()
+    expect(runtime.history.cached(session.id)?.messages.at(-1)).toMatchObject({ status: 'failed', text: expect.stringContaining('未发送') })
+    expect(runtime.history.cached(session.id)?.messages.some(row => row.status === 'streaming')).toBe(false)
+    expect(runtime.statusKind).toBe('error')
+  })
+  it('closes the store only after an interrupted preparation has flushed its transcript', async () => {
+    const { runtime } = harness()
+    const session = createLocalChatSession(runtime.preferences)
+    const prepare = vi.fn(() => new Promise<never>(() => {}))
+    const finalStates: string[] = []
+    vi.spyOn(runtime.history, 'close').mockImplementation(async () => {
+      finalStates.push(runtime.history.cached(session.id)?.messages.at(-1)?.status ?? '')
+    })
+    const generating = runtime.send({ sessionID: session.id, prompt: 'Question', prepare })
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce())
+    await runtime.dispose()
+    expect(await generating).toBe(true)
+    expect(finalStates).toEqual(['failed'])
   })
   it('ends an idle provider request without automatically sending it again', async () => {
     const { runtime, fetch } = harness(20)

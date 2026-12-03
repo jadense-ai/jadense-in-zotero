@@ -1,9 +1,10 @@
+/* global smokeChatSnapshot */
 /* global ChromeUtils, Components */
 /** 隔离 XPI 的侧栏恢复验收；只在合成 profile 注入宿主/运行时故障，不派发生成。 */
 export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, screenshot, report, pluginID, stage, hostCollapseOnly = false }) {
   const main = Zotero.getMainWindow(), doc = main.document
-  const sessions = () => JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState') || '{}').sessions ?? []
-  const before = sessions().length, tasks = Zotero.__jadenseDocumentJobs.list().length
+  const sessions = async () => (await smokeChatSnapshot(Zotero)).sessions
+  const before = (await sessions()).length, tasks = Zotero.__jadenseDocumentJobs.list().length
   const rootFor = current => current._window.document.querySelector(`.jdx-reader-workspace[data-reader-item="${current.itemID}"]`)
   const buttonFor = current => { try { return current._iframeWindow?.document.querySelector('[data-jadense-action="attach"]') } catch { return null } }
   const visible = node => node && node.getBoundingClientRect().width > 100 && node.getBoundingClientRect().height > 100
@@ -48,11 +49,11 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
   assert(report.sidebarSelection.selected.includes('selectable body'), `Sidebar drag selection failed: ${JSON.stringify(report.sidebarSelection)}`)
   main.getSelection().removeAllRanges()
   report.checks.push('sidebar-body-native-drag-selection')
-  assert(sessions().length === before, 'Native open created a session')
+  assert((await sessions()).length === before, 'Native open created a session')
   buttonFor(reader).click(); buttonFor(reader).click(); buttonFor(reader).click()
   await Zotero.Promise.delay(200)
   assert(doc.querySelectorAll(`.jdx-reader-workspace[data-reader-item="${reader.itemID}"]`).length === 1, 'Repeated open duplicated surfaces')
-  assert(sessions().length === before, 'Toolbar open created a session')
+  assert((await sessions()).length === before, 'Toolbar open created a session')
   report.checks.push('native-icon-visible-composer', 'toolbar-open-no-session', 'overlapping-opens-one-surface')
   // 快捷键保持已有捕获行为；Escape 退出，不进入 AI/OCR。
   const pdfWindow = reader._internalReader._primaryView._iframeWindow
@@ -109,7 +110,7 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
   errorPanel.querySelector('button').focus(); errorPanel.querySelector('button').click()
   root = await waitFor(() => visible(rootFor(reader)) && rootFor(reader), 'retry sidebar')
   assert(!reader._iframeWindow.document.querySelector('.jdx-sidebar-recovery'), 'Error panel survived retry')
-  assert(sessions().length === before, 'Retry created a session')
+  assert((await sessions()).length === before, 'Retry created a session')
   report.checks.push('content-failure-inline-retry', 'retry-no-business-replay')
 
   await stage('sidebar-independent-window')
@@ -145,7 +146,7 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
       main.dispatchEvent(new main.Event('resize'))
       await waitFor(() => visible(rootFor(reader)) && rootFor(reader).classList.contains('jdx-reader-dock'), 'invisible native recovery')
       assert(rootFor(reader) === beforeRoot, 'Visibility recovery recreated business content')
-      assert(sessions().length === before, 'Visibility recovery created a session')
+      assert((await sessions()).length === before, 'Visibility recovery created a session')
       await screenshot('sidebar-invisible-native-recovered', main)
     } finally { nativeBody.style.display = '' }
     report.checks.push('invisible-native-same-content-dock')
@@ -176,7 +177,7 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
   reader = await Zotero.Reader.open(itemID, undefined, { allowDuplicate: true })
   await waitFor(() => buttonFor(reader), 'reenabled toolbar'); buttonFor(reader).click()
   await waitFor(() => visible(rootFor(reader)), 'reenabled sidebar')
-  assert(sessions().length === before, 'Enable created a conversation')
+  assert((await sessions()).length === before, 'Enable created a conversation')
   assert(Zotero.__jadenseDocumentJobs.list().length === tasks, 'Opening started document work')
   const toolsPopup = doc.getElementById('menu_ToolsPopup')
   toolsPopup.dispatchEvent(new main.Event('popupshowing', { bubbles: true }))

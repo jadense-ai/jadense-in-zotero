@@ -6,7 +6,13 @@ import { initializeUiLocale } from './ui-preferences'
 
 const { runtime, sessions, model, openManager } = vi.hoisted(() => ({
   sessions: [] as { id: string; title: string; updatedAt: string; messages: never[]; sources: never[] }[],
-  runtime: { preferences: {}, activeSessionID: '', status: '', statusKind: 'idle', busy: false, feature: () => 'chat',
+  runtime: { history: {
+    get listRevision() { return sessions.map(row => row.title).join('|') },
+    list: async () => ({ items: [...sessions], nextCursor: null }),
+    cached: (id: string) => sessions.find(row => row.id === id),
+    load: async (id: string) => sessions.find(row => row.id === id) ?? null,
+    retain: () => () => {}, error: null,
+  }, preferences: {}, activeSessionID: '', status: '', statusKind: 'idle', busy: false, feature: () => 'chat',
     subscribe: () => () => {}, stop: vi.fn(), create: vi.fn(), send: vi.fn() },
   model: vi.fn(), openManager: vi.fn(),
 }))
@@ -29,7 +35,8 @@ function type(text: string) {
   const input = field<HTMLTextAreaElement>('input')
   input.value = text; input.dispatchEvent(new Event('input'))
 }
-function choose(title: string) {
+async function choose(title: string) {
+  await Promise.resolve()
   document.querySelector<HTMLButtonElement>('header .jdx-select-trigger')!.click()
   const row = Array.from(document.querySelectorAll<HTMLElement>('.jdx-select-portal [role=option]')).find(node => node.textContent === title)
   expect(row).toBeDefined(); row!.click()
@@ -56,12 +63,13 @@ it('names the empty draft and preserves its text, attachment and focus across Ne
   expect(input.value).toBe('这段证据如何解释？')
   expect(document.activeElement).toBe(input)
   sessions.push(session('saved', '之前的对话')); view.refresh()
+  await Promise.resolve()
   expect(document.querySelector('header .jdx-select-value')?.textContent).toBe('新对话')
-  choose('之前的对话'); type('历史会话草稿')
+  await choose('之前的对话'); type('历史会话草稿')
   await view.newSession()
   expect(input.value).toBe('这段证据如何解释？')
   expect(field('image-preview').textContent).toContain('结果.txt')
-  choose('之前的对话')
+  await choose('之前的对话')
   expect(input.value).toBe('历史会话草稿')
   expect(runtime.create).not.toHaveBeenCalled()
 })
@@ -83,9 +91,9 @@ it('keeps the newly selected history open during a slow first send without resen
   runtime.create.mockImplementation(() => new Promise<string>(resolve => { finish = resolve }))
   runtime.send.mockImplementation(async ({ onAccepted }) => { onAccepted(); return true })
   field<HTMLFormElement>('form').requestSubmit()
-  choose('旧对话'); await view.newSession()
+  await choose('旧对话'); await view.newSession()
   expect(field<HTMLButtonElement>('send').disabled).toBe(true)
-  choose('旧对话'); type('现在编辑的草稿')
+  await choose('旧对话'); type('现在编辑的草稿')
   sessions.push(session('new', '首次发送')); finish('new')
   await vi.waitFor(() => expect(runtime.send).toHaveBeenCalledOnce())
   expect(document.querySelector('main')?.dataset.chatSession).toBe('old')
@@ -95,7 +103,7 @@ it('keeps the newly selected history open during a slow first send without resen
 
 it('shows the owner of a background reply, returns to it and stops only that conversation', async () => {
   sessions.push(session('a', '论文 A'), session('b', '论文 B')); mount()
-  choose('论文 B'); type('留给 B 的提问')
+  await choose('论文 B'); type('留给 B 的提问')
   runtime.busy = true; runtime.activeSessionID = 'a'; runtime.status = '正在准备消息…'; view.refresh()
   const stop = field<HTMLButtonElement>('stop'), send = field<HTMLButtonElement>('send')
   expect(send.disabled).toBe(true); expect(stop.hidden).toBe(true); stop.click()
@@ -105,7 +113,7 @@ it('shows the owner of a background reply, returns to it and stops only that con
   expect(document.querySelector('main')?.dataset.chatSession).toBe('a')
   expect(stop.hidden).toBe(false); stop.click()
   expect(runtime.stop).toHaveBeenCalledOnce()
-  choose('论文 B'); expect(field<HTMLTextAreaElement>('input').value).toBe('留给 B 的提问')
+  await choose('论文 B'); expect(field<HTMLTextAreaElement>('input').value).toBe('留给 B 的提问')
   runtime.busy = false; view.refresh(); expect(send.disabled).toBe(false)
 })
 

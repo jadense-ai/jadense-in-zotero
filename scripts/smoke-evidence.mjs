@@ -1,6 +1,7 @@
+/* global smokeChatSnapshot, writeSmokeChatMessage */
 /** 真实 Zotero 中的溯源专项；仅用隔离 profile、合成 PDF 与本地模型服务。 */
 export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor, screenshot, report }) {
-  const main = Zotero.getMainWindow(), state = () => JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState') || '{"sessions":[]}')
+  const main = Zotero.getMainWindow(), state = () => smokeChatSnapshot(Zotero)
   const openSources = (message, win) => {
     const trigger = message.querySelector('.jdx-chat-message-actions [data-evidence-sources-toggle]')
     assert(trigger && !message.querySelector('.jdx-evidence-source-list'), 'Sources must only have an action-bar trigger')
@@ -46,7 +47,7 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   input.dispatchEvent(new main.Event('input', { bubbles: true }))
   await waitFor(() => !chat.querySelector('[id$="-chat-send"]').disabled, 'Evidence send ready')
   chat.querySelector('form').requestSubmit()
-  const session = await waitFor(() => state().sessions.find(row => row.messages.some(message => message.role === 'assistant' && message.status === 'complete')), 'Cited answer')
+  const session = await waitFor(async () => (await state()).sessions.find(row => row.messages.some(message => message.role === 'assistant' && message.status === 'complete')), 'Cited answer')
   const answer = session.messages.at(-1), entry = answer.evidence?.entries[0]
   assert(entry && entry.source.itemID === reader.itemID && entry.rects.length, 'Evidence lost native identity or rectangles')
   const button = await waitFor(() => chat.querySelector('[data-evidence-id]'), 'Inline citation')
@@ -143,10 +144,9 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
     await screenshot(`evidence-${name}-150`, win)
   }
   // 修改的是隔离 fixture 的可选历史版本信息；复用真实点击路径确认不会误跳。
-  const saved = state(), message = saved.sessions.find(row => row.id === session.id).messages.at(-1)
+  const saved = (await state()), message = saved.sessions.find(row => row.id === session.id).messages.at(-1)
   message.evidence.entries[0].source.modificationTime = -1
-  Zotero.Prefs.set('extensions.jadenseInZotero.localChatState', JSON.stringify(saved))
-  Zotero.__jadenseChatRuntime.changed()
+  await writeSmokeChatMessage(Zotero, session.id, message)
   await Zotero.Promise.delay(200)
   manager.document.querySelector('[data-evidence-id]').click()
   await waitFor(() => manager.document.getElementById('jadense-chat-status').dataset.state === 'error', 'Changed PDF feedback')
@@ -163,8 +163,8 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   main.Zotero_Tabs.select(reader.tabID)
   input.value = 'SYNTHETIC_EVIDENCE_QUESTION 请比较这两篇文献，并分别引用原文。'
   input.dispatchEvent(new main.Event('input', { bubbles: true })); chat.querySelector('form').requestSubmit()
-  const comparison = await waitFor(() => {
-    const last = state().sessions.find(row => row.id === session.id).messages.at(-1)
+  const comparison = await waitFor(async () => {
+    const last = (await state()).sessions.find(row => row.id === session.id).messages.at(-1)
     return last.id !== answer.id && last.role === 'assistant' && last.status === 'complete' && last
   }, 'Two-PDF answer')
   const compareBody = chat.querySelector(`[data-message-id="${comparison.id}"]`)
@@ -219,11 +219,9 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   main.dispatchEvent(new main.KeyboardEvent('keydown', { key: 'Escape' }))
   assert(!main.document.querySelector('.jdx-evidence-sources'), 'Escape left the source list open')
   // 合成历史只测试展示容量：24 个定位项不得增加消息正文高度，滚动归列表自身。
-  const manyState = state(), manySession = manyState.sessions.find(row => row.id === session.id)
   const entries = Array.from({ length: 24 }, (_, index) => ({ ...comparison.evidence.entries[index % 2], id: `s1b${index + 1}` }))
   const many = { ...comparison, id: comparison.id + '-many', text: entries.map((entry, index) => `论断 ${index + 1} [[evidence:${entry.id}]]`).join('。'), evidence: { entries } }
-  manySession.messages.push(many)
-  Zotero.Prefs.set('extensions.jadenseInZotero.localChatState', JSON.stringify(manyState)); Zotero.__jadenseChatRuntime.changed()
+  await writeSmokeChatMessage(Zotero, session.id, many, true)
   const manyBody = await waitFor(() => chat.querySelector(`[data-message-id="${many.id}"]`), 'Many source fixture')
   const closedHeight = manyBody.getBoundingClientRect().height
   sourcePanel = openSources(manyBody, main)

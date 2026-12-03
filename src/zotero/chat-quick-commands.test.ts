@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** 快捷指令存储与共享 UI 行为测试：覆盖内置示例、增删改、草稿填入、跨界面同步与独立展开状态。 */
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { mountChatComposer } from "./chat-composer-ui"
 import {
   applyQuickCommandToDraft,
@@ -9,13 +9,14 @@ import {
   CHAT_QUICK_COMMANDS_PREF_KEY,
   deleteChatQuickCommand,
   MAX_QUICK_COMMANDS,
+  moveChatQuickCommand,
   readChatQuickCommands,
   readChatQuickCommandsExpanded,
   restoreDefaultChatQuickCommands,
   saveChatQuickCommand,
   saveChatQuickCommandsExpanded,
 } from "./chat-quick-commands"
-import { bindChatQuickCommands } from "./chat-quick-commands-ui"
+import { bindChatQuickCommands, bindChatQuickCommandSettings } from "./chat-quick-commands-ui"
 import type { ZoteroLike } from "./runtime"
 import { initializeUiLocale } from "./ui-preferences"
 
@@ -135,6 +136,43 @@ describe("chat quick commands storage", () => {
     expect(store.get(CHAT_QUICK_COMMANDS_EXPANDED_READER_PREF_KEY)).toBeUndefined()
   })
 
+  it("preserves command data and the latest collection when writing a relative move", () => {
+    const { host, store } = createPrefHost()
+    const [first, second, third, fourth] = readChatQuickCommands(host)
+    const added = saveChatQuickCommand(host, { name: "图表", content: "解释图表。" }).command!
+
+    expect(moveChatQuickCommand(host, first.id, second.id, "before").ok).toBe(true)
+    const originalPayload = store.get(CHAT_QUICK_COMMANDS_PREF_KEY)
+    expect(moveChatQuickCommand(host, fourth.id, "deleted", "after")).toMatchObject({ ok: false })
+    expect(store.get(CHAT_QUICK_COMMANDS_PREF_KEY)).toBe(originalPayload)
+
+    expect(moveChatQuickCommand(host, first.id, fourth.id, "after").ok).toBe(true)
+    expect(readChatQuickCommands(host)).toEqual([second, third, fourth, first, added])
+    expect(moveChatQuickCommand(host, added.id, second.id, "before").ok).toBe(true)
+    expect(readChatQuickCommands(host)).toEqual([added, second, third, fourth, first])
+
+    host.Prefs!.set = () => { throw new Error("Preferences unavailable") }
+    expect(moveChatQuickCommand(host, first.id, added.id, "before")).toMatchObject({
+      ok: false,
+      commands: [added, second, third, fourth, first],
+    })
+    expect(readChatQuickCommands(host)).toEqual([added, second, third, fourth, first])
+  })
+
+  it("assigns stable, unique IDs to older records so they can be reordered", () => {
+    const { host, store } = createPrefHost()
+    store.set(CHAT_QUICK_COMMANDS_PREF_KEY, JSON.stringify([
+      { name: "第一条", content: "旧版指令" },
+      { id: "qcmd-recovered-1", name: "第二条", content: "旧版指令" },
+      { id: "qcmd-recovered-1", name: "第三条", content: "旧版指令" },
+    ]))
+    const [first, second, third] = readChatQuickCommands(host)
+    expect(new Set([first.id, second.id, third.id])).toHaveProperty("size", 3)
+    expect(second.id).toBe("qcmd-recovered-1")
+    expect(moveChatQuickCommand(host, first.id, third.id, "after").ok).toBe(true)
+    expect(readChatQuickCommands(host)).toEqual([second, third, first])
+  })
+
   it("fills empty drafts and appends to existing drafts with a blank line", () => {
     expect(applyQuickCommandToDraft("", "总结核心贡献")).toBe("总结核心贡献")
     expect(applyQuickCommandToDraft("   \n ", "总结核心贡献")).toBe("总结核心贡献")
@@ -144,6 +182,22 @@ describe("chat quick commands storage", () => {
 })
 
 describe("chat quick commands shared UI", () => {
+  it("updates collapsed and expanded command order together when the shared library is reordered", () => {
+    const { host } = createPrefHost()
+    const manager = mountSurface(host, "manager", "jadense")
+    const reader = mountSurface(host, "reader", "reader")
+    reader.dock.querySelector<HTMLButtonElement>("[data-quick-commands-toggle]")!.click()
+    const [first, second, third, fourth] = readChatQuickCommands(host)
+
+    expect(moveChatQuickCommand(host, first.id, fourth.id, "after").ok).toBe(true)
+    const expected = [second.id, third.id, fourth.id, first.id]
+    expect(Array.from(manager.dock.querySelectorAll<HTMLElement>(".jdx-quick-command-chip"), node => node.dataset.commandId)).toEqual(expected)
+    expect(Array.from(reader.dock.querySelectorAll<HTMLElement>(".jdx-quick-command-row"), node => node.dataset.commandId)).toEqual(expected)
+
+    manager.cleanup()
+    reader.cleanup()
+  })
+
   it("starts collapsed above composer, expands independently per surface, and inserts/appends prompts on click", () => {
     const { host } = createPrefHost()
     const manager = mountSurface(host, "manager", "jadense")
@@ -326,5 +380,171 @@ describe("chat quick commands shared UI", () => {
 
     manager.cleanup()
     reader.cleanup()
+  })
+})
+
+describe("quick command settings", () => {
+  function mountSettings(host: ZoteroLike) {
+    const settings = document.createElement("div")
+    document.body.append(settings)
+    const cleanup = bindChatQuickCommandSettings(settings, host)
+    const rows = () => Array.from(settings.querySelectorAll<HTMLElement>(".jdx-quick-command-row"))
+    return { settings, cleanup, rows }
+  }
+
+  it("handles mixed selection, select all, clear and confirmed deletion with one synchronized write", () => {
+    const { host } = createPrefHost()
+    const { settings, rows, cleanup } = mountSettings(host)
+    const other = mountSettings(host)
+    const reader = mountSurface(host, "reader", "bulk-reader")
+    const [first, second, third, fourth] = readChatQuickCommands(host)
+    const writes = vi.fn()
+    host.Prefs!.registerObserver!(CHAT_QUICK_COMMANDS_PREF_KEY, writes, true)
+    const selectAll = settings.querySelector<HTMLInputElement>('[data-action="select-all"]')!
+    const button = (name: string) => settings.querySelector<HTMLButtonElement>(`button[data-action="${name}"]`)!
+    const selectRow = (index: number) => rows()[index].querySelector<HTMLInputElement>('[data-action="select-command"]')!
+
+    expect(button("delete-selected").disabled).toBe(true)
+    selectRow(0).click()
+    expect(selectAll.indeterminate).toBe(true)
+    selectAll.click()
+    expect(selectAll.checked).toBe(true)
+    expect(rows().every(row => row.querySelector<HTMLInputElement>("input")!.checked)).toBe(true)
+    button("clear-selection").click()
+    expect(selectAll.checked).toBe(false)
+    expect(document.activeElement).toBe(selectAll)
+
+    selectRow(0).click()
+    selectRow(2).click()
+    button("delete-selected").click()
+    expect(document.activeElement).toBe(button("cancel-delete-selected"))
+    button("cancel-delete-selected").click()
+    expect(document.activeElement).toBe(button("delete-selected"))
+    expect(selectAll.indeterminate).toBe(true)
+    expect(writes).not.toHaveBeenCalled()
+    expect(readChatQuickCommands(host)).toEqual([first, second, third, fourth])
+
+    button("delete-selected").click()
+    button("confirm-delete-selected").click()
+    expect(writes).toHaveBeenCalledTimes(1)
+    expect(readChatQuickCommands(host)).toEqual([second, fourth])
+    expect(other.rows().map(row => row.dataset.commandId)).toEqual([second.id, fourth.id])
+    expect(Array.from(reader.dock.querySelectorAll<HTMLElement>(".jdx-quick-command-chip"), chip => chip.dataset.commandId)).toEqual([second.id, fourth.id])
+    expect(button("delete-selected").disabled).toBe(true)
+    expect(selectAll.indeterminate).toBe(false)
+    expect(document.activeElement).toBe(selectAll)
+    cleanup()
+    other.cleanup()
+    reader.cleanup()
+  })
+
+  it("copies selected commands in their current list order with the original line breaks", async () => {
+    const { host } = createPrefHost()
+    const [first, second] = readChatQuickCommands(host)
+    const content = "第一行\n\n第二行"
+    saveChatQuickCommand(host, { id: second.id, name: second.name, content })
+    const { settings, rows, cleanup } = mountSettings(host)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    try {
+      for (const index of [1, 0]) {
+        rows()[index].querySelector<HTMLInputElement>('[data-action="select-command"]')!.click()
+      }
+      moveChatQuickCommand(host, second.id, first.id, "before")
+      settings.querySelector<HTMLButtonElement>('[data-action="copy-selected"]')!.click()
+      expect(writeText.mock.calls).toEqual([[`${second.name}\n${content}\n\n${first.name}\n${first.content}`]])
+      await vi.waitFor(() => expect(settings.querySelector('[role="status"]')?.textContent).toContain("已复制 2 条"))
+    } finally {
+      vi.unstubAllGlobals()
+      cleanup()
+    }
+  })
+
+  it("closes an outdated bulk confirmation when a selected command disappears elsewhere", () => {
+    const { host } = createPrefHost()
+    const [first, second] = readChatQuickCommands(host)
+    const { settings, rows, cleanup } = mountSettings(host)
+    rows()[0].querySelector<HTMLInputElement>('[data-action="select-command"]')!.click()
+    rows()[1].querySelector<HTMLInputElement>('[data-action="select-command"]')!.click()
+    settings.querySelector<HTMLButtonElement>('[data-action="delete-selected"]')!.click()
+    const confirmation = settings.querySelector<HTMLElement>(".jdx-quick-command-bulk-confirm")!
+    expect(confirmation.hidden).toBe(false)
+
+    deleteChatQuickCommand(host, first.id)
+    expect(confirmation.hidden).toBe(true)
+    expect(document.activeElement).toBe(settings.querySelector('[data-action="select-all"]'))
+    expect(rows()[0].querySelector<HTMLInputElement>('[data-action="select-command"]')!.checked).toBe(true)
+    expect(readChatQuickCommands(host)[0]).toEqual(second)
+    cleanup()
+  })
+
+  it("reorders with the keyboard, keeps handle focus, and updates the chat without changing its expansion", () => {
+    const { host, store } = createPrefHost()
+    const { dock, cleanup: cleanupReader } = mountSurface(host, "reader", "test-reader")
+    const { settings, cleanup, rows } = mountSettings(host)
+    const [first, second] = readChatQuickCommands(host)
+    const handle = rows()[1].querySelector<HTMLButtonElement>('button[data-action="reorder"]')!
+    handle.focus()
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }))
+
+    expect(rows().map(row => row.dataset.commandId).slice(0, 2)).toEqual([second.id, first.id])
+    expect(document.activeElement).toBe(rows()[0].querySelector('button[data-action="reorder"]'))
+    expect(dock.querySelector(".jdx-quick-command-chip")?.textContent).toBe(second.name)
+    expect(store.has(CHAT_QUICK_COMMANDS_EXPANDED_READER_PREF_KEY)).toBe(false)
+    expect(settings.querySelector('[role="status"]')?.textContent).toContain("移至第 1 项")
+    cleanup()
+    cleanupReader()
+  })
+
+  it("uses the drop position to reorder and clears indicators when a drag is cancelled", () => {
+    const { host } = createPrefHost()
+    const { settings, cleanup, rows } = mountSettings(host)
+    const [first, second, third] = readChatQuickCommands(host)
+    const [source, , target] = rows()
+    target.getBoundingClientRect = () => new DOMRect(0, 100, 500, 40)
+    const handle = source.querySelector<HTMLButtonElement>('button[data-action="reorder"]')!
+    const dataTransfer = { setData() {}, effectAllowed: "", dropEffect: "" }
+    function drag(element: HTMLElement, type: string, clientY = 0) {
+      const event = new MouseEvent(type, { clientY, bubbles: true, cancelable: true })
+      Object.defineProperty(event, "dataTransfer", { value: dataTransfer })
+      element.dispatchEvent(event)
+    }
+
+    drag(handle, "dragstart")
+    drag(target, "dragover", 109)
+    expect(target.dataset.dropPlacement).toBe("before")
+    drag(handle, "dragend")
+    expect(settings.querySelector("[data-drop-placement], [data-dragging]")).toBeNull()
+    expect(readChatQuickCommands(host)[0].id).toBe(first.id)
+
+    drag(handle, "dragstart")
+    drag(target, "dragover", 131)
+    expect(target.dataset.dropPlacement).toBe("after")
+    drag(target, "drop", 131)
+    expect(readChatQuickCommands(host).slice(0, 3).map(command => command.id)).toEqual([second.id, third.id, first.id])
+    expect(settings.querySelector("[data-drop-placement], [data-dragging]")).toBeNull()
+    cleanup()
+  })
+
+  it("preserves an open command draft when another view reorders the library", () => {
+    const { host } = createPrefHost()
+    const { cleanup, rows } = mountSettings(host)
+    const [first, second] = readChatQuickCommands(host)
+    rows()[0].querySelector<HTMLButtonElement>('button[data-action="edit"]')!.click()
+    const dialog = document.querySelector<HTMLElement>("[data-quick-command-dialog]")!
+    const input = dialog.querySelector<HTMLTextAreaElement>("textarea")!
+    const draft = "Line one\nLine two"
+    input.value = draft
+    input.focus()
+    moveChatQuickCommand(host, first.id, second.id, "after")
+    expect(rows()[1].dataset.commandId).toBe(first.id)
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe(draft)
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    const preview = rows()[1].querySelector(".jdx-quick-command-row-preview")!
+    expect(preview.previousElementSibling?.textContent).toBe(first.name)
+    expect(preview.textContent).toBe("Line one Line two")
+    expect(preview.parentElement?.title).toBe(`${first.name}\n${draft}`)
+    cleanup()
   })
 })

@@ -57,6 +57,14 @@ export async function readChatImage(value: LocalChatImage): Promise<ChatImageInp
   }
 }
 
+/** 调用方已核对会话引用，仅可移除插件目录内的指定 UUID。 */
+export async function removeChatImage(id: string) {
+  if (!normalizeLocalChatImage({ id })) return
+  unsavedImages.delete(id)
+  const { io, paths, directory } = imageStorage()
+  await io.remove(paths.join(directory, `${id}.txt`))
+}
+
 /** 仅删除本插件生成且不再被历史引用的附件；不递归、不碰其他文件。 */
 export function pruneChatImages(attachments: readonly LocalChatImage[]) {
   cleanup = cleanup.then(async () => {

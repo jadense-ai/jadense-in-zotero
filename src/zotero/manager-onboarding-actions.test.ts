@@ -14,7 +14,7 @@ function fixture(status: 'complete' | 'failed' | 'streaming' = 'complete', text 
   const data = new Map<string, unknown>()
   const preferences = { get: (key: string) => data.get(key), set: (key: string, value: unknown) => { data.set(key, value) }, clear: (key: string) => { data.delete(key) } }
   const host = { Prefs: preferences } as ZoteroLike
-  const runtime = { busy: false, preferences, statusKind: kind, status: 'response status', send: vi.fn(async (input: { sessionID: string; prompt: string; prepare: () => Promise<unknown> }) => {
+  const runtime = { busy: false, history: { ready: async () => {}, cached: (id: string) => readLocalChatState(preferences).sessions.find(row => row.id === id) }, preferences, statusKind: kind, status: 'response status', send: vi.fn(async (input: { sessionID: string; prompt: string; prepare: () => Promise<unknown> }) => {
     expect(input.prompt).toBe('你好')
     expect(await input.prepare()).toEqual({ requestText: '你好', requireComplete: true })
     appendLocalChatMessage(preferences, input.sessionID, { id: 'hello-reply', role: 'assistant', text, status, createdAt: new Date().toISOString() })

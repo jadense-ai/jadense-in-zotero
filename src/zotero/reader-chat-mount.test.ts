@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { ZoteroLike } from './runtime'
 const mocks = vi.hoisted(() => ({ unsubscribe: vi.fn(), destroy: vi.fn(), feature: vi.fn(), subscribe: vi.fn() }))
 vi.mock('@/chat/local-chat-store', () => ({ readLocalChatState: () => ({ sessions: [] }) }))
-vi.mock('./chat-runtime', () => ({ chatRuntime: () => ({ preferences: {}, feature: () => 'chat', subscribe: mocks.subscribe }) }))
+vi.mock('./chat-runtime', () => ({ chatRuntime: () => ({ history: { listRevision: 0, list: async () => ({ items: [] }), cached: () => undefined }, preferences: {}, feature: () => 'chat', subscribe: mocks.subscribe }) }))
 vi.mock('./chat-composer-ui', () => ({ mountChatComposer() {} }))
 vi.mock('./chat-message-ui', () => ({ nearLatest: () => false, updateLatestButton() {} }))
 vi.mock('./ui/select', () => ({ createJdxSelect: () => ({ destroy: mocks.destroy, setOptions() {}, setValue() {}, onChange() {}, onOpen() {}, close() {} }) }))

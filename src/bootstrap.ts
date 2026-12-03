@@ -7,6 +7,7 @@ import { migrateChatDefault0610 } from './zotero/ai-settings'
 import { lifecycleTrace } from './zotero/lifecycle-diagnostics'
 import { selectedClassificationIDs } from './zotero/classification'
 import { openClassificationWindow, closeClassificationWindow } from './zotero/classification-window'
+import { closeChatHistoryWindow } from './zotero/chat-history-window'
 declare const __JADENSE_BUILD_ID__: string
 import { saveDiagnosticExport } from './zotero/diagnostics-panel'
 import { analysisHistoryStore, stopAnalysisHistoryStore } from './zotero/analysis-history-store'
@@ -14,6 +15,7 @@ import { analysisRuntime, stopAnalysisRuntime } from './zotero/analysis-runtime'
 import { diagnostics, stopDiagnostics } from "@/zotero/diagnostics"
 import { installedPluginVersion } from "@/zotero/manager-help"
 import { chatRuntime, stopChatRuntime } from "@/zotero/chat-runtime"
+import { chatDocuments, stopChatDocuments } from './zotero/chat-documents'
 /** 插件生命周期与原生入口；就绪后固定会话语言，停止时清理窗口和宿主注册。 */
 import { initializeUiLocale, uiText } from "@/zotero/ui-preferences"
 import {
@@ -48,6 +50,8 @@ import {
 } from "@/zotero/manager-window"
 import { registerReaderTools, type ReaderAction } from "@/zotero/reader-tools"
 import { registerReaderFigureTools } from "@/zotero/reader-figure-tools"
+import { registerReaderOutlineTranslation } from "@/zotero/reader-outline-translation"
+import { PDFOutlineTranslation } from "@/zotero/pdf-outline-translation"
 import { documentJobs, stopDocumentJobs } from "@/zotero/document-jobs"
 import { pdfTranslationJobs, stopPDFTranslationJobs } from "@/zotero/pdf-translation-jobs"
 import { translateReaderSelection } from "@/zotero/reader-translation"
@@ -86,6 +90,7 @@ let smokeManagerOpened = false
 let smokeLocalizationProbed = false
 let unregisterReaderTools: (() => void) | null = null
 let unregisterReaderFigureTools: (() => void) | null = null
+let unregisterReaderOutlineTranslation: (() => void) | null = null
 let lifecycleGeneration = 0
 let stopped = false
 let cancelStartupWait: (() => void) | undefined
@@ -401,7 +406,7 @@ async function startup(data: BootstrapData = {}) {
     // 异步存储加载不能延迟 Reader 入口注册；失败仍有诊断。
     void jobs.ready.catch(error => { if (active()) { const failure = lifecycleTrace(Zotero, 'initialization', 'document_restore'); failure.fail(error, 'document_restore_failed'); failure.end('error') } })
   })
-  await step('chat_runtime', () => { chatRuntime(Zotero) })
+  await step('chat_runtime', () => { chatDocuments(Zotero); chatRuntime(Zotero) })
   await step('analysis_runtime', () => {
     void analysisHistoryStore(Zotero).ready.catch(error => {
       if (active()) { const failure = lifecycleTrace(Zotero, 'initialization', 'analysis_history'); failure.fail(error, 'analysis_history_failed'); failure.end('error') }
@@ -441,6 +446,18 @@ async function startup(data: BootstrapData = {}) {
       if (!openManager('chat', action)) throw new Error(uiText('当前 Zotero 窗口不可用，无法解读图片。', 'The Zotero window is unavailable for image interpretation.'))
     })
   })
+  await step('reader_outline_translation', () => {
+    const runtime = new PDFOutlineTranslation(Zotero, pluginContext.pluginID)
+    try {
+      const removeReader = registerReaderOutlineTranslation(Zotero, pluginContext.pluginID, runtime)
+      unregisterReaderOutlineTranslation = () => {
+        try { removeReader() } finally { runtime.dispose() }
+      }
+    } catch (error) {
+      runtime.dispose()
+      throw error
+    }
+  })
   if (!active()) { trace.event('startup_cancelled'); trace.end('cancelled'); return }
   await step('smoke', async () => { await probeLocalizationForSmoke(); if (active()) openManagerForSmoke() })
   if (!active()) { trace.end('cancelled'); return }
@@ -459,10 +476,12 @@ async function shutdown() {
     ['optional', () => stopOptionalFeatures(Zotero)],
     ['analysis', () => stopAnalysisRuntime(Zotero)], ['analysis_history', () => stopAnalysisHistoryStore(Zotero)], ['chat', () => stopChatRuntime(Zotero)], ['documents', () => stopDocumentJobs(Zotero)],
     ['pdf', () => stopPDFTranslationJobs(Zotero)],
+    ['outline_translation', () => { const remove = unregisterReaderOutlineTranslation; unregisterReaderOutlineTranslation = null; remove?.() }],
     ['figures', () => { const remove = unregisterReaderFigureTools; unregisterReaderFigureTools = null; remove?.() }],
     ['reader', () => { const remove = unregisterReaderTools; unregisterReaderTools = null; remove?.() }],
     ['classification', () => closeClassificationWindow(Zotero)],
-    ['manager', () => closeManagerWindow(Zotero)], ['menus', unregisterMenus],
+    ['chat_history_window', () => closeChatHistoryWindow(Zotero)],
+    ['manager', () => closeManagerWindow(Zotero)], ['chat_documents', () => stopChatDocuments(Zotero)], ['menus', unregisterMenus],
     ['preferences', () => { const id = registeredPreferencesPaneID; registeredPreferencesPaneID = null; unregisterPreferencesPane(Zotero, id) }],
     ['panel', () => { const id = registeredSyncPanelID; registeredSyncPanelID = null; unregisterSyncPanel(Zotero, id, pluginContext.pluginID) }],
     ['chrome', () => { const handle = registeredChromeContent; registeredChromeContent = null; unregisterChromeContent(handle) }],

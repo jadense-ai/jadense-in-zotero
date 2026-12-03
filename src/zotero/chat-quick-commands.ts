@@ -145,16 +145,24 @@ function parseStoredCommands(raw: unknown): ChatQuickCommand[] | null {
       : null
   if (!list) return null
 
+  const records = list.filter((item): item is Record<string, unknown> =>
+    !!item && typeof item === "object" && !Array.isArray(item),
+  )
+  const reservedIds = new Set(records.map(record => normalizeText(record.id, 120)))
+  let recoveredId = 0
   const seen = new Set<string>()
   const commands: ChatQuickCommand[] = []
-  for (const item of list) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue
-    const record = item as Record<string, unknown>
+  for (const record of records) {
     const name = normalizeText(record.name, MAX_QUICK_COMMAND_NAME_LENGTH)
     const content = normalizeText(record.content, MAX_QUICK_COMMAND_CONTENT_LENGTH)
     if (!name || !content) continue
     let id = normalizeText(record.id, 120)
-    if (!id || seen.has(id)) id = createCommandId()
+    if (!id || seen.has(id)) {
+      // Older records need stable IDs between rendering and the next mutation.
+      do {
+        id = `qcmd-recovered-${++recoveredId}`
+      } while (reservedIds.has(id))
+    }
     seen.add(id)
     const createdAt = normalizeTimestamp(record.createdAt, DEFAULT_TIMESTAMP)
     const updatedAt = normalizeTimestamp(record.updatedAt, createdAt)
@@ -237,20 +245,67 @@ export function saveChatQuickCommand(
   return { ok: true, commands: next, command: savedCommand }
 }
 
+export function moveChatQuickCommand(
+  host: ZoteroLike | null | undefined,
+  commandId: string,
+  targetId: string,
+  placement: "before" | "after",
+): ChatQuickCommandMutationResult {
+  const current = readChatQuickCommands(host)
+  const sourceIndex = current.findIndex(command => command.id === commandId)
+  const targetIndex = current.findIndex(command => command.id === targetId)
+  if (sourceIndex < 0 || targetIndex < 0) {
+    return {
+      ok: false,
+      commands: current,
+      error: uiText("快捷指令列表已更新，请重新排序。", "The quick command list changed. Try moving the command again."),
+    }
+  }
+
+  const command = current[sourceIndex]
+  const insertionIndex = targetIndex + (placement === "after" ? 1 : 0) - (sourceIndex < targetIndex ? 1 : 0)
+  if (sourceIndex === targetIndex || sourceIndex === insertionIndex) return { ok: true, commands: current, command }
+
+  const next = [...current]
+  next.splice(sourceIndex, 1)
+  next.splice(insertionIndex, 0, command)
+  if (!persistCommands(host, next)) {
+    return {
+      ok: false,
+      commands: current,
+      error: uiText("暂时无法保存指令顺序，请重试。", "Could not save the command order. Please try again."),
+    }
+  }
+  return { ok: true, commands: next, command }
+}
+
 /** 删除单条快捷指令；即使删空也保留空集合，避免重载后恢复示例。 */
 export function deleteChatQuickCommand(
   host: ZoteroLike | null | undefined,
   id: string,
 ): ChatQuickCommandMutationResult {
+  return deleteCommands(host, [id], uiText("暂时无法删除快捷指令，请重试。", "Could not delete the quick command. Please try again."))
+}
+
+/** 一次写入删除所选指令，保留其余指令的顺序。 */
+export function deleteChatQuickCommands(
+  host: ZoteroLike | null | undefined,
+  ids: Iterable<string>,
+): ChatQuickCommandMutationResult {
+  return deleteCommands(host, ids, uiText("暂时无法删除所选快捷指令，请重试。", "Could not delete the selected commands. Please try again."))
+}
+
+function deleteCommands(
+  host: ZoteroLike | null | undefined,
+  ids: Iterable<string>,
+  error: string,
+): ChatQuickCommandMutationResult {
+  const selected = new Set(ids)
   const current = readChatQuickCommands(host)
-  const next = current.filter(item => item.id !== id)
+  const next = current.filter(item => !selected.has(item.id))
   if (next.length === current.length) return { ok: true, commands: current }
   if (!persistCommands(host, next)) {
-    return {
-      ok: false,
-      commands: current,
-      error: uiText("暂时无法删除快捷指令，请重试。", "Could not delete the quick command. Please try again."),
-    }
+    return { ok: false, commands: current, error }
   }
   return { ok: true, commands: next }
 }
@@ -289,9 +344,23 @@ export function observeChatQuickCommands(
   surface: ChatQuickCommandSurface,
   onChange: () => void,
 ): () => void {
+  return observeQuickCommandPrefs(host, [CHAT_QUICK_COMMANDS_PREF_KEY, prefKeyForExpanded(surface)], onChange)
+}
+
+export function observeChatQuickCommandLibrary(
+  host: ZoteroLike | null | undefined,
+  onChange: () => void,
+): () => void {
+  return observeQuickCommandPrefs(host, [CHAT_QUICK_COMMANDS_PREF_KEY], onChange)
+}
+
+function observeQuickCommandPrefs(
+  host: ZoteroLike | null | undefined,
+  keys: string[],
+  onChange: () => void,
+): () => void {
   const prefs = host?.Prefs
   if (!prefs?.registerObserver || !prefs.unregisterObserver) return () => {}
-  const keys = [CHAT_QUICK_COMMANDS_PREF_KEY, prefKeyForExpanded(surface)]
   const observers: unknown[] = []
   for (const key of keys) {
     try {

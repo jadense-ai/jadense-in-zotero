@@ -1,3 +1,6 @@
+import { chatDocuments } from './chat-documents'
+import { ChatTranscriptWindow, QuickChatHistory } from './chat-history-view'
+import { openChatHistoryWindow } from './chat-history-window'
 import { checkJadenseCredential } from "./account-authorization"
 import { disconnectWithStatus, renderAccountButton, resolveConnectionViewState, wireAccountButton } from "./ui/account-connection"
 import { createConnectionPanelController, type ConnectionPanelController } from "./ui/connection-panel"
@@ -22,7 +25,6 @@ import {
 import { mountOptionalFeatures } from './optional-features'
 import { createManagerNavigationIcon, initializeManagerNavigationIcons } from './manager-navigation-icons'
 import { wireFeatureSettings } from './feature-settings'
-import { wireJadenseMode } from './jadense-mode-ui'
 import { analysisHistoryStore } from './analysis-history-store'
 import { analysisRuntime } from './analysis-runtime'
 import { diagnostics, markDiagnosticAbort } from "./diagnostics"
@@ -40,7 +42,7 @@ import { ReliableByokChatClient as ByokChatClient } from '@/chat/reliable-byok-c
 import {
   addLocalChatSources,
   createLocalChatSession,
-  deleteLocalChatSession,
+  chatHistory,
   readLocalChatState,
   renameLocalChatSession,
   removeLocalChatSource,
@@ -49,16 +51,15 @@ import {
 } from "@/chat/local-chat-store"
 import type { ChatImageInput } from "@/chat/image-input"
 import type { ChatUploadInput } from "@/chat/file-input"
-import { readChatUpload, pruneChatFiles } from './chat-files'
+import { readChatUpload } from './chat-files'
 import { renderUploadDraft } from './chat-attachment-ui'
-import { pruneChatImages } from "./chat-images"
 import {
   BYOK_TEST_MAX_OUTPUT_TOKENS,
   byokEndpoint,
   type ByokConfig,
   type ByokProtocol,
 } from "@/chat/byok-chat"
-import { renderMessage, followMessageUpdate, nearLatest, updateLatestButton } from "./chat-message-ui"
+import { followMessageUpdate, nearLatest, updateLatestButton } from "./chat-message-ui"
 import { type PaperAnalysisRecord, type PaperAnalysisSource } from "@/chat/paper-analysis-history"
 import { readTranslationHistory, type TranslationRecord } from "@/chat/translation-history"
 import { createQuoteSource, groupChatSources, type ChatSource } from "@/chat/research-context"
@@ -71,7 +72,6 @@ import {
   type JadenseProfile,
 } from "@/jadense/api"
 import { chooseChatSourceItems, collectChatSources, collectSourceForItem, openChatSource } from "./research-context"
-import { chatDocuments } from './chat-documents'
 import { type FigureInterpretationAction, type ReaderAction } from "./reader-tools"
 import { formatReaderShortcut, readReaderShortcut, readerShortcutFromEvent, READER_SHORTCUT_DEFAULTS, saveReaderShortcut } from "./reader-shortcuts"
 import { createJdxSelect, type JdxSelect } from "./custom-select"
@@ -146,6 +146,7 @@ import type { DocumentTask } from "./document-store"
 import { getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, saveDisplayLanguage, saveTheme, uiText, wireReadingPreferences } from "./ui-preferences"
 import { localizeManagerStaticContent } from "./manager-localization"
 import { wireManagerHelp } from "./manager-help"
+import { wireJadenseMode } from "./jadense-mode-ui"
 import { wireManagerQuickStart } from "./manager-quick-start"
 import { checkOnboardingEngines, sendOnboardingHello } from './manager-onboarding-actions'
 import { selectSettingsGroup } from './settings-navigation'
@@ -890,11 +891,12 @@ function chatPreferences(zotero: ZoteroLike): LocalChatPreferenceStore {
 
 function currentChatSessionID(zotero: ZoteroLike) {
   if (newConversationDrafts.has(zotero)) return ""
-  return readLocalChatState(chatPreferences(zotero)).activeSessionId ?? ""
+  return chatHistory(zotero).activeSessionId ?? ""
 }
 
-function startNewConversationDraft(zotero: ZoteroLike) {
+function startNewConversationDraft(zotero: ZoteroLike, clear = false) {
   newConversationDrafts.add(zotero)
+  if (!clear) return
   draftChatSources.delete(zotero)
   sessionDrafts.delete("")
   sessionImageDrafts.delete("")
@@ -902,9 +904,6 @@ function startNewConversationDraft(zotero: ZoteroLike) {
 
 function selectExistingConversation(zotero: ZoteroLike) {
   newConversationDrafts.delete(zotero)
-  draftChatSources.delete(zotero)
-  sessionDrafts.delete("")
-  sessionImageDrafts.delete("")
 }
 
 function createConversationForSend(zotero: ZoteroLike) {
@@ -912,6 +911,10 @@ function createConversationForSend(zotero: ZoteroLike) {
   const session = createLocalChatSession(preferences)
   const sources = draftChatSources.get(zotero) ?? []
   if (sources.length) addLocalChatSources(preferences, session.id, sources)
+  const text = sessionDrafts.get(''), image = sessionImageDrafts.get('')
+  if (text) sessionDrafts.set(session.id, text)
+  if (image) sessionImageDrafts.set(session.id, image)
+  sessionImageDrafts.delete(''); sessionDrafts.delete('')
   draftChatSources.delete(zotero)
   newConversationDrafts.delete(zotero)
   return session.id
@@ -1013,11 +1016,12 @@ function renderPaperAnalysisHistory(elements: ManagerElements, zotero: ZoteroLik
 
 /** 有图片上下文时，输入栏与追问共同使用图片解读模型。 */
 export function activeChatFeature(zotero: ZoteroLike): "chat" | "figure" {
-  const state = zotero.Prefs ? readLocalChatState(zotero.Prefs) : null
-  const session = state?.sessions.find(item => item.id === state.activeSessionId)
+  const history = zotero.Prefs ? chatHistory(zotero) : null
+  const session = history?.cached(history.activeSessionId ?? '')
   if (newConversationDrafts.has(zotero) || !session || sessionImageDrafts.has(session.id)) return "chat"
-  if ([...session.messages].reverse().find(message => message.image || message.file)?.file) return 'chat'
-  return figureChatContexts.has(session.id) || [...session.messages].reverse().find(message => message.image)?.image?.origin === "figure"
+  const last = session.lastAttachment ?? [...session.messages].reverse().find(message => message.image || message.file)
+  if (last?.file) return 'chat'
+  return figureChatContexts.has(session.id) || last?.image?.origin === "figure"
     ? "figure" : "chat"
 }
 
@@ -1649,26 +1653,44 @@ async function attachChatImage(elements: ManagerElements, zotero: ZoteroLike, fi
   }
 }
 
-function pruneUnusedChatImages(zotero: ZoteroLike) {
-  void chatDocuments(zotero).prune([...readLocalChatState(chatPreferences(zotero)).sessions.flatMap(session => session.sources), ...(draftChatSources.get(zotero) ?? [])]).catch(() => { /* 可选缓存清理失败不影响对话。 */ })
-  void pruneChatFiles(readLocalChatState(chatPreferences(zotero)).sessions.flatMap(session => session.messages.flatMap(message => message.file ? [message.file] : [])))
-  return pruneChatImages(readLocalChatState(chatPreferences(zotero)).sessions.flatMap(session =>
-    session.messages.flatMap(message => message.image ? [message.image] : [])))
+const managerChatViews = new WeakMap<ManagerElements, ReturnType<typeof createManagerChatView>>()
+
+function createManagerChatView(elements: ManagerElements, zotero: ZoteroLike) {
+  const store = chatHistory(zotero)
+  const report = (error: unknown) => setStatus(elements.chatStatus, friendlyChatError(error), 'error')
+  const refresh = () => { if (!window.closed) renderChat(elements, zotero) }
+  const quick = new QuickChatHistory(store, refresh, report)
+  const transcript = new ChatTranscriptWindow(store, zotero, elements, refresh, report)
+  let request = 0
+  const open = async (id: string, messageID?: string) => {
+    const revision = ++request
+    if (!await store.load(id) || revision !== request || window.closed) return
+    setActiveSection(elements, 'chat')
+    selectExistingConversation(zotero)
+    selectLocalChatSession(chatPreferences(zotero), id)
+    refresh()
+    if (messageID) await transcript.reveal(id, messageID)
+    else elements.sessionList.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
+  }
+  const manage = (query: string) => {
+    if (!openChatHistoryWindow(zotero, window, open, { query })) report(uiText('无法打开对话管理窗口。', 'The conversation manager could not open.'))
+  }
+  window.addEventListener('unload', () => { ++request; quick.close(); transcript.reset('') }, { once: true })
+  return { quick, transcript, open, manage, report, invalidateSelection: () => { ++request }, listKey: '', sources: undefined as ChatSource[] | undefined, sourcesBusy: false }
+}
+function managerChatView(elements: ManagerElements, zotero: ZoteroLike) {
+  let view = managerChatViews.get(elements)
+  if (!view) { view = createManagerChatView(elements, zotero); managerChatViews.set(elements, view) }
+  return view
 }
 
 function renderChat(elements: ManagerElements, zotero: ZoteroLike) {
-  const state = readLocalChatState(chatPreferences(zotero))
-  const sessionIDs = new Set(state.sessions.map((session) => session.id))
-  for (const sessionID of figureChatContexts.keys()) {
-    if (!sessionIDs.has(sessionID)) figureChatContexts.delete(sessionID)
-  }
-  for (const sessionID of sessionImageDrafts.keys()) {
-    if (sessionID && !sessionIDs.has(sessionID)) sessionImageDrafts.delete(sessionID)
-  }
+  const view = managerChatView(elements, zotero)
+  const store = chatHistory(zotero)
   const selectedSessionID = currentChatSessionID(zotero)
   const chatSectionVisible = !elements.chatSection.hidden
   renderNewChatNavigation(elements.navChat, chatSectionVisible, selectedSessionID)
-  const activeSession = state.sessions.find((session) => session.id === selectedSessionID) ?? null
+  const activeSession = store.cached(selectedSessionID)
   // 标题按 Unicode 字符截断；完整名称保留在 tooltip 和无障碍名称中。
   const title = activeSession?.title || uiText("新对话", "New conversation")
   const titleCharacters = Array.from(title)
@@ -1677,105 +1699,143 @@ function renderChat(elements: ManagerElements, zotero: ZoteroLike) {
   elements.chatTitle.setAttribute("aria-label", title)
   const sessionChanged = renderedSessionID !== (activeSession?.id ?? null)
   if (sessionChanged) {
-    if (renderedSessionID) sessionDrafts.set(renderedSessionID, elements.chatInput.value)
-    elements.chatInput.value = activeSession ? sessionDrafts.get(activeSession.id) ?? "" : ""
+    elements.chatInput.value = sessionDrafts.get(selectedSessionID) ?? ""
     elements.sourceList.replaceChildren()
-    for (const id of sessionDrafts.keys()) {
-      if (!state.sessions.some((session) => session.id === id)) sessionDrafts.delete(id)
-    }
+    view.transcript.reset(selectedSessionID)
   }
-  const follow = sessionChanged || nearLatest(elements)
+  const follow = !view.transcript.navigating && (sessionChanged || nearLatest(elements))
   const previousTop = sessionChanged ? 0 : elements.messageList.scrollTop
   const query = (document.getElementById("jadense-chat-session-search") as HTMLInputElement).value.trim().toLocaleLowerCase()
-  elements.sessionList.replaceChildren(...state.sessions.filter(session => session.title.toLocaleLowerCase().includes(query)).map((session) => {
-    const button = create("button", "jdx-chat-session-button") as HTMLButtonElement
-    button.type = "button"
-    button.dataset.sessionId = session.id
-    const isActive = isChatSessionActive(chatSectionVisible, session.id, selectedSessionID)
-    button.dataset.active = String(isActive)
-    if (isActive) button.setAttribute("aria-current", "true")
-    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg")
-    for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) icon.setAttribute(name, value)
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
-    path.setAttribute("d", "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z")
-    icon.append(path)
-    const title = create("span")
-    title.textContent = session.title
-    button.append(icon, title)
-    button.title = session.title
-    button.disabled = false
-    button.addEventListener("click", () => {
-      setActiveSection(elements, "chat")
-      selectExistingConversation(zotero)
-      selectLocalChatSession(chatPreferences(zotero), session.id)
-      renderChat(elements, zotero)
-      elements.sessionList.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
-    })
-    const row = create("div", "jdx-chat-session-row")
-    row.setAttribute("role", "listitem")
-    row.dataset.active = String(isActive)
-    const menu = create("details", "jdx-session-menu") as HTMLDetailsElement
-    const toggle = create("summary")
-    toggle.textContent = "⋯"
-    toggle.setAttribute("aria-label", uiText(`对话操作：${session.title}`, `Conversation actions: ${session.title}`))
-    const actions = create("div")
-    const rename = create("button") as HTMLButtonElement
-    rename.type = "button"
-    rename.textContent = uiText("编辑标题", "Edit title")
-    rename.disabled = chatBusy || chatRuntime(zotero).busy
-    rename.addEventListener("click", () => {
-      menu.open = false
-      if (chatBusy || chatRuntime(zotero).busy) return
-      const nextTitle = window.prompt(uiText("编辑对话标题", "Edit conversation title"), session.title)
-      if (nextTitle === null) return
-      const state = renameLocalChatSession(chatPreferences(zotero), session.id, nextTitle)
-      if (state.sessions.find(candidate => candidate.id === session.id)?.title === session.title) return
-      setStatus(elements.chatStatus, uiText("对话标题已更新。", "Conversation title updated."), "success")
-      renderChat(elements, zotero)
-    })
-    const remove = create("button", "jdx-manager-danger") as HTMLButtonElement
-    remove.type = "button"
-    remove.textContent = uiText("删除对话", "Delete conversation")
-    remove.disabled = chatBusy || chatRuntime(zotero).busy
-    remove.addEventListener("click", () => {
-      menu.open = false
-      if (chatBusy || chatRuntime(zotero).busy) return
-      void confirmLocalChatDeletion(elements, session.title, toggle).then((confirmed) => {
-        if (!confirmed || chatBusy || chatRuntime(zotero).busy) return
-        figureChatContexts.delete(session.id)
-        deleteLocalChatSession(chatPreferences(zotero), session.id)
-        void pruneUnusedChatImages(zotero)
-        setStatus(elements.chatStatus, uiText("本地对话已删除。", "Local conversation deleted."), "success")
+  const rows = view.quick.read(query)
+  const listKey = JSON.stringify([selectedSessionID, chatSectionVisible, chatBusy, chatRuntime(zotero).busy, query, view.quick.loading, view.quick.failed, view.quick.hasMore, store.error, rows.map(row => [row.id, row.title, row.pinnedAt])])
+  if (listKey !== view.listKey) {
+    view.listKey = listKey
+    const renderedRows = rows.map((session) => {
+      const button = create("button", "jdx-chat-session-button") as HTMLButtonElement
+      button.type = "button"
+      button.dataset.sessionId = session.id
+      const isActive = isChatSessionActive(chatSectionVisible, session.id, selectedSessionID)
+      button.dataset.active = String(isActive)
+      if (isActive) button.setAttribute("aria-current", "true")
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+      for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) icon.setAttribute(name, value)
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      path.setAttribute("d", session.pinnedAt ? "M12 17v5m-6-6h12l-3-5V5l1-2H8l1 2v6z" : "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z")
+      icon.append(path)
+      const title = create("span")
+      title.textContent = session.title
+      button.append(icon, title)
+      button.title = session.title
+      button.disabled = false
+      button.addEventListener("click", () => {
+        void view.open(session.id).catch(view.report)
+      })
+      const row = create("div", "jdx-chat-session-row")
+      row.setAttribute("role", "listitem")
+      row.dataset.active = String(isActive)
+      const menu = create("details", "jdx-session-menu") as HTMLDetailsElement
+      const toggle = create("summary")
+      toggle.textContent = "⋯"
+      toggle.setAttribute("aria-label", uiText(`对话操作：${session.title}`, `Conversation actions: ${session.title}`))
+      const actions = create("div")
+      const rename = create("button") as HTMLButtonElement
+      rename.type = "button"
+      rename.textContent = uiText("编辑标题", "Edit title")
+      rename.disabled = chatBusy || chatRuntime(zotero).busy
+      rename.addEventListener("click", async () => {
+        menu.open = false
+        if (chatBusy || chatRuntime(zotero).busy) return
+        const nextTitle = window.prompt(uiText("编辑对话标题", "Edit conversation title"), session.title)
+        if (nextTitle === null) return
+        if (nextTitle.trim() === session.title) return
+        try {
+          if (!await store.load(session.id)) return
+          renameLocalChatSession(chatPreferences(zotero), session.id, nextTitle)
+          await store.flush()
+        } catch (error) { view.report(error); return }
+        setStatus(elements.chatStatus, uiText("对话标题已更新。", "Conversation title updated."), "success")
         renderChat(elements, zotero)
-        ;(elements.sessionList.querySelector<HTMLElement>(".jdx-chat-session-button") ?? elements.navChat).focus()
       })
-    })
-    actions.append(rename, remove)
-    menu.append(toggle, actions)
-    // 菜单固定在条目旁，底部条目向上展开，避免被列表滚动容器裁切。
-    menu.addEventListener("toggle", () => {
-      if (!menu.open) return
-      elements.sessionList.querySelectorAll<HTMLDetailsElement>(".jdx-session-menu[open]").forEach(other => {
-        if (other !== menu) other.open = false
+      const remove = create("button", "jdx-manager-danger") as HTMLButtonElement
+      remove.type = "button"
+      remove.textContent = uiText("删除对话", "Delete conversation")
+      remove.disabled = chatBusy || chatRuntime(zotero).busy
+      remove.addEventListener("click", () => {
+        menu.open = false
+        if (chatBusy || chatRuntime(zotero).busy) return
+        void confirmLocalChatDeletion(elements, session.title, toggle).then(async (confirmed) => {
+          if (!confirmed || chatBusy || chatRuntime(zotero).busy) return
+          figureChatContexts.delete(session.id)
+          await store.remove([session.id])
+          sessionDrafts.delete(session.id); sessionImageDrafts.delete(session.id)
+          setStatus(elements.chatStatus, uiText("本地对话已删除。", "Local conversation deleted."), "success")
+          renderChat(elements, zotero)
+          ;(elements.sessionList.querySelector<HTMLElement>(".jdx-chat-session-button") ?? elements.navChat).focus()
+        }).catch(view.report)
       })
-      const rect = toggle.getBoundingClientRect()
-      actions.style.left = `${Math.max(4, rect.right - actions.offsetWidth)}px`
-      const bottom = elements.sessionList.getBoundingClientRect().bottom
-      const top = rect.bottom + actions.offsetHeight + 4 > bottom ? rect.top - actions.offsetHeight - 4 : rect.bottom + 4
-      actions.style.top = `${Math.max(4, top)}px`
+      const pin = create('button') as HTMLButtonElement, archive = create('button') as HTMLButtonElement
+      pin.type = archive.type = 'button'
+      pin.textContent = session.pinnedAt ? uiText('取消置顶', 'Unpin') : uiText('置顶', 'Pin')
+      archive.textContent = uiText('归档', 'Archive')
+      pin.onclick = () => { menu.open = false; void store.setPinned([session.id], !session.pinnedAt).catch(view.report) }
+      archive.onclick = () => { menu.open = false; void store.setArchived([session.id], true).catch(view.report) }
+      actions.append(pin, archive, rename, remove)
+      menu.append(toggle, actions)
+      // 菜单固定在条目旁，底部条目向上展开，避免被列表滚动容器裁切。
+      menu.addEventListener("toggle", () => {
+        if (!menu.open) return
+        elements.sessionList.querySelectorAll<HTMLDetailsElement>(".jdx-session-menu[open]").forEach(other => {
+          if (other !== menu) other.open = false
+        })
+        const rect = toggle.getBoundingClientRect()
+        actions.style.left = `${Math.max(4, rect.right - actions.offsetWidth)}px`
+        const bottom = elements.sessionList.getBoundingClientRect().bottom
+        const top = rect.bottom + actions.offsetHeight + 4 > bottom ? rect.top - actions.offsetHeight - 4 : rect.bottom + 4
+        actions.style.top = `${Math.max(4, top)}px`
+      })
+      menu.addEventListener("keydown", event => {
+        if (event.key === "Escape") { menu.open = false; toggle.focus() }
+      })
+      row.append(button, menu)
+      return row
     })
-    menu.addEventListener("keydown", event => {
-      if (event.key === "Escape") { menu.open = false; toggle.focus() }
-    })
-    row.append(button, menu)
-    return row
-  }))
-  if (!elements.sessionList.childElementCount) {
-    const empty = create("p", "jdx-session-empty")
-    empty.textContent = query ? uiText("未找到会话", "No matching conversations") : uiText("暂无对话", "No conversations yet")
-    elements.sessionList.append(empty)
+    const pinnedCount = rows.filter(row => row.pinnedAt).length
+    if (pinnedCount) {
+      const group = (label: string, nodes: HTMLElement[]) => {
+        const container = create('div', 'jdx-session-group')
+        container.setAttribute('role', 'group'); container.setAttribute('aria-label', label)
+        const heading = create('div', 'jdx-session-group-label'); heading.textContent = label
+        container.append(heading, ...nodes)
+        return container
+      }
+      const groups = [group(uiText('已置顶', 'Pinned'), renderedRows.slice(0, pinnedCount))]
+      if (pinnedCount < rows.length) groups.push(group(uiText('最近对话', 'Recent'), renderedRows.slice(pinnedCount)))
+      elements.sessionList.replaceChildren(...groups)
+    } else elements.sessionList.replaceChildren(...renderedRows)
+    if (query && view.quick.hasMore) {
+      const more = create('button', 'jdx-chat-history-link') as HTMLButtonElement
+      more.type = 'button'; more.setAttribute('aria-haspopup', 'dialog')
+      more.textContent = uiText('查看全部匹配对话', 'View all matching conversations')
+      more.onclick = () => view.manage(query)
+      elements.sessionList.append(more)
+    }
+    if (!elements.sessionList.childElementCount) {
+      const empty = create("p", "jdx-session-empty")
+      empty.textContent = store.error || view.quick.failed ? uiText('对话记录暂时无法读取。', 'Conversation history could not be loaded.') : view.quick.loading ? uiText('正在读取对话…', 'Loading conversations…') : query ? uiText("未找到会话", "No matching conversations") : uiText("暂无对话", "No conversations yet")
+      elements.sessionList.append(empty)
+    }
+    if (store.error || view.quick.failed) {
+        const retry = create('button', 'jdx-chat-page-button') as HTMLButtonElement
+        retry.type = 'button'; retry.textContent = uiText('重试', 'Retry')
+        retry.onclick = () => { void store.flush().then(() => view.quick.retry()).catch(view.report) }
+        elements.sessionList.append(retry)
+    }
   }
-  renderSources(elements, zotero, activeSession?.sources ?? (selectedSessionID ? [] : draftChatSources.get(zotero) ?? []))
+  const sources = activeSession?.sources ?? (selectedSessionID ? undefined : draftChatSources.get(zotero))
+  if (sessionChanged || sources !== view.sources || !elements.sourceList.childElementCount || view.sourcesBusy !== chatBusy) {
+    renderSources(elements, zotero, sources ?? [])
+    view.sources = sources; view.sourcesBusy = chatBusy
+  }
 
   if (sessionChanged) elements.messageList.replaceChildren()
   renderedSessionID = activeSession?.id ?? null
@@ -1808,16 +1868,7 @@ function renderChat(elements: ManagerElements, zotero: ZoteroLike) {
     elements.messageList.replaceChildren(empty)
   } else {
     elements.messageList.querySelector(".jdx-chat-empty")?.remove()
-    const existing = new Map(Array.from(elements.messageList.children).map((child) => [(child as HTMLElement).dataset.messageId, child as HTMLElement]))
-    for (const [index, message] of activeSession.messages.entries()) {
-      const previous = existing.get(message.id)
-      const wasAnalysis = previous?.dataset.research === "true"
-      const node = renderMessage(elements, zotero, message, previous)
-      if (!wasAnalysis && node.dataset.research === "true") newAnalysis = node
-      existing.delete(message.id)
-      if (elements.messageList.children[index] !== node) elements.messageList.insertBefore(node, elements.messageList.children[index] ?? null)
-    }
-    existing.forEach((node) => node.remove())
+    newAnalysis = view.transcript.render(activeSession)
   }
   renderImageDraft(elements, zotero)
   updateComposerState(elements, zotero)
@@ -1876,7 +1927,6 @@ function renderSources(elements: ManagerElements, zotero: ZoteroLike, sources: C
     renderChat(elements, zotero)
     const titles = Array.from(elements.sourceList.querySelectorAll<HTMLButtonElement>(".jdx-chat-source-title"))
       .filter((button) => button.closest<HTMLDetailsElement>("details")?.open)
-    void pruneUnusedChatImages(zotero)
     const nextFocus = titles[Math.min(focusIndex, titles.length - 1)]
       ?? elements.sourceList.querySelector<HTMLElement>(".jdx-chat-source-group > summary") ?? elements.attachItems
     nextFocus.focus()
@@ -2055,6 +2105,8 @@ async function sendChatMessage(elements: ManagerElements, zotero: ZoteroLike, op
   const issue = !ai.ready ? ai.issue : ai.route === 'jadense' && chatModelCatalogStatus === 'ready'
     ? jadenseChatModelSelectionIssue(chatModelCatalog, ai.selection.route === 'jadense' ? ai.selection.selection ?? { kind: 'default' } : { kind: 'default' }) : ''
   if (issue) { setStatus(elements.chatStatus, issue, 'error'); return }
+  try { await runtime.history.ready() } catch (error) { setStatus(elements.chatStatus, friendlyChatError(error), 'error'); return }
+  if (runtime.busy || window.closed || currentChatSessionID(zotero) !== sessionID) return
   if (!sessionID) sessionID = createConversationForSend(zotero)
   const figure = figureChatContexts.get(sessionID)
   await runtime.send({ sessionID, prompt, image, feature: options.image ? 'figure' : activeChatFeature(zotero), prepare: options.prepare,
@@ -2067,7 +2119,7 @@ async function sendChatMessage(elements: ManagerElements, zotero: ZoteroLike, op
       if (!window.closed && renderedSessionID === sessionID && elements.chatInput.value === prompt) elements.chatInput.value = ''
     },
   })
-  if (!window.closed) { renderChat(elements, zotero); void pruneUnusedChatImages(zotero); void drainReaderActions(elements, zotero) }
+  if (!window.closed) { renderChat(elements, zotero); void drainReaderActions(elements, zotero) }
 }
 
 /** 工作台与 Reader 共用持久解析任务；窗口只订阅，关闭窗口不取消已授权的执行。 */
@@ -2252,6 +2304,7 @@ async function drainReaderActions(elements: ManagerElements, zotero: ZoteroLike)
       }
       if (window.closed) break
       if (action.kind === "interpretFigure") {
+        await chatHistory(zotero).ready()
         const paperTitle = source?.parentItem?.title
           ?? figureSources.find((candidate) => candidate.kind === "item")?.title
           ?? action.paperTitle
@@ -2275,7 +2328,8 @@ async function drainReaderActions(elements: ManagerElements, zotero: ZoteroLike)
         continue
       }
       if (action.kind === "attach") {
-        startNewConversationDraft(zotero)
+        startNewConversationDraft(zotero, true)
+        elements.chatInput.value = ""
         renderChat(elements, zotero)
         const sources = await attachSources(elements, zotero, "files", [action.itemID])
         if (sources.length) setStatus(elements.chatStatus, uiText(`已为「${source.parentItem?.title ?? source.title}」打开新对话草稿，发送问题后保存。`, `New conversation draft ready for “${source.parentItem?.title ?? source.title}”. It will be saved when you send a question.`), "success")
@@ -3000,6 +3054,11 @@ async function runLinkPreview(elements: ManagerElements, zotero: ZoteroLike, lin
 }
 
 function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
+  document.getElementById('jadense-chat-manage')?.addEventListener('click', () => {
+    const view = managerChatView(elements, zotero)
+    const query = (document.getElementById('jadense-chat-session-search') as HTMLInputElement).value.trim()
+    view.manage(query)
+  })
   const manager = elements.shell.ownerDocument.defaultView!
   const libraryWindows = zotero.getMainWindows?.() ?? [zotero.getMainWindow?.()].filter((win): win is Window & typeof globalThis => Boolean(win))
   let pendingSelection: number | undefined
@@ -3068,8 +3127,9 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     setActiveSection(elements, "chat")
     if (chatBusy) return
     ;(document.getElementById("jadense-chat-session-search") as HTMLInputElement).value = ""
+    managerChatView(elements, zotero).invalidateSelection()
     startNewConversationDraft(zotero)
-    elements.chatInput.value = ""
+    elements.chatInput.value = sessionDrafts.get("") ?? ""
     setStatus(elements.chatStatus, uiText("已打开新对话草稿，发送消息后保存。", "New conversation draft ready. It will be saved when you send a message."), "success")
     renderChat(elements, zotero)
     elements.chatInput.focus()
@@ -3165,9 +3225,13 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
       chatRuntime(zotero).stop()
     })
   }
-  elements.chatInput.addEventListener("input", () => updateComposerState(elements, zotero))
+  elements.chatInput.addEventListener("input", () => {
+    sessionDrafts.set(currentChatSessionID(zotero), elements.chatInput.value)
+    updateComposerState(elements, zotero)
+  })
   elements.messageList.addEventListener("scroll", () => updateLatestButton(elements), { passive: true })
   elements.chatLatest.addEventListener("click", () => {
+    managerChatView(elements, zotero).transcript.reset(currentChatSessionID(zotero)); renderChat(elements, zotero)
     elements.messageList.scrollTop = elements.messageList.scrollHeight
     updateLatestButton(elements)
     elements.messageList.focus({ preventScroll: true })
@@ -3686,13 +3750,16 @@ export function initJadenseManagerPage() {
     if (zotero) applySidebarCollapsed(elements, readSidebarCollapsed(zotero))
   })
   const stopOCR = wireOCRSettings(zotero, elements.settingsPanelOcr.querySelector<HTMLElement>('[data-ocr-settings]'))
-  const stopToolbarMode = wireJadenseMode(zotero, document.getElementById('jadense-home')!, () => {
-    setActiveSection(elements, 'settings-connection')
-    elements.settingsTabConnection.click()
-    elements.authorize.focus()
-  }, { compact: true })
-  window.addEventListener('unload', stopToolbarMode, { once: true })
   window.addEventListener("unload", stopOCR, { once: true })
+  const connectionMode = elements.settingsPanelConnection.querySelector<HTMLElement>("#jadense-connection-mode")
+  if (connectionMode) {
+    const stopConnectionMode = wireJadenseMode(zotero, connectionMode, () => {
+      setActiveSection(elements, "settings-connection")
+      elements.settingsTabConnection.click()
+      elements.authorize.focus()
+    })
+    window.addEventListener("unload", stopConnectionMode, { once: true })
+  }
   const stopFeatures = wireFeatureSettings(zotero, elements.settingsPanelFeatures, elements.settingsPanelOcr, ocr => { (ocr ? elements.settingsTabOcr : elements.settingsTabFeatures).click() })
   window.addEventListener("unload", stopFeatures, { once: true })
   const stopReadingPreferences = wireReadingPreferences(zotero, document.getElementById("jadense-settings-panel-general")!)
@@ -3704,13 +3771,14 @@ export function initJadenseManagerPage() {
     return
   }
   const runtime = chatRuntime(zotero)
+  window.addEventListener('unload', chatDocuments(zotero).watchDraftSources(() => draftChatSources.get(zotero) ?? []), { once: true })
   figureChatContexts = runtime.figures
   const stopChatSubscription = runtime.subscribe(() => {
     if (window.closed) return
     setStatus(elements.chatStatus, runtime.status, runtime.statusKind)
     renderChat(elements, zotero)
     elements.chatStop.hidden = !runtime.busy && !activeChatAbort
-    elements.chatStop.title = runtime.busy ? uiText(`停止生成：${readLocalChatState(runtime.preferences).sessions.find(s => s.id === runtime.activeSessionID)?.title ?? ''}`, 'Stop the generating conversation') : uiText('停止', 'Stop')
+    elements.chatStop.title = runtime.busy ? uiText(`停止生成：${runtime.history.cached(runtime.activeSessionID)?.title ?? ''}`, 'Stop the generating conversation') : uiText('停止', 'Stop')
     elements.detailsStop.hidden = elements.chatStop.hidden
   })
   window.addEventListener('unload', stopChatSubscription, { once: true })

@@ -18,7 +18,6 @@
         <button id="jadense-manager-sidebar-toggle" class="jdx-manager-sidebar-toggle" type="button" aria-expanded="true" aria-controls="jadense-manager-sidebar" title="收起导航" data-ui-en-title="Collapse navigation">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M7 3v10"/></svg>
           </button>
-        <span id="jadense-home" class="jdx-titlebar-mode"></span>
         <button id="jadense-github" type="button" title="在浏览器打开 GitHub 仓库" data-ui-en-title="Open GitHub repository in browser" aria-label="GitHub 仓库" data-ui-en-aria-label="GitHub repository">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2.5 4-.5 7-2 7-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 19 2s-1.5 0-4 1.5a14 14 0 0 0-6 0C6.5 2 5 2 5 2a5 5 0 0 0-.5 4A5 5 0 0 0 3 9.5c0 4 3 5.5 7 6-.7.5-1 1.5-1 2.5v4"/></svg>
         </button>
@@ -34,7 +33,6 @@
             <button id="jadense-help-update" type="button" role="menuitem" data-ui-en="Check for updates">检查更新</button>
           </div>
         </div>
-        <button id="jadense-check-in" type="button" title="签到领积分" aria-label="签到领积分" data-ui-en="Check in for points" data-ui-en-title="Check in for points" data-ui-en-aria-label="Check in for points">签到领积分</button>
         <div class="jdx-titlebar-space"></div>
         <div id="jadense-window-controls" class="jdx-window-controls" hidden="hidden">
           <button id="jadense-window-minimize" type="button" title="最小化" data-ui-en-title="Minimize" aria-label="最小化" data-ui-en-aria-label="Minimize">&#x2212;</button>
@@ -64,7 +62,7 @@
 
         </nav>
         <section id="jadense-chat-sessions" class="jdx-chat-sessions" aria-label="对话列表" data-ui-en-aria-label="Conversations">
-          <div class="jdx-session-heading"><strong data-ui-en="Conversations">对话列表</strong></div>
+          <div class="jdx-session-heading"><strong data-ui-en="Conversations">对话列表</strong><button type="button" id="jadense-chat-manage" class="jdx-chat-history-link" aria-haspopup="dialog" data-ui-en="Manage">管理</button></div>
           <label class="jdx-session-search"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="jadense-chat-session-search" type="search" placeholder="搜索会话" data-ui-en-placeholder="Search conversations" aria-label="搜索会话" data-ui-en-aria-label="Search conversations" /></label>
           <div id="jadense-chat-session-list" class="jdx-chat-session-list" role="list"></div>
         </section>
@@ -588,6 +586,11 @@
               </label><p class="jdx-manager-settings-note jdx-pref-card-note" data-ui-en="Turn off to choose an independent analysis model. Images always use Chat; translation uses the independent model above.">关闭后可独立配置解析模型。图片解读始终使用对话模型；翻译使用上方独立设置。</p></div><div></div></div>
               <div id="jadense-feature-model-status" role="status">
               </div>
+              <div data-outline-translation-settings=""></div>
+            </section>
+            <section class="jdx-settings-task" data-settings-task="quick-commands" hidden="hidden">
+              <h3 data-ui-en="Quick commands">快捷指令</h3>
+              <div class="jdx-settings-controls" data-chat-quick-commands-settings="true"></div>
             </section>
             <section class="jdx-settings-task" data-settings-task="selection">
               <h3 data-ui-en="Selection translation">选文翻译</h3>
@@ -817,6 +820,8 @@
                 </div>
                 <div id="jadense-manager-settings-status" class="jdx-manager-inline-status jdx-conn-status-banner" role="status"></div>
               </div>
+
+              <div id="jadense-connection-mode"></div>
 
               <div id="jadense-conn-capabilities" class="jdx-conn-capabilities">
                 <div class="jdx-conn-capability">

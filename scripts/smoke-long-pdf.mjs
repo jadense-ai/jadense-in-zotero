@@ -1,3 +1,4 @@
+/* global smokeChatSnapshot */
 /** 长 PDF 的真实 XPI 验收：生成合成 PDF，使用生产 ChatRuntime 和本机模型 stub。 */
 /* global IOUtils, PathUtils */
 export function longPdfFixture(count = 81) {
@@ -36,14 +37,12 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   const extractionStart = Date.now()
   const sessionID = await runtime.create(attachment.id)
   report.textExtractionPerformance = { pages: 81, workerPages: workerText.extractedPages, workerMs, nativePageDataMs, associationWithNativePagesReadyMs: Date.now() - extractionStart }
-  const state = () => JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState'))
-  const session = () => state().sessions.find(row => row.id === sessionID)
-  assert(session().sources[0].document?.totalPages === 81 && !session().sources[0].text, 'Native association did not cache all 81 pages separately')
-  const snapshot = state(); snapshot.activeSessionId = sessionID
-  Zotero.Prefs.set('extensions.jadenseInZotero.localChatState', JSON.stringify(snapshot))
+  const state = () => smokeChatSnapshot(Zotero)
+  const session = async () => (await state()).sessions.find(row => row.id === sessionID)
+  assert((await session()).sources[0].document?.totalPages === 81 && !(await session()).sources[0].text, 'Native association did not cache all 81 pages separately')
   const sessionButton = await waitFor(() => [...doc.querySelectorAll('.jdx-chat-session-button')].find(row => row.dataset.sessionId === sessionID), 'long PDF session button')
   sessionButton.click()
-  const root = PathUtils.join(Zotero.Profile.dir, 'jadense-chat-documents', session().sources[0].document.id)
+  const root = PathUtils.join(Zotero.Profile.dir, 'jadense-chat-documents', (await session()).sources[0].document.id)
   const tail = JSON.parse(await IOUtils.readUTF8(PathUtils.join(root, 'page-80.json')))
   assert(tail.paragraphs.some(row => row.text.includes('7391')), 'Native page 81 cache lost the unique fact')
   // 保留真实提取、历史和原生写入，仅替换模型响应，验证标签及无坐标 OCR 回退。
@@ -71,8 +70,8 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   report.checks.push('native-analysis-category-tags', 'native-analysis-ocr-fallback-warning', 'native-analysis-category-deduplication')
   const send = async () => {
     await runtime.send({ sessionID, prompt: '第 81 页的 TAIL_UNIQUE_FACT 是多少？' })
-    assert(session().messages.at(-1)?.text.includes('7391'), `Tail-page answer failed: ${runtime.status}`)
-    assert(session().messages.at(-1)?.reading?.sources[0]?.pages.some(row => row.pageIndex === 80), 'Tail page was not in request reading coverage')
+    assert((await session()).messages.at(-1)?.text.includes('7391'), `Tail-page answer failed: ${runtime.status}`)
+    assert((await session()).messages.at(-1)?.reading?.sources[0]?.pages.some(row => row.pageIndex === 80), 'Tail page was not in request reading coverage')
   }
   await send()
   const defaultState = JSON.parse(await IOUtils.readUTF8(PathUtils.join(root, 'chat.json')))
@@ -93,7 +92,7 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
 
 /** 第二次原生启动直接恢复会话与磁盘缓存；启动/浏览不能发起整理调用。 */
 export async function verifyLongPdfRestart({ Zotero, config, assert, report }) {
-  const state = JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState'))
+  const state = (await smokeChatSnapshot(Zotero))
   const session = state.sessions.find(row => row.sources.some(source => source.document?.totalPages === 81))
   assert(session, 'Restart lost the linked document reference')
   const win = Zotero.getMainWindow().openDialog('chrome://jadense-in-zotero/content/manager.xhtml?section=chat', 'long-pdf-restart', 'chrome,dialog=no,resizable,width=1000,height=750', { zotero: Zotero, section: 'chat', pluginID: config.pluginID })
@@ -102,7 +101,7 @@ export async function verifyLongPdfRestart({ Zotero, config, assert, report }) {
     const runtime = Zotero.__jadenseChatRuntime
     assert(runtime, 'Restart did not create ChatRuntime')
     await runtime.send({ sessionID: session.id, prompt: '第 81 页的 TAIL_UNIQUE_FACT 是多少？' })
-    const restored = JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState')).sessions.find(row => row.id === session.id)
+    const restored = (await smokeChatSnapshot(Zotero)).sessions.find(row => row.id === session.id)
     assert(restored.messages.at(-1)?.text.includes('7391'), `Restart answer failed: ${runtime.status}`)
     report.checks.push('native-cold-restart-tail-evidence')
   } finally { win.close() }

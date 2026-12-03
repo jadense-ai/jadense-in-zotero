@@ -22,7 +22,9 @@ const sameIdentity = (a: DocumentIdentity, b: DocumentIdentity) => a.itemID === 
 
 export class ChatDocuments {
   private active = new Set<string>()
+  private drafts = new Set<() => readonly ChatSource[]>()
   private pending = new Map<string, Promise<ChatDocument>>()
+  private removals = new Set<Promise<void>>()
   constructor(readonly store = new DocumentStore(undefined, undefined, 'jadense-chat-documents'), private documents = new DocumentStore()) {}
 
   async save(state: ChatDocumentState) {
@@ -32,6 +34,7 @@ export class ChatDocuments {
 
   /** 只解析调用方已经关联的附件，提取前后都复核身份和文件版本。 */
   async ensure(host: ZoteroLike, source: ChatSource, signal?: AbortSignal, progress: DocumentProgress = () => {}, retry = false): Promise<ChatDocument> {
+    if (this.removals.size) await Promise.allSettled(this.removals)
     const key = `${source.libraryID}/${source.itemKey}/${source.itemID}`
     let work = this.pending.get(key)
     if (!work) {
@@ -112,6 +115,20 @@ export class ChatDocuments {
     } finally { this.active.delete(state.id) }
   }
 
+  watchDraftSources(read: () => readonly ChatSource[]) {
+    this.drafts.add(read)
+    return () => { this.drafts.delete(read) }
+  }
+
+  /** 只处理删除事务点名的缓存。正在提取或草稿占用时保留。 */
+  async removeUnused(id: string) {
+    if (this.pending.size || this.active.has(id)) return
+    for (const read of this.drafts) if (read().some(source => source.document?.id === id)) return
+    const operation = this.store.delete(id)
+    this.removals.add(operation)
+    try { await operation } finally { this.removals.delete(operation) }
+  }
+
   /** 只清理无对话引用的专用缓存；独立文献任务目录永不进入此删除路径。 */
   async prune(sources: readonly ChatSource[]) {
     const used = new Set(sources.flatMap(source => source.document ? [source.document.id] : []))
@@ -119,9 +136,11 @@ export class ChatDocuments {
   }
 }
 
-const caches = new WeakMap<object, ChatDocuments>()
 export function chatDocuments(host: ZoteroLike) {
-  let cache = caches.get(host)
-  if (!cache) { cache = new ChatDocuments(); caches.set(host, cache) }
-  return cache
+  const owner = host as ZoteroLike & { __jadenseChatDocuments?: ChatDocuments }
+  return owner.__jadenseChatDocuments ??= new ChatDocuments()
+}
+
+export function stopChatDocuments(host: ZoteroLike) {
+  delete (host as ZoteroLike & { __jadenseChatDocuments?: ChatDocuments }).__jadenseChatDocuments
 }

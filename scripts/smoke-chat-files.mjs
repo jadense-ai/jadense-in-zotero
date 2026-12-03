@@ -1,3 +1,4 @@
+/* global smokeChatSnapshot */
 /** 隔离 Zotero profile 验证发行 XPI 文件读取、持久化和 Reader 共用入口。 */
 /* global Components, IOUtils, PathUtils */
 export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor, assert, screenshot, report }) {
@@ -9,7 +10,7 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
     const transfer = new win.DataTransfer(); transfer.items.add(file); input.files = transfer.files
     input.dispatchEvent(new win.Event('change', Components.utils.cloneInto({ bubbles: true }, win)))
   }
-  const state = () => JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState') || '{}')
+  const state = () => smokeChatSnapshot(Zotero)
   const ready = async () => {
     await waitFor(() => doc.getElementById('jadense-chat-stop').hidden, 'file read finished')
   assert(!doc.getElementById('jadense-chat-image-preview').hidden, `File read failed: ${doc.getElementById('jadense-chat-status').textContent}`)
@@ -25,12 +26,12 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
   upload(manager, doc.getElementById('jadense-chat-image-input'), await IOUtils.read(config.pdfPath), 'research.pdf', 'application/pdf')
   await ready()
   doc.getElementById('jadense-chat-send').click()
-  await waitFor(() => state().sessions?.some(session => session.messages.some(message => message.file)), 'file reference persisted')
+  await waitFor(async () => (await state()).sessions?.some(session => session.messages.some(message => message.file)), 'file reference persisted')
   await waitFor(() => !Zotero.__jadenseChatRuntime.busy, 'file response')
-  const message = state().sessions.flatMap(session => session.messages).find(message => message.file)
+  const message = (await state()).sessions.flatMap(session => session.messages).find(message => message.file)
   const stored = JSON.parse(await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'jadense-chat-files', `${message.file.id}.json`)))
   assert(stored.text.includes(config.sentences[0][0]), `Native PDF extraction lost text: ${stored.text}`)
-  assert(!JSON.stringify(state()).includes(config.sentences[0][0]), 'Extracted text leaked into Preferences')
+  assert(!JSON.stringify((await state())).includes(config.sentences[0][0]), 'Extracted file text was embedded in the chat record')
   const old = manager.document; manager.location.reload()
   await waitFor(() => manager.document !== old && manager.document.querySelector('.jdx-chat-file-message summary'), 'file history reload')
   manager.document.querySelector('.jdx-chat-file-message summary').click()

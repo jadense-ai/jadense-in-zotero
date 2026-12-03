@@ -749,7 +749,7 @@ describe("manager page state", () => {
     expect(source).not.toContain("window.confirm")
   })
 
-  it("places the panel-style navigation toggle first in the shared titlebar", () => {
+  it("places navigation first in the titlebar and locates Jadense mode in connection settings", () => {
     const xhtml = readFileSync(new URL("../../content/manager.xhtml", import.meta.url), "utf8")
 
     expect(xhtml).not.toContain("jdx-manager-brand-text")
@@ -757,14 +757,15 @@ describe("manager page state", () => {
     expect(xhtml).not.toContain('class="jdx-manager-brand"')
     const titlebar = xhtml.match(/<header id="jadense-titlebar"[\s\S]*?<\/header>/)?.[0] ?? ""
     expect(titlebar).not.toContain('<strong>Jadense</strong>')
-    expect(titlebar.indexOf('id="jadense-manager-sidebar-toggle"')).toBeLessThan(titlebar.indexOf('id="jadense-home"'))
-    expect(titlebar.indexOf('id="jadense-home"')).toBeLessThan(titlebar.indexOf('id="jadense-github"'))
+    expect(titlebar.indexOf('id="jadense-manager-sidebar-toggle"')).toBeLessThan(titlebar.indexOf('id="jadense-github"'))
     expect(titlebar.indexOf('id="jadense-github"')).toBeLessThan(titlebar.indexOf('id="jadense-help-toggle"'))
-    expect(titlebar.indexOf('id="jadense-help-toggle"')).toBeLessThan(titlebar.indexOf('id="jadense-check-in"'))
-    expect(titlebar).toContain('data-ui-en="Check in for points"')
-    expect(titlebar).toContain('class="jdx-titlebar-mode"')
+    expect(titlebar).not.toContain('id="jadense-check-in"')
+    expect(titlebar).not.toContain('id="jadense-home"')
+    expect(titlebar).not.toContain('id="jadense-connection-mode"')
     expect(titlebar).not.toContain('Open Jadense homepage')
     expect(titlebar).toContain('<path d="M7 3v10"/>')
+    const connection = xhtml.match(/<section id="jadense-settings-panel-connection"[\s\S]*?<\/section>/)?.[0] ?? ""
+    expect(connection).toContain('id="jadense-connection-mode"')
   })
 
   it("removes the content status strip and chat heading without replacement", () => {
@@ -875,13 +876,16 @@ describe("manager page state", () => {
     expect(manager).not.toMatch(/elements\.navChat\.addEventListener\("click", \(\) => \{[\s\S]*?createLocalChatSession\(chatPreferences\(zotero\)\)/)
     expect(manager).toMatch(/async function sendChatMessage[\s\S]*?if \(!sessionID\) sessionID = createConversationForSend\(zotero\)/)
     expect(manager).not.toContain("elements.newSession")
-    expect(manager).toMatch(/if \(action\.kind === "attach"\) \{[\s\S]*?startNewConversationDraft\(zotero\)[\s\S]*?attachSources\(elements, zotero, "files", \[action\.itemID\]\)/)
+    expect(manager).toMatch(/if \(action\.kind === "attach"\) \{[\s\S]*?startNewConversationDraft\(zotero, true\)[\s\S]*?attachSources\(elements, zotero, "files", \[action\.itemID\]\)/)
     expect(manager).not.toMatch(/if \(action\.kind === "attach"\) \{[\s\S]*?createReaderChatSession\(/)
     expect(xhtml).not.toContain('<details class="jdx-session-menu"')
     expect(manager).toContain('row.append(button, menu)')
+    expect(manager).toContain("group(uiText('已置顶', 'Pinned')")
+    expect(manager).toContain("group(uiText('最近对话', 'Recent')")
+    expect(manager).toContain('more.onclick = () => view.manage(query)')
     expect(manager).toContain('renameLocalChatSession(chatPreferences(zotero), session.id, nextTitle)')
     expect(manager).toContain('uiText("编辑标题", "Edit title")')
-    expect(manager).toContain('deleteLocalChatSession(chatPreferences(zotero), session.id)')
+    expect(manager).toContain('await store.remove([session.id])')
     expect(xhtml).not.toContain('id="jadense-chat-sessions-toggle"')
     expect(xhtml.indexOf('id="jadense-chat-sessions"')).toBeLessThan(xhtml.indexOf('id="jadense-manager-section-chat"'))
     expect(xhtml).toContain('id="jadense-chat-details-toggle"')

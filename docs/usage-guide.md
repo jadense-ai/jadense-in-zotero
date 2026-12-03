@@ -4,6 +4,7 @@
 
 新用户可先读[快速入门](quick-start.md)和[安装教程](installation.md)。0.6.22 源码包含完整客户端。在工作台打开「发现前沿 → 更多 → 运行离线演示」，无需账号或密钥。以下版本章节记录各次发行当时的功能和下载情况。
 
+- [0.7.0 对话管理与 PDF 大纲翻译](#update-070)
 - [0.6.24 快捷指令与文献解析](#update-0624)
 - [0.6.22 完整客户端与离线演示](#update-0622)
 - [0.6.21 更新提示与下载渠道](#update-0621)
@@ -19,6 +20,18 @@
 - [0.6.2 更新提示与阅读入口](#release-062)
 - [0.6.10 引擎存储、BYOK 档位与升级](#update-0610)
 - [0.6.9 简阅、模型与翻译反馈](#simple-reading-069)
+
+<a id="update-070"></a>
+
+## 0.7.0 对话管理与 PDF 大纲翻译 / Conversation management and PDF outline translation
+
+- 从工作台的对话列表或阅读器历史打开「对话管理」，搜索标题和正文，置顶、归档或还原会话。首次升级会导入旧版仍保留的对话。[对话整理与备份](quick-start.md#15-结果在哪里)
+- 在对话输入框打开「快捷指令」，进入管理窗口排序、复制或批量删除指令。
+- 在 Zotero PDF 阅读器打开原生大纲，在大纲工具栏翻译、编辑译文或切换原文。在工作台「设置 → 功能配置 → 大纲翻译」选择手动或导入新 PDF 时自动翻译。大纲使用选文翻译配置的服务。
+
+- Open **Manage conversations** from the workbench list or reader history to search titles and messages, pin chats, and archive or restore them. The first upgrade imports conversations still available from the previous version.
+- Open **Quick commands** in the chat composer to manage, reorder, duplicate, or delete commands in bulk.
+- Open the native outline in the Zotero PDF reader to translate it, edit the translated titles, or switch back to the originals. In the workbench, choose manual translation or automatic translation for newly imported PDFs under **Settings → Feature settings → Outline translation**. Outlines use the service configured for selection translation.
 
 <a id="update-0624"></a>
 
@@ -636,9 +649,9 @@ For a completed Chinese translation, choose **More → Save → Reflow translati
 <a id="jadense-mode"></a>
 ## 攻玉模式 / Jadense mode（0.6.8）
 
-工作台顶栏的攻玉 logo 滑块控制此模式，初次使用默认关闭。先在「设置 → 连接攻玉」[连接具备所需权限的攻玉账号](#connect)，再开启模式。开启后，文献分类和前沿初筛的 Jev 判断走攻玉账号，本机 OCR 未就绪时可选择攻玉 OCR。实际使用模型时可能消耗积分。关闭后，可使用自备 TypeSafe 密钥进行分类和前沿初筛，两种模式共享历史、收藏和文献源选择。
+在工作台「设置 → 连接攻玉」[连接具备所需权限的攻玉账号](#connect)，再开启授权区下方的「攻玉模式」。初次使用默认关闭。开启后，文献分类和前沿初筛的 Jev 判断走攻玉账号，本机 OCR 未就绪时可选择攻玉 OCR。实际使用模型时可能消耗积分。关闭后，可使用自备 TypeSafe 密钥进行分类和前沿初筛，两种模式共享历史、收藏和文献源选择。
 
-Jadense mode is controlled by the logo switch in the workspace top bar and is off by default. Connect an account with the required plugin permissions under **Settings → Connect to Jadense** before enabling it. The mode uses your Jadense account for Jev classification and screening and offers Jadense OCR when local OCR is unavailable. Calls may consume points. With the mode off, your own TypeSafe key supports classification and screening. Both modes share source selection, history, and saved papers.
+In the workbench, connect an account with the required permissions under **Settings → Connect Jadense**, then turn on **Jadense mode** below the account controls. The mode is off by default. It uses your Jadense account for Jev classification and screening and offers Jadense OCR when local OCR is unavailable. Calls may consume points. With the mode off, your own TypeSafe key supports classification and screening. Both modes share source selection, history, and saved papers.
 
 <a id="literature-radar"></a>
 ## 前沿雷达 / Frontier Radar（0.6.8）

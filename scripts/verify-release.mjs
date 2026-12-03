@@ -94,6 +94,9 @@ check(bundledFiles.includes("content/manager.css"), "XPI is missing Jadense Mana
 check(bundledFiles.includes("content/ui.css"), "XPI is missing shared UI CSS.")
 check(bundledFiles.includes("content/analysis.css"), "XPI is missing literature analysis CSS.")
 check(bundledFiles.includes("content/manager.js"), "XPI is missing Jadense Manager script.")
+for (const name of ["chat-history.xhtml", "chat-history.css", "chat-history.js"]) {
+  check(bundledFiles.includes("content/" + name), "XPI is missing the conversation manager resource " + name)
+}
 check(bundledFiles.includes("locale/en-US/jadense-in-zotero.ftl"), "XPI is missing en-US Fluent strings.")
 check(bundledFiles.includes("locale/zh-CN/jadense-in-zotero.ftl"), "XPI is missing zh-CN Fluent strings.")
 check(bundledFiles.includes("_locales/en/messages.json"), "XPI is missing English manifest strings.")

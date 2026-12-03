@@ -13,8 +13,9 @@ import { renderEvidenceSources, updateEvidenceInteractions } from './chat-eviden
 export type ChatMessageElements = { messageList: HTMLElement; chatStatus: HTMLElement; chatLatest: HTMLButtonElement }
 const renderedMessageText = new WeakMap<HTMLElement, string>()
 const renderedEvidence = new WeakMap<HTMLElement, string>()
+const renderedResearch = new WeakMap<HTMLElement, string>()
 function setStatus(node: HTMLElement, text: string, kind: string) { node.textContent = text; node.dataset.state = kind }
-export function nearLatest(elements: ChatMessageElements) { const log = elements.messageList; return log.scrollHeight - log.scrollTop - log.clientHeight < 64 }
+export function nearLatest(elements: ChatMessageElements) { const log = elements.messageList; return log.dataset.pagedAway !== 'true' && log.scrollHeight - log.scrollTop - log.clientHeight < 64 }
 export function updateLatestButton(elements: ChatMessageElements) { elements.chatLatest.hidden = nearLatest(elements) }
 function openResearchPage(elements: ChatMessageElements, zotero: ZoteroLike, context: ResearchMessageContext, pageLabel?: string) {
 
@@ -175,13 +176,16 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   }
   const evidence = message.role === 'assistant' ? message.evidence : undefined
   const evidenceKey = JSON.stringify(evidence)
-  if (renderedMessageText.get(wrapper) === message.text && wrapper.dataset.status === message.status && renderedEvidence.get(wrapper) === evidenceKey) return wrapper
+  const researchKey = JSON.stringify(message.research)
+  const stopped = message.status === 'failed' && (message.interrupted === true || /^(已停止|对话已中止|Generation stopped\.|Chat was stopped\.)/.test(message.text))
+  if (wrapper.dataset.stopped === String(stopped) && renderedResearch.get(wrapper) === researchKey && renderedMessageText.get(wrapper) === message.text && wrapper.dataset.status === message.status && renderedEvidence.get(wrapper) === evidenceKey) return wrapper
   const body = wrapper.querySelector<HTMLElement>(".jdx-chat-message-body")!
   const isAnalysis = message.role === "assistant" && message.status === "complete"
     && renderAnalysisBody(body, message, elements, zotero)
   wrapper.dataset.research = String(isAnalysis)
   wrapper.dataset.status = message.status
-  wrapper.dataset.stopped = String(message.status === "failed" && /^(已停止|对话已中止|Generation stopped\.|Chat was stopped\.)/.test(message.text))
+  wrapper.dataset.stopped = String(stopped)
+  body.hidden = stopped && !message.text
   body.classList.toggle("jdx-markdown", !isAnalysis)
   if (!isAnalysis) {
     updateChatMarkdown(body, message.text || (message.status === "streaming" ? uiText("正在处理…", "Working…") : ""), undefined, evidence)
@@ -189,15 +193,26 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   updateEvidenceInteractions(wrapper, zotero, elements.chatStatus, evidence)
   renderEvidenceSources(wrapper, evidence, message.status === 'complete')
   const actions = wrapper.querySelector<HTMLElement>(".jdx-chat-message-actions")!
+  const previousOutcome = wrapper.querySelector<HTMLElement>('.jdx-chat-message-outcome')
+  if (message.status === 'failed') {
+    const outcome = previousOutcome ?? create('p', 'jdx-chat-message-outcome')
+    outcome.textContent = stopped
+      ? (message.interrupted && message.text ? uiText('回复已中断，已保留接收的内容。', 'Reply interrupted. Received text has been kept.') : uiText('回复已中断。', 'Reply interrupted.'))
+      : uiText('回复未完成。', 'Reply incomplete.')
+    if (!previousOutcome) wrapper.insertBefore(outcome, actions)
+  } else previousOutcome?.remove()
   const copy = actions.querySelector<HTMLButtonElement>('[data-copy-message]')!
   copy.disabled = !message.text
   actions.querySelector<HTMLButtonElement>("[data-copy-plain]")!.disabled = !message.text
-  if (message.research && !actions.querySelector("[data-open-research]")) {
-    const open = messageAction(document, uiText("打开原 PDF", "Open original PDF"), "M14 3h7v7m0-7L11 13M10 3H3v18h18v-7")
+  const previousOpen = actions.querySelector<HTMLButtonElement>('[data-open-research]')
+  if (message.research) {
+    const research = message.research
+    const open = previousOpen ?? messageAction(document, uiText("打开原 PDF", "Open original PDF"), "M14 3h7v7m0-7L11 13M10 3H3v18h18v-7")
     open.dataset.openResearch = "true"
-    open.addEventListener("click", () => openResearchPage(elements, zotero, message.research!))
-    actions.prepend(open)
-  }
+    open.onclick = () => openResearchPage(elements, zotero, research)
+    if (!previousOpen) actions.prepend(open)
+  } else previousOpen?.remove()
+  renderedResearch.set(wrapper, researchKey)
   renderedMessageText.set(wrapper, message.text)
   renderedEvidence.set(wrapper, evidenceKey)
   return wrapper

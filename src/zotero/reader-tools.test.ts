@@ -581,13 +581,13 @@ describe("native reader toolbars", () => {
     try {
       const toggle = doc.body.querySelector('.jdx-mode-switch')!, status = doc.body.querySelector('.jdx-mode-status')!
       toggle.handlers.get('click')!()
-      expect(status.dataset.state).toBe('error')
+      expect(status.dataset.kind).toBe('error')
       await vi.advanceTimersByTimeAsync(4999)
       expect(status.textContent).not.toBe('')
       await vi.advanceTimersByTimeAsync(1)
       expect(status.textContent).toBe('')
       toggle.handlers.get('click')!()
-      expect(status.dataset.state).toBe('notice')
+      expect(status.dataset.kind).toBe('notice')
       await vi.advanceTimersByTimeAsync(3000)
       expect(status.textContent).toBe('')
       toggle.handlers.get('click')!()

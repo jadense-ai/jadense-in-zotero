@@ -25,6 +25,7 @@
   --jdx-surface-sunken: var(--jdx-pref-subtle);
   --jdx-press-bg: var(--jdx-pref-hover);
   --jdx-active-bg: var(--jdx-pref-active);
+  --jdx-red: var(--jdx-pref-error);
   --jdx-line: var(--jdx-pref-line);
   --jdx-line-strong: var(--jdx-pref-line-strong);
   --jdx-hover-line: var(--jdx-pref-line-strong);

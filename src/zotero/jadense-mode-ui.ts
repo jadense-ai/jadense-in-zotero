@@ -1,13 +1,13 @@
-/** 工作台顶栏的唯一模式入口；临时反馈限时清理，连接完成前保持 off。 */
+/** 工作台连接设置中的模式开关。授权完成后才启用，临时反馈限时清理。 */
 import { createJadenseBrandIcon } from './jadense-brand'
 import type { ZoteroLike } from './runtime'
 import { jadenseAiClient } from './jadense-ai'
 import { localOCRReadiness } from './local-ocr'
 import { modeEnabled, MODE_CONSENT_PREF, observeJadenseMode, saveJadenseMode } from './jadense-mode-state'
 import { uiText } from './ui-preferences'
-export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnection: () => void = () => {}, options: { compact?: boolean } = {}) {
+export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnection: () => void = () => {}) {
   const doc = root.ownerDocument, ns = 'http://www.w3.org/1999/xhtml'
-  const wrap = doc.createElementNS(ns, 'span') as HTMLSpanElement; wrap.className = options.compact ? 'jdx-mode-control jdx-mode-compact' : 'jdx-mode-control'
+  const wrap = doc.createElementNS(ns, 'div'); wrap.className = 'jdx-mode-control'
   const button = doc.createElementNS(ns, 'button') as HTMLButtonElement
   button.type = 'button'; button.className = 'jdx-mode-switch'; button.setAttribute('role', 'switch')
   button.setAttribute('aria-label', uiText('攻玉模式', 'Jadense mode'))
@@ -17,30 +17,19 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
   logo.setAttribute('class', 'jdx-mode-logo')
   thumb.append(logo); track.append(thumb)
   const label = doc.createElementNS(ns, 'span'); label.className = 'jdx-mode-label'; label.textContent = uiText('攻玉模式', 'Jadense mode'); button.append(track, label)
-  const status = doc.createElementNS(ns, 'span') as HTMLSpanElement; status.setAttribute('role', 'status'); status.className = 'jdx-mode-status'
-  const style = doc.createElementNS(ns, 'style'); style.textContent = `
-.jdx-mode-control{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.jdx-mode-switch{display:inline-flex;align-items:center;gap:6px;background:transparent;color:inherit;border:0;padding:4px;font:inherit;cursor:pointer}
-.jdx-mode-switch:focus-visible{outline:2px solid var(--jdx-green,#16cf8c);outline-offset:2px}
-.jdx-mode-track{display:inline-block;width:46px;height:26px;border-radius:16px;background:color-mix(in srgb,GrayText 22%,transparent);border:1px solid color-mix(in srgb,GrayText 40%,transparent);padding:2px;box-sizing:border-box;flex:none;transition:background-color 180ms ease,border-color 180ms ease}
-.jdx-mode-thumb{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--jdx-surface,Canvas);box-shadow:0 1px 2px #0002;transform:translateX(0);transition:transform 220ms cubic-bezier(.2,.8,.2,1)}
-.jdx-mode-logo{display:block;width:12px;height:12px;fill:currentColor;color:#7c8580;transition:color 180ms ease}
-.jdx-mode-switch[aria-checked=true] .jdx-mode-track{background:color-mix(in srgb,var(--jdx-green,#16cf8c) 20%,transparent);border-color:var(--jdx-green,#16cf8c)}
-.jdx-mode-switch[aria-checked=true] .jdx-mode-thumb{transform:translateX(20px)}
-.jdx-mode-switch[aria-checked=true] .jdx-mode-logo{color:var(--jdx-green,#16cf8c)}
-@media (prefers-reduced-motion:reduce){.jdx-mode-track,.jdx-mode-thumb,.jdx-mode-logo{transition:none}}
-.jdx-mode-status{font-size:12px;max-width:360px}.jdx-mode-status:empty{display:none}
-.jdx-mode-compact{position:relative;flex-wrap:nowrap}
-.jdx-mode-compact .jdx-mode-label,.jdx-mode-compact .jdx-mode-status[data-state=success]{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.jdx-mode-compact .jdx-mode-status:not(:empty):not([data-state=success]){position:absolute;top:100%;left:0;z-index:30;width:max-content;max-width:min(320px,70vw);padding:8px 10px;border:1px solid GrayText;border-radius:6px;background:var(--jdx-surface,Canvas);color:var(--jdx-text,CanvasText);box-shadow:0 2px 8px #0002}`
-  wrap.append(style, button, status); root.append(wrap)
-  if (typeof root.prepend === 'function') root.prepend(wrap)
+  const description = doc.createElementNS(ns, 'p')
+  description.id = 'jadense-connection-mode-description'
+  description.className = 'jdx-conn-meta'
+  description.textContent = uiText('开启后使用攻玉的 Jev 分类与前沿初筛。本机 OCR 未就绪时可使用攻玉 OCR。', 'Use Jadense for Jev classification and Frontier Radar screening, and for OCR when local OCR is unavailable.')
+  button.setAttribute('aria-describedby', description.id)
+  const status = doc.createElementNS(ns, 'div'); status.setAttribute('role', 'status'); status.className = 'jdx-mode-status jdx-manager-inline-status jdx-conn-status-banner'
+  wrap.append(button, description, status); root.append(wrap)
   let pending = false, disposed = false, revision = 0, checking = false, retryAfterCheck = false
   let statusTimer: ReturnType<typeof setTimeout> | undefined
   const clearStatus = () => { clearTimeout(statusTimer); statusTimer = undefined; status.textContent = '' }
   // 错误留出阅读时间，其余反馈短暂出现；新操作和卸载不能留下旧提示或定时器。
   const showStatus = (state: 'notice' | 'success' | 'error', text: string) => {
-    clearStatus(); status.dataset.state = state; status.textContent = text
+    clearStatus(); status.dataset.kind = state; status.textContent = text
     statusTimer = setTimeout(clearStatus, state === 'error' ? 5000 : 3000)
   }
   const dismissOutside = (event: Event) => { if (!wrap.contains(event.target as Node)) clearStatus() }

@@ -148,3 +148,7 @@
 .jdx-reader-selection-history .jdx-history-summary::after { grid-column:2; }
 .jdx-reader-selection-history :is(pre,table,.katex-display) { max-width:100%; overflow:auto; }
 .jdx-reader-selection-history .jdx-history-empty { padding:24px 8px; }
+
+.jdx-reader-chat-history:not([hidden]) { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.jdx-reader-chat-history > .jdx-select { min-width: 0; }
+.jdx-reader-chat-history .jdx-chat-history-link { flex: none; font-size: .85em; }

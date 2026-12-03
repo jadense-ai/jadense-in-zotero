@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 0.7.0 — 2026-12-04
+
+- 对话历史迁入本地数据库，可搜索标题与正文、跳转到命中的消息，并置顶、归档、批量归档或还原对话。首次升级会导入旧版仍保留的记录。
+- 对话快捷指令新增独立管理窗口，可排序、复制和批量删除。
+- 阅读器支持翻译 PDF 大纲，可手动触发或配置自动翻译，编辑并保存译文，以及切回原文。
+- 攻玉模式和每日签到集中在「设置 → 连接攻玉」。
+
+- Search local chat titles and messages, jump to matches, pin chats, or archive and restore them in batches. The first upgrade imports available chat history.
+- Manage chat quick commands in a dedicated window with reordering, duplication, and bulk deletion.
+- Translate PDF outlines manually or automatically, edit and save translations, and switch back to the original titles.
+- Find Jadense mode and daily check-in under **Settings → Connect Jadense**.
+
 ## 0.6.24 — 2026-12-02
 
 - 工作台与阅读器共享 AI 对话快捷指令。可使用四条内置示例，也可保存自己的提示词，点击后填入当前草稿。

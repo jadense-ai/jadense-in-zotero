@@ -125,6 +125,14 @@ export async function readChatFile(value: LocalChatFile): Promise<ChatFileInput 
   } catch { return null }
 }
 
+/** 文件路径仅接受本插件生成的 UUID，保留同一目录中的其他附件。 */
+export async function removeChatFile(id: string) {
+  if (!normalizeLocalChatFile({ id })) return
+  memory.delete(id)
+  const { io, paths, directory } = storage()
+  await io.remove(paths.join(directory, `${id}.json`))
+}
+
 export function pruneChatFiles(attachments: readonly LocalChatFile[]) {
   cleanup = cleanup.then(async () => {
     const retained = new Set(attachments.map(file => file.id))

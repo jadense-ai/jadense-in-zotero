@@ -1,3 +1,5 @@
+import { smokeChatFixtureBundle } from './smoke-chat-fixtures.mjs'
+/* global smokeChatSnapshot */
 /**
  * 入门教学的原生专项验收。只在新建 profile/data 中加载实际 XPI，使用本机合成 BYOK 服务。
  * 伴随插件驱动实际 Manager DOM；不读取用户资料、不发送收费请求、不安装大型外置引擎。
@@ -180,7 +182,7 @@ async function runHarness(config) {
     await screenshot('hello-failure')
     await click('send-hello'); await expectStep('engines-choice')
     assertDraft()
-    const chats = JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState') || '{}')
+    const chats = await smokeChatSnapshot(Zotero)
     assert(chats.sessions?.some(session => session.messages.some(message => message.role === 'assistant' && message.status === 'complete' && message.text.includes('SYNTHETIC_ONBOARDING_HELLO'))), 'Successful hello was not stored as a complete reply')
     report.checks.push('hello-failure-retains-step', 'hello-explicit-retry-complete-local-byok', 'hello-preserves-unsent-draft-and-attachment')
     await stage('optional-engines-and-offline-help')
@@ -262,7 +264,7 @@ async function main() {
     const config = { pluginID, profileDir, dataDir, outputDir, reportPath, origin: stub.origin, key: SYNTHETIC_KEY, language: option(args, '--language') ?? 'zh-CN' }
     const zip = new JSZip()
     zip.file('manifest.json', JSON.stringify({ manifest_version: 2, name: 'Isolated onboarding smoke', version: '1.0.0', applications: { zotero: { id: COMPANION_ID, update_url: 'https://example.invalid/onboarding-updates.json', strict_min_version: '9.0', strict_max_version: '10.0.*' } } }))
-    zip.file('bootstrap.js', [`const config = ${JSON.stringify(config)};`, runHarness.toString(), 'function startup() { void runHarness(config).catch(error => Zotero.logError(error)); }', 'function shutdown() {}', 'function install() {}', 'function uninstall() {}'].join('\n'))
+    zip.file('bootstrap.js', [`const config = ${JSON.stringify(config)};`, await smokeChatFixtureBundle(), runHarness.toString(), 'function startup() { void runHarness(config).catch(error => Zotero.logError(error)); }', 'function shutdown() {}', 'function install() {}', 'function uninstall() {}'].join('\n'))
     await writeFile(path.join(extensionsDir, COMPANION_ID + '.xpi'), await zip.generateAsync({ type: 'nodebuffer' }))
     await writeFile(path.join(profileDir, 'user.js'), ['user_pref("extensions.autoDisableScopes", 0);', 'user_pref("extensions.enabledScopes", 15);', 'user_pref("extensions.update.enabled", false);', 'user_pref("intl.locale.requested", "zh-CN");', `user_pref("extensions.jadenseInZotero.displayLanguage", ${JSON.stringify(config.language)});`].join('\n'))
     await writeFile(reportPath, JSON.stringify({ state: 'starting', stage: 'launching-isolated-zotero' }))

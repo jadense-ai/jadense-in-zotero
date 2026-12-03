@@ -16,6 +16,8 @@ import { aiModelMigrationFailed } from './ai-settings'
 import { wirePDFTranslationSettings } from './pdf-translation-settings'
 import { createJdxSelect } from './custom-select'
 import { CHAT_DOCUMENT_MODE_PREF_KEY, readChatDocumentMode, saveChatDocumentMode } from './chat-document-policy'
+import { bindChatQuickCommandSettings } from './chat-quick-commands-ui'
+import { observeOutlineTranslationMode, OUTLINE_TRANSLATION_MODE_PREF, readOutlineTranslationMode } from './outline-translation-mode'
 
 export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, ocrRoot: HTMLElement, show: (ocr: boolean) => void) {
   if (!host) return () => {}
@@ -34,6 +36,35 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
     wireReferenceAISetting(host, root.querySelector('[data-feature-group="analysis"]')),
     mountClassificationSettings(doc, host, root.querySelector<HTMLElement>('[data-classification-settings-host]')),
   ]
+  const commandControls = root.querySelector<HTMLElement>('[data-chat-quick-commands-settings]')
+  if (commandControls) stops.push(bindChatQuickCommandSettings(commandControls, host))
+  const outlineSettings = root.querySelector<HTMLElement>('[data-outline-translation-settings]')
+  if (outlineSettings) {
+    const row = make('div'); row.className = 'jdx-feature-model-row'
+    const heading = make('div'), title = make('h3', uiText('大纲翻译', 'Outline translation'))
+    const controls = make('div'), selectHost = make('div')
+    const help = make('p', uiText('自动模式在导入新 PDF 后静默翻译。手动模式下，点击阅读器大纲中的翻译图标。大纲标题发送到选文翻译所用的服务。', 'Automatic mode translates new PDF outlines in the background. In manual mode, use the translation icon in the reader outline. Outline headings go to the service configured for selection translation.'))
+    help.className = 'jdx-manager-settings-note jdx-pref-card-note'
+    const status = make('p'); status.setAttribute('role', 'status')
+    heading.append(title); controls.append(selectHost, help, status); row.append(heading, controls); outlineSettings.append(row)
+    const select = createJdxSelect(selectHost, { ariaLabel: title.textContent || '' })
+    const options = [
+      { value: 'automatic', label: uiText('自动', 'Automatic') },
+      { value: 'manual', label: uiText('手动', 'Manual') },
+    ]
+    const sync = () => select.setOptions(options, readOutlineTranslationMode(host))
+    select.onChange(value => {
+      try {
+        if (!host.Prefs?.set) throw new Error('Preferences unavailable')
+        host.Prefs.set(OUTLINE_TRANSLATION_MODE_PREF, value === 'manual' ? 'manual' : 'automatic', true)
+        status.textContent = ''
+      } catch { status.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Try again.') }
+      sync()
+    })
+    sync()
+    const stop = observeOutlineTranslationMode(host, sync)
+    stops.push(() => { stop(); select.destroy(); row.remove() })
+  }
   if (aiModelMigrationFailed(host)) {
     const warning = make('p', uiText('模型设置迁移未能保存，当前继续使用旧配置；重新打开设置可重试。', 'Model settings migration could not be saved. Existing settings remain active; reopen settings to retry.'))
     warning.setAttribute('role', 'status'); root.querySelector('[data-settings-task="chat"]')?.append(warning); stops.push(() => warning.remove())

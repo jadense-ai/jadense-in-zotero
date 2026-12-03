@@ -1,7 +1,8 @@
-/** 长消息正文位于profile专用文件；Prefs仅保存预览与UUID，失败保留内存，不截断实际请求。 */
+/** v1 长正文旁车兼容层。新库迁移旧文件或未刷盘缓存时保留预览、UUID 与可用全文。 */
 import { normalizeLocalChatImage } from './image-input'
 
 type BodyMessage = { text: string; textRef?: string }
+export type LegacyBodyCache = { flush?():Promise<unknown>; restore?(message:BodyMessage):BodyMessage }
 type IO = { makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown>; writeUTF8(path: string, text: string, options?: { tmpPath: string }): Promise<unknown>; readUTF8(path: string): Promise<string>; getChildren?(path: string): Promise<string[]>; remove?(path: string): Promise<unknown> }
 type Paths = { profileDir: string; join(...parts: string[]): string }
 export const MESSAGE_PREVIEW_CHARS = 20000
@@ -57,6 +58,28 @@ export class LocalMessageBodies {
     }))
   }
   async flush() { await Promise.allSettled(this.writes.values()) }
+  /** v1 迁移按引用读取一个文件，避免将整个历史装入共享缓存。缺失时保留原始引用和可读预览。 */
+  async importLegacy<T extends BodyMessage>(message: T, live?:LegacyBodyCache): Promise<T> {
+    const id = validRef(message.textRef)
+    if (!id) return message
+    const complete=(text:string)=>{
+      const result = { ...message, text }
+      delete result.textRef
+      return result
+    }
+    try {
+      const current=live?.restore?.(message)
+      if(current && !current.text.endsWith(UNAVAILABLE_NOTICE)) return complete(current.text)
+    } catch { /* 热升级时旧沙箱可能已关闭，继续读取原始文件。 */ }
+    try {
+      const { io, path } = this.path(id)
+      const text = await io.readUTF8(path)
+      if (typeof text !== 'string') return message
+      const inline = message.text.endsWith(UNAVAILABLE_NOTICE) ? message.text.slice(0,-UNAVAILABLE_NOTICE.length) : message.text
+      // 部分旧版 Reader 会在偏好中留下完整正文；较短的迟到文件不能覆盖已有内容。
+      return text.length >= inline.length ? complete(text) : message
+    } catch { return message }
+  }
   /** 删除会话后仅清理本插件无引用UUID文件，实时复核引用，避免跨窗口迟到清理删除新正文。 */
   prune(retained: () => readonly BodyMessage[]) {
     this.cleanup = this.cleanup.then(async () => {

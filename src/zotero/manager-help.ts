@@ -5,7 +5,6 @@ import { channelOpenedMessage, createDownloadChannelsPanel, UPDATE_CHANNELS_STYL
 export const REPOSITORY_URL = "https://github.com/jadense-ai/jadense-in-zotero"
 export const RELEASES_URL = `${REPOSITORY_URL}/releases`
 export const LATEST_RELEASE_API = "https://api.github.com/repos/jadense-ai/jadense-in-zotero/releases/latest"
-export const JADENSE_WORKBENCH_URL = "https://jadense.cn/app"
 
 type ReleaseNotes = { zhCN: string[]; enUS: string[] }
 const EMPTY_NOTES: ReleaseNotes = { zhCN: [], enUS: [] }
@@ -269,7 +268,6 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
   website.addEventListener("click", () => open("https://jadense.cn"))
   get("help-repository").addEventListener("click", () => open(REPOSITORY_URL))
   get("github").addEventListener("click", () => open(REPOSITORY_URL))
-  get("check-in").addEventListener("click", () => open(JADENSE_WORKBENCH_URL))
   get("help-close").addEventListener("click", () => dialog.close())
   dialog.addEventListener("close", () => { pending?.abort(); clearChannels(); trigger.focus() })
   win.addEventListener("unload", () => { pending?.abort(); clearChannels() }, { once: true })

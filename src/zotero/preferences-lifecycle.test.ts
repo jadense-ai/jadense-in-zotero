@@ -45,6 +45,19 @@ it('keeps tab drafts through repeated showing and releases observers before Zote
     const tab = (key: string) => win.document.getElementById(`jadense-in-zotero-settings-tab-${key}`)!
     const panels = Array.from(root.querySelectorAll<HTMLElement>('[role="tabpanel"]'))
     expect(panels.filter(panel => !panel.hidden)).toHaveLength(1)
+    tab('features').click()
+    const generalFeatures = root.querySelector<HTMLButtonElement>('[data-settings-target="chat"]')!
+    const quickCommands = root.querySelector<HTMLButtonElement>('[data-settings-target="quick-commands"]')!
+    const quickCommandsPage = root.querySelector<HTMLElement>('[data-settings-task="quick-commands"]')!
+    const quickCommandsList = quickCommandsPage.querySelector('[data-chat-quick-commands-settings]')!
+    expect(generalFeatures.getAttribute('aria-current')).toBe('page')
+    expect(quickCommandsPage.hidden).toBe(true)
+    generalFeatures.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(win.document.activeElement).toBe(quickCommands)
+    expect(quickCommandsPage.hidden).toBe(false)
+    expect(quickCommandsList.querySelector('[data-quick-commands-new]')).toBeTruthy()
+    generalFeatures.click()
+    expect(quickCommandsPage.hidden).toBe(true)
     const draft = win.document.getElementById('jadense-in-zotero-byok-provider-name') as HTMLInputElement
     tab('byok').click()
     draft.value = 'Unsaved provider name'

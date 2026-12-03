@@ -1046,6 +1046,8 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 }
 :is([data-jadense-reader-tools], .jadense-reader-actions) svg {width:16px;height:16px;flex:none;pointer-events:none;}
 [data-jadense-reader-tools] .jadense-reader-brand svg {width:20px;height:20px;}
+/* 空闲时只排列图标，两侧边框等宽，让图标在整个按钮内居中。 */
+[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="idle"] {padding:0;border-inline-start:1px solid transparent;}
 [data-jadense-reader-tools] .jadense-reader-brand[data-runtime]:not([data-runtime="idle"]) {width:180px;max-width:32vw;gap:6px;overflow:hidden;}
 [data-jadense-reader-tools] .jadense-reader-brand[data-runtime="running"] svg {transform-box:fill-box;transform-origin:center;animation:jdx-analysis-logo-spin 1.4s linear infinite;}
 [data-jadense-reader-tools] .jadense-reader-brand[data-runtime="complete"] {color:var(--jdx-reader-text,CanvasText);box-shadow:inset 0 -2px #16cf8c;}
@@ -1054,6 +1056,7 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-reader-tools][data-compact="true"] .jadense-reader-brand[data-runtime]:not([data-runtime="idle"]) {width:auto;max-width:100px;padding:0 4px;gap:0;overflow:hidden;}
 [data-jadense-reader-tools] .jadense-reader-runtime-stop[hidden] {display:none!important;}
 .jadense-reader-runtime-label {overflow:hidden;text-overflow:ellipsis;}
+.jadense-reader-runtime-label:empty {display:none;}
 @keyframes jdx-analysis-logo-spin {to {transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce) {[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="running"] svg {animation:none;}}
 [data-jadense-reader-tools="renderTextSelectionPopup"] {
@@ -1165,6 +1168,10 @@ function lineIcon(doc: Document, d: string | readonly string[], strokeWidth = "1
 
 function actionIcon(doc: Document, kind: ReaderToolbarAction["kind"]): SVGSVGElement {
   return lineIcon(doc, READER_ACTION_ICONS[kind])
+}
+
+export function readerTranslationIcon(doc: Document): SVGSVGElement {
+  return actionIcon(doc, "translate")
 }
 
 /** 文章与本句使用相同的原生语言选择框；仅源语言提供自动识别。 */
