@@ -2,61 +2,295 @@
   <img src="docs/images/jadense-logo.svg" width="128" height="118" alt="Jadense in Zotero Logo">
 </p>
 <h1 align="center">Jadense in Zotero</h1>
-<p align="center">Open-source AI paper reading, translation, and literature tracking plugin for Zotero</p>
+<p align="center">Open-source paper translation, AI reading, and literature tracking plugin for Zotero Desktop</p>
 <p align="center">
   <a href="https://www.zotero.org/download/"><img src="https://img.shields.io/badge/Zotero-8%20%7C%209%20%7C%2010-bb2222" alt="Zotero 8 / 9 / 10"></a>
   <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/latest"><img src="https://img.shields.io/github/v/release/jadense-ai/jadense-in-zotero" alt="GitHub release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-16a36a" alt="Apache License 2.0"></a>
-  <a href="docs/usage-guide.md"><img src="https://img.shields.io/badge/BYOK-supported-16a36a" alt="BYOK supported"></a>
+  <a href="docs/usage-guide.md#byok-provider"><img src="https://img.shields.io/badge/BYOK-supported-16a36a" alt="BYOK supported"></a>
 </p>
 
-[简体中文](README.md) · **English**
+<p align="center">
+  <a href="README.md">简体中文</a> · <strong>English</strong>
+</p>
 
-**Read foreign-language papers, verify every claim against the original text, and keep up with new literature—all inside Zotero without jumping between tabs.**
+<p align="center">
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi"><strong>Download v0.7.0 Plugin (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip">Windows x64 Complete Offline ZIP</a> ·
+  <a href="docs/pdf-engine.en.md">PDF Engine Guide</a> ·
+  <a href="docs/usage-guide.md">Illustrated Guide (中文)</a> ·
+  <a href="docs/faq.md">FAQ (中文)</a>
+</p>
 
-Jadense in Zotero is a free, open-source desktop plugin for Zotero. Whether you are a student working through your first English papers or a researcher reviewing dozens of articles a week, it lets you translate passages or whole PDFs, ask questions about methods and figures, save key takeaways as native Zotero highlights, check references, and track newly published papers right where your library lives. It works completely independently—**no platform sign-up is required**: use the built-in keyless translation services immediately, or plug in your own API key (BYOK) from any compatible AI provider.
+Jadense in Zotero is an open-source research plugin for **Zotero Desktop (8.0–10.0.\*)**. It brings multi-mode PDF translation, source-grounded AI Q&A, structured paper analysis with native Zotero highlights, scanned-PDF OCR, reference verification, AI collection sorting, and 13-database literature tracking directly into your Zotero workspace.
 
-**Open-source full client (Apache-2.0) · 6 built-in keyless translation services · Bring your own API key (BYOK) · Local-first notes & chat history**
+- **No mandatory sign-up**: Ships with 6 built-in keyless machine translators and supports Bring Your Own Key (BYOK) across OpenAI- and Anthropic-compatible APIs.
+- **Local-first storage**: Chat history, analysis notes, translations, and credentials stay in your local Zotero profile directory by default.
+- **Open-source full client**: Project-authored client code and documentation are licensed under Apache-2.0 and can be built and verified independently from source.
 
-**[Download v0.7.0 Plugin (.xpi)](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi)** · [Download Windows x64 Complete Offline ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip) · [What it can do](#features) · [Quick start](#quick-start) · [Before you install](#requirements)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-feature-overview-dark.en.svg">
+    <img src="docs/images/readme-feature-overview.en.svg" alt="Jadense in Zotero Feature Overview: 01 Translate &amp; Read, 02 Ask &amp; Verify, 03 Analyze &amp; Organize, 04 Discover Frontiers" width="100%">
+  </picture>
+</p>
+
+---
+
+## Contents
+
+- [Core features](#features)
+  - [Four capability modules](#feature-modules)
+  - [Choosing a reading and translation mode](#translation-modes)
+- [Prerequisites (read before installing)](#prerequisites)
+  - [1. Base environment](#requirements)
+  - [2. Feature prerequisite matrix](#feature-prerequisites)
+  - [3. Connection modes and data flow](#data-and-credentials)
+- [Installation](#installation)
+  - [1. Choose a package](#download-channels)
+  - [2. Install the `.xpi` and open the workbench](#install)
+  - [3. Optional local engines (PDF layout engine & local OCR)](#local-engines)
+- [Usage playbook](#quick-start)
+  - [Path A: Keyless quick start](#keyless-start)
+  - [Path B: Configure your own AI model (BYOK)](#ai-connection)
+  - [Workflow walkthroughs](#usage-playbook)
+  - [Display language, theme, text size, and shortcuts](#display-language-and-theme)
+- [Recent releases](#recent-releases)
+- [Upgrading, compatibility, and FAQ](#faq)
+- [Feedback, development, and support](#contribute-and-share-feedback)
+- [License](#license)
 
 ---
 
 <a id="features"></a>
 
-## What can it help you do?
+## Core features
+
+<a id="feature-modules"></a>
+
+### Four capability modules
+
+1. **Multi-mode reading and translation**
+   - **[Selection popup translation](docs/usage-guide.md#selection-translation)**: Translates across 32 languages with math rendering and terminology notes, remembers language pairs per paper, and supports optional local formula OCR.
+   - **[PDF outline translation](docs/usage-guide.md#outline-translation)**: Translates Zotero's native PDF outline automatically on import or on demand, with inline heading editing and toggle back to original titles.
+   - **[Reading mode](docs/usage-guide.md#simple-reading-069)**: Keeps the native, annotatable PDF on the left while displaying extracted reflowable HTML on the right, with on-demand translation, independent text scaling, and resume support.
+   - **[Parallel / bilingual PDF translation](docs/usage-guide.md#pdf-translation-060)**: Preserves two-column layouts, figures, and equations; supports side-by-side, full-width, and multi-monitor views, synchronized scrolling, Concise or Full scope, partial resume, local Chinese reflow, and translated / bilingual PDF export.
+   - Includes [6 built-in keyless machine translators](docs/usage-guide.md#update-0618) (**Bing, Google, Microsoft Edge, Google GTX, MyMemory, and local LibreTranslate**) alongside AI models.
+
+2. **Source-grounded AI Q&A and figure interpretation**
+   - **[Paper chat](docs/usage-guide.md#paper-chat)**: Discuss the active paper alongside additional Zotero items or local PDF / DOCX / Markdown files. Oversized PDFs default to context-aware passage selection, with optional batched full-text summarization.
+   - **[Evidence tracing](docs/usage-guide.md#update-0619)**: Opt-in inline citation markers preview original passages on hover and jump to highlighted source text in the PDF on click.
+   - **[Figure and equation capture](docs/usage-guide.md#figures)**: Click auto-detected figures (Zotero 10.0.1+) or capture any region by shortcut to ask questions with full paper context.
+   - **[Quick commands and local conversation management](docs/usage-guide.md#update-070)**: Reusable prompt commands shared between workbench and reader (reorder, copy, bulk delete); local SQLite chat history with title/body full-text search, jump-to-message, pinning, archiving, and restore.
+
+3. **Paper analysis, OCR, and library organization**
+   - **[Paper analysis and native annotations](docs/usage-guide.md#paper-analysis)**: Generates structured summaries, notes, and source-linked native Zotero PDF highlights without overwriting manual highlights. Supports model-aware full-text chunking (default) or sampling truncation, plus configurable annotation count (default 30).
+   - **[Reference verification and import](docs/usage-guide.md#references)**: Extracts bibliography entries, verifies DOIs through Zotero lookup and Crossref, supports manual editing and re-verification, and imports deduplicated metadata.
+   - **[Scanned-PDF OCR](docs/local-ocr.md)**: Normal digital PDFs need no OCR. For scanned documents, install optional local offline OCR or connect third-party cloud OCR (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible endpoints).
+   - **[AI paper classification](docs/usage-guide.md#unreleased-050)**: Previews recommended Zotero collections for selected items before applying, with one-click undo.
+
+4. **Discover frontiers (13 public scholarly sources)**
+   - **[Frontier Radar](docs/usage-guide.md#literature-radar)**: Manually or daily scans **arXiv, PubMed, Crossref, OpenAlex, Europe PMC, HAL, DataCite, INSPIRE, NASA NTRS, PLOS, DOAJ, bioRxiv, and medRxiv** using any-keyword or all-keyword matching.
+   - Screens candidates by relevance score, generates optional structured AI reviews, saves selected items and available public PDFs into Zotero collections, and includes a zero-setup **36-paper offline demo**.
+
+<a id="translation-modes"></a>
+
+### Choosing a reading and translation mode
+
+| Mode | Best for | Requires PDF layout engine? | Supports keyless translation? | Notes |
+| --- | --- | --- | --- | --- |
+| **Selection translation** | Quick sentence or paragraph lookup | No | Yes | Floating panel with drag/resize, independent 80%–200% font size, and opacity controls |
+| **PDF outline translation** | Scanning document structure in your language | No | Yes | Uses the service configured for Selection translation; automatic on new imports by default |
+| **Reading mode** | Continuous reflowable reading without extra engines | No | Yes | Relies on Zotero's built-in structure extraction; shares Bilingual PDF translation settings |
+| **Parallel PDF translation** | Layout-preserved side-by-side reading & bilingual PDF export | **Yes** | Yes | Concise/Full scope, partial resume, local Chinese reflow, non-destructive export |
+
+> Standalone full-text Markdown extraction has been retired; previously saved Markdown and legacy sidebar full translations remain readable and copyable in history. For new papers, use **Parallel translation** or **Reading mode**.
+
+### Interface preview
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-feature-overview-dark.en.svg">
-    <img src="docs/images/readme-feature-overview.en.svg" alt="Jadense in Zotero feature overview: 4 translation modes, grounded Q&amp;A, smart organization, and 13-database Frontier Radar" width="100%">
-  </picture>
-</p>
-
-Your conversations, reading notes, highlights, and translation history are saved locally on your computer inside your Zotero data folder by default:
-
-- **Translate sentences or whole PDFs—even without an API key**: Highlight text for [instant popup translation](docs/usage-guide.md#selection-translation) with math rendering and terminology notes, open [side-by-side PDF translation](docs/usage-guide.md#pdf-translation-060) to keep two-column layouts and export bilingual PDFs, or read comfortably in [Reading mode](docs/usage-guide.md#simple-reading-069) and [sidebar full-text translation](docs/usage-guide.md#full-translation) with pause-and-resume support. Alongside AI models, **Bing, Google, Microsoft Edge, Google GTX, MyMemory, and local LibreTranslate** are [built right in with no key needed](docs/usage-guide.md#update-0618).
-- **Ask questions, inspect figures, and verify every quote against the PDF**: [Chat directly with the paper](docs/usage-guide.md#paper-chat) (and attach other Zotero items or local Word/PDF files); turn on [Evidence tracing](docs/usage-guide.md#update-0619) to preview cited sentences on hover and jump straight to highlighted passages in the PDF; or press `Ctrl+Alt+S` (`⌘+Alt+S` on macOS) to [frame complex plots and equations](docs/usage-guide.md#figures) so the AI can explain them in full paper context.
-- **Organize notes, scanned PDFs, bibliographies, and messy folders**: Click [Analyze](docs/usage-guide.md#paper-analysis) to generate structured reading notes and **native Zotero PDF highlights**; read scanned image-only PDFs with one-click [on-device local OCR](docs/local-ocr.md) or third-party cloud OCR (normal digital PDFs need zero Python setup); [verify and import cited references](docs/usage-guide.md#references) via Crossref without duplicates; and preview [AI folder recommendations](docs/usage-guide.md#unreleased-050) with one-click undo.
-- **Track new papers across 13 public academic databases**: Open [Discover frontiers](docs/usage-guide.md#literature-radar), enter your research keywords, and scan **arXiv, PubMed, Crossref, OpenAlex, Europe PMC, HAL, DataCite, INSPIRE, NASA NTRS, PLOS, DOAJ, bioRxiv, and medRxiv** manually or on a daily schedule—complete with 0–10 relevance scores, concise AI takeaways, one-click Zotero/PDF saving, and a **zero-setup 36-paper offline demo** (`Discover frontiers → More → Run offline demo`).
-
-### Real interface tour
-
-<p align="center">
-  <img src="docs/images/readme-showcase-collage.en.png" alt="Jadense in Zotero real interface collage: selection translation, Frontier Radar, figure capture, and dark-mode smart classification" width="100%">
+  <img src="docs/images/readme-showcase-collage.en.png" alt="Jadense in Zotero interface collage: selection translation, Frontier Radar, figure capture, and dark-mode classification" width="100%">
 </p>
 
 ---
 
-### Data privacy & connection modes: no lock-in, your keys stay yours
+<a id="prerequisites"></a>
+<a id="requirements"></a>
 
-| How you use the plugin | What you need | Where data goes & how costs work |
+## Prerequisites (read before installing)
+
+You do not need to install every component upfront. Confirm your base environment, then check only the rows for the features you plan to use.
+
+### 1. Base environment
+
+- **Zotero Desktop**: Requires **[Zotero 8.0 through 10.0.\*](https://www.zotero.org/download/)** on desktop (Zotero 7, web library, and mobile apps are not supported). Automatic figure bounding boxes require **Zotero 10.0.1+**; earlier versions still support manual region capture.
+- **Zotero Connector**: **Not required**. The browser extension is independent of this desktop plugin.
+- **Python / CUDA**: **Not required manually**. Everyday reading on text-selectable PDFs does not use Python. When local OCR or parallel PDF translation is needed, the plugin manages an isolated runtime or imports an official offline bundle.
+- **Disk space**: The `.xpi` itself is a few megabytes. The Windows x64 complete offline suite (including both local engines) needs roughly **6 GiB** of free space (~3 GiB for the PDF layout engine alone).
+
+<a id="feature-prerequisites"></a>
+
+### 2. Feature prerequisite matrix
+
+| Feature you want | What you need | Account / cost |
 | --- | --- | --- |
-| **No-key features** | Nothing—no account or API key | Run the Frontier Radar offline demo for free, or use any of the 6 built-in keyless machine translation services (which send only the text being translated to the service you picked). Once local OCR is installed, scanned pages are recognized entirely on your computer. |
-| **Bring your own API key (BYOK, recommended)** | An API endpoint URL and API key from OpenAI, Anthropic, DeepSeek, OpenRouter, SiliconFlow, or any compatible provider | When you ask a question, translate, or analyze a figure, the plugin sends the needed text or image **directly to your configured provider**, billed under that provider's own rates with no middleman. Folder classification and radar screening also work directly with your own TypeSafe key. |
-| **Optional cloud connection** | Off by default—skip if using BYOK or keyless translation | Settings retain an optional maintainer-hosted cloud connection for users who explicitly authorize it ([details](docs/usage-guide.md#connect)); leaving it disconnected has zero impact on local and BYOK features. |
+| **Discover frontiers (offline demo)** | Install `.xpi` only | Free; no key or network needed |
+| **Keyless translation** (Selection / Outline / Reading mode) | Install `.xpi`, then switch **Translation method** from the default `AI generation` to **`Translation service`** under **Settings → Feature settings** | Free; no API key required (local LibreTranslate requires a keyless instance at `127.0.0.1:5000`) |
+| **AI paper chat / analysis / AI translation / figure Q&A** | Configure **BYOK** (Base URL, API key, and Model ID from any OpenAI- or Anthropic-compatible provider), or optionally authorize a Jadense account | Plugin is free; API usage is billed by your chosen provider (figure Q&A requires a vision-capable model) |
+| **Layout-preserved parallel PDF translation** | One of the translation services above **plus** the **PDF layout engine** | Local engine is free; AI translation costs depend on your model |
+| **Scanned-PDF OCR** | Install the **Local OCR engine**, or configure a third-party cloud OCR endpoint (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible) | Local OCR runs offline for free; cloud OCR is billed by its provider |
+| **AI paper classification** | Save a **TypeSafe API key** under **Settings → Feature settings → Library organization** (for Jev classification), or enable Jadense mode | Billed under your TypeSafe key or Jadense account |
+| **Discover frontiers (live scans)** | 1. **TypeSafe API key** (or Jadense mode) for Jev relevance screening;<br>2. If using **Chinese keywords** or optional **AI reviews**, select a text model under **Settings → Feature settings → Discover frontiers** | Academic database queries are free and anonymous; Jev screening and optional AI reviews follow provider billing |
 
-**About the open-source release (v0.6.22)**: The complete plugin client—including Frontier Radar, paper analysis, all translation modes, sync, and local engine adapters—is published as open source under Apache-2.0 for project-authored client code. To build from source with Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build`, then install `release/zotero/v0.7.0/jadense-in-zotero-v0.7.0.xpi` from Zotero's Plugins Manager. The Windows x64 offline bundle also includes a step-by-step illustrated [PDF offline installation guide](<docs/jadense-in-zotero 离线安装详细流程.pdf>) (in Chinese).
+<a id="data-and-credentials"></a>
+
+### 3. Connection modes and data flow
+
+Settings, chat history, screenshots, translations, analysis notes, API keys, and tokens are stored locally in your Zotero profile directory. **Never share your raw Zotero profile folder publicly.**
+
+| Action / mode | Where data goes | Notes |
+| --- | --- | --- |
+| **Local storage & local engines** | Stays on your computer | Local SQLite chat database, notes, local OCR recognition, and PDF typesetting run on-device. |
+| **Keyless machine translation** | Selected service (Bing / Google / Edge / GTX / MyMemory) or local `127.0.0.1:5000` | Sends only the text being translated. |
+| **BYOK (recommended)** | **Directly to your configured AI provider** | Sends only the text passages, linked content, or image needed for that request with no middleman server. |
+| **Classification / Frontier Radar** | Anonymous HTTPS search queries to the 13 public scholarly sources; Jev screening to TypeSafe (or Jadense when enabled) | Classification sends titles, abstracts, tags, and candidate folder names only—never PDF files. |
+| **Reference verification** | Local Zotero lookup and public Crossref API | Unresolved citations are sent to your analysis AI model only if you explicitly enable AI reference assistance. |
+| **Third-party cloud OCR** | Selected cloud OCR provider | Sends page images or PDFs only after you pick a cloud OCR engine and confirm the upload notice. |
+| **Optional Jadense account (off by default)** | Jadense server | Disabled by default; leaving it disconnected does not affect local or BYOK features. Enables browser-authorized Jadense models, Jadense mode, and optional one-way sync. |
+
+> Note: Local storage does not make online AI models run offline. See [SECURITY.md (Chinese)](SECURITY.md) for credential safety and vulnerability reporting.
+
+---
+
+<a id="installation"></a>
+
+## Installation
+
+For illustrated installation steps and troubleshooting, see [docs/installation.md (Chinese)](docs/installation.md) and [docs/zotero-guide.md (Chinese)](docs/zotero-guide.md).
+
+<a id="download-channels"></a>
+
+### 1. Choose a package
+
+| Channel | Best for | Details |
+| --- | --- | --- |
+| **Standard plugin `.xpi`** | All platforms (Windows / macOS / Linux) starting with translation & AI Q&A | Download [v0.7.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi); add OCR or PDF layout engine later if needed |
+| **Windows x64 complete offline `.zip`** | Windows 64-bit (Intel/AMD) users needing parallel PDF / local OCR, or on restricted networks | Download [v0.7.0 offline `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip): bundles matching `.xpi`, PDF engine ZIP, local OCR ZIP, and an illustrated [PDF guide (Chinese)](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **Built-in update check & mirrors** | Existing users or regions where GitHub is slow | Open **Help → Check for updates** inside the workbench for GitHub, Baidu Netdisk, and Quark Drive links; checksums live on [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) |
+| **Build from source** | Developers or independent build verification | With Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build` (outputs to `release/zotero/v0.7.0/`); see [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+
+> **Packaging note**: Zotero plugins always end in **`.xpi`**. Do not try to install GitHub's `Source code (zip)` or the outer offline `.zip` directly in Zotero. When using the offline suite, **extract only the outer `.zip`** and leave the two inner engine `.zip` files compressed for import inside Settings.
+
+<a id="install"></a>
+
+### 2. Install the `.xpi` and open the workbench
+
+1. In Zotero Desktop, open **Tools → Plugins**.
+2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v0.7.0.xpi`, and restart Zotero if prompted.
+3. Open **Tools → Jadense → Open Jadense Workspace** or click the plugin icon in the PDF reader toolbar. First launch opens an interactive four-step guide (reopen anytime via **Help → Getting started**).
+
+<a id="local-engines"></a>
+<a id="ocr-installation"></a>
+<a id="pdf-engine-installation"></a>
+
+### 3. Optional local engines (PDF layout engine & local OCR)
+
+The **PDF layout engine** and **Local OCR engine** are independent and managed under **Settings → External dependencies**—no manual Python setup or administrator privileges required:
+
+| Engine | Used for | Automatic online setup | Offline ZIP import (Windows x64 / restricted networks) | Detailed guide |
+| --- | --- | --- | --- | --- |
+| **Layout parsing engine** (BabelDOC 0.6.4) | **Parallel / bilingual PDF translation** only | **Settings → External dependencies → Layout parsing engine → Prepare PDF translation engine** | Extract the matching offline suite, click **Import offline package**, select `jadense-pdf-engine-*.zip`, and wait for **Ready** | [PDF engine guide](docs/pdf-engine.en.md) |
+| **Local OCR engine** (Docling + RapidOCR) | **Scanned PDFs & selection formula OCR** (or use cloud OCR with zero local install) | **Settings → External dependencies → OCR configuration**, optionally pick a model mirror (Hugging Face / ModelScope / HF-Mirror), and click **Enable local OCR** (use **Continue setup** to resume) | Under **OCR configuration → Local OCR**, click **Import offline package**, select `jadense-ocr-engine-*.zip`, and wait for **Ready** | [Local OCR guide (中文)](docs/local-ocr.md) |
+
+**Restricted networks and managed computers:**
+- **Browser works but automatic setup fails**: Browser-only proxy extensions do not route background PowerShell downloads. On Windows x64, use the offline ZIP import above; for manual proxy setup, see [network and proxy instructions](docs/pdf-engine.en.md#network-environment) and restart Zotero after changing environment variables.
+- **`install.ps1:41 Invoke-WebRequest` connection error**: Indicates the installer could not fetch `uv` over the network, not a bad translation model setting. Import the offline bundle instead.
+- **Managed work/university computers**: Installers run inside your user folder without administrator privileges. If Group Policy, AppLocker, or Controlled folder access blocks PowerShell or profile writes, check Windows Security protection history or ask IT to allow your Zotero profile directory ([troubleshooting](docs/usage-guide.md#windows-x64-zip-offline-installation)). Offline suites currently target **Windows x64** only; macOS, Linux, and Windows ARM64 use the online or manual setup guides.
+
+---
+
+<a id="quick-start"></a>
+<a id="usage"></a>
+
+## Usage playbook
+
+Pick Path A or Path B to verify your setup, then jump straight to the workflow you need. Both English and Simplified Chinese UIs are built in; full screenshots are in [docs/usage-guide.md (Chinese)](docs/usage-guide.md).
+
+<a id="keyless-start"></a>
+
+### Path A: Keyless quick start (no API key or account)
+
+1. **Enable a keyless translator**: Open **Settings → Feature settings → Selection translation**, change **Translation method** from the default `AI generation` to **`Translation service`**, and pick `Bing`, `Google`, `Microsoft Edge`, `Google GTX`, `MyMemory`, or local `LibreTranslate`. (Repeat under **Bilingual PDF translation** if you also want keyless translation for Reading mode or parallel PDFs.)
+2. **Run your first translation**: Open any PDF with selectable text, highlight a sentence, and click **AI translation** (or press `Ctrl+Alt+T` / `⌘+Alt+T`). Open Zotero's native PDF outline pane to try outline translation.
+3. **Preview Frontier Radar offline**: In the workbench sidebar, open **Discover frontiers → More → Run offline demo** to replay screening and reviews across 36 real arXiv records with no credentials or network calls.
+
+<a id="ai-connection"></a>
+<a id="use-byok"></a>
+
+### Path B: Configure your own AI model (BYOK, recommended)
+
+For AI Q&A, paper analysis, figure explanation, or LLM translation, obtain API credentials from any compatible provider (OpenAI, Anthropic, DeepSeek, OpenRouter, SiliconFlow, Alibaba Bailian, Zhipu, etc.) and follow three steps:
+
+1. **Save a provider**: Open **Settings → BYOK**, add a provider, and fill in:
+   - **Protocol**: `OpenAI Chat Completion` (most common), `OpenAI Responses`, or `Anthropic Messages`.
+   - **API base url**: The provider's API root URL including version prefix (such as `/v1`). **Do not** paste a web chat URL or append `chat/completions`, `responses`, or `messages`—the plugin appends the endpoint automatically and previews the final Request URL.
+   - **API key**: Your API key (not a web login password). Click **Save provider**.
+2. **Add and test a model**: Click **Add model**, enter the provider's **exact model ID** (plus optional context window, max output tokens, and thinking levels), save, and run the connection test (sends one live request).
+3. **Assign models to features**: Open **Settings → Feature settings → General settings**:
+   - Select your **AI Chat** model (**figure interpretation always uses the Chat model**, so pick a vision-capable model if you inspect charts/equations) and your independent **Translation model** (shared by selection, Reading mode, parallel PDF, and outline AI translation).
+   - **Analysis follows the Chat model** is checked by default; uncheck it to pick a separate model under **Feature settings → Literature analysis**.
+
+![BYOK provider form: protocol, API base URL, and key](docs/images/guide-byok-provider.png)
+
+*Chinese UI screenshot showing field positions with placeholder values—replace with your real provider URL and key. See [adding models and assigning features (Chinese)](docs/usage-guide.md#byok-model).*
+
+<a id="connect-jadense"></a>
+
+> **Optional Jadense account**: If you want built-in Jadense models, Jadense mode (Jev classification/radar screening and cloud OCR), or one-way Zotero-to-Jadense upload, open **Settings → Connect Jadense** and click **Connect Jadense account** to authorize in your browser (v0.7.0 consolidates Jadense mode and daily check-in on this tab). Leave it disconnected if using BYOK or keyless translation ([details](docs/usage-guide.md#connect)).
+
+<a id="usage-playbook"></a>
+
+### Workflow walkthroughs
+
+#### 1. Selection translation & PDF outline translation
+- **Selection translation**: Highlight text and click **AI translation** or press `Ctrl+Alt+T` (`⌘+Alt+T` on macOS). Switch among 32 languages in the popup header (remembered per paper); adjust translation font size (80%–200%), blur, and opacity via **Appearance**; enable auto-translate on select or local formula OCR under **Settings → Feature settings → Selection translation**.
+- **PDF outline translation**: Open Zotero's native PDF outline pane to translate headings, edit translations inline, or toggle back to originals. New PDFs auto-translate by default; switch to manual under **Settings → Feature settings → General settings → Outline translation**. Uses your Selection translation service.
+
+#### 2. Reading mode & layout-preserved parallel PDF translation
+- **Reading mode (no engine required)**: Click **Reading mode** in the PDF toolbar (or inside **•••** in narrow windows). Native PDF stays annotatable on the left while reflowable HTML opens on the right (80%–200% text scaling, single-pane or separate-window view). Click **Translate** to translate only the right pane, with partial resume support.
+- **Parallel PDF translation (requires layout engine)**: Click **Parallel translation** to preserve two-column layout, figures, and formulas. Switch between side-by-side, full-width, and multi-monitor views with synchronized scrolling and 25%–500% zoom, then export a **translated PDF** or **bilingual PDF** without altering your original attachment.
+  - **Cost control & recovery**: **Concise** mode (default) translates body text, captions, and footnotes while skipping headers and references; switch to **Full** to translate everything. Completed pages stay readable and exportable after interruptions; click **Translate remaining passages** to finish only missing segments.
+  - **Chinese reflow**: For completed Chinese PDFs, choose **More → Save → Reflow translation** to rebuild layouts locally from cached passages without extra API calls.
+
+#### 3. AI paper chat, evidence tracing, figure capture & chat management
+- **Paper chat & multi-file context**: Click **Ask** in the reader toolbar or highlight text and choose **Quote selection**. Attach additional Zotero items or local PDF / DOCX / Markdown files (up to 20 MB / 60,000 extracted characters per upload). Oversized linked PDFs default to context-fit passage selection; switch to batched summarization under **Settings → Feature settings → General settings → Linked PDF long text**.
+- **Evidence tracing**: Enable **Evidence tracing** below the composer (off by default) before asking. Replies show inline citation numbers—hover to preview the cited sentence, click to jump to and highlight the passage in the PDF.
+- **Figure & equation capture**: Click an auto-detected figure (Zotero 10.0.1+) or press `Ctrl+Alt+S` (`⌘+Alt+S` on macOS) to frame any plot or equation, then start a new chat or append to the active one—or paste/drop PNG/JPEG images (one new image per message).
+- **Quick commands & conversation history**: Click **Quick commands** in the composer to insert built-in or saved prompts, and manage order/copy/bulk delete under **Settings → Feature settings → Quick commands**. Open **Manage** next to the workbench chat list (or **Manage conversations** in the reader) to search titles and message bodies, jump directly to matched messages, pin, archive, bulk archive, or restore chats.
+
+#### 4. Paper analysis, native annotations & reference import
+- **Paper analysis**: Click **Analyze** in the reader toolbar, then review the summary, notes, and source-linked native Zotero highlights under **Literature analysis** (manual annotations are untouched). Under **Settings → Feature settings → Literature analysis**, choose **Full-text chunking** (default) or **Sampling truncation**, and adjust the suggested annotation count (default 30; leave blank to let the model decide). Unfinished runs offer **Continue analysis** or **Reanalyze**.
+- **Reference verification & import**: Open **Literature analysis → Paper details → References** to inspect Zotero/Crossref verification. Review entries marked **First result selected** carefully before importing, edit raw citations and click **Re-verify** when needed, then import deduplicated metadata by DOI (does not bulk-download PDFs).
+
+#### 5. AI classification & Discover frontiers
+- **AI paper classification**: Save your TypeSafe API key under **Settings → Feature settings → Library organization** (or enable Jadense mode). Right-click selected Zotero items → **Paper classification…**, pick candidate collections, review the preview, and apply (with one-click undo).
+- **Discover frontiers**: Open **Discover frontiers → Edit interests**, add keywords or phrases, choose **Any-keyword** or **All-keyword** matching and select from the 13 public databases, then run manually or enable daily scheduled tracking (requires Zotero to stay running). Expand abstracts or optional AI reviews on result cards and save items—optionally with public PDFs—into Zotero.
+
+> **Compact toolbar note**: In narrow reader panes, **Parallel translation** stays on the toolbar while **Reading mode, Ask, Analyze, and Quote** collapse into the **•••** menu. Collapsing Zotero's native right pane hides the plugin sidebar; click any reading action to reopen it.
+
+<a id="display-language-and-theme"></a>
+
+### Display language, theme, text size, and shortcuts
+
+Open **Settings → General** (synced with Zotero's native plugin preferences):
+- **Display language**: Follow Zotero (default), Simplified Chinese, or English. **Restart Zotero once** for language changes to apply; translation languages and history are unaffected.
+- **Theme**: Follow Zotero, Light, or Dark—applies immediately across open panels (also via the quick sidebar toggle) without interrupting active tasks.
+- **Font scale**: Global UI slider from **80% to 200%** applies immediately; selection popups and Reading mode maintain independent 80%–200% text controls.
+- **Shortcuts**: Customize selection translation (`Ctrl+Alt+T` / `⌘+Alt+T`) and figure capture (`Ctrl+Alt+S` / `⌘+Alt+S`) under **Settings → Keyboard shortcuts**.
+
+---
+
+<a id="recent-releases"></a>
 
 <!-- release-summary:start -->
 ## Recent releases
@@ -70,241 +304,49 @@ Your conversations, reading notes, highlights, and translation history are saved
 [Full version history](CHANGELOG.md)
 <!-- release-summary:end -->
 
-See the [v0.7.0 release page](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) for verification details and compatibility notes. Official downloads ship the complete feature set, and the all-in-one offline ZIP bundle currently targets Windows x64.
-
 ---
 
-<a id="requirements"></a>
+<a id="faq"></a>
 
-## Start here: requirements, installation methods, and feature links
+## Upgrading, compatibility, and FAQ
 
-### What do you need before installing?
-
-- **Zotero desktop app**: Install [Zotero Desktop 8.0 through 10.0.\*](https://www.zotero.org/download/) on your computer. Automatic figure detection on PDF pages requires Zotero 10.0.1 or newer.
-- **Translation or AI service**: Keyless machine translation works right away. To use AI Q&A, paper analysis, or LLM translation, simply [enter your own API key (BYOK)](docs/usage-guide.md#byok-provider) from your preferred AI provider—no extra account registration required.
-- **Do I need Python or extra components?**: **For everyday reading on normal digital PDFs, no!** Chat, selection translation, Reading Mode, sidebar translation, and reference extraction read the PDF's existing text directly without Python. You only need extra local components (which the plugin can download automatically—no manual Python setup required) for two specific tasks:
-  1. Reading **scanned image-only PDFs** → enable optional **Local OCR** (or use a third-party cloud OCR service with zero local installation).
-  2. Generating **layout-preserved bilingual PDFs** → prepare the optional **PDF layout engine**.
-- **Do I need Zotero Connector?**: No. The Zotero Connector browser extension only saves web pages into Zotero; whether you have it installed does not affect reading local PDFs with this plugin.
-
-### Where to download and install
-
-| Installation method | How to install | Notes |
-| --- | --- | --- |
-| [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) | Download the latest `.xpi` file, then open Zotero **Tools → Plugins → gear icon → Install Plugin From File…** | Latest release: [v0.7.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0), complete with offline bundles and SHA-256 checksums |
-| Built-in update check & mirrors | Open **Help → Check for updates** inside the workbench (offers GitHub plus Baidu/Quark mirrors), or Zotero **Tools → Plugins → gear icon → Check for Updates** | If an automatic check does not list the newest GitHub release yet, download and install the `.xpi` manually |
-| Build from source | Follow the [contributor guide (Chinese)](CONTRIBUTING.md#开发与本机验证) to build and install the `.xpi` locally | Includes Frontier Radar and the offline demo |
-
-> **Important tip**: Zotero plugins always end in **`.xpi`**. On GitHub, download `jadense-in-zotero-v0.7.0.xpi` (or unpack the `-windows-x64-offline.zip` bundle on Windows)—**do not try to install GitHub's `Source code (zip)` archive as a plugin**. If you are upgrading from a very early version, check the [upgrade instructions](#upgrade) below first.
-
-<a id="ocr-installation"></a>
-
-## Installing OCR for scanned PDFs (optional)
-
-**You can skip this if your PDFs already have selectable text.** You only need OCR when reading scanned books, photocopied articles, or PDFs whose text copies out as gibberish.
-
-- **One-click local setup**: Open **Settings → External dependencies** in the plugin and click **Enable local OCR**, then wait until the status shows **Ready** (if a download is interrupted, click **Continue setup** to resume). The first setup downloads an isolated Python runtime and recognition models automatically—you do not need to install Python or CUDA yourself, just allow a few gigabytes of free disk space.
-- **Prefer zero local downloads?**: Open **Settings → OCR settings** and connect a third-party cloud OCR service (such as SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or an OpenAI-compatible OCR endpoint) with your own API key.
-
-For manual setup steps on [Windows](docs/local-ocr.md#windows), [Linux](docs/local-ocr.md#linux), and [macOS](docs/local-ocr.md#macos), [model checks](docs/local-ocr.md#models), and [repair options](docs/local-ocr.md#repair), see the **[detailed local OCR guide (Chinese)](docs/local-ocr.md)**.
-
-<a id="pdf-engine-installation"></a>
-
-## Installing the PDF layout engine (optional)
-
-This component is **only needed for Parallel / In-place PDF Translation** (which preserves two-column page layouts and exports bilingual PDFs). It is completely separate from OCR, and skipping it will not affect selection translation, Reading Mode, sidebar translation, or paper Q&A.
-
-1. **Automatic setup**: Go to **Settings → External dependencies → Layout parsing engine → Prepare PDF translation engine**. On Windows x64, the plugin downloads a prebuilt engine bundle; on other systems, it sets up an isolated Python environment, dependencies, models, and fonts automatically.
-2. **Offline ZIP import (recommended on slow or restricted networks)**: On Windows x64, download the matching engine ZIP (or the complete offline suite) from [v0.7.0 Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) and click **Import offline package**—no preinstalled Python or administrator rights needed.
-3. **Script fallback**: Advanced users can run the [bundled installer scripts](content/pdf-translation/) manually and click **Check installed engine** (note that this path still downloads packages from the internet).
-
-See the [full PDF engine setup and troubleshooting guide](docs/pdf-engine.en.md) for platform details.
-
-### Tips for restricted networks, proxies, and managed work computers
-
-- **On Windows x64, the complete offline ZIP is the easiest route**: If direct downloads from GitHub are slow or blocked, grab the [complete v0.7.0 offline ZIP](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip), install the `.xpi` inside, and import the two included engine ZIPs under **External dependencies** ([step-by-step guide](docs/usage-guide.md#windows-x64-zip-offline-installation); the standalone PDF engine ZIP is about 433 MiB, and the full suite needs roughly 6 GiB of free space). Always match the engine ZIP version with your installed `.xpi`.
-- **Why does automatic setup fail even when my browser and AI chat work fine?**: Automatic setup downloads large files from GitHub Release redirect servers in a background PowerShell process. Browser-only proxy extensions do not route PowerShell traffic. If you use an HTTP proxy, configure system/process proxy settings (for manual PowerShell commands, see [proxy setup instructions](docs/pdf-engine.en.md#network-environment), and fully quit and restart Zotero after changing environment variables).
-- **Seeing `install.ps1:41 Invoke-WebRequest` cannot connect?**: That simply means the installer could not reach the server to download the `uv` setup tool—your translation model settings are not the issue. Import the offline package above or check your PowerShell proxy.
-- **Work or university-managed computers**: The installer runs inside your user folder with `-ExecutionPolicy Bypass` and does not need administrator privileges. If corporate Group Policy, AppLocker/WDAC, or antivirus software blocks PowerShell or writes to your Zotero profile, ask your IT administrator to allow per-user access for that folder rather than disabling security checks or running Zotero as administrator. Offline bundles for macOS, Linux, and Windows ARM64 are not yet available.
-
----
-
-## Contents
-
-- [What can it help you do?](#features)
-- [Start here: requirements and installation](#requirements)
-- [Installing OCR for scanned PDFs](#ocr-installation)
-- [Installing the PDF layout engine](#pdf-engine-installation)
-- [Quick start: up and running in three steps](#quick-start)
-  - [1. Install and open the workbench](#install)
-  - [2. Configure your own API key (BYOK)](#ai-connection)
-  - [3. Read your first paper](#first-reading)
-  - [4. Language, dark mode, and text size](#display-language-and-theme)
-- [Reading and analysis features in detail](#read-and-analyze-papers)
-- [Zotero beginner's guide (中文)](docs/zotero-guide.md) · [Illustrated usage guide (中文)](docs/usage-guide.md)
-- [Frequently asked questions](#faq) · [Upgrading](#upgrade) · [Changelog](CHANGELOG.md)
-- [Support the project](#support) · [WeChat / Alipay support page](support/README.md)
-- [Feedback and contributing](#contribute-and-share-feedback) · [Artifact verification (中文)](CONTRIBUTING.md#核对发行制品)
-- [License](#license)
-
----
-
-<a id="quick-start"></a>
-
-## How to use this plugin
-
-You do not need to configure everything on day one. Follow **Install the `.xpi` → Enter your own API key (or use keyless translation) → Open a PDF** and you will be reading in minutes. Both English and Simplified Chinese interfaces are built in—switch anytime under **Settings → General (设置 → 常规)**. For detailed screenshots of every screen, see the [illustrated usage guide (Chinese)](docs/usage-guide.md).
-
-<a id="install"></a>
-
-### 1. Install and open the workbench
-
-1. Download the [v0.7.0 XPI plugin file](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi) (if you have an older version installed, check the [upgrade notes](#upgrade) first).
-2. In Zotero, open **Tools → Plugins**, click the gear icon in the top-right corner, choose **Install Plugin From File…**, and select the downloaded `.xpi` file.
-3. Open **Tools → Jadense** or click the plugin icon in the PDF reader toolbar to open the workbench. You can also open **Help → Getting started** for a guided four-step walkthrough.
-
-<a id="ai-connection"></a>
-<a id="use-byok"></a>
-
-### 2. Configure your own API key (BYOK)
-
-To enable AI Q&A, paper analysis, figure interpretation, and LLM translation, simply connect an API key from any compatible provider (such as OpenAI, Anthropic, DeepSeek, OpenRouter, SiliconFlow, Alibaba Bailian, or Zhipu)—**no extra platform account is required**:
-
-> **New to API keys? No coding needed!**  
-> Think of an **API** as a direct phone line between Zotero and an AI service, and an **API key** as your personal pay-as-you-go pass on that service. Copy three things from your AI provider's dashboard—the **Base URL** (service address), **API Key**, and **Model ID** (model name)—and paste them into the plugin settings. Note that an API key is separate from a monthly consumer chat subscription (like ChatGPT Plus), and you should never share screenshots containing your key in public chats.
-
-1. Click the gear icon in the workbench to open **Settings → BYOK (设置 → BYOK)**. Add a provider, pick its protocol (`OpenAI Chat Completions`, `OpenAI Responses`, or `Anthropic Messages`), and paste your Base URL and API key.
-2. Add a model under that provider, enter its exact model ID and output token limit, and click the connection test button to verify everything works.
-3. Go to **Settings → Feature settings (设置 → 功能配置)** and select your model for AI Chat. By default, **Automatically follow the current Chat model** is turned on so translation, analysis, and figure chat use the same model automatically—turn it off whenever you want to assign a fast, inexpensive model to translation and a stronger reasoning model to Q&A (figure chat requires a model that supports image input).
-
-![BYOK provider settings: protocol, API base URL and key](docs/images/guide-byok-provider.png)
-
-*The screenshot above shows the Chinese UI preview using placeholder values—be sure to enter your own provider's real URL and key. [More details on adding and assigning models (Chinese)](docs/usage-guide.md#byok-model)*
-
-If a network hiccup leaves a reply in an uncertain state, use **Recover result** to retrieve completed output; simply opening saved conversations or translation history never resends requests or incurs extra charges.
-
-<a id="connect-jadense"></a>
-
-*Note: If you notice an optional cloud-account tab in Settings or a disabled switch in the top bar, that is an optional maintainer-hosted integration that stays off by default and is not needed for any reading feature ([details](docs/usage-guide.md#connect)).*
-
-<a id="first-reading"></a>
-
-### 3. Your first reading session
-
-Open any PDF with selectable text, highlight a tough paragraph, and press `Ctrl+Alt+T` (`⌘+Alt+T` on macOS) to read its translation in a floating card. Next, click **Ask (提问)** in the PDF toolbar and try asking:
-
-> Please explain the core research problem this paper addresses in plain language, and point out which methods and experimental results I should examine most carefully.
-
-When you decide the paper deserves a close read, click **Analyze (解析)** to generate an overview, detailed notes, and source-linked highlights right on the PDF. For step-by-step screenshots of full translation, reference verification, and figure capture, see the [reading guide (Chinese)](docs/usage-guide.md#reading).
-
-<a id="display-language-and-theme"></a>
-
-### 4. Display language, theme, and text size
-
-Open **Settings → General (设置 → 常规)** (or Zotero's native plugin preferences) to tailor the look and feel:
-
-- **Display language**: Follow Zotero (default—uses Simplified Chinese on Chinese Zotero installs and English everywhere else), Simplified Chinese, or English. **Restart Zotero once after changing the display language**; this only changes menus and buttons, never your translation target language or saved history.
-- **Light & dark themes**: Follow Zotero (default), Light, or Dark. Changes apply immediately across open panels (and via the quick theme toggle in the sidebar) without interrupting active generations or unsent drafts.
-- **Font size & panel style**: Scale the plugin UI from 12px to 24px. Drag or resize the selection-translation popup freely, and use its bottom-left **Appearance** menu to adjust translation text size (80%–200%), frosted-glass blur, and background opacity independently.
-
----
-
-## Read and analyze papers
-
-### [Keep key takeaways anchored to the original text](docs/usage-guide.md#paper-analysis)
-
-Click **Analyze (解析)** in the PDF toolbar to generate a clear paper summary, structured notes, and **native Zotero annotations** linked directly to the supporting passages in the PDF. You can click any highlight to check the surrounding context, edit or filter it, and export it alongside the PDF—without ever overwriting your own manual annotations. Insights that summarize broader sections remain safely stored in the analysis notes, and you can switch between saved analysis versions or resume interrupted runs anytime.
-
-### [Ask deeper questions and verify every cited sentence](docs/usage-guide.md#paper-chat)
-
-Click **Ask (提问)** to discuss the current paper, or attach additional Zotero items, text selections, and local files to ask questions like *"Why did the authors choose this baseline?"* or *"What assumptions does this conclusion rely on?"*. With **Evidence tracing** enabled in the composer, claims in the reply include inline citation numbers—hover to preview the original sentence from the paper, or click to jump straight to the highlighted passage on the PDF page.
-
-### [Translate difficult sentences on the spot](docs/usage-guide.md#selection-translation)
-
-Highlight any sentence and click **AI translation (智能翻译)** in the popup bar—or press `Ctrl+Alt+T` (`⌘+Alt+T` on macOS)—to view the translation, rendered equations, and terminology notes in a floating panel. Choose from 32 languages (your choice is remembered per paper), using either an AI model or one of the 6 built-in keyless machine translation services.
-
-### [Read side-by-side bilingual PDFs in their original layout](docs/usage-guide.md#pdf-translation-060)
-
-Choose **Parallel translation (对照翻译)** from the reading actions to preserve two-column formatting, figures, and equations. Read original and translated pages side by side, switch to full-width translation, pop the translated view onto a second monitor, toggle synchronized scrolling, zoom between 25% and 500%, and save either a translated-only PDF or a bilingual PDF without touching your original attachment.
-
-By default, **Concise** mode translates body text, figure captions, and footnotes while keeping journal headers and reference lists in their original language (switch to **Full** to translate everything). Completed pages appear progressively; if a run is interrupted, you can still read and export finished pages and click **Translate remaining passages** later without paying twice for completed segments. Always double-check complex equations and dense tables against the original PDF. *(Note: this is the only feature that requires installing the optional PDF layout engine.)*
-
-### [Read comfortably in Reading mode](docs/usage-guide.md#simple-reading-069)
-
-Open **Reading mode (简阅模式)** from the PDF toolbar to keep the native, annotatable PDF on the left while viewing clean, structured HTML text (with independent 80%–200% text scaling) on the right, using Zotero's built-in structure extraction. Click **Translate** whenever you want the right-hand pane translated—leaving your original PDF untouched and preserving partial progress and local history.
-
-### [Read continuous paragraph translations in the sidebar](docs/usage-guide.md#full-translation)
-
-Select **Full translation (全文翻译)** to read the entire paper as a continuous document in the reader sidebar, complete with a table of contents, custom typography, and remembered reading position. Use **Reading mode** for uninterrupted reading, or switch to **Locate mode** so clicking any paragraph jumps straight to its source in the PDF. Closing the sidebar does not stop background progress, and interrupted translations can be resumed from history.
-
-### [Verify and collect cited papers from the reference list](docs/usage-guide.md#references)
-
-Running **Analyze** also extracts the paper's reference list. Open **Literature analysis → Paper details → References (文献解析 → 论文详情 → 参考文献)** to verify titles, authors, and DOIs via Zotero lookup and Crossref (entries without an exact match are clearly marked **First result selected** so you can inspect them carefully, or edit the raw citation text and re-verify). Select the references you want and import them into Zotero with automatic DOI deduplication (saves clean metadata and links without bulk-downloading PDFs in the background).
-
-### [Interpret plots, diagrams, and equations with paper context](docs/usage-guide.md#figures)
-
-Click an automatically detected figure (in Zotero 10.0.1+) or press `Ctrl+Alt+S` (`⌘+Alt+S` on macOS; customizable in Settings) to draw a box around any chart or formula, then start a new chat or add it to your active conversation—or paste/drag PNG and JPEG images directly into chat. Starting a figure chat automatically links the paper's text, smartly selecting passages relevant to your question when a long PDF exceeds the model's context window rather than burning extra tokens summarizing the entire file.
-
-> **Where did the toolbar buttons go in a narrow window?** When the PDF reader pane is narrow, **Parallel translation** stays visible as an icon while Reading mode, Ask, Analyze, and Quote tuck neatly into the **•••** menu; clicking the plugin icon opens the workbench. Collapsing Zotero's native right-hand pane also hides the plugin sidebar—click any reading action to open it again.
-
----
-
-## FAQ
-
-For step-by-step troubleshooting on API URLs, authentication errors, scanned PDFs, and licensing, see the [full FAQ (Chinese)](docs/faq.md).
-
-### Do I need an account? Is it free?
-
-**No account is required! The plugin itself is completely free and open source, with no mandatory sign-up or lock-in.**
-
-- Built-in keyless machine translation and the Frontier Radar offline demo require no account and cost nothing.
-- With **BYOK (Bring Your Own Key)**, the plugin connects directly to whichever AI provider you configure (such as OpenAI, Anthropic, DeepSeek, or OpenRouter), and usage is billed solely by that provider at its standard rates.
-
-<a id="data-and-credentials"></a>
-
-### Data and credentials
-
-Here is a plain-English summary of where your data goes during each action:
-
-| What you do in the plugin | Where your data and files go |
-| --- | --- |
-| Save settings, chat history, screenshots, translations, and analysis notes | **Stored locally on your computer** inside your Zotero profile folder. Your API keys also live there, so never share your raw Zotero profile folder publicly. |
-| Run local OCR / third-party cloud OCR | With **local OCR**, scanned pages are recognized entirely on your own computer. Only if you choose a third-party cloud OCR provider and confirm the upload prompt are page images sent to that service. |
-| Ask questions or translate via BYOK | Sent **directly from Zotero to your configured AI provider** (authenticated with your API key), carrying only the text, paper passages, or image needed for that request—with no middleman server. |
-| Extract, verify, and import references | Checked via local Zotero lookup and public Crossref metadata queries by default (unrecognized citations are only sent to your analysis AI model if you explicitly turn on batched reference AI), and imported into your library only after you review and confirm. |
-| Search new papers in Frontier Radar | Sends anonymous HTTPS search queries to the public academic databases you selected (arXiv, PubMed, Crossref, etc.) without personal account identifiers. |
-| Optional cloud features & update checks | Contacts external cloud endpoints only if you explicitly authorize an optional account or trigger manual sync; update checks only fetch the public version manifest. |
-
-Keep in mind that "saved locally" does not mean online AI models run offline: asking an online model about a PDF or following up on an image naturally sends the relevant text passages or image to that model service over the network. See [SECURITY.md (Chinese)](SECURITY.md) for credential safety and vulnerability reporting.
-
-### Which versions are supported? What are the reading limits?
-
-- **Supported Zotero versions**: Compatible with **Zotero Desktop 8.0 through 10.0.\***. Official `v0.6.22` builds were verified in isolated Windows 11 x64 (Zotero 10.0.8) environments across cold starts, offline radar replay, in-place upgrades, and offline imports of both local engines (some older guide screenshots were captured on 10.0.2 / 10.0.3 using synthetic sample papers). macOS, Linux, Zotero 8 / 9, and live third-party paid APIs are not exhaustively regression-tested on every release.
-- **Practical reading limits**: Scanned PDFs require OCR before full-text translation, analysis, or reference extraction can read them. AI summaries, translations, and highlights depend on extractable PDF text quality and model accuracy—**always verify critical numbers, equations, and scholarly claims against the original PDF before citing them in your own work**. Each chat message can attach one new image at a time.
+For detailed troubleshooting on HTTP error codes (401 / 403 / 404 / 429), scanned PDFs, and commercial licensing, see [docs/faq.md (Chinese)](docs/faq.md).
 
 <a id="upgrade"></a>
 
-### How do I upgrade from an older version?
+### Upgrading from an older version
 
-- **Standard upgrade (`jadense-in-zotero@jadense.cn`)**. Install the `v0.7.0` XPI in the same Zotero profile to keep using your BYOK keys, local engines, notes, and saved translations. The first upgrade imports conversations still available from the previous version into a local database. [Conversation migration and backup](docs/usage-guide.md#update-070)
-- **Upgrading from very early `.com` releases (such as `0.3.2`)**: Legacy builds used the old plugin ID `jadense-in-zotero@jadense.com`, which Zotero will not overwrite automatically. **Disable or remove the old plugin first, then install the latest `.xpi` from file**—never keep both enabled at the same time, and do not delete your Zotero profile folder.
+- **Standard upgrade (`jadense-in-zotero@jadense.cn`)**: Install the `v0.7.0` `.xpi` in the same Zotero profile and restart. Existing BYOK keys, local engines, notes, and translations carry over; the first upgrade imports remaining chats into the local SQLite database ([migration and backup details](docs/usage-guide.md#update-070)).
+- **Very early `.com` releases (such as `0.3.2`, ID `jadense-in-zotero@jadense.com`)**: Zotero will not overwrite a different plugin ID automatically. **Disable or remove the old plugin first, then install the new `.xpi`**—never enable both at once, and do not delete your Zotero profile folder.
 
-See the [full changelog](CHANGELOG.md) for version-by-version release notes.
+### Compatibility and practical limits
+
+- **Support & verification scope**: Compatible with **Zotero Desktop 8.0–10.0.\***. Release testing for `v0.7.0` focused on isolated Windows x64 + Zotero 10.0.8 profiles (see the [v0.7.0 release page](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0)); macOS, Linux, Zotero 8 / 9, and live paid provider APIs are not exhaustively regression-tested on every release.
+- **Practical limits**: Scanned PDFs require OCR before analysis, translation, or reference extraction can read text; scanned pages in parallel PDF translation remain in their original form. Always verify critical numbers, formulas, and claims against the source PDF before citing them. Each chat message supports one newly attached image. Viewing saved chat or translation history never resends billable requests.
+
+### Quick FAQ
+
+- **Do I need an account or payment?** No. The plugin is free and open source; the 6 keyless translators and Frontier Radar offline demo require no credentials. BYOK usage is billed directly by your chosen provider.
+- **Why does translation fail right after installation?** The default translation method is `AI generation`. For free keyless translation, switch **Translation method** to **Translation service** under **Settings → Feature settings → Selection translation / Bilingual PDF translation**. For AI translation, configure BYOK and pick a Translation model in **General settings**.
+- **Can I enter my consumer chat subscription login as an API key?** No. BYOK requires an API key, protocol, and exact model ID from the provider's developer console; web chat subscriptions (such as ChatGPT Plus) are typically billed separately from API usage.
 
 ---
 
+<a id="contribute-and-share-feedback"></a>
+
+## Feedback, development, and support
+
+- **Issues & bug reports**: Search [GitHub Issues](https://github.com/jadense-ai/jadense-in-zotero/issues) first, then include your plugin version, Zotero version, OS, and reproduction steps. You can copy redacted diagnostic entries from **Help → Error diagnostics** (double-check that no API keys or private manuscripts remain before posting).
+- **Community group**: QQ group `455214858` (also shown in the built-in onboarding guide).
+- **Independent development**: The client builds, tests, and packages standalone without any proprietary backend or `.env`. See [CONTRIBUTING.md (Chinese)](CONTRIBUTING.md#开发与本机验证) for build/verification commands and [DESIGN.md](DESIGN.md) for UI guidelines.
+
 <a id="support"></a>
 
-## How to support us
+### Support the project
 
-If Jadense in Zotero saves you time and makes reading papers more enjoyable, please consider giving the repository a **Star ⭐** or sharing it with labmates, classmates, and colleagues who use Zotero!
+If you find this plugin useful, starring the repository or sharing it with colleagues helps a lot. Optional donations are welcome via the **[WeChat / Alipay support page](support/README.md)** *(purely voluntary; does not unlock features, API credits, or paid support; notes remain anonymous unless explicitly marked for publication)*.
 
-Optional donations also help support ongoing open-source maintenance:
-
-- You can leave a **nickname and short message** in your payment note—add *"permission to publish"* if you would like to appear on a future supporters list, otherwise we keep every contribution anonymous by default.
-- ☕ **[Open the WeChat / Alipay project support page](support/README.md)** *(donations are purely voluntary and do not purchase any paid service or API credits).*
-
-## Star History
+### Star History
 
 <a href="https://www.star-history.com/#jadense-ai/jadense-in-zotero&Date">
   <picture>
@@ -313,16 +355,12 @@ Optional donations also help support ongoing open-source maintenance:
   </picture>
 </a>
 
-## Contribute and share feedback
+---
 
-Found a bug or have an idea that would make paper reading smoother? Open an issue on [GitHub Issues](https://github.com/jadense-ai/jadense-in-zotero/issues) with your plugin version, Zotero version, operating system, and steps to reproduce. You can also copy redacted diagnostic entries from **Help → Error diagnostics** in the workbench—just double-check that you remove personal API keys and unpublished manuscript text before posting.
-
-### Independent development and verification
-
-You can build, test, and package the plugin completely on its own—no external proprietary backend, database, or `.env` file is required. See the [contribution and release verification guide (Chinese)](CONTRIBUTING.md#开发与本机验证) for local setup and artifact checks, and [DESIGN.md](DESIGN.md) for UI design principles.
+<a id="license"></a>
 
 ## License
 
-Starting with `v0.6.22`, project-authored client code and documentation are released under the [Apache License 2.0](LICENSE), which permits free personal, academic, and commercial use, modification, and redistribution subject to its notice requirements. Trademarks and optional external online services are managed separately.
+Starting with `v0.6.22`, project-authored client code and documentation are released under the [Apache License 2.0](LICENSE), permitting personal, academic, and commercial use, modification, and redistribution subject to its notice requirements. Trademarks and optional external online services are managed separately.
 
-The three Python PDF layout translation adapters retain their upstream `AGPL-3.0-or-later` license, while bundled dependencies, models, and third-party assets follow their respective licenses. Earlier MIT grants and the historical license used in `v0.4.4`–`v0.6.21` are recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The Python layout-translation adapters under `content/pdf-translation/` retain their upstream `AGPL-3.0-or-later` license, while bundled libraries, models, and assets follow their respective licenses. Historical licensing is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

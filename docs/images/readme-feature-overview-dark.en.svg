@@ -1,77 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 568" width="1080" height="568" role="img" aria-label="Jadense in Zotero · Complete Feature Map">
-  <rect x="0.5" y="0.5" width="1079" height="567" rx="16" fill="#0B1120" stroke="#1E293B"/>
-  <circle cx="34" cy="36" r="5.5" fill="#16D78F"/>
-  <text x="48" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="700" fill="#F8FAFC">Jadense in Zotero · Complete Feature Map</text>
-  <text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13" fill="#94A3B8">Translate, verify quotes, organize notes, and track new papers right inside Zotero</text>
-  <rect x="918" y="24" width="138" height="28" rx="14" fill="#111827" stroke="#334155"/>
-  <text x="987.0" y="42.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Local-First Storage</text>
-  <rect x="736" y="24" width="174" height="28" rx="14" fill="#111827" stroke="#334155"/>
-  <text x="823.0" y="42.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">No Account Needed · BYOK</text>
-  <rect x="572" y="24" width="156" height="28" rx="14" fill="#111827" stroke="#334155"/>
-  <text x="650.0" y="42.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Apache-2.0 Open Source</text>
-  <rect x="24" y="88" width="504" height="184" rx="12" fill="#111827" stroke="#1F2937"/>
-  <rect x="42" y="104" width="36" height="36" rx="9" fill="#064E3B" stroke="#065F46"/>
-  <g transform="translate(48,110)" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8M8 3v2M5.5 5c.4 3.2 2.2 5.8 5 7.2M9.8 5c-.6 2.8-2.3 5.2-5.3 7"/><path d="M12.5 19l3.2-8 3.3 8M13.6 16.5h4.3"/></g>
-  <text x="88" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#F8FAFC">Read &amp; Translate</text>
-  <rect x="348" y="109" width="162" height="25" rx="12.5" fill="#064E3B" stroke="#065F46"/>
-  <text x="429.0" y="125.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#6EE7B7">4 Modes · 6 Free Engines</text>
-  <line x1="42" y1="152" x2="510" y2="152" stroke="#1F2937"/>
-  <circle cx="49" cy="175.5" r="3" fill="#16D78F"/>
-  <text x="60" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Selection popup: 32 languages with math rendering &amp; term notes</text>
-  <circle cx="49" cy="208.5" r="3" fill="#16D78F"/>
-  <text x="60" y="213" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Side-by-side PDF: keeps two-column layout &amp; exports bilingual PDFs</text>
-  <circle cx="49" cy="241.5" r="3" fill="#16D78F"/>
-  <text x="60" y="246" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Reading mode &amp; sidebar: clean continuous text with click-to-source</text>
-  <rect x="552" y="88" width="504" height="184" rx="12" fill="#111827" stroke="#1F2937"/>
-  <rect x="570" y="104" width="36" height="36" rx="9" fill="#064E3B" stroke="#065F46"/>
-  <g transform="translate(576,110)" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v7A2.5 2.5 0 0 1 17.5 15H10l-4 3.5V15H6.5A2.5 2.5 0 0 1 4 12.5z"/><path d="M9 9.2l2.1 2.1 4.2-4.2"/></g>
-  <text x="616" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#F8FAFC">Ask &amp; Verify</text>
-  <rect x="914" y="109" width="124" height="25" rx="12.5" fill="#064E3B" stroke="#065F46"/>
-  <text x="976.0" y="125.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#6EE7B7">Quotes &amp; Figures</text>
-  <line x1="570" y1="152" x2="1038" y2="152" stroke="#1F2937"/>
-  <circle cx="577" cy="175.5" r="3" fill="#16D78F"/>
-  <text x="588" y="180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Multi-file paper chat: attach Zotero items, Word docs, or PDFs</text>
-  <circle cx="577" cy="208.5" r="3" fill="#16D78F"/>
-  <text x="588" y="213" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Evidence tracing: hover numbers to preview quotes, click to jump</text>
-  <circle cx="577" cy="241.5" r="3" fill="#16D78F"/>
-  <text x="588" y="246" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Figure &amp; formula capture: frame plots on the page to ask in context</text>
-  <rect x="24" y="290" width="504" height="184" rx="12" fill="#111827" stroke="#1F2937"/>
-  <rect x="42" y="306" width="36" height="36" rx="9" fill="#064E3B" stroke="#065F46"/>
-  <g transform="translate(48,312)" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="12" height="17" rx="2"/><path d="M7.5 7.5h5M7.5 11h5M7.5 14.5h3"/><path d="M16 7h2.5A1.5 1.5 0 0 1 20 8.5V20l-2.5-1.8L15 20V8.5A1.5 1.5 0 0 1 16.5 7z"/></g>
-  <text x="88" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#F8FAFC">Notes, OCR &amp; Refs</text>
-  <rect x="372" y="311" width="138" height="25" rx="12.5" fill="#064E3B" stroke="#065F46"/>
-  <text x="441.0" y="327.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#6EE7B7">Zero Python Needed</text>
-  <line x1="42" y1="354" x2="510" y2="354" stroke="#1F2937"/>
-  <circle cx="49" cy="377.5" r="3" fill="#16D78F"/>
-  <text x="60" y="382" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">One-click analysis: structured notes &amp; native Zotero highlights</text>
-  <circle cx="49" cy="410.5" r="3" fill="#16D78F"/>
-  <text x="60" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Scanned PDFs: one-click local offline OCR or optional cloud OCR</text>
-  <circle cx="49" cy="443.5" r="3" fill="#16D78F"/>
-  <text x="60" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Bibliography &amp; folders: Crossref DOI check &amp; AI folder sorting</text>
-  <rect x="552" y="290" width="504" height="184" rx="12" fill="#111827" stroke="#1F2937"/>
-  <rect x="570" y="306" width="36" height="36" rx="9" fill="#064E3B" stroke="#065F46"/>
-  <g transform="translate(576,312)" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.8-5.8"/><circle cx="12" cy="12" r="1.4" fill="#10B981"/></g>
-  <text x="616" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16.5" font-weight="700" fill="#F8FAFC">Frontier Radar</text>
-  <rect x="874" y="311" width="164" height="25" rx="12.5" fill="#064E3B" stroke="#065F46"/>
-  <text x="956.0" y="327.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="600" fill="#6EE7B7">13 Databases · Free Demo</text>
-  <line x1="570" y1="354" x2="1038" y2="354" stroke="#1F2937"/>
-  <circle cx="577" cy="377.5" r="3" fill="#16D78F"/>
-  <text x="588" y="382" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Scheduled scans: arXiv, PubMed, Crossref, OpenAlex &amp; 9 more</text>
-  <circle cx="577" cy="410.5" r="3" fill="#16D78F"/>
-  <text x="588" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">Relevance screening: 0–10 match scores &amp; concise AI takeaways</text>
-  <circle cx="577" cy="443.5" r="3" fill="#16D78F"/>
-  <text x="588" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.8" fill="#CBD5E1">One-click save: import chosen papers &amp; open-access PDFs to Zotero</text>
-  <rect x="24" y="492" width="1032" height="54" rx="12" fill="#111827" stroke="#1F2937"/>
-  <text x="44" y="523.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="700" fill="#10B981">Workflow</text>
-  <rect x="128.0" y="502" width="206.0" height="34" rx="8" fill="#1E293B" stroke="#334155"/>
-  <text x="231.0" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#F8FAFC">1. Open PDF</text>
-  <path d="M340.0 519H356.0M351.5 515L356.0 519L351.5 523" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="362.0" y="502" width="206.0" height="34" rx="8" fill="#1E293B" stroke="#334155"/>
-  <text x="465.0" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#F8FAFC">2. Translate Text / Page</text>
-  <path d="M574.0 519H590.0M585.5 515L590.0 519L585.5 523" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="596.0" y="502" width="206.0" height="34" rx="8" fill="#1E293B" stroke="#334155"/>
-  <text x="699.0" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#F8FAFC">3. Ask &amp; Check Quotes</text>
-  <path d="M808.0 519H824.0M819.5 515L824.0 519L819.5 523" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="830.0" y="502" width="206.0" height="34" rx="8" fill="#1E293B" stroke="#334155"/>
-  <text x="933.0" y="523.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12.5" font-weight="600" fill="#F8FAFC">4. Save Notes &amp; Track</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 284" width="1080" height="284" role="img" aria-label="Jadense in Zotero Feature Overview">
+  <style>
+    .f { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; }
+  </style>
+  <rect x="0.5" y="0.5" width="1079" height="283" rx="10" fill="#1a201c" stroke="#303a34"/>
+
+  <!-- Header -->
+  <rect x="24" y="21" width="3" height="14" rx="1.5" fill="#4fe3ab"/>
+  <text x="36" y="33" class="f" font-size="14.5" font-weight="700" fill="#e4eae6">Jadense in Zotero<tspan font-size="13" font-weight="400" fill="#9aa8a1" dx="8">·</tspan><tspan font-size="13" font-weight="400" fill="#9aa8a1" dx="8">Feature Overview</tspan></text>
+  <text x="1056" y="33" text-anchor="end" class="f" font-size="12" fill="#9aa8a1">Zotero 8–10 · Keyless / BYOK · Local-First</text>
+
+  <!-- Step 01 -->
+  <rect x="24" y="56" width="243" height="204" rx="8" fill="#202723" stroke="#303a34"/>
+  <text x="42" y="81" class="f" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#4fe3ab">01</text>
+  <text x="42" y="105" class="f" font-size="15.5" font-weight="700" fill="#e4eae6">Translate &amp; Read</text>
+  <line x1="42" y1="121" x2="249" y2="121" stroke="#2c3630"/>
+  <circle cx="45" cy="145" r="2.2" fill="#4fe3ab"/>
+  <text x="56" y="149" class="f" font-size="12.2" fill="#c7d2cb">Selection popup (32 langs)</text>
+  <circle cx="45" cy="173" r="2.2" fill="#4fe3ab"/>
+  <text x="56" y="177" class="f" font-size="12.2" fill="#c7d2cb">PDF outline translation</text>
+  <circle cx="45" cy="201" r="2.2" fill="#4fe3ab"/>
+  <text x="56" y="205" class="f" font-size="12.2" fill="#c7d2cb">Reading mode (no engine)</text>
+  <circle cx="45" cy="229" r="2.2" fill="#4fe3ab"/>
+  <text x="56" y="233" class="f" font-size="12.2" fill="#c7d2cb">Bilingual PDF &amp; export</text>
+
+  <!-- Connector 1 -> 2 -->
+  <path d="M274 154l5 4-5 4" fill="none" stroke="#55645d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 02 -->
+  <rect x="287" y="56" width="243" height="204" rx="8" fill="#202723" stroke="#303a34"/>
+  <text x="305" y="81" class="f" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#4fe3ab">02</text>
+  <text x="305" y="105" class="f" font-size="15.5" font-weight="700" fill="#e4eae6">Ask &amp; Verify</text>
+  <line x1="305" y1="121" x2="512" y2="121" stroke="#2c3630"/>
+  <circle cx="308" cy="145" r="2.2" fill="#4fe3ab"/>
+  <text x="319" y="149" class="f" font-size="12.2" fill="#c7d2cb">Multi-paper &amp; file Q&amp;A</text>
+  <circle cx="308" cy="173" r="2.2" fill="#4fe3ab"/>
+  <text x="319" y="177" class="f" font-size="12.2" fill="#c7d2cb">Click-to-jump citations</text>
+  <circle cx="308" cy="201" r="2.2" fill="#4fe3ab"/>
+  <text x="319" y="205" class="f" font-size="12.2" fill="#c7d2cb">Figure &amp; formula capture</text>
+  <circle cx="308" cy="229" r="2.2" fill="#4fe3ab"/>
+  <text x="319" y="233" class="f" font-size="12.2" fill="#c7d2cb">Quick commands &amp; search</text>
+
+  <!-- Connector 2 -> 3 -->
+  <path d="M537 154l5 4-5 4" fill="none" stroke="#55645d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 03 -->
+  <rect x="550" y="56" width="243" height="204" rx="8" fill="#202723" stroke="#303a34"/>
+  <text x="568" y="81" class="f" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#4fe3ab">03</text>
+  <text x="568" y="105" class="f" font-size="15.5" font-weight="700" fill="#e4eae6">Analyze &amp; Organize</text>
+  <line x1="568" y1="121" x2="775" y2="121" stroke="#2c3630"/>
+  <circle cx="571" cy="145" r="2.2" fill="#4fe3ab"/>
+  <text x="582" y="149" class="f" font-size="12.2" fill="#c7d2cb">Notes &amp; native highlights</text>
+  <circle cx="571" cy="173" r="2.2" fill="#4fe3ab"/>
+  <text x="582" y="177" class="f" font-size="12.2" fill="#c7d2cb">Crossref DOI ref import</text>
+  <circle cx="571" cy="201" r="2.2" fill="#4fe3ab"/>
+  <text x="582" y="205" class="f" font-size="12.2" fill="#c7d2cb">Local offline / cloud OCR</text>
+  <circle cx="571" cy="229" r="2.2" fill="#4fe3ab"/>
+  <text x="582" y="233" class="f" font-size="12.2" fill="#c7d2cb">AI folder sorting &amp; undo</text>
+
+  <!-- Connector 3 -> 4 -->
+  <path d="M800 154l5 4-5 4" fill="none" stroke="#55645d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 04 -->
+  <rect x="813" y="56" width="243" height="204" rx="8" fill="#202723" stroke="#303a34"/>
+  <text x="831" y="81" class="f" font-size="11" font-weight="600" letter-spacing="0.06em" fill="#4fe3ab">04</text>
+  <text x="831" y="105" class="f" font-size="15.5" font-weight="700" fill="#e4eae6">Discover Frontiers</text>
+  <line x1="831" y1="121" x2="1038" y2="121" stroke="#2c3630"/>
+  <circle cx="834" cy="145" r="2.2" fill="#4fe3ab"/>
+  <text x="845" y="149" class="f" font-size="12.2" fill="#c7d2cb">13 public research sources</text>
+  <circle cx="834" cy="173" r="2.2" fill="#4fe3ab"/>
+  <text x="845" y="177" class="f" font-size="12.2" fill="#c7d2cb">Relevance &amp; AI reviews</text>
+  <circle cx="834" cy="201" r="2.2" fill="#4fe3ab"/>
+  <text x="845" y="205" class="f" font-size="12.2" fill="#c7d2cb">Daily scans &amp; PDF import</text>
+  <circle cx="834" cy="229" r="2.2" fill="#4fe3ab"/>
+  <text x="845" y="233" class="f" font-size="12.2" fill="#c7d2cb">Built-in 36-paper demo</text>
 </svg>

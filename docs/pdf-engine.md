@@ -1,38 +1,40 @@
-# PDF 版面解析与翻译引擎安装（0.6.6）
+# PDF 版面解析与翻译引擎安装指南
 
-[返回 README](../README.md) · [English](pdf-engine.en.md) · [使用对照翻译](usage-guide.md#pdf-translation-060)
+[返回 README](../README.md) · [English](pdf-engine.en.md) · [安装指南](installation.md) · [使用对照翻译](usage-guide.md#pdf-translation-060)
 
-版面解析引擎负责识别 PDF 布局并排版译文，使用 BabelDOC 0.6.4，与识别扫描文字的 OCR 独立。普通问答、选文翻译和文字层 Markdown 提取不需要它。对照翻译需要引擎和已配置的全文翻译服务；模型请求仍可能收费。扫描页保持原文，安装此引擎不等于启用 OCR。
+版面解析引擎负责识别 PDF 布局并排版译文（使用 BabelDOC 0.6.4），与识别扫描文字的 OCR 相互独立。日常划词翻译、大纲翻译、简阅模式与 AI 问答**不需要**此引擎。使用对照翻译除准备引擎外，还需在功能配置中选定翻译服务或模型；扫描页保持原文，安装此引擎不等于启用 OCR。
 
 ## 1. 从设置自动安装
 
-1. 打开工作台 **设置 → 外置依赖配置 → 版面解析引擎**；也可从 **功能配置 → 全文翻译 → 外置依赖** 跳转。
-2. 点击 **准备 PDF 翻译引擎**，等待依赖、模型和字体准备完成。首次进入对照翻译也会准备引擎。
-3. 看到 **PDF 翻译引擎已就绪** 后开始翻译。已有安装可点击 **检测已安装引擎**，检测本身不下载、不调用翻译服务。
+1. 打开工作台 **设置 → 外置依赖配置 → 版面解析引擎**；也可从 **设置 → 功能配置 → 对照翻译** 内的外置依赖入口跳转。
+2. 点击 **准备 PDF 翻译引擎**，等待依赖、模型和字体准备完成。首次使用对照翻译也会触发准备流程。
+3. 看到 **PDF 翻译引擎已就绪** 后即可使用。已有安装可点击 **检测已安装引擎**，检测本身不下载、不调用翻译服务。
 
-Windows x64 正式版可自动下载引擎包；网络不可用时可按下文导入完整离线套装中的引擎 ZIP。自动下载支持中断后继续，并由插件检查下载结果。手动选择离线包后，插件会直接解压并检查 Python、模型、字体及 PDF 渲染，确认可用才替换旧引擎。
+Windows x64 正式版可自动下载预构建引擎包；网络不可用时按下文导入完整离线套装中的引擎 ZIP。自动下载支持中断续传并校验结果；手动导入离线包时，插件会直接解压并校验 Python、模型、字体及 PDF 渲染，通过后才替换旧引擎。
 
-安装目录显示在设置中，位于 Zotero **profile** 下的 `jadense-pdf-translation/`，不一定是文献数据目录。单独导入建议至少预留 3 GiB，供下载、解压和修复时保留旧环境。
+安装目录显示在设置页中，默认位于 Zotero **profile** 下的 `jadense-pdf-translation/`（也可在同一设置页自定义存储父目录）。单独导入建议预留至少 **3 GiB** 磁盘空间，供下载、解压和替换时保留旧环境。
 
-## 2. 手动下载与离线导入
+## 2. 手动下载与离线导入（Windows x64 推荐）
 
-自动下载不可达时，在另一台电脑打开 [v0.6.6 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.6)，下载 `jadense-in-zotero-v0.6.6-windows-x64-offline.zip`，复制到目标电脑并解压外层 ZIP。
+自动下载较慢或受限时，前往 [v0.7.0 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载 `jadense-in-zotero-v0.7.0-windows-x64-offline.zip`，复制到目标电脑并**仅解压最外层 ZIP**。
 
-1. 从解压目录安装其中的 `jadense-in-zotero-v0.6.6.xpi`，重启 Zotero。
+1. 从解压目录安装其中的 `jadense-in-zotero-v0.7.0.xpi`，重启 Zotero。
 2. 打开 **设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包**，选择解压目录中的 `jadense-pdf-engine-*.zip`，**不要解压这个引擎 ZIP**。
-3. 等待“PDF 翻译引擎已就绪”。导入或修复会保留 `tasks/` 中的成果与原 PDF。
+3. 等待显示 **PDF 翻译引擎已就绪**。导入或修复会保留 `tasks/` 中已有成果与原 PDF。
 
-完整包包含 Python、依赖、模型和字体，无需管理员权限、Python 或 uv。其他平台不要使用 Windows x64 包。
+完整包已包含 Python、依赖、模型和字体，无需管理员权限、预装 Python 或 uv。非 Windows x64 平台请勿使用此离线包。
 
-插件以 `-ExecutionPolicy Bypass` 在独立 PowerShell 子进程中运行安装器，Windows 默认执行策略通常无需修改。若出现脚本或文件被拦截，请按 [ZIP 指南的环境排障](usage-guide.md#windows-x64-zip-离线安装)查看当前用户执行策略、Windows 安全中心的保护历史记录和具体拦截程序，再重试导入。
+插件以 `-ExecutionPolicy Bypass` 在独立 PowerShell 子进程中运行安装器，Windows 默认执行策略通常无需修改。若出现脚本或文件被拦截，请按 [离线套装环境排查](usage-guide.md#windows-x64-zip-离线安装) 查看执行策略、Windows 安全中心保护历史记录与具体拦截程序。
 
-若报缺少 VC++ 运行库，或自定义 Zotero profile 路径很深时出现类似 DLL 加载错误，按同一指南检查官方 x64 运行库及路径。若出现 `Unexpected UTF-8 BOM`，先升级到 0.6.6 插件，再重新导入原始引擎 ZIP；旧安装器的 Python 读取入口无法处理带 BOM 的请求。
+若报缺少 VC++ 运行库，或自定义 Zotero profile 路径极深导致 DLL 加载错误，按同一指南检查官方 x64 运行库及路径。若从极旧版本遇到 `Unexpected UTF-8 BOM`，先升级至当前版本插件后再重新导入原始引擎 ZIP。
 
 ## 3. 库内备用源：用随库安装器手动安装
 
-库内备用源是 [content/pdf-translation/](../content/pdf-translation/) 中的安装器、锁文件与适配器源码，**不是另一份完整 ZIP 或模型镜像**。它与插件内置文件对应，即使完整包尚未发布也可使用，但仍需联网下载第三方依赖和资产。
+库内备用源即 [content/pdf-translation/](../content/pdf-translation/) 中的安装器、锁文件与适配器源码，**不是预打包的完整 ZIP 或模型镜像**，执行时仍需联网下载第三方依赖与模型资产。
 
-先点击 **检测已安装引擎**，插件会部署安装文件；尚未安装时提示缺少引擎是正常的。复制设置里显示的安装目录，并关闭正在运行的排版任务。若内置安装文件缺失，也可下载与所装插件版本对应的仓库源码，把以下文件复制到该目录：`pyproject.toml`、`uv.lock`、`worker.py`、`batch_adapter.py`、`progressive_pipeline.py`、`install.ps1`、`install.sh`、`install-bundle.ps1`、`bundles.json`。勿用其他版本文件混装。
+先点击 **检测已安装引擎** 让插件自动部署安装文件（尚未安装时提示缺少引擎属正常现象），再复制设置页显示的安装目录并关闭正在运行的排版任务。若内置安装文件缺失，可从同版本仓库源码复制以下文件到该目录：`pyproject.toml`、`uv.lock`、`worker.py`、`batch_adapter.py`、`progressive_pipeline.py`、`chinese_typesetting.py`、`install.ps1`、`install.sh`、`install-bundle.ps1`、`install-environment.ps1`、`install-stage.ps1`、`install-network.ps1`、`native-probe.py`、`bundles.json`。请勿跨版本混装。
+
+<a id="windows"></a>
 
 ### Windows
 
@@ -88,8 +90,8 @@ if ($LASTEXITCODE -ne 0) { throw '模型准备失败，请检查下载错误，�
 | 现象 | 操作 |
 | --- | --- |
 | 自动安装下载失败 | 检查提示中的下载阶段；重试准备，或导入匹配的完整离线包。源码安装仍需要第三方下载源可达 |
-| ZIP 解压失败 | 从当前版本的官方完整套装中重新取得引擎 ZIP，直接导入；确认磁盘空间充足，0.6.6 已缩短临时目录路径 |
-| `Unexpected UTF-8 BOM` | 升级到 0.6.6 插件并重新导入原始引擎 ZIP |
+| ZIP 解压失败 | 从同版本的官方完整套装重新取得引擎 ZIP 直接导入，并确认磁盘空间充足 |
+| `Unexpected UTF-8 BOM` | 升级至当前版本插件（0.6.6+）并重新导入原始引擎 ZIP |
 | 缺少模型、字体或资源哈希不符 | 点击修复引擎，或重新导入完整包，再检测 |
 | 模型/DLL 加载失败 | 保留错误提示，检查系统运行库或企业子进程限制；更换翻译模型不能修复本机引擎 |
 | 只有安装记录，没有就绪状态 | 点击检测；不要手工创建 ready 标记 |

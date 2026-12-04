@@ -1,34 +1,34 @@
-# PDF layout and translation engine setup (0.6.6)
+# PDF Layout and Translation Engine Setup
 
 [README](../README.en.md) · [中文完整指南](pdf-engine.md)
 
-The BabelDOC 0.6.4 engine parses PDF layouts and typesets translated PDFs. It is separate from OCR. Ordinary chat, selection translation and text-layer Markdown extraction do not require it. Configure a full-document translation service separately; model requests may incur charges. Scanned pages remain in their original form.
+The BabelDOC 0.6.4 engine parses PDF layouts and typesets translated PDFs. It is separate from OCR. Everyday paper chat, selection/outline translation, and Reading mode do not require it. Configure a translation service or model separately under Feature settings; AI requests may incur charges. Scanned pages remain in their original form.
 
 ## Automatic setup
 
-Open **Settings → External dependencies → Layout parsing engine**, or follow the dependency link under **Feature settings → Full translation**. Choose **Prepare PDF translation engine** and wait for **PDF translation engine ready**. First use of parallel translation also prepares the engine.
+Open **Settings → External dependencies → Layout parsing engine**, or follow the dependency link under **Settings → Feature settings → Bilingual PDF translation**. Choose **Prepare PDF translation engine** and wait for **PDF translation engine ready**. Starting parallel translation for the first time also prepares the engine.
 
-The Windows x64 release can download its engine automatically. If that download is unavailable, import the engine ZIP from the complete offline suite below. The plugin resumes interrupted automatic downloads and checks the result. For a ZIP you select manually, it extracts the package and checks Python, models, fonts and PDF rendering before replacing an existing engine.
+The Windows x64 release can download its prebuilt engine automatically. If that download is unavailable, import the engine ZIP from the complete offline suite below. The plugin resumes interrupted automatic downloads and verifies the result. For a manually imported ZIP, it extracts the package and checks Python, models, fonts, and PDF rendering before replacing an existing engine.
 
-The settings show the installation directory: `jadense-pdf-translation/` inside your Zotero **profile**, which may differ from your library data directory. Allow at least 3 GiB for the archive, extracted runtime and replacement workspace.
+The settings display the installation directory—`jadense-pdf-translation/` inside your Zotero **profile** by default (customizable in the same panel). Allow at least **3 GiB** of free space for the archive, extracted runtime, and replacement workspace.
 
-## Manual download and offline import
+## Manual download and offline import (Windows x64)
 
-On a connected computer, open the [v0.6.6 release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.6) and download `jadense-in-zotero-v0.6.6-windows-x64-offline.zip`. Transfer it to the Windows x64 computer and extract the outer ZIP.
+On a connected computer, open the [v0.7.0 release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) and download `jadense-in-zotero-v0.7.0-windows-x64-offline.zip`. Transfer it to the Windows x64 computer and **extract only the outer ZIP**.
 
-1. Install `jadense-in-zotero-v0.6.6.xpi` from the extracted folder, then restart Zotero.
-2. Open **Settings → External dependencies → Layout parsing engine → Import offline package** and select `jadense-pdf-engine-*.zip` from that folder. Keep this engine ZIP intact.
+1. Install `jadense-in-zotero-v0.7.0.xpi` from the extracted folder, then restart Zotero.
+2. Open **Settings → External dependencies → Layout parsing engine → Import offline package** and select `jadense-pdf-engine-*.zip` from that folder. Leave this engine ZIP compressed.
 3. Wait for **PDF translation engine ready**. Original PDFs and saved `tasks/` results are preserved.
 
-The suite includes Python, dependencies, models and fonts; administrator access, preinstalled Python and uv are not required.
+The suite includes Python, dependencies, models, and fonts; administrator access, preinstalled Python, and uv are not required. Do not install a Windows x64 bundle on another platform.
 
-If the check reports a missing VC++ runtime or a DLL load error under a deeply nested custom Zotero profile, use the [offline ZIP troubleshooting steps](usage-guide.md#windows-x64-zip-offline-installation) to verify the official x64 runtime and the profile path. For `Unexpected UTF-8 BOM`, upgrade the plugin to 0.6.6 and import the original engine ZIP again; the older Python request reader could not handle a leading BOM.
+If the check reports a missing VC++ runtime or a DLL load error under a deeply nested custom Zotero profile, use the [offline ZIP troubleshooting steps](usage-guide.md#windows-x64-zip-offline-installation) to verify the official x64 runtime and profile path. For `Unexpected UTF-8 BOM` on older installs, upgrade to the current plugin release (0.6.6+) and import the original engine ZIP again.
 
 ## Repository fallback and manual setup
 
-The repository fallback is [content/pdf-translation/](../content/pdf-translation/): installation scripts, lockfile and adapter source, **not a second binary ZIP or model mirror**. It still needs network access for dependencies and assets.
+The repository fallback is [content/pdf-translation/](../content/pdf-translation/): installation scripts, lockfile, and adapter source—**not a second binary ZIP or model mirror**. It still requires network access for dependencies and assets.
 
-First choose **Check installed engine** to deploy bundled installation files; a missing-engine message is expected before installation. Copy the displayed directory and stop active layout jobs. If installation files are missing, use source matching your installed plugin version and copy `pyproject.toml`, `uv.lock`, `worker.py`, `batch_adapter.py`, `progressive_pipeline.py`, `install.ps1`, `install.sh`, `install-bundle.ps1` and `bundles.json` into that directory.
+First choose **Check installed engine** to deploy bundled installation files; a missing-engine message is expected before installation. Copy the displayed directory and stop active layout jobs. If installation files are missing, copy the matching version of `pyproject.toml`, `uv.lock`, `worker.py`, `batch_adapter.py`, `progressive_pipeline.py`, `chinese_typesetting.py`, `install.ps1`, `install.sh`, `install-bundle.ps1`, `install-environment.ps1`, `install-stage.ps1`, `install-network.ps1`, `native-probe.py`, and `bundles.json` into that directory.
 
 On Windows, replace the example path and run PowerShell:
 
