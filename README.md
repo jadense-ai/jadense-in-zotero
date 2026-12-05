@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi"><strong>下载 v0.7.0 插件 (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.0/jadense-in-zotero-v0.8.0.xpi"><strong>下载 v0.8.0 插件 (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.0/jadense-in-zotero-v0.8.0-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
   <a href="docs/quick-start.md">快速入门</a> ·
   <a href="docs/installation.md">安装指南</a> ·
   <a href="docs/usage-guide.md">完整图文手册</a> ·
@@ -133,17 +133,15 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 ### 2. 按功能查前置条件（速查表）
 
-文献分类和发现前沿的文本模型配置适用于当前开发版。
-
 | 你想使用的功能 | 需要准备什么 | 是否需要账号 / 付费 |
 | --- | --- | --- |
 | **发现前沿（离线演示）** | 仅安装 `.xpi` | 免费，无需任何密钥或网络 |
 | **免密钥翻译**（划词 / 大纲 / 简阅） | 安装 `.xpi`，并在「设置 → 功能配置」将**翻译方式**从默认的 `AI 生成` 切为 **`翻译接口`** | 免费，无需 API Key（本机 LibreTranslate 需先在 `127.0.0.1:5000` 启动） |
-| **AI 论文问答 / 文献解析 / AI 翻译 / 图表解读** | 配置 **BYOK**（自备任意兼容 OpenAI / Anthropic 协议的服务商 Base URL、API Key 与 Model ID），或可选授权攻玉账号 | 插件免费；模型调用费按所选服务商规则计费（图表解读需多模态视觉模型） |
+| **AI 论文问答 / 文献解析 / AI 翻译 / 图表解读** | 配置 **BYOK**，或连接 ChatGPT 订阅、攻玉账号 | 模型用量按所选服务的规则计算。图表解读需选择支持图像输入的模型 |
 | **PDF 原版面对照翻译** | 在上述翻译渠道（免密钥接口或 AI 模型）之外，额外准备 **PDF 版面解析引擎** | 引擎本地免费运行；AI 翻译费用按所选模型计费 |
 | **扫描版 PDF 识别（OCR）** | 准备**本机 OCR 引擎**，或在「OCR配置」填入第三方云 OCR（硅基流动 / MinerU / 智谱 GLM-OCR / 阿里百炼等）密钥 | 本机 OCR 免费离线运行；云 OCR 按第三方平台规则计费 |
-| **AI 文献分类** | 在「设置 → 功能配置 → 常规设置」选择 AI 对话的默认文本模型（BYOK 或攻玉模型） | 调用费用由所选模型服务商计费 |
-| **发现前沿（实时检索）** | 在「设置 → 功能配置 → 发现前沿」选择文本模型（BYOK 或攻玉模型），用于初筛、中文关键词翻译和可选 AI 评价 | 匿名检索学术源免费，模型调用按所选服务商计费 |
+| **AI 文献分类** | 在「设置 → 功能配置 → 常规设置」选择 AI 对话的默认文本模型 | 模型用量按所选服务的规则计算 |
+| **发现前沿（实时检索）** | 在「设置 → 功能配置 → 发现前沿」选择文本模型，用于初筛、中文关键词翻译和可选 AI 评价 | 匿名检索学术源免费，模型用量按所选服务的规则计算 |
 
 <a id="数据与凭据"></a>
 
@@ -156,6 +154,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 | **本机存储与本地引擎** | 不离开本机 | 本地 SQLite 对话库、解析笔记、本机 OCR 识别与 PDF 排版均在本机运行。 |
 | **免密钥翻译接口** | 所选在线翻译服务（Bing / Google / Edge / GTX / MyMemory）或本机 `127.0.0.1:5000` | 仅发送待译文本。 |
 | **BYOK（自带密钥，推荐）** | **直接发送给你配置的服务商** | 仅发送当前请求所需的文本片段、关联文献内容或图片，不经第三方中转。 |
+| **ChatGPT 订阅（可选）** | OpenAI | 在浏览器授权后，所选模型的请求直接发往 OpenAI。 |
 | **文献分类 / 发现前沿** | 各功能所用的文本模型服务商。检索词通过匿名 HTTPS 发往所选学术源 | 分类发送标题、摘要、标签和候选目录层级。发现前沿发送检索兴趣及候选文献的标题和摘要。 |
 | **参考文献核验** | 本地 Zotero 检索与公开 Crossref 接口 | 仅在手动开启「AI 参与参考文献识别」时，未识别引文才会发给解析模型。 |
 | **第三方云 OCR** | 所选云 OCR 服务商 | 仅在你主动选择云 OCR 并确认上传提示后发送页面图片或 PDF。 |
@@ -177,10 +176,10 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 | 获取方式 | 适用人群 | 说明 |
 | --- | --- | --- |
-| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v0.7.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
-| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v0.7.0 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) |
-| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v0.7.0/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v0.8.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.0/jadense-in-zotero-v0.8.0.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
+| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v0.8.0 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.0/jadense-in-zotero-v0.8.0-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.0) |
+| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v0.8.0/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
 
 > **下载注意**：Zotero 插件文件后缀必须为 **`.xpi`**。请勿将 GitHub 发布页底部的 `Source code (zip)` 或最外层离线 `.zip` 直接拖入 Zotero 安装。使用离线套装时，**只解压最外层套装**，里面的两个引擎 `.zip` 保持压缩状态供设置页导入。
 
@@ -189,8 +188,8 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 ### 2. 安装 `.xpi` 并确认入口
 
 1. 打开 Zotero 桌面端，点击顶部菜单 **工具 → 插件**（Tools → Plugins）。
-2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v0.7.0.xpi` 并按提示重启 Zotero。
-3. 验证入口：在顶部菜单点击 **工具 → Jadense → 打开攻玉工作台**，或点击 PDF 阅读器工具栏中的插件图标。首次打开会弹出四步交互式引导（也可随时从 **帮助 → 入门教学** 重开）。
+2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v0.8.0.xpi` 并按提示重启 Zotero。
+3. 点击 **工具 → Jadense → 打开攻玉工作台**，或点击 PDF 阅读器工具栏中的插件图标。首次打开工作台时会显示入门教学。也可从 **帮助 → 入门教学** 重新打开。
 
 <a id="local-engines"></a>
 <a id="ocr-installation"></a>
@@ -251,6 +250,8 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 > 如需使用攻玉内置模型、攻玉 OCR 或文献单向同步，可在 **设置 → 连接攻玉** 点击 **连接攻玉账号**，通过系统浏览器完成授权。[连接攻玉说明](docs/usage-guide.md#connect)
 
+如需使用 ChatGPT 订阅，在 **设置 → 订阅接入** 点击 **登录 GPT 订阅**，在浏览器授权，再在功能配置中选择模型。[订阅接入说明](docs/usage-guide.md#chatgpt-subscription)
+
 <a id="usage-playbook"></a>
 
 ### 分场景使用攻略
@@ -298,11 +299,11 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 <!-- release-summary:start -->
 ## 最近版本
 
+- [v0.8.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.0) — 新增 ChatGPT 订阅接入和交互式功能演示。文献分类与发现前沿改用可选文本模型，划词翻译浮窗可以钉住。
 - [v0.7.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) — 新增本地对话历史管理、快捷指令管理和 PDF 大纲翻译。
 - [v0.6.24](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24) — 工作台与阅读器共享对话快捷指令，文献解析可按模型容量分块或抽样。旧手工令牌用户升级后需重新授权。
 - [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) — 重做入门教学，接入原生 Auto，并支持使用本地缓存重新排版中文 PDF 译文。
 - [v0.6.22](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.22) — 完整插件客户端现以源码提供，包含发现前沿、论文解析、翻译、同步和本地引擎适配。Jadense 自有客户端代码采用 Apache-2.0。
-- [v0.6.21](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.21) — 更新提示和手动检查提供百度网盘、夸克网盘和 GitHub 下载入口。手动检查失败时仍可打开这些渠道。
 
 [完整版本历史](CHANGELOG.md)
 <!-- release-summary:end -->
@@ -319,19 +320,19 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 ### 如何从旧版本升级？
 
-- **常规升级（插件 ID `jadense-in-zotero@jadense.cn`）**：直接在原 Zotero 配置中从文件安装 `v0.7.0` `.xpi` 并重启。已有 BYOK 密钥、本地引擎、笔记与翻译历史保留；首次升级会自动将旧版仍保留的对话导入本地数据库（迁移与备份注意事项见 [对话整理与备份](docs/quick-start.md#15-结果在哪里)）。
+- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v0.8.0` 的 `.xpi` 并重启。已有 BYOK 密钥、本地引擎、笔记与翻译历史会保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
 - **极早期版本（如 `0.3.2`，插件 ID `jadense-in-zotero@jadense.com`）**：新旧插件 ID 不同，Zotero 不会自动覆盖。**先在插件管理器禁用或移除旧版，再安装新版 `.xpi`**，切勿同时启用两者，也不要删除 Zotero profile 目录。
 
 ### 支持范围与客观限制
 
-- **版本与验证范围**：声明兼容桌面端 **Zotero 8.0–10.0.\***。`v0.7.0` 开发与升级验证环境以 Windows x64 + Zotero 10.0.8 隔离配置为主（详见 [v0.7.0 发布页](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0)）；macOS、Linux、Zotero 8 / 9 及各实时第三方收费模型未在每次发版逐项回归。
+- 声明兼容桌面端 **Zotero 8.0–10.0.\***。本版在 Windows 的 Zotero 10.0.10 隔离配置中验证了插件启动和入门教学。[v0.8.0 验证范围](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.0)
 - **使用限制**：扫描版 PDF 需启用 OCR 后才可用于解析、翻译或参考文献提取；PDF 对照翻译中的扫描页保留原文。AI 输出受原文提取质量与模型能力限制，关键数据、公式与结论请对照原 PDF 核实后再引用。单条聊天消息每次最多新附 1 张图片。打开历史记录查看旧对话或旧译文不会重发计费请求。
 
 ### 高频问答速览
 
 - **必须注册账号或付费吗？** 不需要。插件开源免费，内置 6 种免密钥翻译接口与发现前沿离线演示零费用；使用 BYOK 时由所选服务商按实际调用计费。
 - **安装好了为什么点翻译报错？** 默认翻译方式为 `AI 生成`。若想用免费翻译，请先到 **设置 → 功能配置 → 选文翻译 / 对照翻译** 将翻译方式改为 **翻译接口**；若用 AI 翻译，请先完成 BYOK 配置并在 **常规设置** 指定翻译模型。
-- **为什么 API 填了网页账号密码或订阅名无法使用？** BYOK 需要服务商控制台提供的 API Key、兼容协议与精确模型 ID，网页会员订阅（如 ChatGPT Plus）与 API 额度通常不通用。
+- **怎样使用 ChatGPT 订阅？** 通过 **设置 → 订阅接入** 授权。BYOK 的 API Key 仍由服务商的开发者控制台发放。[订阅接入说明](docs/usage-guide.md#chatgpt-subscription)
 
 ---
 

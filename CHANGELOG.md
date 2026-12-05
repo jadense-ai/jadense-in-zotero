@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 0.8.0 — 2026-12-05
+
+- 新增 ChatGPT 订阅接入。通过浏览器授权后，插件自动读取账号可用模型，可在模型选择器中用于对话、翻译和文献功能。
+- 文献分类改用 AI 对话的默认文本模型。发现前沿可单独选择模型，用于相关性初筛、中文检索词翻译和可选 AI 评价。
+- 入门教学增加交互式功能演示，可先选择想尝试的功能，再按需配置模型、翻译服务或本机引擎。
+- 划词翻译完成后，点击浮窗外可收起，也可用图钉保持打开。工作台与设置页统一了主按钮和主题强调色。
+
+- Connect a ChatGPT subscription in your browser. The plugin loads your available models for chat, translation, and literature features.
+- Paper classification uses the default chat model. Frontier Radar has its own model selection for relevance screening, Chinese search-term translation, and optional AI reviews.
+- The interactive tutorial previews features and guides you through the model, translation service, or local engine setup for the features you choose.
+- Click outside a completed selection translation to dismiss it, or pin the panel to keep it open. The workbench and settings share an accent color and primary button styling.
+
 ## 0.7.0 — 2026-12-04
 
 - 对话历史迁入本地数据库，可搜索标题与正文、跳转到命中的消息，并置顶、归档、批量归档或还原对话。首次升级会导入旧版仍保留的记录。

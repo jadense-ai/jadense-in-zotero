@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [Zotero 入门](zotero-guide.md) · [常见问题](faq.md)
 
-本手册按使用流程整理 **Jadense in Zotero v0.7.0** 的完整配置与操作方法；各版本历史变动请查看 [CHANGELOG.md](../CHANGELOG.md)。
+本手册按使用流程整理 **Jadense in Zotero v0.8.0** 的完整配置与操作方法；各版本历史变动请查看 [CHANGELOG.md](../CHANGELOG.md)。
 
 > 配图说明：部分截图沿用历史版本与合成示例数据，仅用于标示界面位置；图中的示例 URL、模型 ID 与模拟译文并非推荐配置，实际请替换为真实服务信息。
 
@@ -18,6 +18,7 @@
   - [2.3 功能配置与模型分配](#feature-models)
   - [2.4 连接攻玉与攻玉模式（可选）](#connect)
   - [2.5 OCR（本机 / 云端）与引擎存储目录](#settings-051)
+  - [2.6 连接 ChatGPT 订阅（可选）](#chatgpt-subscription)
 - [3. 多模式翻译与阅读](#reading)
   - [3.1 划词翻译与选文增强](#selection-translation)
   - [3.2 PDF 大纲翻译](#outline-translation)
@@ -49,7 +50,7 @@
 
 ### 1.1 下载与安装 `.xpi`
 
-1. 前往 [v0.7.0 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) 下载 `jadense-in-zotero-v0.7.0.xpi`（请勿下载底部的 `Source code` 压缩包）。
+1. 前往 [v0.8.0 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.0) 下载 `jadense-in-zotero-v0.8.0.xpi`（请勿下载底部的 `Source code` 压缩包）。
 2. 打开 Zotero 桌面端 **工具 → 插件**，点击右上角齿轮图标选择 **从文件安装插件…**，选中 `.xpi` 文件并按提示重启。
 3. 完整环境核对、更新与卸载步骤见 [安装指南](installation.md)；旧 `.com` 插件 ID 升级注意事项见 [README 升级说明](../README.md#upgrade)。
 
@@ -60,9 +61,9 @@
 
 Windows x64 完整离线套装包含同版本 `.xpi`、PDF 版面解析引擎 ZIP、本机 OCR 引擎 ZIP 及图文版 [PDF 详细安装指南](<jadense-in-zotero 离线安装详细流程.pdf>)。可在联网电脑下载后拷贝至目标电脑离线安装两种引擎，无需预装系统 Python / uv 或管理员权限；建议预留约 **6 GiB** 磁盘空间。
 
-1. 下载 [v0.7.0 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.7.0/jadense-in-zotero-v0.7.0-windows-x64-offline.zip)，**仅解压最外层 ZIP** 到本地文件夹。
+1. 下载 [v0.8.0 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.0/jadense-in-zotero-v0.8.0-windows-x64-offline.zip)，**仅解压最外层 ZIP** 到本地文件夹。
 2. 保留目录中的两个引擎 ZIP（`jadense-pdf-engine-*.zip` 与 `jadense-ocr-engine-*.zip`）原样，**不要再次解压**，也不要跨版本混用。
-3. 在 Zotero **工具 → 插件 → 齿轮 → 从文件安装插件…** 安装解压目录中的 `jadense-in-zotero-v0.7.0.xpi` 并重启 Zotero。
+3. 在 Zotero **工具 → 插件 → 齿轮 → 从文件安装插件…** 安装解压目录中的 `jadense-in-zotero-v0.8.0.xpi` 并重启 Zotero。
 4. 打开工作台 **设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包**，选择 `jadense-pdf-engine-*.zip`，等待自动检测通过并显示 **PDF 翻译引擎已就绪**。
 5. 切到 **设置 → 外置依赖配置 → OCR配置 → 本机 OCR → 导入离线包**，选择 `jadense-ocr-engine-*.zip`，等待校验通过并显示 **已就绪**。（两项引擎相互独立，可按需只装其一；选文公式增强所用的额外 `CodeFormulaV2` 模型仍需首次联网下载。）
 
@@ -75,7 +76,7 @@ Windows x64 完整离线套装包含同版本 `.xpi`、PDF 版面解析引擎 ZI
 - **写入被拦截或安全软件阻断**：打开 **Windows 安全中心 → 病毒和威胁防护 → 保护历史记录** 查看拦截对象。若「受控文件夹访问」拦截了 Zotero、PowerShell 或引擎 Python，可在 **勒索软件防护 → 允许应用通过受控文件夹访问** 添加对应程序后重试导入。
 - **缺少 Microsoft Visual C++ 运行库或路径过深**：确认系统已安装 x64 运行库；缺失时从 [Microsoft 官方地址](https://aka.ms/vs/17/release/vc_redist.x64.exe) 下载并在有权限的情况下安装（仅补装系统运行库可能需要管理员权限）。若运行库已存在但自定义 Zotero profile 路径极深导致 DLL 加载失败，请先用较短路径的隔离 profile 复测，再按 Zotero 官方流程迁移 profile。
 
-**English summary (Windows x64 offline ZIP & troubleshooting):** Extract only the outer `jadense-in-zotero-v0.7.0-windows-x64-offline.zip`, install the included `.xpi` via **Tools → Plugins → gear icon → Install Plugin From File…**, restart Zotero, and import `jadense-pdf-engine-*.zip` and `jadense-ocr-engine-*.zip` separately (still compressed) under **Settings → External dependencies**. No system Python/uv or admin rights are required. If PowerShell or profile writes are blocked, check `Get-ExecutionPolicy -List`, Windows Event Viewer (`AppLocker` / `CodeIntegrity`), and **Windows Security → Protection history** (Controlled folder access). If a missing VC++ runtime or deep-path DLL error occurs, verify or install the [official Microsoft x64 VC++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and retry on a shorter profile path if needed.
+**English summary (Windows x64 offline ZIP & troubleshooting):** Extract only the outer `jadense-in-zotero-v0.8.0-windows-x64-offline.zip`, install the included `.xpi` via **Tools → Plugins → gear icon → Install Plugin From File…**, restart Zotero, and import `jadense-pdf-engine-*.zip` and `jadense-ocr-engine-*.zip` separately (still compressed) under **Settings → External dependencies**. No system Python/uv or admin rights are required. If PowerShell or profile writes are blocked, check `Get-ExecutionPolicy -List`, Windows Event Viewer (`AppLocker` / `CodeIntegrity`), and **Windows Security → Protection history** (Controlled folder access). If a missing VC++ runtime or deep-path DLL error occurs, verify or install the [official Microsoft x64 VC++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and retry on a shorter profile path if needed.
 
 <a id="open-workbench"></a>
 <a id="release-062"></a>
@@ -163,7 +164,7 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 
 1. 打开 **设置 → 连接攻玉**，点击 **连接攻玉账号**（若显示「改用账号授权」，点击以从旧手工令牌迁移）。
 2. 在系统浏览器核对账号并点击 **授权并连接**，返回 Zotero 确认连接状态。同一 Zotero profile 覆盖升级或重启后会保持已授权状态；可在攻玉网站 **设置 → 集成 → Zotero 插件** 查看并单独断开设备。
-3. **攻玉模式与每日签到**位于 **设置 → 连接攻玉**。当前开发版的攻玉模式用于在本机 OCR 未就绪时使用攻玉 OCR，默认关闭。文献分类和发现前沿各自使用相应设置中的文本模型。
+3. **攻玉模式与每日签到**位于 **设置 → 连接攻玉**。攻玉模式用于在本机 OCR 未就绪时使用攻玉 OCR，默认关闭。文献分类和发现前沿各自使用相应设置中的文本模型。
 
 <a id="settings-051"></a>
 <a id="update-0610"></a>
@@ -181,6 +182,14 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 3. **自定义引擎存储目录**：在 **外置依赖配置** 的 **OCR配置** 与 **版面解析引擎** 中可分别为两项引擎选择自定义存储父目录。迁移已安装的引擎时请等待复制、校验与健康检查完成，切勿中途关闭 Zotero 或手工移动文件；迁移失败会自动回退保留原位置。
 
 ![OCR 引擎配置](images/guide-ocr-051.png)
+
+<a id="chatgpt-subscription"></a>
+
+### 2.6 连接 ChatGPT 订阅（可选）
+
+1. 打开工作台 **设置 → 订阅接入**，点击 **登录 GPT 订阅**，在系统浏览器授权。
+2. 返回工作台查看可用模型。若已连接但列表未加载，点击 **刷新可用模型**。
+3. 在 **设置 → 功能配置** 的相应模型选择器中选择订阅模型。模型可用性与用量由订阅账号决定。退出时可在 **订阅接入** 点击 **断开订阅**。
 
 ---
 
@@ -318,7 +327,7 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 
 ### 5.3 AI 文献智能分类
 
-1. 当前开发版使用 AI 对话的默认模型。在 **设置 → 功能配置 → 常规设置** 选择 BYOK 或攻玉文本模型。分类请求只包含标题、摘要、标签和候选目录层级。
+1. 分类使用 AI 对话的默认模型。在 **设置 → 功能配置 → 常规设置** 选择文本模型。分类请求只包含标题、摘要、标签和候选目录层级。
 2. 在 Zotero 文献列表中选中一篇或多篇文献，右键选择 **文献分类…** 打开独立窗口。
 3. 勾选候选分类目录，点击 **生成推荐预览**（预览阶段不修改条目），核对结果后确认应用；支持一键撤销本次归类。
 
@@ -333,7 +342,7 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 工作台侧栏的 **发现前沿** 支持跨 **arXiv、PubMed、Crossref、OpenAlex、Europe PMC、HAL、DataCite、INSPIRE、NASA NTRS、PLOS、DOAJ、bioRxiv、medRxiv** 共 13 个公开学术源追踪新论文：
 
 - **免密钥离线演示**可在 **发现前沿 → 更多 → 运行离线演示** 回放 36 篇真实 arXiv 书目的筛选过程和 16 篇入选结果。点击收藏后才会写入 Zotero。
-- **实时追踪**在当前开发版使用 **设置 → 功能配置 → 发现前沿** 中独立选择的 BYOK 或攻玉文本模型。每轮都使用该模型进行相关性初筛，按需翻译中文关键词或生成 AI 评价，调用按所选模型计费。
+- **实时追踪**使用 **设置 → 功能配置 → 发现前沿** 中独立选择的文本模型。每轮都使用该模型进行相关性初筛，按需翻译中文关键词或生成 AI 评价，用量按所选服务的规则计算。
 - **配置与运行步骤**：
   1. 点击 **编辑兴趣档案**，输入关键词或完整短语按 `Enter` 添加。选择 **检索模式**（**并集模式**默认命中任意词进入初筛，**交集模式**要求标题或摘要命中全部关键词），勾选所需学术源并保存。新档案默认检索 arXiv，升级时沿用原来实际使用的来源。
   2. 默认检索最近 3 天、每轮最多 30 篇去重候选（可自定义日期范围与上限），AI 评价与每日定时追踪默认关闭。
@@ -372,7 +381,7 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 
 ### 6.3 互动入门教学与错误诊断
 
-- **互动入门教学**：从工作台 **帮助 → 入门教学**（或侧栏底部图标）可随时打开，支持断点继续或跳过。开发版可以从欢迎页查看功能演示，勾选想尝试的功能，再按提示准备对应的翻译、AI、引擎或账号配置。完成页提供 QQ 群号和 GitHub Star 入口。
+- 从工作台 **帮助 → 入门教学**（或侧栏底部图标）可随时打开，支持断点继续或跳过。从欢迎页查看功能演示，勾选想尝试的功能，再按提示准备对应的翻译、AI、引擎或账号配置。完成页提供 QQ 群号和 GitHub Star 入口。
 - **错误诊断**：从工作台 **帮助 → 错误诊断**（或在 Zotero 菜单 **工具 → Jadense → 导出错误诊断**）可筛选、复制单条脱敏记录、导出或清空本机诊断日志（最多保留 7 天 / 500 条 / 2 MiB）。在 [GitHub Issues](https://github.com/jadense-ai/jadense-in-zotero/issues) 提交前，请再次确认已移除个人密钥、令牌与私密论文内容。
 
 遇到报错或疑问，可继续查阅 [常见问题（FAQ）](faq.md)。
