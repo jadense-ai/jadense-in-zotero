@@ -63,9 +63,9 @@ export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root
   }
   const steps = make('ol')
   for (const text of [
-    uiText('下载匹配的完整引擎包。若下载了完整离线套装，先解压套装，找到里面的两个引擎 ZIP；不要解压引擎 ZIP 本身。', 'Download matching complete engine packages. If you downloaded the offline kit, extract the kit to find its two engine ZIP files; leave the engine ZIP files compressed.'),
-    uiText('进入「设置」的「外置依赖配置」，选择「OCR配置」或「版面解析引擎」，点击「导入离线包」并选择对应的引擎 ZIP。两个引擎需要分别导入。', 'Open External dependencies in Settings, choose OCR configuration or Layout parsing engine, then Import offline package and select the corresponding engine ZIP. Import each engine separately.'),
-    uiText('等待导入及自动检测完成。需要再次确认时，OCR 点击「重新检查」，版面解析引擎点击「检测已安装引擎」；两项均显示已就绪后，回到入门引导继续。', 'Wait for import and automatic checks to finish. To verify again, choose Check again for OCR and Check installed engine for the layout engine. Return to onboarding after both report ready.'),
+    uiText('下载匹配的完整引擎包。若下载了完整离线套装，先解压套装，找到所需引擎的 ZIP，然后保留该 ZIP 用于导入。', 'Download a matching engine package. If you downloaded the offline kit, extract it to find the ZIP for the engine you need, then keep that ZIP compressed for import.'),
+    uiText('进入「设置 → 外置依赖配置」，选择「OCR配置」或「版面解析引擎」，点击「导入离线包」并选择对应的引擎 ZIP。如需两个引擎，请分别导入。', 'Open External dependencies in Settings, choose OCR configuration or Layout parsing engine, then choose Import offline package and select its ZIP. If you need both engines, import them separately.'),
+    uiText('等待导入及自动检测完成。需要再次确认时，OCR 点击「重新检查」，版面解析引擎点击「检测已安装引擎」。所需引擎就绪后，回到入门引导继续。', 'Wait for import and automatic checks. To verify again, choose Check again for OCR or Check installed engine for the layout engine. Return to onboarding when the engine you need is ready.'),
   ]) steps.append(make('li', text))
   const platform = make('p', uiText(
     '当前完整离线包适用于 Windows x64。其他系统请按安装指南准备兼容环境；不要使用不匹配的包。无需预装 Python。',

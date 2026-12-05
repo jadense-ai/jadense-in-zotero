@@ -18,7 +18,6 @@
   --jdx-subtle: #f1f4ef;
   --jdx-line: #d9e2dd;
   --jdx-line-strong: #b9c7c0;
-  --jdx-green: #16cf8c;
   --jdx-green-deep: #0f7c56;
   --jdx-red: #b42318;
   --jdx-blue: #2f66c5;
@@ -124,7 +123,6 @@
 .jdx-reader-chat .jdx-chat-image-preview span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .jdx-reader-chat .jdx-chat-empty { padding:16px 4px; }
 .jdx-reader-workspace-empty { overflow:auto; }
-.jdx-reader-chat .jdx-manager-primary { background:var(--jdx-green); color:#07351f; border:0; }
 .jdx-reader-chat button:disabled { opacity:.5; cursor:default; }
 
 /* 以面板实际宽度收缩，不使用整个 Zotero 窗口宽度判断紧凑模式。 */

@@ -67,8 +67,8 @@ export function createPaperCard(doc: Document, id: string, actions: { original()
       pdf.disabled=importing||!links.some(link=>link.kind==='pdf')
       const rating = visibleScore(row, run.profile.review)
       value.textContent = rating ? `${rating.value}/10` : '';score.hidden=!rating
-      const scoreSource = rating?.source === 'jev' ? 'Jev' : 'AI'
-      score.title = rating ? t(`研究兴趣相关性 · 来源：${scoreSource}`, `Research relevance · Source: ${scoreSource}`) : ''
+      const screening = rating?.source === 'jev' || rating?.source === 'ai-screening'
+      score.title = rating ? screening ? t('研究兴趣相关性 · 初筛', 'Research relevance · Screening') : t('研究兴趣相关性 · AI 评价', 'Research relevance · AI review') : ''
       score.setAttribute('aria-label', rating ? `${rating.value}/10 · ${score.title}` : value.textContent)
       score.dataset.value = rating ? String(rating.value) : ''
       abstract.root.hidden = !row.paper.abstract; abstract.body.textContent = row.paper.abstract

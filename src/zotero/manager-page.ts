@@ -30,6 +30,9 @@ import { analysisRuntime } from './analysis-runtime'
 import { diagnostics, markDiagnosticAbort } from "./diagnostics"
 import { wireDiagnosticsPanel } from "./diagnostics-panel"
 import { wireOCRSettings } from './ocr-settings'
+import { mountSubscriptionSettings } from './ui/subscription-settings'
+import { allSubscriptionPrefKeys } from './subscription-credential'
+import { refreshSubscriptionModelsSilently } from './subscription-auth'
 import { mountChatComposer } from "./chat-composer-ui"
 import { bindChatEvidenceToggle } from './chat-evidence-settings'
 import { bindChatQuickCommands } from "./chat-quick-commands-ui"
@@ -148,14 +151,14 @@ import { localizeManagerStaticContent } from "./manager-localization"
 import { wireManagerHelp } from "./manager-help"
 import { wireJadenseMode } from "./jadense-mode-ui"
 import { wireManagerQuickStart } from "./manager-quick-start"
-import { checkOnboardingEngines, sendOnboardingHello } from './manager-onboarding-actions'
+import { createOnboardingSetupActions } from './manager-onboarding-actions'
 import { selectSettingsGroup } from './settings-navigation'
-import { wireStarInvitation } from "./star-invitation"
+import { noteOnboardingStarInvitation, openStarRepository, wireStarInvitation } from "./star-invitation"
 import { wireManagerTitlebar } from "./manager-titlebar"
 
 export type ManagerPageState = {
   connected: boolean
-  aiRoute: "jadense" | "byok"
+  aiRoute: "jadense" | "byok" | "subscription"
   aiReady: boolean
   aiIssue: string
   baseUrl: string
@@ -231,8 +234,10 @@ type ManagerElements = {
   settingsTabConnection: HTMLButtonElement
   settingsPanelConnection: HTMLElement
   settingsTabAi: HTMLButtonElement
+  settingsTabSubscription: HTMLButtonElement
   settingsTabShortcuts: HTMLButtonElement
   settingsPanelAi: HTMLElement
+  settingsPanelSubscription: HTMLElement
   settingsPanelShortcuts: HTMLElement
   shortcutStatus: HTMLElement
   chatWorkbench: HTMLElement
@@ -348,8 +353,10 @@ const IDS = {
   settingsTabConnection: "jadense-settings-tab-connection",
   settingsPanelConnection: "jadense-settings-panel-connection",
   settingsTabAi: "jadense-settings-tab-ai",
+  settingsTabSubscription: "jadense-settings-tab-subscription",
   settingsTabShortcuts: "jadense-settings-tab-shortcuts",
   settingsPanelAi: "jadense-settings-panel-ai",
+  settingsPanelSubscription: "jadense-settings-panel-subscription",
   settingsPanelShortcuts: "jadense-settings-panel-shortcuts",
   shortcutStatus: "jadense-shortcut-status",
   chatWorkbench: "jadense-chat-workbench",
@@ -478,6 +485,7 @@ export const MANAGER_OPERATION_PREF_KEYS = [
   ...Object.values(FEATURE_MODEL_PREF_KEYS),
   "extensions.jadenseInZotero.aiRoute",
   "extensions.jadenseInZotero.byokConfig",
+  ...allSubscriptionPrefKeys(),
 ] as const
 
 /** 跨窗口修改请求目的地或凭据时通知 Manager；调用方负责中止正在使用旧快照的任务。 */
@@ -485,9 +493,10 @@ export function observeManagerOperationPreferences(zotero: ZoteroLike, onChange:
   const prefs = zotero.Prefs
   if (!prefs?.registerObserver || !prefs.unregisterObserver) return () => undefined
   const observerIDs: unknown[] = []
+  const subscriptionKeys = new Set(allSubscriptionPrefKeys())
   for (const key of MANAGER_OPERATION_PREF_KEYS) {
     try {
-      observerIDs.push(prefs.registerObserver(key, () => onChange(key), key === AI_MODEL_SETTINGS_PREF_KEY))
+      observerIDs.push(prefs.registerObserver(key, () => onChange(key), key === AI_MODEL_SETTINGS_PREF_KEY || subscriptionKeys.has(key)))
     } catch {
       // 单个可选 observer 不可用时继续注册其余键，任务自身仍保留取消控制。
     }
@@ -637,7 +646,7 @@ function resolveZoteroFromWindow() {
 }
 
 function sectionFromValue(value: unknown): ManagerSection {
-  if (value === "settings" || value === "settings-ocr" || value === "settings-connection" || value === "settings-features" || value === "migrate" || value === "migrate-sync" || value === "translations" || value === "analysis" || value === "guide") return value
+  if (value === "settings" || value === "settings-ocr" || value === "settings-connection" || value === "settings-features" || value === "settings-subscription" || value === "migrate" || value === "migrate-sync" || value === "translations" || value === "analysis" || value === "guide") return value
   return "chat"
 }
 
@@ -699,8 +708,10 @@ function readElements(): ManagerElements {
     settingsTabConnection: element(IDS.settingsTabConnection),
     settingsPanelConnection: element(IDS.settingsPanelConnection),
     settingsTabAi: element(IDS.settingsTabAi),
+    settingsTabSubscription: element(IDS.settingsTabSubscription),
     settingsTabShortcuts: element(IDS.settingsTabShortcuts),
     settingsPanelAi: element(IDS.settingsPanelAi),
+    settingsPanelSubscription: element(IDS.settingsPanelSubscription),
     settingsPanelShortcuts: element(IDS.settingsPanelShortcuts),
     shortcutStatus: element(IDS.shortcutStatus),
     chatWorkbench: element(IDS.chatWorkbench),
@@ -1089,7 +1100,7 @@ function setActiveSection(elements: ManagerElements, section: ManagerSection | s
   const isTranslations = false
   const isAnalysis = section === "analysis"
   const isUpload = section === "migrate" || section === "migrate-sync"
-  const isSettings = section === "settings" || section === "settings-ocr" || section === "settings-connection" || section === "settings-features"
+  const isSettings = section === "settings" || section === "settings-ocr" || section === "settings-connection" || section === "settings-features" || section === "settings-subscription"
   const zotero = resolveZoteroFromWindow()
   renderNewChatNavigation(elements.navChat, isChat, zotero?.Prefs ? currentChatSessionID(zotero) : null)
   elements.navTranslations.dataset.active = String(isTranslations)
@@ -1144,13 +1155,13 @@ export function wireGuideNavigation(section: HTMLElement) {
 }
 
 
-type SettingsTab = "ocr" | "general" | "features" | "shortcuts" | "connection" | "byok"
-const SETTINGS_TABS: SettingsTab[] = ["general", "features", "ocr", "shortcuts", "connection", "byok"]
+type SettingsTab = "ocr" | "general" | "features" | "shortcuts" | "connection" | "byok" | "subscription"
+const SETTINGS_TABS: SettingsTab[] = ["general", "features", "ocr", "shortcuts", "connection", "byok", "subscription"]
 
 /** 设置页 tab 与 AI 通道独立；录制结果只在用户保存后用于已有阅读器。 */
 function wireSettingsTabs(elements: ManagerElements, zotero: ZoteroLike | null, initialTab: SettingsTab = "general") {
-  const tabs = [elements.settingsTabGeneral, elements.settingsTabFeatures, elements.settingsTabOcr, elements.settingsTabShortcuts, elements.settingsTabConnection, elements.settingsTabAi]
-  const panels = [elements.settingsPanelGeneral, elements.settingsPanelFeatures, elements.settingsPanelOcr, elements.settingsPanelShortcuts, elements.settingsPanelConnection, elements.settingsPanelAi]
+  const tabs = [elements.settingsTabGeneral, elements.settingsTabFeatures, elements.settingsTabOcr, elements.settingsTabShortcuts, elements.settingsTabConnection, elements.settingsTabAi, elements.settingsTabSubscription]
+  const panels = [elements.settingsPanelGeneral, elements.settingsPanelFeatures, elements.settingsPanelOcr, elements.settingsPanelShortcuts, elements.settingsPanelConnection, elements.settingsPanelAi, elements.settingsPanelSubscription]
   const setTab = (index: number, focus = false) => {
     tabs.forEach((tab, i) => {
       tab.setAttribute("aria-selected", String(i === index))
@@ -1430,9 +1441,9 @@ function renderJadenseChatModel(elements: ManagerElements, zotero: ZoteroLike) {
     elements.featureModelSelects[feature].setDisabled(chatBusy || featureFollowsChat(zotero, feature))
   }
   setStatus(elements.featureModelStatus, chatModelCatalogStatus === "loading"
-    ? uiText("正在加载攻玉模型；已保存的 BYOK 模型仍可选择。", "Loading Jadense models. Saved BYOK models remain available.")
-    : chatModelCatalogStatus === "error" ? uiText(`${chatModelCatalogError} 可继续使用当前选择或 BYOK 模型。`, `${chatModelCatalogError} You can continue with your current selection or a BYOK model.`)
-    : !readConnection(zotero).token ? uiText("连接攻玉后可加载内置模型；BYOK 模型可独立使用。", "Connect Jadense to load built-in models. BYOK models work independently.")
+    ? uiText("正在加载攻玉模型；已接入的订阅与 BYOK 模型仍可选择。", "Loading Jadense models. Connected subscription and BYOK models remain available.")
+    : chatModelCatalogStatus === "error" ? uiText(`${chatModelCatalogError} 可继续使用当前选择、订阅或 BYOK 模型。`, `${chatModelCatalogError} You can continue with your current selection, subscription, or BYOK models.`)
+    : !readConnection(zotero).token ? uiText("连接攻玉后可加载内置模型；订阅与 BYOK 模型可独立使用。", "Connect Jadense to load built-in models. Subscription and BYOK models work independently.")
       : uiText("模型选择自动保存。", "Model selections save automatically."))
 }
 
@@ -3168,6 +3179,7 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   for (const select of [...Object.values(elements.featureModelSelects), elements.chatModelSelect]) {
     bindModelSelectToast(select)
     select.onOpen(() => {
+      void refreshSubscriptionModelsSilently(zotero, "openai", managerFetch())
       if (chatModelCatalogStatus !== "loading" && shouldRefreshModelCatalog(chatModelCatalogUpdatedAt) && readConnection(zotero).token) {
         void refreshJadenseChatModelCatalog(elements, zotero)
       }
@@ -3649,7 +3661,7 @@ export function initJadenseManagerPage() {
     input: elements.chatInput,
     onLayoutChange: updateChatDockOffset,
   }), { once: true })
-  wireSettingsTabs(elements, zotero, section === "settings-ocr" ? "ocr" : section === "settings-connection" ? "connection" : section === "settings-features" ? "features" : "general")
+  wireSettingsTabs(elements, zotero, section === "settings-ocr" ? "ocr" : section === "settings-connection" ? "connection" : section === "settings-features" ? "features" : section === "settings-subscription" ? "subscription" : "general")
   const openExternalJadenseUrl = (url: string, onError: (message: string) => void) => {
     if (!zotero) return
     const linkHost = zotero as ZoteroLike & { launchURL?: (url: string) => void }
@@ -3751,6 +3763,25 @@ export function initJadenseManagerPage() {
   })
   const stopOCR = wireOCRSettings(zotero, elements.settingsPanelOcr.querySelector<HTMLElement>('[data-ocr-settings]'))
   window.addEventListener("unload", stopOCR, { once: true })
+  const stopSubscriptionSettings = mountSubscriptionSettings(
+    elements.settingsPanelSubscription.querySelector<HTMLElement>('[data-subscription-settings]'),
+    zotero,
+    {
+      hostKind: "manager",
+      fetchImpl: () => managerFetch(),
+      onBeforeDisconnect: () => {
+        markDiagnosticAbort(activeChatAbort?.signal, "settings:subscriptionDisconnect")
+        activeChatAbort?.abort()
+        readerActionQueue.length = 0
+      },
+      onChanged: () => {
+        if (!zotero || window.closed) return
+        refreshManagerState(elements, zotero)
+        renderChat(elements, zotero)
+      },
+    },
+  )
+  window.addEventListener("unload", stopSubscriptionSettings, { once: true })
   const connectionMode = elements.settingsPanelConnection.querySelector<HTMLElement>("#jadense-connection-mode")
   if (connectionMode) {
     const stopConnectionMode = wireJadenseMode(zotero, connectionMode, () => {
@@ -3815,6 +3846,7 @@ export function initJadenseManagerPage() {
       }
     }, 0)
   })
+  void refreshSubscriptionModelsSilently(zotero, "openai", managerFetch())
   renderByokConfig(elements, zotero)
   refreshManagerState(elements, zotero)
   renderChat(elements, zotero)
@@ -3823,39 +3855,47 @@ export function initJadenseManagerPage() {
   wireEvents(elements, zotero)
   // 教学仅连接既有业务入口；失败只影响教学提示，不参与工作台启动或真实任务准入。
   try {
-    const engineCheck = new AbortController()
     const onboarding = wireManagerQuickStart(document, zotero, {
-      openSettings(section) {
+      ...createOnboardingSetupActions(zotero, () => invalidConnectionToken),
+      openSettings(target) {
         elements.navSettings.click()
-        if (section === 'connection') { elements.settingsTabConnection.click(); elements.authorize.focus() }
-        else if (section === 'ai') elements.settingsTabAi.click()
-        else if (section === 'features') elements.settingsTabFeatures.click()
-        else { elements.settingsTabOcr.click(); selectSettingsGroup(elements.settingsPanelOcr, section); elements.settingsPanelOcr.querySelector<HTMLButtonElement>(`[data-settings-target="${section}"]`)?.focus() }
+        if (target === 'connection') {
+          elements.settingsTabConnection.click()
+          elements.authorize.focus()
+          return
+        }
+        if (target === 'ai') {
+          elements.settingsTabAi.click()
+          elements.settingsTabAi.focus()
+          return
+        }
+        if (target === 'ocr' || target === 'layout') {
+          elements.settingsTabOcr.click()
+          selectSettingsGroup(elements.settingsPanelOcr, target)
+          elements.settingsPanelOcr.querySelector<HTMLButtonElement>(`[data-settings-target="${target}"]`)?.focus()
+          return
+        }
+        elements.settingsTabFeatures.click()
+        const controls = {
+          chat: ['chat', '#jadense-feature-chat-model .jdx-select-trigger'],
+          translation: ['chat', '#jadense-feature-translation-model .jdx-select-trigger'],
+          analysis: ['analysis', '#jadense-feature-analysis-model .jdx-select-trigger'],
+          selection: ['selection', '[data-translation-scope="selection"] [data-translation-setting="kind"] .jdx-select-trigger'],
+          document: ['pdf-translation', '[data-translation-scope="document"] [data-translation-setting="kind"] .jdx-select-trigger'],
+          radar: ['literature-radar', '#jadense-radar-model .jdx-select-trigger'],
+        }
+        const [group, selector] = controls[target]
+        selectSettingsGroup(elements.settingsPanelFeatures, group)
+        const control = elements.settingsPanelFeatures.querySelector<HTMLElement>(selector)
+        const directory = elements.settingsPanelFeatures.querySelector<HTMLButtonElement>(`[data-settings-target="${group}"]`)
+        ;(control?.getClientRects().length ? control : directory)?.focus()
       },
-      getChatReadiness() {
-        const ai = featureModelState(zotero, 'chat', invalidConnectionToken)
-        if (chatBusy || runtime.busy) return { ready: false, route: ai.route, issue: uiText('请等待当前对话完成后再继续教学。', 'Wait for the current conversation to finish before continuing the guide.') }
-        const issue = !ai.ready ? ai.issue : ai.route === 'jadense' && chatModelCatalogStatus === 'ready'
-          ? jadenseChatModelSelectionIssue(chatModelCatalog, ai.selection.route === 'jadense' ? ai.selection.selection ?? { kind: 'default' } : { kind: 'default' }) : ''
-        return { ready: ai.ready && !issue, route: ai.route, issue }
-      },
-      async sendHello() {
-        if (chatBusy) return { success: false, error: uiText('请等待当前操作完成后再试。', 'Wait for the current operation to finish.') }
-        const keepDraft = !currentChatSessionID(zotero) && Boolean(elements.chatInput.value.trim() || sessionImageDrafts.has('') || draftChatSources.get(zotero)?.length)
-        // 重开教学时保留尚未提交的新对话；教学会话仍独立保存在列表中。
-        if (keepDraft) newConversationDrafts.add(zotero)
-        return sendOnboardingHello(zotero, () => {
-          if (!keepDraft) newConversationDrafts.delete(zotero)
-          setActiveSection(elements, 'chat')
-          renderChat(elements, zotero)
-        })
-      },
-      checkEngines: () => checkOnboardingEngines(zotero, engineCheck.signal),
-      openChat() { setActiveSection(elements, 'chat'); elements.chatInput.focus() },
+      openStar: () => openStarRepository(zotero),
+      noteCommunitySeen: () => noteOnboardingStarInvitation(zotero),
     })
     document.getElementById('jadense-help-onboarding')?.addEventListener('click', onboarding.restart)
     document.getElementById('jadense-manager-onboarding')?.addEventListener('click', onboarding.restart)
-    window.addEventListener('unload', () => { engineCheck.abort(); onboarding.dispose() }, { once: true })
+    window.addEventListener('unload', onboarding.dispose, { once: true })
   } catch { /* 可选教学不可阻断普通配置和对话。 */ }
   const receive = (context: Pick<ManagerContext, "section" | "actions" | "focusChatModel">) => {
     const actions = (context.actions ?? []).filter(action => {
@@ -3908,6 +3948,7 @@ export function initJadenseManagerPage() {
       }
     }
     if (context.section === "settings-connection") elements.settingsTabConnection.click()
+    if (context.section === "settings-subscription") elements.settingsTabSubscription.click()
     if (context.section === "migrate" || context.section === "migrate-sync") {
       refreshUploadSelection(elements, zotero)
       void refreshZoteroCollections(zotero)

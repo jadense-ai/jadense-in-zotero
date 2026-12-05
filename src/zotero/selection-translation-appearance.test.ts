@@ -1,7 +1,7 @@
 /** 通过真实 Reader 选文入口验证字号、Markdown、偏好和浮窗生命周期，不访问真实文库。 */
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { registerReaderTools, type ZoteroReaderHost } from './reader-tools'
+import { registerReaderTools, type ReaderAction, type ReaderActionHooks, type ZoteroReaderHost } from './reader-tools'
 
 const FONT_PREF = 'extensions.jadenseInZotero.selectionTranslationFontScale'
 const cleanups: Array<() => void> = []
@@ -28,10 +28,10 @@ function fixture(options: { saved?: unknown; broken?: boolean; locale?: string }
       unregisterObserver: id => { observers.delete(id as object) },
     },
   }
-  const onAction = vi.fn(async () => ({ translation: '## 译文标题\n\n译文正文与 **强调**。\n\n- 列表\n\n`code`' }))
+  const onAction = vi.fn(async (_action: ReaderAction, _hooks?: ReaderActionHooks) => ({ translation: '## 译文标题\n\n译文正文与 **强调**。\n\n- 列表\n\n`code`' }))
   const stop = registerReaderTools(host, 'selection-font-test', onAction)
   cleanups.push(stop)
-  const open = async () => {
+  const start = () => {
     const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
     cleanups.push(() => dom.window.close())
     const doc = dom.window.document
@@ -42,11 +42,16 @@ function fixture(options: { saved?: unknown; broken?: boolean; locale?: string }
     translate.click()
     const panel = doc.querySelector<HTMLElement>('[data-jadense-translation-panel]')!
     const result = panel.querySelector<HTMLElement>('.jadense-translation-result')!
-    await vi.waitFor(() => expect(result.querySelector('h2')?.textContent).toBe('译文标题'))
     return { dom, doc, panel, result, translate,
+      pin: panel.querySelector<HTMLButtonElement>('.jadense-translation-pin')!,
       size: panel.querySelector<HTMLInputElement>('[data-jdx-selection-translation-font-size]') }
   }
-  return { host, values, observers, onAction, open, stop }
+  const open = async () => {
+    const window = start()
+    await vi.waitFor(() => expect(window.result.querySelector('h2')?.textContent).toBe('译文标题'))
+    return window
+  }
+  return { host, values, observers, onAction, start, open, stop }
 }
 
 describe('selected-text translation font size', () => {
@@ -100,5 +105,48 @@ describe('selected-text translation font size', () => {
     const window = await fixture({ locale: 'en-US' }).open()
     expect(window.size?.getAttribute('aria-label')).toBe('Translation text size')
     expect(window.panel.querySelector('[data-jdx-selection-translation-font-reset]')?.textContent).toBe('Reset')
+  })
+})
+
+describe('selected-text translation dismissal', () => {
+  it('keeps partial output and errors visible, then dismisses after a successful retry', async () => {
+    const context = fixture()
+    let fail!: (error: Error) => void
+    context.onAction.mockImplementationOnce(async (_action, hooks) => {
+      hooks?.onTranslationText?.('Partial translation')
+      return new Promise((_resolve, reject) => { fail = reject })
+    })
+    const { doc, panel, result } = context.start()
+    await vi.waitFor(() => expect(result.textContent?.trim()).toBe('Partial translation'))
+    doc.body.click()
+    expect(panel.hidden).toBe(false)
+    fail(new Error('Synthetic provider failure'))
+    await vi.waitFor(() => expect(result.getAttribute('data-error')).toBe('true'))
+    doc.body.click()
+    expect(panel.hidden).toBe(false)
+    panel.querySelector<HTMLButtonElement>('[data-jadense-sentence-languages] button')!.click()
+    await vi.waitFor(() => expect(result.querySelector('h2')?.textContent).toBe('译文标题'))
+    result.querySelector('h2')!.click()
+    expect(panel.hidden).toBe(false)
+    doc.body.click()
+    expect(panel.hidden).toBe(true)
+    expect(context.onAction).toHaveBeenCalledTimes(2)
+  })
+
+  it('syncs the pin across reader windows and keeps outside clicks local', async () => {
+    const context = fixture({ locale: 'en-US' })
+    const first = await context.open()
+    expect(first.pin.getAttribute('aria-label')).toBe('Pin translation panel')
+    expect(first.pin.getAttribute('aria-pressed')).toBe('false')
+    first.pin.click()
+    const second = await context.open()
+    expect(second.pin.getAttribute('aria-pressed')).toBe('true')
+    second.doc.body.click()
+    expect(second.panel.hidden).toBe(false)
+    second.pin.click()
+    expect(first.pin.getAttribute('aria-pressed')).toBe('false')
+    second.doc.body.click()
+    expect(second.panel.hidden).toBe(true)
+    expect(first.panel.hidden).toBe(false)
   })
 })

@@ -132,6 +132,8 @@ You do not need to install every component upfront. Confirm your base environmen
 
 ### 2. Feature prerequisite matrix
 
+The text model setup for paper classification and Frontier Radar applies to the current development version.
+
 | Feature you want | What you need | Account / cost |
 | --- | --- | --- |
 | **Discover frontiers (offline demo)** | Install `.xpi` only | Free; no key or network needed |
@@ -139,8 +141,8 @@ You do not need to install every component upfront. Confirm your base environmen
 | **AI paper chat / analysis / AI translation / figure Q&A** | Configure **BYOK** (Base URL, API key, and Model ID from any OpenAI- or Anthropic-compatible provider), or optionally authorize a Jadense account | Plugin is free; API usage is billed by your chosen provider (figure Q&A requires a vision-capable model) |
 | **Layout-preserved parallel PDF translation** | One of the translation services above **plus** the **PDF layout engine** | Local engine is free; AI translation costs depend on your model |
 | **Scanned-PDF OCR** | Install the **Local OCR engine**, or configure a third-party cloud OCR endpoint (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible) | Local OCR runs offline for free; cloud OCR is billed by its provider |
-| **AI paper classification** | Save a **TypeSafe API key** under **Settings → Feature settings → Library organization** (for Jev classification), or enable Jadense mode | Billed under your TypeSafe key or Jadense account |
-| **Discover frontiers (live scans)** | 1. **TypeSafe API key** (or Jadense mode) for Jev relevance screening;<br>2. If using **Chinese keywords** or optional **AI reviews**, select a text model under **Settings → Feature settings → Discover frontiers** | Academic database queries are free and anonymous; Jev screening and optional AI reviews follow provider billing |
+| **AI paper classification** | Choose a BYOK or Jadense text model as the AI Chat default under **Settings → Feature settings → General settings** | Usage is billed by your model provider |
+| **Discover frontiers (live scans)** | Choose a BYOK or Jadense text model under **Settings → Feature settings → Discover frontiers** for screening, Chinese keyword translation, and optional AI reviews | Scholarly searches are free and anonymous. Model usage is billed by your provider |
 
 <a id="data-and-credentials"></a>
 
@@ -153,7 +155,7 @@ Settings, chat history, screenshots, translations, analysis notes, API keys, and
 | **Local storage & local engines** | Stays on your computer | Local SQLite chat database, notes, local OCR recognition, and PDF typesetting run on-device. |
 | **Keyless machine translation** | Selected service (Bing / Google / Edge / GTX / MyMemory) or local `127.0.0.1:5000` | Sends only the text being translated. |
 | **BYOK (recommended)** | **Directly to your configured AI provider** | Sends only the text passages, linked content, or image needed for that request with no middleman server. |
-| **Classification / Frontier Radar** | Anonymous HTTPS search queries to the 13 public scholarly sources; Jev screening to TypeSafe (or Jadense when enabled) | Classification sends titles, abstracts, tags, and candidate folder names only—never PDF files. |
+| **Classification / Frontier Radar** | The text model provider for each feature. Anonymous HTTPS search queries go to the selected scholarly sources | Classification sends titles, abstracts, tags, and candidate collection paths. Frontier Radar sends research interests and candidate titles and abstracts. |
 | **Reference verification** | Local Zotero lookup and public Crossref API | Unresolved citations are sent to your analysis AI model only if you explicitly enable AI reference assistance. |
 | **Third-party cloud OCR** | Selected cloud OCR provider | Sends page images or PDFs only after you pick a cloud OCR engine and confirm the upload notice. |
 | **Optional Jadense account (off by default)** | Jadense server | Disabled by default; leaving it disconnected does not affect local or BYOK features. Enables browser-authorized Jadense models, Jadense mode, and optional one-way sync. |
@@ -187,7 +189,7 @@ For illustrated installation steps and troubleshooting, see [docs/installation.m
 
 1. In Zotero Desktop, open **Tools → Plugins**.
 2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v0.7.0.xpi`, and restart Zotero if prompted.
-3. Open **Tools → Jadense → Open Jadense Workspace** or click the plugin icon in the PDF reader toolbar. First launch opens an interactive four-step guide (reopen anytime via **Help → Getting started**).
+3. Open **Tools → Jadense → Open Jadense Workspace** or click the plugin icon in the PDF reader toolbar. The first time you open the workbench, it shows a four-step guide. Reopen it anytime via **Help → Interactive tutorial**.
 
 <a id="local-engines"></a>
 <a id="ocr-installation"></a>
@@ -246,7 +248,7 @@ For AI Q&A, paper analysis, figure explanation, or LLM translation, obtain API c
 
 <a id="connect-jadense"></a>
 
-> **Optional Jadense account**: If you want built-in Jadense models, Jadense mode (Jev classification/radar screening and cloud OCR), or one-way Zotero-to-Jadense upload, open **Settings → Connect Jadense** and click **Connect Jadense account** to authorize in your browser (v0.7.0 consolidates Jadense mode and daily check-in on this tab). Leave it disconnected if using BYOK or keyless translation ([details](docs/usage-guide.md#connect)).
+> To use built-in Jadense models, Jadense OCR, or one-way Zotero-to-Jadense upload, open **Settings → Connect Jadense** and click **Connect Jadense account** to authorize in your browser. [Connection guide](docs/usage-guide.md#connect)
 
 <a id="usage-playbook"></a>
 
@@ -273,7 +275,7 @@ For AI Q&A, paper analysis, figure explanation, or LLM translation, obtain API c
 - **Reference verification & import**: Open **Literature analysis → Paper details → References** to inspect Zotero/Crossref verification. Review entries marked **First result selected** carefully before importing, edit raw citations and click **Re-verify** when needed, then import deduplicated metadata by DOI (does not bulk-download PDFs).
 
 #### 5. AI classification & Discover frontiers
-- **AI paper classification**: Save your TypeSafe API key under **Settings → Feature settings → Library organization** (or enable Jadense mode). Right-click selected Zotero items → **Paper classification…**, pick candidate collections, review the preview, and apply (with one-click undo).
+- **AI paper classification** uses the default AI Chat text model. Right-click selected Zotero items, choose **Paper classification…**, pick candidate collections, and review the preview before applying it. One-click undo is available.
 - **Discover frontiers**: Open **Discover frontiers → Edit interests**, add keywords or phrases, choose **Any-keyword** or **All-keyword** matching and select from the 13 public databases, then run manually or enable daily scheduled tracking (requires Zotero to stay running). Expand abstracts or optional AI reviews on result cards and save items—optionally with public PDFs—into Zotero.
 
 > **Compact toolbar note**: In narrow reader panes, **Parallel translation** stays on the toolbar while **Reading mode, Ask, Analyze, and Quote** collapse into the **•••** menu. Collapsing Zotero's native right pane hides the plugin sidebar; click any reading action to reopen it.

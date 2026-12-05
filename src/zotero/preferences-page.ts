@@ -17,6 +17,9 @@ import { wireFeatureSettings } from './feature-settings'
 import { diagnostics } from "./diagnostics"
 import { wireOCRSettings } from './ocr-settings'
 import { wirePreferencesNavigation } from './settings-navigation'
+import { mountSubscriptionSettings } from './ui/subscription-settings'
+import { allSubscriptionPrefKeys } from './subscription-credential'
+import { refreshSubscriptionModelsSilently } from './subscription-auth'
 /** 原生设置后备入口：共享功能模型偏好，并独立管理攻玉连接与 BYOK 目录。 */
 import { getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, saveDisplayLanguage, saveTheme, uiText, wireReadingPreferences } from "./ui-preferences"
 import {
@@ -597,6 +600,19 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   const generalStatus = element("jadense-in-zotero-general-status")
   const stopOCR = wireOCRSettings(Zotero, root.querySelector<HTMLElement>('[data-settings-section="ocr"]'))
   own(stopOCR)
+  const stopSubscription = mountSubscriptionSettings(
+    root.querySelector<HTMLElement>('[data-settings-section="subscription"]'),
+    Zotero,
+    {
+      hostKind: "preferences",
+      fetchImpl: () => {
+        const ownerWindow = document.defaultView
+        return ownerWindow?.fetch?.bind(ownerWindow)
+      },
+      onChanged: () => renderFeatureModels(elements),
+    },
+  )
+  own(stopSubscription)
   const featuresRoot = root.querySelector<HTMLElement>('[data-settings-section="features"]')!
   const ocrRoot = root.querySelector<HTMLElement>('[data-settings-section="ocr"]')!
   const stopFeatures = wireFeatureSettings(Zotero, featuresRoot, ocrRoot, ocr => {
@@ -635,15 +651,18 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   for (const select of Object.values(elements.featureModels)) {
     bindModelSelectToast(select)
     select.onOpen(() => {
+      void refreshSubscriptionModelsSilently(Zotero, "openai", document.defaultView?.fetch?.bind(document.defaultView))
       const connection = readConnection(Zotero)
       if (shouldRefreshModelCatalog(featureCatalogUpdatedAt) && connection.token && featureCatalogLoadingIdentity !== `${connection.baseUrl}\n${connection.token}`) void refreshFeatureModelCatalog(elements)
     })
   }
   const modelObservers: unknown[] = []
-  for (const key of [AI_MODEL_SETTINGS_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, 'extensions.jadenseInZotero.byokConfig']) {
-    try { const id = Zotero.Prefs?.registerObserver?.(key, () => renderFeatureModels(elements), key === AI_MODEL_SETTINGS_PREF_KEY); if (id !== undefined) modelObservers.push(id) } catch { /* 可选跨窗显示。 */ }
+  const subscriptionKeys = new Set(allSubscriptionPrefKeys())
+  for (const key of [AI_MODEL_SETTINGS_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys()]) {
+    try { const id = Zotero.Prefs?.registerObserver?.(key, () => renderFeatureModels(elements), key === AI_MODEL_SETTINGS_PREF_KEY || subscriptionKeys.has(key)); if (id !== undefined) modelObservers.push(id) } catch { /* 可选跨窗显示。 */ }
   }
   own(() => modelObservers.forEach(id => Zotero.Prefs?.unregisterObserver?.(id)))
+  void refreshSubscriptionModelsSilently(Zotero, "openai", document.defaultView?.fetch?.bind(document.defaultView))
   renderHelpSteps(elements, strings)
   const prefBrandSlot = document.getElementById("jadense-in-zotero-brand-slot")
   if (prefBrandSlot && prefBrandSlot.childElementCount === 0) {

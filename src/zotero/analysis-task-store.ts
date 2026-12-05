@@ -14,7 +14,7 @@ export type AnalysisTask = {
   version: 1; id: string; itemID: number; createdAt: string
   status: 'queued' | 'running' | 'waiting' | 'paused' | 'needs_action' | 'complete' | 'abandoned'
   stage: 'preparing' | 'generating' | 'annotations' | 'complete'
-  account?: string; configuration?: string; route?: 'jadense' | 'byok'
+  account?: string; configuration?: string; route?: 'jadense' | 'byok' | 'subscription'
   requestID: string; previousRequestID?: string; generation: 'new' | 'pending' | 'complete' | 'terminal'
   operationID?: string; repair?: { attempt: number; retained: string }
   /** 轻量来源预览，供冷启动直接渲染列表与工具条，无需把百页坐标快照读入内存。 */

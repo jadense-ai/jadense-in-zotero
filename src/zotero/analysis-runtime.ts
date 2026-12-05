@@ -16,8 +16,9 @@ import { markDiagnosticAbort } from './diagnostics'
 import { analysisStage } from './analysis-stage'
 import { readAnalysisReferencesEnabled } from './analysis-settings'
 import { FEATURE_MODEL_PREF_KEYS, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, AI_MODEL_SETTINGS_PREF_KEY } from './ai-settings'
+import { allSubscriptionPrefKeys, readSubscriptionProviderState } from './subscription-credential'
 
-type Context = { account: string; configuration: string; route: 'jadense' | 'byok' }
+type Context = { account: string; configuration: string; route: 'jadense' | 'byok' | 'subscription' }
 type TaskStoreContract = Pick<AnalysisTaskStore, 'list' | 'save'> & Partial<Pick<AnalysisTaskStore, 'readSnapshot' | 'saveSnapshot'>>
 type RuntimeOptions = { store?: TaskStoreContract; context?: (signal: AbortSignal) => Promise<Context>; retryDelay?: number }
 
@@ -62,11 +63,15 @@ function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | '
 async function analysisContext(host: ZoteroLike, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Context> {
   const model = paperAnalysisModelState(host)
   if (!model.ready) throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
-  const connection = readConnection(host), config = model.config
+  const connection = readConnection(host), config = model.config, subscription = model.subscription
   const semantic = { selection: model.selection, ...(config ? { protocol: config.protocol, baseUrl: config.baseUrl,
-    model: config.model, maxOutputTokens: config.maxOutputTokens, thinkingEffort: config.thinkingEffort } : { origin: connection.baseUrl }) }
+    model: config.model, maxOutputTokens: config.maxOutputTokens, thinkingEffort: config.thinkingEffort }
+    : subscription ? { subscriptionProvider: subscription.provider, model: subscription.model, thinkingEffort: subscription.thinkingEffort }
+      : { origin: connection.baseUrl }) }
   const account = model.selection.route === 'jadense' ? (await resolveTemporaryAccount({ ...connection, host, fetchImpl, signal })).account
-    : await requestHash(JSON.stringify({ provider: config!.baseUrl, protocol: config!.protocol, model: model.selection }))
+    : model.selection.route === 'subscription'
+      ? await requestHash(JSON.stringify({ subscriptionProvider: subscription!.provider, account: readSubscriptionProviderState(host, subscription!.provider).account?.accountId ?? 'default', model: model.selection }))
+      : await requestHash(JSON.stringify({ provider: config!.baseUrl, protocol: config!.protocol, model: model.selection }))
   return { account, configuration: await requestHash(JSON.stringify(semantic)), route: model.selection.route }
 }
 
@@ -104,8 +109,9 @@ export class AnalysisRuntime {
     })
     let selection = ''
     try { selection = JSON.stringify(paperAnalysisModelState(host).selection) } catch { /* 可选观察器不能因偏好暂不可读而阻断阅读器。 */ }
-    for (const key of ['extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig', AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, FEATURE_MODEL_PREF_KEYS.analysis, AI_MODEL_SETTINGS_PREF_KEY]) {
+    for (const key of ['extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys(), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, FEATURE_MODEL_PREF_KEYS.analysis, AI_MODEL_SETTINGS_PREF_KEY]) {
       try {
+        const isGlobal = key === AI_MODEL_SETTINGS_PREF_KEY || allSubscriptionPrefKeys().includes(key)
         const id = host.Prefs?.registerObserver?.(key, () => {
           if (key === AI_MODEL_SETTINGS_PREF_KEY) {
             let current = ''
@@ -117,7 +123,7 @@ export class AnalysisRuntime {
           for (const task of this.tasks.values()) if (task.status !== 'complete' && task.status !== 'abandoned' && task.pauseReason !== 'user') {
             task.status = 'waiting'; this.schedule(task)
           }
-        }, key === AI_MODEL_SETTINGS_PREF_KEY)
+        }, isGlobal)
         if (id !== undefined) this.observers.push(id)
       } catch { /* 旧宿主可能不支持偏好监听，派发前仍核对上下文。 */ }
     }
@@ -340,7 +346,7 @@ export class AnalysisRuntime {
         const retryable = error instanceof AnalysisStorageError || task.issue.status === 429 || (task.issue.status ?? 0) >= 500
           || ['ANALYSIS_TIMEOUT', 'RECOVERY_PENDING', 'NETWORK_ERROR', 'STREAM_EARLY_EOF', 'STREAM_FAILED', 'STREAM_INCOMPLETE'].includes(task.issue.code ?? '')
           || (error as { name?: string })?.name === 'TypeError'
-        task.status = retryable && !(task.route === 'byok' && hasPendingWork && !(error instanceof AnalysisStorageError) && task.issue.status !== 429) ? 'waiting' : 'needs_action'
+        task.status = retryable && !(task.route !== 'jadense' && hasPendingWork && !(error instanceof AnalysisStorageError) && task.issue.status !== 429) ? 'waiting' : 'needs_action'
       }
     } finally {
       if (!(await this.save(task)) && task.status === 'complete') { task.status = 'waiting'; task.issue = { code: 'ANALYSIS_STORAGE' } }

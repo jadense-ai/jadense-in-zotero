@@ -113,7 +113,9 @@ const MAX_IMAGE_EDGE = 2_048
 const FIGURE_PREFIX = /^(?:(?:figure|fig\.?|scheme|plate)\s*[\p{L}\p{N}]|图\s*[\d一二三四五六七八九十百])/iu
 const TABLE_PREFIX = /^(?:table\b|表\s*[\d一二三四五六七八九十百])/iu
 
-const FIGURE_CSS = `${READER_UI_THEME_CSS}
+const FIGURE_CSS = `
+@import url("chrome://jadense-in-zotero/content/theme.css");
+${READER_UI_THEME_CSS}
 
 [data-jadense-capture-surface] {
   position:fixed;z-index:9997;user-select:none;touch-action:none;
@@ -132,14 +134,19 @@ const FIGURE_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-figure-actions] > button {
   pointer-events:auto;appearance:none;box-sizing:border-box;
   min-height:28px;margin:0;padding:5px 9px;border:1px solid rgba(17,21,16,.16);border-radius:5px;
-  color:#0d0d0d;background:#16cf8c;font:600 12px/1.3 system-ui,sans-serif;cursor:pointer;
+  color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-background,Canvas);font:600 12px/1.3 system-ui,sans-serif;cursor:pointer;
   max-width:100%;box-shadow:0 2px 8px rgba(0,0,0,.14);text-align:start;white-space:normal;
 }
 [data-jadense-figure-overlay][data-state="hover"] > [data-jadense-figure-actions] {display:none;}
 [data-jadense-figure-overlay][data-state="selecting"] > [data-jadense-figure-actions] {display:none;}
 [data-jadense-capture], [data-jadense-capture] * {cursor:crosshair!important;user-select:none!important;}
-[data-jadense-figure-actions] > [data-jadense-action="exitFigure"] {background:var(--jdx-reader-background,Canvas);color:var(--jdx-reader-text,CanvasText);}
-[data-jadense-figure-actions] > button:hover:not(:disabled) {filter:brightness(.96);}
+[data-jadense-figure-actions] > button:not([data-jadense-action="exitFigure"]) {
+  border:0;background:var(--jdx-green);color:var(--jdx-reader-background,Canvas);font-weight:normal;
+}
+[data-jadense-figure-actions] > button:not([data-jadense-action="exitFigure"]):hover:not(:disabled) {
+  background:color-mix(in srgb,var(--jdx-green) 93%,var(--jdx-reader-text,CanvasText));
+}
+[data-jadense-figure-actions] > [data-jadense-action="exitFigure"]:hover:not(:disabled) {filter:brightness(.96);}
 [data-jadense-figure-actions] > button:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:2px;}
 [data-jadense-figure-actions] > button:disabled {cursor:default;opacity:.7;}
 `

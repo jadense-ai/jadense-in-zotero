@@ -36,6 +36,21 @@ function save(host: ZoteroLike, state: State) {
   } catch { return false }
 }
 
+/** 教学完成页与成功用量邀请共用冷却时间。 */
+export function noteOnboardingStarInvitation(host: ZoteroLike) {
+  const state = readStarInvitation(host)
+  if (!state || state.outcome === 'likely' || state.outcome === 'confirmed') return
+  const now = Date.now()
+  if (now > state.lastPrompt) save(host, { ...state, lastPrompt: now })
+}
+
+/** 仅记录用户打开了 GitHub 页面，保留已明确标记的 Star。 */
+export function openStarRepository(host: ZoteroLike) {
+  openHelpLink(host as ZoteroLike & { launchURL?: (url: string) => void }, REPOSITORY_URL)
+  const state = readStarInvitation(host)
+  if (state && state.outcome !== 'confirmed') save(host, { ...state, outcome: 'likely' })
+}
+
 /** 成功调用点每次只计一次；计数与展示的任何异常均不改变业务结果。 */
 export function recordStarInvitationUse(host: ZoteroLike) {
   try {
@@ -89,9 +104,8 @@ export function showStarInvitation(document: Document, host: ZoteroLike) {
     const visit = element('button', uiText('去 GitHub 点 Star', 'Star on GitHub'))
     visit.addEventListener('click', () => {
       try {
-        openHelpLink(host as ZoteroLike & { launchURL?: (url: string) => void }, REPOSITORY_URL)
-        // ponytail: 浏览器打开成功仅代表疑似 Star；没有 GitHub 身份时不声称远程核验。
-        finish('likely')
+        openStarRepository(host)
+        dialog?.close()
       } catch { status.textContent = uiText('暂时无法打开浏览器，请稍后再试。', 'Could not open your browser. Please try again later.') }
     })
     const confirmed = element('button', uiText('已经 Star 啦', 'Already starred'))

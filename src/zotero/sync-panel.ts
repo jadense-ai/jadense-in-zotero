@@ -124,6 +124,7 @@ function setStatus(target: HTMLElement, message: string, kind: "idle" | "error" 
 }
 
 const PANEL_STYLES = `
+  @import url("chrome://jadense-in-zotero/content/theme.css");
   .jdx-sync-panel {
     --jdx-sync-bg: #fff; --jdx-sync-text: #111510; --jdx-sync-muted: #53625a;
     --jdx-sync-line: #d9e2dd; --jdx-sync-hover: #f1f4ef; --jdx-sync-focus: #117a52;
@@ -157,10 +158,14 @@ const PANEL_STYLES = `
     font-weight: 600; text-align: center; overflow-wrap: anywhere; white-space: normal;
   }
   .jdx-sync-panel button:hover:enabled { background: var(--jdx-sync-hover); }
-  .jdx-sync-panel button[data-primary="true"] { border-color: #16cf8c; background: #16cf8c; color: #07351f; }
-  .jdx-sync-panel button[data-primary="true"]:hover:enabled { background: #22d997; }
   .jdx-sync-panel button:focus-visible { outline: 2px solid var(--jdx-sync-focus); outline-offset: 2px; }
   .jdx-sync-panel button:disabled { color: var(--jdx-sync-muted); opacity: .65; cursor: default; }
+  .jdx-sync-panel button[data-primary="true"] {
+    border: 0; background: var(--jdx-green); color: var(--jdx-sync-bg); font-weight: normal;
+  }
+  .jdx-sync-panel button[data-primary="true"]:hover:enabled {
+    background: color-mix(in srgb, var(--jdx-green) 93%, var(--jdx-sync-text));
+  }
   .jdx-sync-panel .jdx-sync-link {
     min-height: 24px; padding: 1px 3px; border: 0; background: transparent;
     color: var(--jdx-sync-muted); font-weight: 500; text-align: start;

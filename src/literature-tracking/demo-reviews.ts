@@ -1,4 +1,4 @@
-/** 2026-09-27 根据 demo-sources.json 官方摘要逐篇预生成并核对；非实时 Jev 输出、非全文评审。 */
+/** 2026-09-27 根据 demo-sources.json 官方摘要逐篇预生成并核对。 */
 import type { PaperReview, ReviewData } from './model'
 import { reviewText } from './evaluation'
 

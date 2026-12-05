@@ -3,6 +3,8 @@ import { markDiagnosticAbort } from "./diagnostics"
 /** 插件生命周期的本地 Chat：固定会话发送、共享生成锁；界面关闭只取消订阅。 */
 import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
 import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
+import { createReliableSubscriptionChatClient } from './ai-client'
+import { allSubscriptionPrefKeys } from './subscription-credential'
 import { addLocalChatSources, appendLocalChatMessage, createLocalChatSession, chatHistory, renameLocalChatSession, updateLocalChatMessage } from '@/chat/local-chat-store'
 import type { ChatImageInput } from '@/chat/image-input'
 import { isChatFile, type ChatUploadInput } from '@/chat/file-input'
@@ -107,7 +109,7 @@ export class ChatRuntime {
     this.history = chatHistory(host)
     this.stopHistory = this.history.subscribe(() => this.changed())
     void this.history.ready().then(() => this.changed(), () => this.changed())
-    for (const key of [AI_MODEL_SETTINGS_PREF_KEY, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS), 'extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig']) {
+    for (const key of [AI_MODEL_SETTINGS_PREF_KEY, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS), 'extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys()]) {
       try {
         const observer = host.Prefs?.registerObserver?.(key, () => {
           if (key === AI_MODEL_SETTINGS_PREF_KEY && this.busy && this.activeModelSelection !== JSON.stringify(featureModelState(host, this.activeFeature).selection)) this.stop('model_changed')
@@ -233,9 +235,14 @@ export class ChatRuntime {
       if (attachment && !image) requestText += '\n\n历史图片目前无法读取。本次只提供文字，请仅依据可用文字回答，不得声称看到了原图。'
       const connection = readConnection(this.host)
       const hasDocuments = !prepared.isolated && requestSession.sources.some(source => source.contentType === 'application/pdf')
-      const client = ai.route === 'byok' ? new ReliableByokChatClient({ config: hasDocuments ? { ...ai.config!, maxOutputTokens: capacity.output } : ai.config!, fetchImpl: this.fetchImpl })
-        : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: ai.selection.route === 'jadense' ? ai.selection.selection : undefined, fetchImpl: this.fetchImpl, host: this.host })
-      const intermediateClient = ai.route === 'byok' ? new ReliableByokChatClient({ config: { ...ai.config!, maxOutputTokens: Math.min(768, capacity.output) }, fetchImpl: this.fetchImpl }) : client
+      const client = ai.route === 'byok'
+        ? new ReliableByokChatClient({ config: hasDocuments ? { ...ai.config!, maxOutputTokens: capacity.output } : ai.config!, fetchImpl: this.fetchImpl })
+        : ai.route === 'subscription'
+          ? createReliableSubscriptionChatClient(this.host, ai.subscription!, this.fetchImpl)
+          : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: ai.selection.route === 'jadense' ? ai.selection.selection : undefined, fetchImpl: this.fetchImpl, host: this.host })
+      const intermediateClient = ai.route === 'byok'
+        ? new ReliableByokChatClient({ config: { ...ai.config!, maxOutputTokens: Math.min(768, capacity.output) }, fetchImpl: this.fetchImpl })
+        : client
       const priorText = (message: typeof session.messages[number]) => message.role === 'assistant' && message.evidence ? withoutEvidenceMarkers(message.text) : message.text
       const context = prepared.isolated ? requestSession.messages : await this.history.requestMessages(session.id, capacity.input,
         message => textTokenCost(JSON.stringify({ role: message.role, content: priorText(message) })), signal)
@@ -245,7 +252,7 @@ export class ChatRuntime {
         sources: prepared.isolated ? [] : requestSession.sources,
         messages: context.filter(message => message.id !== assistantID && message.status === 'complete' && message.text.trim() && (!prepared.isolated || message.id === userID))
           .map(message => ({ id: message.id, role: message.role, text: message.id === userID ? requestText : priorText(message) })),
-        imageCount: image ? 1 : 0, modelIdentity: JSON.stringify({ selection: ai.selection, config: ai.route === 'byok' ? ai.config : undefined, baseUrl: connection.baseUrl, token: ai.route === 'jadense' ? connection.token : undefined }),
+        imageCount: image ? 1 : 0, modelIdentity: JSON.stringify({ selection: ai.selection, config: ai.route === 'byok' ? ai.config : ai.route === 'subscription' ? ai.subscription : undefined, baseUrl: connection.baseUrl, token: ai.route === 'jadense' ? connection.token : undefined }),
         progress: text => { this.status = text; this.changed() },
         update: source => { signal.throwIfAborted(); refreshLocalChatSource(this.preferences, session.id, source) },
         generate: (text, requestId, conversationId) => boundedChatRequest(signal, (requestSignal, activity) => intermediateClient.send({ clientFeature: feature, taskId: conversationId,

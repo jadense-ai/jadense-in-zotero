@@ -57,7 +57,7 @@ Reader「在工作台查看」属于导航，放在标题栏右侧，以图标�
 - 工作台与原生偏好在「功能配置 → 快捷指令」提供独立的指令管理页，入口位于「常规设置」下方。列表有名称和指令内容列，行首复选框用于选择指令，表头复选框支持全选和混合状态。所选指令可按显示顺序复制完整名称和原文，批量删除需确认并一次保存。拖动手柄或用键盘调整位置，移动后立即保存并同步到工作台和阅读器。设置列表与展开的对话列表都用同一行显示标题和指令预览，各自按可用宽度显示省略号并保留完整文字供查看。操作按钮保留独立空间，行高随插件字号增长。
 - 「连接攻玉账号」在系统浏览器发起 OAuth 授权。旧版手工令牌连接显示「改用账号授权」。连接状态紧邻操作，断开连接独立成行。登录界面禁止提供令牌生成、命名、权限选择、复制或粘贴入口。
 - 「攻玉模式」开关位于工作台「设置 → 连接攻玉」的授权区下方，显示文字标签和简短用途说明。沿用带攻玉标志的滑块、`role="switch"`、`aria-checked` 和键盘焦点。首次开启需确认，权限不足时就近提示并聚焦授权操作。
-- OCR 状态机、BYOK 提供商/模型主从布局、文献分类的单列密钥表单是现有任务特例，沿用各自下文契约。特例只调整任务结构，不另创字体、按钮、状态和主题体系。OCR 页面用顶部页签切换，不增加「返回功能配置」。
+- OCR 状态机和 BYOK 提供商与模型的主从布局沿用下文契约，并复用通用字体、按钮、状态和主题体系。OCR 页面通过顶部页签切换。
 - BYOK 思考档位弹层展开后应整体进入可视区；英文或大字号导致高度增加时，弹层自身可滚动。密钥显示图标保留真实 SVG 命名空间与完整 15px 图形空间，不受通用按钮内边距挤压。
 
 #### 新页面最小骨架
@@ -258,6 +258,7 @@ Changing the destination opens the Manager’s literature sync tab. The panel re
 - The permanent PDF toolbar starts with the Jadense logo button. When idle it opens or focuses Manager. During analysis the logo spins and shows progress, with Stop alongside it. Start analysis through its own action.
 - The permanent toolbar has no language selectors, language menu, translation-options menu, or separate References action. Existing per-article language preferences remain readable; sentence language overrides live in the translation panel.
 - The translation panel header exposes `本句源语言 / 本句目标语言` and `重新翻译`, with a short explanation that changes apply only to the current sentence. Changing a selector clears the old result and invalidates old deltas; sending is explicit and retains the panel's original source/page even if PDF selection changes. Disable duplicate sends while generating; allow language changes, retry after errors, and Escape dismissal. New selected text always starts from the article's preferences. Translation history displays the actual source/target language of each completed result.
+- After a successful selection translation, clicking outside the panel in the current Reader dismisses it, including clicks in either PDF view. Keep progress, errors, and pending language changes visible for the next action. The header pin has a saved pressed state and keeps the panel open on outside clicks. Close and Escape remain available in either mode.
 - Use Zotero's toolbar and text-selection popup extension slots, with compact labels and accessible button names. Do not restructure Zotero's own controls.
 - Main toolbar offers `提问 / 解析 / 引用 / 全文翻译`; `提问` uses a chat icon and tooltip `发起新对话，向 AI 提问（当前文献）` and opens a new local Chat draft for the active document; the first question creates the session. `解析` opens `解析历史` and starts an independent analysis for that exact attachment without writing Chat. Reference extraction during analysis is off by default. Users can enable it in `设置 → 功能配置 → 文献解析` or extract references for a single PDF from `参考文献`. Show saved references and extraction errors on that page. Selection translation is absent from both the main toolbar and its collapsed menu; its shortcut remains available. Selection popup offers `智能翻译 / 引用选文`; read the current selection when invoked and explain when no text is selected.
 - Figure interpretation is a separate canvas-adjacent layer, not another item in either toolbar. On Zotero 10.0.1+ ordinary PDF views, pointer hover over a valid SDT image shows one subtle 2px brand-green outline that cannot intercept mouse input. Click locks it and reveals two vertically grouped buttons: `图片解读（开启新对话）` and `图片解读（追加在当前对话）`. Clamp the group to an 8px viewport inset, allow long labels to wrap in narrow/split views, and explicitly cycle Tab/Shift+Tab between the actions because PDFView owns the native Tab sequence. Do not show them before selection. Escape, blank click, or page change clears them, and zoom, rotation, scrolling, redraw, and split-view changes keep the geometry aligned.
@@ -274,7 +275,7 @@ Changing the destination opens the Manager’s literature sync tab. The panel re
 
 ## Visual Rules
 
-- Primary green: `#16cf8c`.
+- Jade green is the shared theme accent in both color schemes. The `--jdx-green` token is defined in `content/theme.css`.
 - Main content background: `#ffffff`.
 - Zotero plugin sidebar/chrome background: `#f7f8f5`.
 - Text: `#111510` or close near-black.
@@ -283,6 +284,7 @@ Changing the destination opens the Manager’s literature sync tab. The panel re
 - Maximum ordinary radius: 8px. Compact buttons and inputs should use 5px to 6px.
 - Avoid large shadows, decorative gradients, and large rounded promotional surfaces.
 - Default ordinary action/navigation buttons to ghost (transparent background and border), with hover and keyboard-focus feedback. Retain emphasized primary actions, destructive text, and input/select field borders; do not style every action as an outlined button.
+- Primary buttons use a solid jade accent fill, no border, and regular-weight text in the main background color. Provide a distinct keyboard focus ring.
 
 ## Validation Checklist
 
@@ -361,7 +363,9 @@ Selected-text translation windows retain a bottom-left `外观` disclosure for s
 
 全文与选文 OCR 开关分别位于对应任务组，两处显示同一引擎的只读状态摘要和「配置 OCR」按钮。摘要只复用缓存、订阅及当前设置页状态，不额外触发检查或识别；未知显示尚未检查。云端保存与识别测试状态分开，仅对已保存且与测试一致的配置显示测试通过。跳转始终留在当前宿主，通过顶部页签切换，不再提供「返回功能配置」。「外置依赖配置」用相同目录布局，分为「OCR配置」和「版面解析引擎」，分别管理 OCR 服务/组件和 PDF 引擎准备、修复、离线导入、检测与取消；翻译行为不在依赖页配置。下载源收进排障区；已就绪的重新检查和修复继续可见。
 
-文献分类设置使用单列纵向表单：功能说明、密钥输入、操作按钮及费用说明依次排列，宽屏也不拆为左右两列；密钥表单最大宽度沿用 680px。文献分类使用独立的 Jev 分组：TypeSafe 掩码密钥、保存/清除、测试密钥和官方获取链接，不跟随对话模型。文献条目右键「文献分类…」打开独立原生窗口，不伴随工作台出现；密钥配置在工作台和原生偏好的功能配置中，缺少密钥且点击生成时弹出引导，用户点击前往配置后跳转。先选择已有收藏夹再预览确认；目录使用文件夹图标与独立的父目录、SVG chevron 与子目录段，末级加重，不能把真实名称里的斜杠解释成层级。候选列表可搜索；预览清楚区分原分类、推荐分类和将移除的分类。未匹配不勾选、不写入；默认保留原收藏夹，移除必须明确选择且限候选范围。元数据传输和额度说明留在密钥配置中。窄窗允许表格横向滚动，操作按钮换行，采用选择分类、核对预览、完成三步；第一步仅生成，第二步返回上一步与确认归类，完成页显示结果。关闭使用原生窗口标题栏按钮；不提供常驻配置密钥、撤销或重选按钮。搜索、全选和清空在足够宽时同排。
+工作台和原生偏好的「文献整理」说明分类使用对话默认模型，列出发送的数据和计费方式，并提供前往对话模型配置的按钮。发现前沿使用独立的文本模型选择器，说明实时初筛、中文检索词翻译与可选摘要评价的用途。首次引导将分类归入 AI 对话模型设置，将发现前沿的模型设置与离线演示入口分别说明。
+
+文献条目右键「文献分类…」打开独立原生窗口。模型配置缺失时，点击生成预览会弹出设置引导，由用户选择是否跳转。先选择已有收藏夹再预览确认。目录使用文件夹图标、独立的父目录与子目录名称及 SVG chevron，末级加重，名称中的斜杠按原样显示。候选列表可搜索，预览区分原分类、推荐分类和将移除的分类。无匹配的条目跳过写入。默认保留原收藏夹，移除必须明确选择且限候选范围。窄窗支持表格横向滚动和操作按钮换行。选择分类、核对预览、完成三步分别提供生成、返回或确认，以及结果。关闭使用原生窗口标题栏按钮。搜索、全选和清空在足够宽时同排。
 
 
 Full-document errors must be visible once when they occur and remain readable in the task. Points, authentication, rate limits, OCR readiness and incomplete output have actionable messages. Provide account/settings links, manual retry, and a copyable diagnostic ID; do not expose provider response bodies. Explicit user pause is not a failure. Image alt text changes do not invalidate an otherwise identical local resource reference.

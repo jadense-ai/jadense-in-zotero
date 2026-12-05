@@ -17,5 +17,5 @@ export const sources: SourceInfo[] = [
   {id:'biorxiv',name:'bioRxiv',icon:'bR',group:2,fields:['生物学与生命科学','Biology and life sciences'],description:['按日期获取预印本，再匹配标题和摘要中的关键词。','Retrieves preprints by date, then matches keywords against titles and abstracts.'],types:['预印本，未经同行评审','Preprints, not peer reviewed'],availability:['有摘要时读取，并生成 PDF 链接；较大日期范围可能无法扫描全部记录。','Reads abstracts when available and generates PDF links; large date ranges may not be scanned in full.']},
   {id:'medrxiv',name:'medRxiv',icon:'mR',group:2,fields:['医学与健康科学','Medicine and health sciences'],description:['按日期获取预印本，再匹配标题和摘要中的关键词。','Retrieves preprints by date, then matches keywords against titles and abstracts.'],types:['预印本，未经同行评审','Preprints, not peer reviewed'],availability:['有摘要时读取，并生成 PDF 链接；较大日期范围可能无法扫描全部记录。','Reads abstracts when available and generates PDF links; large date ranges may not be scanned in full.']},
 ]
-export const defaultSources: SourceID[] = ['arxiv','crossref','openalex','hal']
+export const defaultSources: SourceID[] = ['arxiv']
 export const sourceInfo = (id: string) => sources.find(source => source.id === id)

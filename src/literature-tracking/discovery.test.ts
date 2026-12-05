@@ -8,7 +8,7 @@ import { createScene, createWelcome } from './visuals'
 import { renderCurrentPaper } from './current-paper'
 import { createPaperCard } from './paper-card'
 import { matchesKeywords } from './source-search'
-import { decisionQuestions, jevQuestions } from './evaluation'
+import { screeningInstructions } from './evaluation'
 import { editProfile } from './dialog'
 import type { TrackingRuntime } from './runtime'
 
@@ -127,8 +127,8 @@ describe('discovery profile modes', () => {
     expect(matchesKeywords({ title: 'Protein design', abstract: 'MACHINE   learning evidence' }, ['protein design', 'machine learning'], 'all')).toBe(true)
     expect(matchesKeywords({ title: 'Protein design', abstract: '' }, ['protein design', 'machine learning'], 'all')).toBe(false)
     expect(matchesKeywords({ title: 'Protein design', abstract: '' }, ['protein design', 'machine learning'], 'any')).toBe(true)
-    expect(decisionQuestions('all').relevance.instructions).toContain('EVERY interest')
-    expect(decisionQuestions('any')).toBe(jevQuestions)
+    expect(screeningInstructions('all')).toContain('EVERY interest')
+    expect(screeningInstructions('any')).toContain('AT LEAST ONE interest')
   })
   it('keeps mode in the draft until real save and leaves the original untouched on cancel', async () => {
     const profile = { ...defaultProfile(), keywords: ['science'] }, saveProfile = vi.fn(async () => true)

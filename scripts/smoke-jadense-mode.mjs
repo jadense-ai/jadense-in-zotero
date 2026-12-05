@@ -8,7 +8,7 @@ export async function verifyJadenseMode({ Zotero, reader, assert, waitFor, scree
     if (!String(url).includes('/api/extension/zotero/ai/')) return original.call(main, url, init)
     assert(init.credentials === 'omit' && init.redirect === 'error', 'Plugin AI request permits cookies or redirects')
     const cap = { enabled: true, available: authorized, authorized, revision: 1, modelId: 'synthetic-model', displayName: 'Synthetic Model', reason: authorized ? null : 'insufficient_scope' }
-    if (String(url).endsWith('/capabilities')) return new main.Response(JSON.stringify({ userId: 'synthetic-user', decision: cap, ocr: cap }), { status: 200 })
+    if (String(url).endsWith('/capabilities')) return new main.Response(JSON.stringify({ userId: 'synthetic-user', ocr: cap }), { status: 200 })
     const body = JSON.parse(init.body); payloads.push(body); calls++
     assert(String(url).endsWith('/ocr') && body.image?.startsWith('data:image/'), 'Expected only rendered OCR images')
     if (switchDuringCall) { switchDuringCall = false; toggle.click() }
@@ -36,8 +36,8 @@ export async function verifyJadenseMode({ Zotero, reader, assert, waitFor, scree
     assert(label.textContent === expectedLabel && toggle.getAttribute('aria-label') === expectedLabel
       && label.getBoundingClientRect().width > 1, 'Connection switch needs a visible, localized accessible label')
     const description = doc.getElementById(toggle.getAttribute('aria-describedby'))
-    assert(toggle.closest('#jadense-conn-card')?.contains(description) && /Jev/.test(description.textContent)
-      && /OCR/.test(description.textContent), 'Connection switch needs its Jev and OCR description in the account card')
+    assert(toggle.closest('#jadense-conn-card')?.contains(description)
+      && /OCR/.test(description.textContent), 'Connection switch needs its OCR description in the account card')
     assert(toggle.getAttribute('aria-checked') === 'false', 'Mode should default off')
     assert(toggle.querySelector('.jdx-mode-thumb .jdx-mode-logo'), 'Logo must be inside the moving thumb')
     const logo = toggle.querySelector('.jdx-mode-logo'), thumb = toggle.querySelector('.jdx-mode-thumb')

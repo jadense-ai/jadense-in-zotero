@@ -52,8 +52,9 @@ it('shows every configured channel, access code and copyable URLs including the 
   expect(root.querySelector('[data-engine-download-channel="baidu"]')?.textContent).toContain('提取码：4sci')
   expect(root.querySelector('[data-engine-download-channel="baidu"] a')?.getAttribute('href')).toBe('https://pan.baidu.com/s/1YXrqXBao6uEA2BZKz1WlTw?pwd=4sci')
   expect(root.textContent).not.toContain('下载入口更新中')
-  expect(root.textContent).toContain('两个引擎需要分别导入')
-  expect(root.textContent).toContain('不要解压引擎 ZIP 本身')
+  expect(root.textContent).toContain('如需两个引擎，请分别导入')
+  expect(root.textContent).toContain('保留该 ZIP 用于导入')
+  expect(root.textContent).toContain('所需引擎就绪后')
   expect(root.textContent).toContain('Windows x64')
 })
 
@@ -61,7 +62,7 @@ it('renders English instructions and opens fixed download URLs in the system bro
   initializeUiLocale({ locale: 'en-US' })
   const launchURL = vi.fn(); Object.assign(host, { launchURL })
   dispose = appendOnboardingEngineHelp(dom.window.document, host, root).dispose
-  expect(root.textContent).toContain('Import each engine separately')
+  expect(root.textContent).toContain('If you need both engines, import them separately')
   expect(root.textContent).toContain('Access code: H2RJ')
   expect(root.textContent).toContain('Access code: 4sci')
   expect(launchURL).not.toHaveBeenCalled()

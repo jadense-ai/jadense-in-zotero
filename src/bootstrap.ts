@@ -1,4 +1,5 @@
 import { authorizeJadenseAccount, cancelJadenseAuthorization } from "./zotero/account-authorization"
+import { cancelAllSubscriptionAuthorizations } from "./zotero/subscription-auth"
 import { temporaryAccountCapability } from "./chat/temporary-account"
 import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
@@ -267,7 +268,7 @@ function warmTemporaryCapability() {
   }
 }
 
-function openManager(section: ManagerSection = "chat", action?: ReaderAction) {
+function openManager(section: ManagerSection = "chat", action?: ReaderAction, focusChatModel = false) {
   const win = mainWindow()
   if (!win) {
     log("Main window was unavailable for opening the manager.")
@@ -279,6 +280,7 @@ function openManager(section: ManagerSection = "chat", action?: ReaderAction) {
     context: pluginContext,
     section,
     action,
+    focusChatModel,
   })
 }
 
@@ -303,7 +305,7 @@ function registerMenus() {
       },
       configureConnection,
       classifySelectedItems: () => {
-        openClassificationWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, selectedClassificationIDs(Zotero), () => { openManager('settings-features') })
+        openClassificationWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, selectedClassificationIDs(Zotero), () => { openManager('settings-features', undefined, true) })
       },
       canClassifySelectedItems: () => selectedClassificationIDs(Zotero).length > 0,
       exportDiagnostics: () => { void exportDiagnostics() },
@@ -473,6 +475,7 @@ async function shutdown() {
   const trace = lifecycleTrace(Zotero, 'initialization', 'shutdown')
   const cleanups: Array<[string, () => unknown]> = [
     ['authorization', () => cancelJadenseAuthorization(Zotero)],
+    ['subscription_authorization', () => cancelAllSubscriptionAuthorizations(Zotero)],
     ['optional', () => stopOptionalFeatures(Zotero)],
     ['analysis', () => stopAnalysisRuntime(Zotero)], ['analysis_history', () => stopAnalysisHistoryStore(Zotero)], ['chat', () => stopChatRuntime(Zotero)], ['documents', () => stopDocumentJobs(Zotero)],
     ['pdf', () => stopPDFTranslationJobs(Zotero)],

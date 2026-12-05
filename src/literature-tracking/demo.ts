@@ -15,7 +15,7 @@ export function makeDemo(): Run {
   return { id: 'demo', mode: 'jadense', source: 'demo', account: '', started: new Date().toISOString(), status: 'running', stage: t('准备检索词', 'Preparing keywords'), profile: { ...defaultProfile(), keywords: ['检索增强生成','面向生成式问答的检索与评估'], review: true }, from: dates[0], to: dates.at(-1)!, keywords: ['retrieval augmented generation','retrieval and evaluation for generative question answering'], total: demoPapers.length, candidates: [], warnings: [] }
 }
 
-/** 约 30 秒：发现 36 篇 → 逐篇 Jev 判断回放 → 入选条目的 AI 预评回放；取消后不再推进。 */
+/** 约 30 秒：发现 36 篇 → 逐篇初筛判断回放 → 入选条目的 AI 预评回放。 */
 export async function playDemo(run: Run, signal: AbortSignal, update: () => void) {
   try {
     signal.throwIfAborted(); update(); await delay(600, signal)
@@ -26,7 +26,7 @@ export async function playDemo(run: Run, signal: AbortSignal, update: () => void
     }
     for (const row of run.candidates) {
       signal.throwIfAborted()
-      run.current = row.paper.id; run.stage = t('Jev 相关性审查', 'Jev relevance screening'); update(); await delay(450, signal)
+      run.current = row.paper.id; run.stage = t('AI 相关性初筛', 'AI relevance screening'); update(); await delay(450, signal)
       const prepared = demoReviews[row.paper.id]
       row.decision = prepared ? 'accepted' : 'rejected'
       if (prepared && run.profile.review) row.review = 'pending'

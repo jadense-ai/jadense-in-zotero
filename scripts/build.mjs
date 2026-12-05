@@ -40,9 +40,9 @@ await mkdir(releasePaths.versionDir, { recursive: true })
 const staticResources = {
   content: [
     'analysis.css', 'auto.svg', 'chat.css', 'chat-history.css', 'chat-history.xhtml', 'classification.css', 'classification.xhtml', 'icons/logo-padded.png',
-    'manager.css', 'manager.xhtml', 'onboarding.css', 'pdf-outline-loader.mjs', 'pdf-translation-window.xhtml', 'preferences.css',
+    'manager.css', 'manager.xhtml', 'onboarding.css', 'onboarding-preview.css', 'pdf-outline-loader.mjs', 'pdf-translation-window.xhtml', 'preferences.css',
     'preferences.xhtml', 'reader-workspace.css', 'settings.css', 'status.css', 'toast.css',
-    'translation-interface.css', 'ui.css',
+    'theme.css', 'translation-interface.css', 'ui.css',
   ],
   'content/source-icons': [
     'arxiv.svg', 'biorxiv.svg', 'crossref.svg', 'datacite.svg', 'doaj.svg', 'europepmc.svg', 'hal.svg',
@@ -135,10 +135,18 @@ for (const file of await listFiles(buildDir)) {
 
 // Chrome 样式缓存按资源地址复用；内容摘要让热升级和同版本重建都加载匹配的 CSS/JS。
 // @import 独立缓存，不能只刷新外层 preferences.css 的地址。
+const themeRevision = sha256(await readFile(path.join(buildDir, 'content/theme.css'))).slice(0, 12)
+for (const name of ['manager.css', 'ui.css']) {
+  const file = path.join(buildDir, 'content', name)
+  await writeFile(file, (await readFile(file, 'utf8')).replace('"theme.css"', `"theme.css?v=${themeRevision}"`))
+}
 const settingsRevision = sha256(await readFile(path.join(buildDir, 'content/settings.css'))).slice(0, 12)
+const uiRevision = sha256(await readFile(path.join(buildDir, 'content/ui.css'))).slice(0, 12)
 const preferencesCssPath = path.join(buildDir, 'content/preferences.css')
-await writeFile(preferencesCssPath, (await readFile(preferencesCssPath, 'utf8')).replace('"settings.css"', `"settings.css?v=${settingsRevision}"`))
-for (const [pageName, styles] of [['classification', ['manager.css', 'status.css', 'classification.css']], ['chat-history', ['manager.css', 'chat-history.css']]]) {
+await writeFile(preferencesCssPath, (await readFile(preferencesCssPath, 'utf8'))
+  .replace('"settings.css"', `"settings.css?v=${settingsRevision}"`)
+  .replace('"ui.css"', `"ui.css?v=${uiRevision}"`))
+for (const [pageName, styles] of [['classification', ['manager.css', 'ui.css', 'classification.css']], ['chat-history', ['manager.css', 'chat-history.css']]]) {
   await build({
     entryPoints: [path.join(projectRoot, `src/zotero/${pageName}-page.ts`)],
     outfile: path.join(buildDir, `content/${pageName}.js`),
@@ -154,7 +162,7 @@ for (const [pageName, styles] of [['classification', ['manager.css', 'status.css
 }
 const managerHtmlPath = path.join(buildDir, "content/manager.xhtml")
 let managerHtml = await readFile(managerHtmlPath, "utf8")
-for (const fileName of ["manager.css", "ui.css", "chat.css", "analysis.css", "classification.css", "settings.css", "onboarding.css", "manager.js"]) {
+for (const fileName of ["manager.css", "ui.css", "chat.css", "analysis.css", "classification.css", "settings.css", "onboarding.css", "onboarding-preview.css", "manager.js"]) {
   const revision = sha256(await readFile(path.join(buildDir, "content", fileName))).slice(0, 12)
   managerHtml = managerHtml.replace(`"${fileName}"`, `"${fileName}?v=${revision}"`)
 }

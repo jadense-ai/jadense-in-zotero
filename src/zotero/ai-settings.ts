@@ -13,8 +13,14 @@ import {
   type ByokConfig,
   type ByokProtocol,
 } from "@/chat/byok-chat"
+import {
+  isSubscriptionProviderId,
+  subscriptionProviderDescriptor,
+  type SubscriptionProviderId,
+} from "@/chat/openai-subscription"
 import type { JadenseChatSelection, JadenseChatModelCatalog } from "@/jadense/api"
 import { AI_INITIAL_MODEL_PREF_KEY, readConnection, type ZoteroLike } from "./runtime"
+import { readSubscriptionCredential, readSubscriptionProviderState, subscriptionCredentialPointer } from "./subscription-credential"
 
 const PREF_AI_ROUTE = "extensions.jadenseInZotero.aiRoute"
 const PREF_BYOK_CONFIG = "extensions.jadenseInZotero.byokConfig"
@@ -23,11 +29,19 @@ export const PAPER_ANALYSIS_MODEL_PREF_KEY = "extensions.jadenseInZotero.paperAn
 export const AUTO_FOLLOW_CHAT_MODEL_PREF_KEY = "extensions.jadenseInZotero.autoFollowChatModel"
 export const AI_MODEL_SETTINGS_PREF_KEY = "extensions.jadenseInZotero.aiModelSettings"
 
-export type AiRoute = "jadense" | "byok"
+export type AiRoute = "jadense" | "byok" | "subscription"
+
+export type SubscriptionModelConfig = {
+  provider: SubscriptionProviderId
+  model: string
+  modelName: string
+  thinkingEffort?: string
+}
 
 export type FeatureModelSelection =
   | { route: "jadense"; selection?: JadenseChatSelection }
   | { route: "byok"; modelId: string; thinkingEffort?: string }
+  | { route: "subscription"; provider: SubscriptionProviderId; modelId: string; thinkingEffort?: string }
 
 export type PaperAnalysisModelSelection = FeatureModelSelection
 
@@ -277,6 +291,16 @@ export function normalizeFeatureModelSelection(value: unknown): FeatureModelSele
     const selection = normalizeJadenseChatSelection(row.selection)
     return { route: "jadense", selection }
   }
+  if (row.route === "subscription") {
+    if (!isSubscriptionProviderId(row.provider)) return null
+    const thinkingEffort = text(row.thinkingEffort)
+    return {
+      route: "subscription",
+      provider: row.provider,
+      modelId: text(row.modelId),
+      ...(thinkingEffort && thinkingEffort !== "auto" ? { thinkingEffort } : {}),
+    }
+  }
   // 保留升级时尚未配置模型的 BYOK 目的地，不自动改发攻玉。
   if (row.route !== "byok") return null
   const thinkingEffort = text(row.thinkingEffort)
@@ -295,6 +319,9 @@ function readInitialFeatureModelSelection(zotero: ZoteroLike): FeatureModelSelec
     const row = JSON.parse(prefString(zotero, AI_INITIAL_MODEL_PREF_KEY)) as Record<string, unknown>
     if (row?.route === "jadense") return { route: "jadense", selection: readJadenseChatSelection(zotero) }
     if (row?.route === "byok" && text(row.modelId)) return { route: "byok", modelId: text(row.modelId) }
+    if (row?.route === "subscription" && isSubscriptionProviderId(row.provider) && text(row.modelId)) {
+      return { route: "subscription", provider: row.provider, modelId: text(row.modelId) }
+    }
   } catch { /* 未完成初始化时保持未选择。 */ }
   return null
 }
@@ -344,7 +371,7 @@ function legacyAiModelSettings(zotero: ZoteroLike): AiModelSettings {
     selections[feature] = stored ?? normalizeFeatureModelSelection(fallback)!
   }
   const followChatModel = zotero.Prefs?.get(AUTO_FOLLOW_CHAT_MODEL_PREF_KEY) !== false
-  const configured = (value: FeatureModelSelection | null | undefined) => value && (value.route === 'byok' || value.selection) ? value : undefined
+  const configured = (value: FeatureModelSelection | null | undefined) => value && (value.route === 'byok' || value.route === 'subscription' || value.selection) ? value : undefined
   const translation = (followChatModel ? configured(selections.chat) : undefined)
     ?? configured(storedFeatureModelSelection(zotero, 'fullTranslation'))
     ?? configured(storedFeatureModelSelection(zotero, 'translation')) ?? initial ?? configured(selections.fullTranslation) ?? { route: 'jadense' }
@@ -386,7 +413,7 @@ export function initializeFeatureModelSelections(zotero: ZoteroLike) {
     const previous = settings.models[feature]
     if (previous.route === 'jadense' && !previous.selection) { settings.models[feature] = initial; initialized = true }
   }
-  if (initialized || !saved && Object.values(settings.models).some(value => value.route === 'byok' || value.selection)) {
+  if (initialized || !saved && Object.values(settings.models).some(value => value.route === 'byok' || value.route === 'subscription' || value.selection)) {
     try { writeAiModelSettings(zotero, settings) } catch { migrationFailures.add(zotero) }
   }
   return { ...settings.models, fullTranslation: settings.models.translation }
@@ -422,6 +449,13 @@ export function featureModelDescription(host: ZoteroLike, feature: AiFeature) {
     const valid = Boolean(value.thinkingEffort && byokModelThinkingEfforts(model).includes(value.thinkingEffort))
     return `BYOK · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('提供商默认', 'Provider default')}`
   }
+  if (value.route === 'subscription') {
+    const providerLabel = subscriptionProviderDescriptor(value.provider).shortName()
+    const model = readSubscriptionProviderState(host, value.provider).models.find(item => item.id === value.modelId)
+    const efforts = model?.thinkingEfforts ?? []
+    const valid = Boolean(value.thinkingEffort && efforts.includes(value.thinkingEffort))
+    return `${providerLabel} · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('模型默认', 'Model default')}`
+  }
   if (!value.selection) return uiText('未选择模型', 'No model selected')
   if (value.selection.kind === 'auto') return `Auto · ${uiText('使用所选模型的默认值', 'Model default')}`
   if (value.selection.kind !== 'model') return uiText('模型默认', 'Model default')
@@ -444,6 +478,7 @@ export function saveFeatureModelSelection(zotero: ZoteroLike, feature: AiFeature
   let normalized = normalizeFeatureModelSelection(selection)
   // 目的地完整性：不能把不完整的显式选择默认成另一个提供商。
   if (!normalized || (normalized.route === "byok" && !normalized.modelId)) throw new Error(uiText("BYOK 模型不能为空。", "Select a BYOK model."))
+  if (normalized.route === "subscription" && !normalized.modelId) throw new Error(uiText("订阅模型不能为空。", "Select a subscription model."))
   if (normalized.route === 'jadense' && normalized.selection?.kind === 'model' && !normalized.selection.thinkingEffort) {
     const selected = normalized.selection
     const option = catalog?.options.find(option => option.kind === 'model' && option.modelId === selected.modelId)
@@ -470,19 +505,79 @@ export function savePaperAnalysisModelSelection(zotero: ZoteroLike, selection: P
 }
 
 export function featureModelSelectionKey(selection: FeatureModelSelection) {
-  return selection.route === "byok" ? `byok:${selection.modelId}` : selection.selection ? jadenseChatSelectionKey(selection.selection) : ""
+  if (selection.route === "byok") return `byok:${selection.modelId}`
+  if (selection.route === "subscription") return `sub:${selection.provider}:${selection.modelId}`
+  return selection.selection ? jadenseChatSelectionKey(selection.selection) : ""
 }
 
 export function featureModelSelectionFromKey(value: string): FeatureModelSelection {
-  return value.startsWith("byok:") ? { route: "byok", modelId: value.slice(5) }
-    : { route: "jadense", selection: jadenseChatSelectionFromKey(value) }
+  if (value.startsWith("byok:")) return { route: "byok", modelId: value.slice(5) }
+  if (value.startsWith("sub:")) {
+    const rest = value.slice(4)
+    const separator = rest.indexOf(":")
+    const provider = separator > 0 ? rest.slice(0, separator) : ""
+    const modelId = separator > 0 ? rest.slice(separator + 1).trim() : ""
+    if (isSubscriptionProviderId(provider) && modelId) {
+      return { route: "subscription", provider, modelId }
+    }
+  }
+  return { route: "jadense", selection: jadenseChatSelectionFromKey(value) }
+}
+
+/** 读取并校验当前订阅模型选择；仅保留模型支持的思考档位，过期档位局部回落至模型默认。 */
+export function readSubscriptionConfigForSelection(
+  zotero: ZoteroLike,
+  selection: { provider: SubscriptionProviderId; modelId: string; thinkingEffort?: string },
+): { config: SubscriptionModelConfig | null; issue: string } {
+  const providerLabel = subscriptionProviderDescriptor(selection.provider).shortName()
+  const pointer = subscriptionCredentialPointer(zotero, selection.provider)
+  if (!pointer) {
+    return {
+      config: null,
+      issue: uiText(`请先在「设置 → 订阅接入」中登录 ${providerLabel}。`, `Sign in to ${providerLabel} in Settings → Subscriptions first.`),
+    }
+  }
+  const credential = readSubscriptionCredential(zotero, selection.provider)
+  if (!credential) {
+    return {
+      config: null,
+      issue: uiText(`无法读取已保存的 ${providerLabel} 凭据；请解锁 Zotero 密码管理器后在「设置 → 订阅接入」恢复。`, `Saved ${providerLabel} credentials are locked. Unlock the Zotero password manager and restore in Settings → Subscriptions.`),
+    }
+  }
+  const stored = readSubscriptionProviderState(zotero, selection.provider)
+  if (stored.authExpired) {
+    return {
+      config: null,
+      issue: uiText(`${providerLabel} 授权已过期，请在「设置 → 订阅接入」中重新登录。`, `Your ${providerLabel} authorization expired. Sign in again in Settings → Subscriptions.`),
+    }
+  }
+  const model = stored.models.find((item) => item.id === selection.modelId.trim())
+  if (!model) {
+    return {
+      config: null,
+      issue: uiText(`已选择的 ${providerLabel} 模型当前不可用；请在「设置 → 订阅接入」刷新模型列表，或在「设置 → 功能配置」重新选择。`, `The selected ${providerLabel} model is unavailable. Refresh models in Settings → Subscriptions or choose another in Settings → Feature settings.`),
+    }
+  }
+  const efforts = model.thinkingEfforts ?? []
+  const thinkingEffort = selection.thinkingEffort && efforts.includes(selection.thinkingEffort)
+    ? selection.thinkingEffort
+    : undefined
+  return {
+    config: {
+      provider: selection.provider,
+      model: model.id,
+      modelName: model.name || model.id,
+      ...(thinkingEffort ? { thinkingEffort } : {}),
+    },
+    issue: "",
+  }
 }
 
 /** 所选模型失效只影响所属功能，不跨提供商回退；目录加载不参与运行时准入。 */
 export function featureModelState(zotero: ZoteroLike, feature: AiFeature, invalidToken: string | null = null) {
   const selection = effectiveFeatureModelSelection(zotero, feature)
   if (selection.route === "jadense" && !selection.selection) {
-    return { selection, route: selection.route, ready: false, label: uiText("未选择模型", "No model selected"), issue: uiText("请先连接攻玉或配置 BYOK，然后前往「设置 → 功能配置」选择模型。", "Connect Jadense or configure BYOK, then choose a model in Settings → Feature settings.") }
+    return { selection, route: selection.route, ready: false, label: uiText("未选择模型", "No model selected"), issue: uiText("请先连接攻玉、登录订阅或配置 BYOK，然后前往「设置 → 功能配置」选择模型。", "Connect Jadense, sign in to a subscription, or configure BYOK, then choose a model in Settings → Feature settings.") }
   }
   if (selection.route === "jadense") {
     const token = readConnection(zotero).token
@@ -490,6 +585,18 @@ export function featureModelState(zotero: ZoteroLike, feature: AiFeature, invali
     return { selection, route: selection.route, ready: Boolean(token) && !invalid, label: uiText("攻玉", "Jadense"), issue: token
       ? invalid ? uiText("授权已失效，请在「连接攻玉」中重新连接账号。", "Your Jadense token is invalid or expired. Reconnect in Connect Jadense.") : ""
       : uiText("请先在「连接攻玉」中连接账号。", "Connect your account in Connect Jadense first.") }
+  }
+  if (selection.route === "subscription") {
+    const providerLabel = subscriptionProviderDescriptor(selection.provider).shortName()
+    const resolved = readSubscriptionConfigForSelection(zotero, selection)
+    return {
+      selection,
+      route: selection.route,
+      ready: Boolean(resolved.config),
+      label: resolved.config ? `${providerLabel} · ${resolved.config.modelName}` : `${providerLabel} · ${uiText("已失效模型", "Unavailable model")}`,
+      issue: resolved.issue,
+      ...(resolved.config ? { subscription: resolved.config } : {}),
+    }
   }
   const config = readByokConfigForSelection(zotero, selection)
   return { selection, route: selection.route, ready: Boolean(config), label: config ? `BYOK · ${config.model}` : uiText("BYOK · 已失效模型", "BYOK · Unavailable model"),

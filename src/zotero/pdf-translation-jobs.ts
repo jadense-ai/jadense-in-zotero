@@ -5,6 +5,8 @@ import { retryPDFTranslation, pdfRecoveryDelay, type PDFRetryState } from './pdf
 import { resolveTemporaryAccount } from '@/chat/temporary-account'
 import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
 import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
+import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
+import { allSubscriptionPrefKeys } from './subscription-credential'
 import { translateMachineText } from '@/chat/machine-translation'
 import { readConnection, type ZoteroLike } from './runtime'
 import { featureModelState } from './ai-settings'
@@ -87,14 +89,15 @@ function networkFor(host: ZoteroLike) {
 /** 译文身份绑定可信账户和模型语义，凭据轮换不改变；旧任务保留原磁盘身份。 */
 async function settings(host: ZoteroLike, signal?: AbortSignal, localOnly = false) {
   const translation = readTranslationInterface(host, 'document'), model = featureModelState(host, 'fullTranslation'), connection = readConnection(host)
-  const previous = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? model.config : { baseUrl: connection.baseUrl, token: connection.token } })
+  const previous = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } })
   let account: string | undefined, verified = false
-  if (!localOnly && translation.kind === 'ai' && model.route !== 'byok' && model.ready) {
+  if (!localOnly && translation.kind === 'ai' && model.route === 'jadense' && model.ready) {
     const identity = await resolveTemporaryAccount({ baseUrl: connection.baseUrl, token: connection.token, host, fetchImpl: networkFor(host), signal })
     account = identity.account; verified = identity.verified
   }
   const byok = model.route === 'byok' && model.config ? { protocol: model.config.protocol, baseUrl: model.config.baseUrl, model: model.config.model, maxOutputTokens: model.config.maxOutputTokens, thinkingEffort: model.config.thinkingEffort } : undefined
-  const snapshot = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? byok : { baseUrl: connection.baseUrl, account } })
+  const subscription = model.route === 'subscription' && model.subscription ? { provider: model.subscription.provider, model: model.subscription.model, thinkingEffort: model.subscription.thinkingEffort } : undefined
+  const snapshot = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? byok : model.route === 'subscription' ? subscription : { baseUrl: connection.baseUrl, account } })
   return { translation, model, connection, account, verified, fingerprint: await requestHash(snapshot), previousFingerprint: await requestHash(previous) }
 }
 
@@ -128,9 +131,16 @@ export class PDFTranslationJobs {
   private credentialRevision = 0
   private initialization?: Promise<void>
   constructor(private host: ZoteroLike) {
-    for (const [key, global] of [['token', false], ['baseUrl', false], ['byokConfig', false], ['aiModelSettings', true], ['fullTranslationInterface', true]] as const) {
+    for (const [key, global] of [
+      ['extensions.jadenseInZotero.token', false],
+      ['extensions.jadenseInZotero.baseUrl', false],
+      ['extensions.jadenseInZotero.byokConfig', false],
+      ['extensions.jadenseInZotero.aiModelSettings', true],
+      ['extensions.jadenseInZotero.fullTranslationInterface', true],
+      ...allSubscriptionPrefKeys().map((prefKey) => [prefKey, true] as const),
+    ] as const) {
       try {
-        const observer = host.Prefs?.registerObserver?.(`extensions.jadenseInZotero.${key}`, () => {
+        const observer = host.Prefs?.registerObserver?.(key, () => {
           this.credentialRevision++
           this.checkCredentials()
         }, global)
@@ -366,7 +376,7 @@ export class PDFTranslationJobs {
       void this.save(task).catch(error => { task.error = error.message; this.emit() })
       // 明确用户停止才取消服务端执行；关闭宿主保留执行与恢复身份。
       const translation = readTranslationInterface(this.host, 'document'), model = featureModelState(this.host, 'fullTranslation')
-      if (translation.kind === 'ai' && model.route !== 'byok') {
+      if (translation.kind === 'ai' && model.route === 'jadense') {
         const connection = readConnection(this.host)
         if (!this.cancellations.has(id)) {
           const cancellation = new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, host: this.host, fetchImpl: networkFor(this.host) })
@@ -440,7 +450,7 @@ export class PDFTranslationJobs {
       if (!renderOnly && config.translation.kind === 'ai' && !config.model.ready) throw new Error(config.model.issue)
       const win = this.host.getMainWindow?.()
       if (!win) throw new Error('Zotero window unavailable')
-      task.service ??= translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.model.route === 'byok' ? config.model.config?.baseUrl ?? '' : config.connection.baseUrl)
+      task.service ??= translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.model.route === 'byok' ? config.model.config?.baseUrl ?? '' : config.model.route === 'subscription' ? subscriptionServiceAddress(config.model.subscription!.provider) : config.connection.baseUrl)
       const network = networkFor(this.host)!
       let stopDispatch = false
       const progressTracker = new RequestProgressTracker()
@@ -540,7 +550,11 @@ export class PDFTranslationJobs {
               text = await translationScheduler(this.host).run({ address: task.service!, task: task.id, operation: messageID, signal: request.signal, totalTimeoutMs: remainingTime(), fetchImpl: network }, async (fetchImpl, signal) => {
                 requestBegan ??= Date.now()
                 if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' })
-                const client = model.route === 'byok' ? new ReliableByokChatClient({ config: model.config!, fetchImpl }) : new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: model.selection.selection, fetchImpl, host: this.host })
+                const client = model.route === 'byok'
+                  ? new ReliableByokChatClient({ config: model.config!, fetchImpl })
+                  : model.route === 'subscription'
+                    ? createReliableSubscriptionChatClient(this.host, model.subscription!, fetchImpl)
+                    : new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: model.selection.selection, fetchImpl, host: this.host })
                 const allow = allowUnconfirmedRetry && !authorized.has(messageID); authorized.add(messageID)
                 return client.send({ ...(budget.policy === 'context-v2' ? { maxOutputTokens: budget.maxOutputTokens } : {}), durableExecution: true, allowUnconfirmedRetry: allow, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: crypto.randomUUID(), conversationId: `pdf-${task.id}`, taskId: `pdf-${task.id}`, operationId: String(message.id),
                   previousOperationId: typeof message.previousOperationId === 'string' ? message.previousOperationId : undefined,
@@ -550,12 +564,12 @@ export class PDFTranslationJobs {
             return text
           }
           const text = await retryPDFTranslation({
-            route: config.translation.kind === 'machine' ? 'machine' : config.model.route === 'byok' ? 'byok' : 'jadense',
+            route: config.translation.kind === 'machine' ? 'machine' : config.model.route === 'jadense' ? 'jadense' : 'byok',
             signal: request.signal,
             run: async () => { if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' }); return run() },
             recover: async error => translationScheduler(this.host).run({ address: task.service!, task: task.id, operation: messageID, signal: request.signal, totalTimeoutMs: remainingTime(), fetchImpl: network }, async (fetchImpl, signal) => {
               if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' })
-              const client = new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: config.model.route === 'byok' ? undefined : config.model.selection.selection, fetchImpl, host: this.host })
+              const client = new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: config.model.route === 'jadense' ? config.model.selection.selection : undefined, fetchImpl, host: this.host })
               const pending = (await client.pending()).find(row => row.body.temporaryConversationId === `pdf-${task.id}` && row.body.operationId === message.id)
               if (!pending) throw error
               return client.recover(pending, { signal, onProgress })
@@ -585,7 +599,7 @@ export class PDFTranslationJobs {
           if (failure.status === 401 || failure.status === 403) task.blockedReason = 'credentials'
           if (pdfRecoveryDelay(error) !== undefined) recoveryError ??= error
           else if (failure.stop && failure.code !== 'DISPATCH_STOPPED') needsAction = true
-          task.unconfirmed ||= failure.code === 'BYOK_EXECUTION_UNCONFIRMED'
+          task.unconfirmed ||= failure.code === 'BYOK_EXECUTION_UNCONFIRMED' || failure.code === 'SUBSCRIPTION_EXECUTION_UNCONFIRMED'
           // 其他批次因首错停止属于控制流，不再记录成新的 Provider 故障。
           if (failure.code === 'DISPATCH_STOPPED') return { id: message.id, error: failure }
           stopDispatch ||= failure.stop

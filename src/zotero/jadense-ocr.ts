@@ -1,11 +1,11 @@
 /** 攻玉 OCR 投影：页面图片 → 网关 → 现有 CloudPage；未知坐标不创建矩形。 */
-import { snapshotJadenseAi, type JadenseOcrResult } from './jadense-ai'
+import { snapshotJadenseOcr, type JadenseOcrResult } from './jadense-ai'
 import { JadenseApiError } from '@/jadense/api'
 import { CloudOCRError, type CloudIO, type CloudPage } from './cloud-ocr-client'
 import type { ZoteroLike } from './runtime'
 export type JadenseOCRSnapshot = Awaited<ReturnType<typeof jadenseOCRSnapshot>>
 export async function jadenseOCRSnapshot(host: ZoteroLike, signal?: AbortSignal) {
-  const snapshot = await snapshotJadenseAi(host, 'ocr', signal)
+  const snapshot = await snapshotJadenseOcr(host, signal)
   return { ...snapshot, engine: 'jadense' as const, model: `${snapshot.userId}:${snapshot.model}` }
 }
 export async function recognizeJadenseImage(config: JadenseOCRSnapshot, image: string, io: CloudIO): Promise<CloudPage> {

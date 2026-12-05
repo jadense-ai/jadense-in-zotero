@@ -27,9 +27,10 @@ export const OUTLINE_EDITOR_STYLE = `
 .jdx-outline-editor-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; padding: 8px 16px; border-top: var(--material-border-quinary, 1px solid ButtonBorder) }
 .jdx-outline-editor-actions .jdx-button { padding: 5px 10px; border: 1px solid transparent; border-radius: 5px; font: inherit; color: inherit }
 .jdx-outline-editor-actions .jdx-button:enabled:hover { background: var(--fill-quinary, ButtonFace) }
-.jdx-outline-editor-actions .jdx-button-primary { border: var(--material-border, 1px solid ButtonBorder); font-weight: 600 }
-.jdx-outline-editor-actions .jdx-button-primary:enabled { background: #16cf8c; color: #07351f }
-.jdx-outline-editor-actions .jdx-button-primary:enabled:hover { background: #25df9b }
+.jdx-outline-editor-actions .jdx-button-primary {
+  appearance: none; border: 0; background: var(--jdx-green); color: var(--material-background, Canvas); font-weight: normal;
+}
+.jdx-outline-editor-actions .jdx-button-primary:enabled:hover { background: color-mix(in srgb, var(--jdx-green) 93%, var(--fill-primary, CanvasText)) }
 .jdx-outline-editor-actions .jdx-button:disabled { opacity: .55 }
 [data-jadense-outline-editor] :is(input, button):focus-visible { outline: 2px solid var(--color-focus-search, Highlight); outline-offset: 1px }
 `

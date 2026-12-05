@@ -8,6 +8,7 @@ export function wirePreferencesNavigation(root: HTMLElement) {
   const labels: Record<string, string> = {
     general: uiText('常规', 'General'), features: uiText('功能配置', 'Feature settings'),
     ocr: uiText('外置依赖配置', 'External dependencies'), jadense: uiText('连接攻玉', 'Connect Jadense'), byok: 'BYOK',
+    subscription: uiText('订阅接入', 'Subscriptions'),
   }
   const nav = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div')
   nav.className = 'jdx-pref-tabs'

@@ -4,6 +4,8 @@ import { diagnostics, markDiagnosticAbort, type RequestDiagnostic } from "./diag
 /** 插件生命周期文档任务：Reader/Manager 共享实例，界面关闭不取消；持久结果独立于普通聊天。 */
 import { ReliableByokChatClient as ByokChatClient } from "@/chat/reliable-byok-chat"
 import { ByokResponseError } from '@/chat/byok-chat'
+import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
+import { allSubscriptionPrefKeys } from './subscription-credential'
 import { recordStarInvitationUse } from './star-invitation'
 import { ReliableTemporaryChatClient } from "@/chat/reliable-temporary-chat"
 import { extractReferences, parseReferenceFields, stripReferenceLabel } from "@/chat/reference-list"
@@ -110,13 +112,13 @@ export class DocumentJobs {
     }, true)
     if (referenceObserver !== undefined) this.observers.push(referenceObserver)
     } catch (error) { const trace = lifecycleTrace(host, 'initialization', 'document_observer'); trace.fail(error, 'observer_unavailable'); trace.end('error') }
-    for (const key of [TRANSLATION_INTERFACE_PREF, TRANSLATION_INTERFACE_PREFS.document, TRANSLATION_CAPACITY_PREF, "extensions.jadenseInZotero.baseUrl", "extensions.jadenseInZotero.token", "extensions.jadenseInZotero.byokConfig", AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS)]) {
+    for (const key of [TRANSLATION_INTERFACE_PREF, TRANSLATION_INTERFACE_PREFS.document, TRANSLATION_CAPACITY_PREF, "extensions.jadenseInZotero.baseUrl", "extensions.jadenseInZotero.token", "extensions.jadenseInZotero.byokConfig", ...allSubscriptionPrefKeys(), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS)]) {
       try { const id = host.Prefs?.registerObserver?.(key, () => {
         for (const [taskID, previous] of this.configurations) {
           const task = this.tasks.get(taskID)
           if (task && (task.kind === 'translation' || this.referencePhases.get(taskID) === 'identifying') && previous !== this.configuration(task)) this.pause(taskID, 'configuration_changed')
         }
-      }, [TRANSLATION_INTERFACE_PREF, TRANSLATION_INTERFACE_PREFS.document, TRANSLATION_CAPACITY_PREF].includes(key)); if (id !== undefined) this.observers.push(id) } catch (error) { const trace = lifecycleTrace(host, 'initialization', 'document_observer'); trace.fail(error, 'observer_unavailable'); trace.end('error') }
+      }, [TRANSLATION_INTERFACE_PREF, TRANSLATION_INTERFACE_PREFS.document, TRANSLATION_CAPACITY_PREF, ...allSubscriptionPrefKeys()].includes(key)); if (id !== undefined) this.observers.push(id) } catch (error) { const trace = lifecycleTrace(host, 'initialization', 'document_observer'); trace.fail(error, 'observer_unavailable'); trace.end('error') }
     }
   }
   /** 仅冻结本次使用的配置；密钥只在内存比较，绝不记录到诊断。 */
@@ -125,7 +127,7 @@ export class DocumentJobs {
     if (config.kind === 'machine') return JSON.stringify(config)
     const model = task.kind === 'translation' ? this.translationModels.get(task.id)?.model ?? featureModelState(this.host, 'translation') : featureModelState(this.host, 'analysis')
     const connection = readConnection(this.host)
-    return JSON.stringify({ config, ...(task.kind === 'translation' ? { capacity: this.translationModels.get(task.id)?.capacity ?? translationCapacity(this.host) } : {}), selection: model.selection, connection: model.route === 'byok' ? model.config : { baseUrl: connection.baseUrl, token: connection.token } })
+    return JSON.stringify({ config, ...(task.kind === 'translation' ? { capacity: this.translationModels.get(task.id)?.capacity ?? translationCapacity(this.host) } : {}), selection: model.selection, connection: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } })
   }
   private fail(error: unknown, stage: string, task?: DocumentTask) {
     const issue = documentIssue(error, stage, task?.kind)
@@ -144,7 +146,7 @@ export class DocumentJobs {
     const task = this.get(id)
     if (task?.kind !== 'translation') return undefined
     const selected = readTranslationInterface(this.host, 'document'), model = featureModelState(this.host, 'fullTranslation')
-    const address = selected.kind === 'machine' ? selected.service : model.route === 'byok' ? model.config?.baseUrl : readConnection(this.host).baseUrl
+    const address = selected.kind === 'machine' ? selected.service : model.route === 'byok' ? model.config?.baseUrl : model.route === 'subscription' ? (model.subscription ? subscriptionServiceAddress(model.subscription.provider) : undefined) : readConnection(this.host).baseUrl
     return address ? translationScheduler(this.host).snapshot(address) : undefined
   }
   referencePhase(id: string) { return this.controllers.get(id)?.signal.aborted ? "stopping" as const : this.referencePhases.get(id) }
@@ -171,6 +173,7 @@ export class DocumentJobs {
     if (!model.ready) throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
     const connection = readConnection(this.host)
     const createClient = (network: typeof fetch) => model.route === "byok" ? new ByokChatClient({ config: feature === 'translation' ? model.config! : { ...model.config!, maxOutputTokens: Math.min(model.config!.maxOutputTokens, outputTokens ?? Math.max(512, estimateTokens(prompt) * 3 + 512)) }, fetchImpl: network }, this.requests)
+      : model.route === "subscription" ? createReliableSubscriptionChatClient(this.host, model.subscription!, network, this.requests)
       : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network, host: this.host }, this.requests)
     if (!task.models.includes(model.label)) task.models.push(model.label)
     const requestID = identity?.requestId ?? crypto.randomUUID()
@@ -180,7 +183,7 @@ export class DocumentJobs {
       const send = async (network: typeof fetch, requestSignal: AbortSignal) => createClient(network).send({ maxOutputTokens: outputTokens, reuseCompletedOperation: feature === 'translation', diagnostic, onProgress: progress => { const previous = this.requestProgress.get(task.id); this.requestProgress.set(task.id, { ...previous, ...progress, startedAt: previous?.stage === progress.stage ? previous.startedAt : Date.now() }); if (Date.now() - this.lastStreamEmit > 200 || previous?.stage !== progress.stage) { this.lastStreamEmit = Date.now(); this.emit() } }, clientOperation: feature === 'translation' ? 'full_translation' : 'reference_identification', chunkIndex, chunkTotal: feature === 'translation' ? task.total : undefined, clientFeature: feature, clientRequestId: requestID, conversationId: task.id,
         taskId: task.id, operationId: identity?.id ?? await requestHash(prompt), previousRequestId: identity?.previousRequestId,
         messages: [{ id: crypto.randomUUID(), role: "user", text: prompt }], signal: requestSignal, requireComplete: true, onTextDelta: (_delta, all) => { if (!signal.aborted) { received = all; onText?.(all) } } })
-      return await (feature === 'translation' ? translationScheduler(this.host).run({ address: model.route === 'byok' ? model.config!.baseUrl : connection.baseUrl, task: task.id, operation: identity?.id ?? requestID, signal, fetchImpl: this.fetchImpl }, send) : send(this.fetchImpl, signal))
+      return await (feature === 'translation' ? translationScheduler(this.host).run({ address: model.route === 'byok' ? model.config!.baseUrl : model.route === 'subscription' ? subscriptionServiceAddress(model.subscription!.provider) : connection.baseUrl, task: task.id, operation: identity?.id ?? requestID, signal, fetchImpl: this.fetchImpl }, send) : send(this.fetchImpl, signal))
     } catch (error) { diagnostics()?.record("document-jobs", "operation_error", error);
       const issue = error instanceof Error ? error : new Error(String(error))
       Object.assign(issue, { received: Boolean(received) }); throw issue

@@ -1,10 +1,9 @@
-/** 独立文献分类界面与工作台密钥配置：密钥配置、目录选择和可核对预览；只用本地 DOM，不解析模型 HTML。 */
+/** 独立文献分类界面：目录选择、模型配置引导与可核对预览。 */
 import { createChevron } from './ui/chevron'
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
-import { modeEnabled, observeJadenseMode } from './jadense-mode-state'
-import { jadenseClassificationRequest, jadenseAiClient } from './jadense-ai'
-import { applyClassification, loadClassificationFolders, loadClassificationItems, readTypesafeKey, recommendClassification, testTypesafeKey, TYPESAFE_KEY_PREF, TYPESAFE_KEYS_URL, type ClassificationFolder, type ClassificationItem, type ClassificationRow } from './classification'
+import { featureModelState } from './ai-settings'
+import { applyClassification, createClassificationModel, loadClassificationFolders, loadClassificationItems, recommendClassification, type ClassificationFolder, type ClassificationItem, type ClassificationRow } from './classification'
 
 export function mountClassification(doc: Document, host: ZoteroLike, openSettings: () => void) {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') => {
@@ -84,7 +83,7 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
       input.disabled = busy || !row.target || Boolean(row.applied)
       input.addEventListener('change', () => { row.selected = input.checked; updateActions() })
       selectCell.append(input)
-      const paper = make('td', row.item.title); if (row.error) paper.append(make('p', row.error, 'jdx-classification-error')); if (row.warning) paper.append(make('p', row.warning))
+      const paper = make('td', row.item.title); if (row.error) paper.append(make('p', row.error, 'jdx-classification-error'))
       if (row.applied) paper.append(make('p', uiText('已应用', 'Applied'), 'jdx-classification-applied'))
       const original = make('td'); original.append(paths(folderPaths(row.item.collections)))
       const target = make('td'); target.append(row.target ? paths([row.target.path]) : make('span', row.error ? uiText('推荐失败，保持不变', 'Failed, unchanged') : uiText('未匹配，保持不变', 'No match, unchanged')))
@@ -105,20 +104,20 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
   }
   const generate = button(uiText('生成推荐预览', 'Generate recommendations'), () => { void (async () => {
     if (busy) return
-    const useJadense = modeEnabled(host), frozenKey = readTypesafeKey(host)
-    if (!useJadense && !frozenKey) { keyGuide.showModal(); return }
+    const modelState = featureModelState(host, 'chat')
+    if (!modelState.ready) { guideDetail.textContent = modelState.issue; modelGuide.showModal(); return }
+    const model = createClassificationModel(host, doc.defaultView?.fetch?.bind(doc.defaultView))
     busy = true; controller = new AbortController(); rows = []; step = 1; renderRows()
     const candidates = folders.filter(folder => candidateIDs.has(folder.id))
     const selected = items.filter(item => item.libraryID === currentLibrary())
     try {
       // 重新读取条目，重复生成时不会继续使用已经应用前的集合快照。
       const fresh = await loadClassificationItems(host, selected.map(item => item.id))
-      const request = useJadense ? await jadenseClassificationRequest(host, controller.signal) : undefined
       for (const item of fresh) {
         if (controller.signal.aborted) break
         status.textContent = uiText(`正在推荐 ${rows.length + 1} / ${fresh.length}…`, `Recommending ${rows.length + 1} / ${fresh.length}…`)
         try {
-          const result = await recommendClassification(item, candidates, frozenKey, controller.signal, undefined, request)
+          const result = await recommendClassification(item, candidates, model, controller.signal)
           if (controller.signal.aborted) break
           const remove = result.target && replace.checked ? item.collections.filter(id => candidateIDs.has(id) && id !== result.target!.id) : []
           rows.push({ item, ...result, remove, selected: Boolean(result.target && (!item.collections.includes(result.target.id) || remove.length)) })
@@ -153,18 +152,19 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
   })
   const complete = make('section', '', 'jdx-classification-complete')
   const completeCount = make('h3'); complete.append(make('span', '✓', 'jdx-classification-success'), completeCount)
-  const keyGuide = make('dialog', '', 'jdx-classification-key-guide')
-  const guideTitle = make('h3', uiText('先配置 API 密钥', 'Configure an API key')); guideTitle.id = 'classification-key-guide-title'; keyGuide.setAttribute('aria-labelledby', guideTitle.id)
+  const modelGuide = make('dialog', '', 'jdx-classification-model-guide')
+  const guideTitle = make('h3', uiText('先配置对话模型', 'Configure a Chat model')); guideTitle.id = 'classification-model-guide-title'; modelGuide.setAttribute('aria-labelledby', guideTitle.id)
+  const guideDetail = make('p'); guideDetail.id = 'classification-model-guide-detail'; modelGuide.setAttribute('aria-describedby', guideDetail.id)
   const guideActions = make('div', '', 'jdx-classification-actions')
-  guideActions.append(button(uiText('取消', 'Cancel'), () => keyGuide.close()), button(uiText('前往配置', 'Open settings'), () => { keyGuide.close(); openSettings() }))
-  keyGuide.append(guideTitle, make('p', uiText('在功能配置中保存 TypeSafe 密钥后，返回继续。', 'Save a TypeSafe key in feature settings, then return to continue.')), guideActions)
+  guideActions.append(button(uiText('取消', 'Cancel'), () => modelGuide.close()), button(uiText('前往配置', 'Open settings'), () => { modelGuide.close(); openSettings() }))
+  modelGuide.append(guideTitle, guideDetail, guideActions)
   const actions = make('div', '', 'jdx-classification-actions jdx-classification-footer'); actions.append(back, stop, generate, apply)
   generate.className = 'jdx-manager-primary'
   const content = make('div', '', 'jdx-classification-content')
   content.append(library, choose, preview, complete)
-  dialog.append(top, subtitle, stepper, content, status, actions, keyGuide)
+  dialog.append(top, subtitle, stepper, content, status, actions, modelGuide)
   doc.body.append(dialog)
-  doc.addEventListener('keydown', event => { if (event.key === 'Escape' && !saving && !keyGuide.open) { controller?.abort(); doc.defaultView?.close() } })
+  doc.addEventListener('keydown', event => { if (event.key === 'Escape' && !saving && !modelGuide.open) { controller?.abort(); doc.defaultView?.close() } })
   search.addEventListener('input', renderFolders)
   library.addEventListener('change', () => { void loadLibrary() })
   updateActions()
@@ -192,62 +192,29 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
   }
 }
 
-/** 密钥配置只挂载到功能配置页，不创建分类界面。 */
-export function mountClassificationSettings(doc: Document, host: ZoteroLike, root = doc.querySelector<HTMLElement>('[data-classification-settings-host]')) {
-  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') => {
+/** 文献整理说明与前往对话模型配置的入口共用于工作台和原生偏好。 */
+export function mountClassificationSettings(root: HTMLElement | null, openModelSettings: () => void) {
+  if (!root) return () => {}
+  const doc = root.ownerDocument
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
     const node = doc.createElementNS('http://www.w3.org/1999/xhtml', tag) as HTMLElementTagNameMap[K]
-    node.textContent = text; node.className = className; return node
+    node.textContent = text
+    return node
   }
-  const button = (text: string, action: () => void) => {
-    const node = make('button', text); node.type = 'button'; node.addEventListener('click', action); return node
-  }
-  const settings = make('section', '', 'jdx-feature-model-row jdx-classification-settings')
+  const settings = make('section')
+  settings.className = 'jdx-feature-model-row jdx-classification-settings'
   settings.dataset.featureGroup = 'classification'
   const title = make('h3', uiText('文献分类', 'Literature classification'))
-  const note = make('p', uiText('独立使用 Jev，不跟随对话模型。选中文献后右键打开文献分类。仅将标题、摘要、标签及候选目录发送到 TypeSafe，不发送 PDF。', 'Uses Jev independently of the Chat model. Right-click selected papers to classify them. Only titles, abstracts, tags and candidate folders are sent to TypeSafe, never PDFs.'))
-  const keyLabel = make('label', 'TypeSafe API Key'); keyLabel.htmlFor = 'jadense-typesafe-key'
-  const key = make('input'); key.id = keyLabel.htmlFor; key.type = 'password'; key.autocomplete = 'off'; key.value = readTypesafeKey(host)
-  const settingStatus = make('p', '', 'jdx-manager-inline-status'); settingStatus.setAttribute('role', 'status')
-  let testAbort: AbortController | undefined
-  const save = button(uiText('保存密钥', 'Save key'), () => {
-    try {
-      if (!host.Prefs) throw new Error()
-      host.Prefs.set(TYPESAFE_KEY_PREF, key.value.trim(), true)
-      settingStatus.textContent = key.value.trim() ? uiText('已保存到当前 Zotero 配置。', 'Saved in this Zotero profile.') : uiText('已清除密钥。', 'Key removed.')
-    } catch { settingStatus.textContent = uiText('密钥保存失败，请重试。', 'Could not save the key. Retry.') }
-  })
-  const test = button(uiText('测试密钥', 'Test key'), () => { void (async () => {
-    testAbort?.abort(); testAbort = new AbortController(); test.disabled = true
-    settingStatus.textContent = uiText('正在使用固定示例测试密钥…', 'Testing the key with a fixed example…')
-    try { await testTypesafeKey(key.value, testAbort.signal); settingStatus.textContent = uiText('密钥测试通过，可使用 Jev。请保存密钥。', 'Key test passed. Jev is available. Save your key.') }
-    catch (error) { settingStatus.textContent = (error as Error).message }
-    finally { test.disabled = false }
-  })() })
-  const getKey = button(uiText('获取 API 密钥 ↗', 'Get API key ↗'), () => {
-    const launcher = host as ZoteroLike & { launchURL?: (url: string) => void }
-    if (launcher.launchURL) launcher.launchURL(TYPESAFE_KEYS_URL)
-    else doc.defaultView?.open(TYPESAFE_KEYS_URL, '_blank', 'noopener,noreferrer')
-  })
-  const settingActions = make('div', '', 'jdx-manager-actions jdx-classification-actions'); settingActions.append(save, test, getKey)
-  const description = make('div'); description.append(title, note)
-  const controls = make('div', '', 'jdx-manager-field jdx-pref-field')
-  controls.append(keyLabel, key, settingActions, make('p', uiText('密钥仅保存在本机 Zotero 配置。测试会向 TypeSafe 发送一次固定示例请求，可能消耗额度。', 'The key stays in your local Zotero profile. Testing sends one fixed example to TypeSafe and may use credits.')), settingStatus)
-  settings.append(description, controls)
-  const managed = make('p'); settings.append(managed)
-  let modeRevision = 0
-  const stopMode = observeJadenseMode(host, () => {
-    const enabled = modeEnabled(host), current = ++modeRevision
-    controls.hidden = enabled; managed.hidden = !enabled
-    note.textContent = enabled ? uiText('仅发送标题、摘要、标签及候选目录，不发送 PDF。', 'Only titles, abstracts, tags and candidate folders are sent, never PDFs.') : uiText('独立使用 Jev，不跟随对话模型。仅向 TypeSafe 发送分类元数据。', 'Uses Jev independently of Chat. Classification metadata is sent to TypeSafe.')
-    managed.textContent = uiText('由攻玉学术提供', 'Provided by Jadense')
-    if (enabled) void Promise.resolve().then(() => jadenseAiClient(host).getZoteroAiCapabilities()).then(value => {
-      if (current === modeRevision) managed.textContent = `${uiText('由攻玉学术提供', 'Provided by Jadense')} · ${value.decision.displayName ?? uiText('尚未配置', 'Not configured')}`
-    }).catch(() => { /* 可选模型说明失败不改变模式。 */ })
-  })
-  root?.append(settings)
-
-  const observer = host.Prefs?.registerObserver?.(TYPESAFE_KEY_PREF, () => { key.value = readTypesafeKey(host) }, true)
-  const removeMode = () => { modeRevision++; stopMode() }
-  settings.ownerDocument.defaultView?.addEventListener('unload', removeMode, { once: true })
-  return () => { removeMode(); settings.ownerDocument.defaultView?.removeEventListener('unload', removeMode); if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer); testAbort?.abort(); key.value = ''; settings.remove() }
+  const note = make('p', uiText('分类使用设置中保存的对话模型。选中文献后可从右键菜单生成分类预览。发送给模型的内容包括标题、摘要、标签和候选收藏夹路径。费用按所选模型服务的规则计算。', 'Classification uses the saved Chat model. Select papers and use their context menu to generate a preview. The model receives titles, abstracts, tags, and candidate collection paths. The selected model provider’s billing rules apply.'))
+  const description = make('div')
+  description.append(title, note)
+  const actions = make('div')
+  actions.className = 'jdx-manager-actions jdx-classification-actions'
+  const configure = make('button', uiText('配置对话模型', 'Configure Chat model'))
+  configure.type = 'button'
+  configure.addEventListener('click', openModelSettings)
+  actions.append(configure)
+  settings.append(description, actions)
+  root.append(settings)
+  return () => settings.remove()
 }

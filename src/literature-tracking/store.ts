@@ -18,16 +18,20 @@ function readRun(value: Run): Run | null {
   return { ...value, mode: value.mode === 'generic' ? 'generic' : 'jadense', sourceStatus, profile: normalizeProfile(value.profile), candidates, started: string(value.started), keywords: Array.isArray(value.keywords) ? value.keywords.filter(v => typeof v === 'string') : [], warnings: Array.isArray(value.warnings) ? value.warnings.filter(v => typeof v === 'string') : [], total: Math.max(candidates.length, Number(value.total) || 0), status: value.status === 'running' ? 'interrupted' : ['complete','partial','stopped','interrupted','failed'].includes(value.status) ? value.status : 'interrupted' }
 }
 export class TrackingStore {
-  state: SavedState = { version: 1, profile: defaultProfile(), runs: [], schedule: { day: '' }, cache: {}, imports: {} }
+  state: SavedState = { version: 2, profile: defaultProfile(), runs: [], schedule: { day: '' }, cache: {}, imports: {} }
   writable = true
   private unreadable = false
   private queue: Promise<boolean> = Promise.resolve(true)
   constructor(private io = (globalThis as unknown as { IOUtils?: IO }).IOUtils, private paths = (globalThis as unknown as { PathUtils?: Paths }).PathUtils) {}
   private path() { return this.paths?.join(this.paths.profileDir, 'jadense-literature-tracking.json') ?? '' }
-  async load() {
+  async load(legacyMode: Run['mode'] = 'jadense') {
     try {
       const value = JSON.parse(await this.io!.readUTF8(this.path()))
       this.state.profile = normalizeProfile(value.profile)
+      // 固定旧档案实际使用的范围，升级后切换模式或模型不扩大检索范围。
+      if (value.version !== 2 && legacyMode === 'generic' && value.profile?.sourceSelectionConfirmed !== true) {
+        this.state.profile.sources = ['arxiv']
+      }
       this.state.runs = (Array.isArray(value.runs) ? value.runs : []).map(readRun).filter((v: Run | null): v is Run => v !== null)
       this.state.schedule.day = typeof value.schedule?.day === 'string' ? value.schedule.day : ''
       this.state.imports = value.imports && typeof value.imports === 'object' ? value.imports : {}

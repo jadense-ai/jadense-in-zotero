@@ -4,6 +4,7 @@ import { traceRequest, markDiagnosticAbort } from './diagnostics'
 import { requestHash } from '@/chat/temporary-request-store'
 import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
 import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
+import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
 import { translateMachineText, TRANSLATION_LIMITS } from '@/chat/machine-translation'
 import { machineTextCost } from '@/chat/machine-services'
 import { READING_AI_TOTAL_TIMEOUT_MS, translationScheduler, translationServiceKey, translationSpeed } from '@/chat/translation-queue'
@@ -26,8 +27,8 @@ export async function readingTransport(host: ZoteroLike): Promise<ReadingTranspo
   const translation = readTranslationInterface(host, 'document')
   if (translation.kind === 'ai') await refreshTranslationLimits(host)
   const model = featureModelState(host, 'fullTranslation'), connection = readConnection(host), budget = readingTranslationBudget(host, 'simple')
-  const configuration = await requestHash(JSON.stringify(translation.kind === 'machine' ? translation : { selection: model.selection, config: model.route === 'byok' ? model.config : { baseUrl: connection.baseUrl, token: connection.token } }))
-  const service = translationServiceKey(translation.kind === 'machine' ? translation.service : model.route === 'byok' ? model.config?.baseUrl ?? '' : connection.baseUrl)
+  const configuration = await requestHash(JSON.stringify(translation.kind === 'machine' ? translation : { selection: model.selection, config: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } }))
+  const service = translationServiceKey(translation.kind === 'machine' ? translation.service : model.route === 'byok' ? model.config?.baseUrl ?? '' : model.route === 'subscription' ? (model.subscription ? subscriptionServiceAddress(model.subscription.provider) : '') : connection.baseUrl)
   const machine = translation.kind === 'machine'
   // PDF 逐页排版的 batchTokens 不是 SDT 的容量约束；整篇按模型输入/输出预算组批。
   const limit = machine ? TRANSLATION_LIMITS[translation.service] - 100 : budget.sourceTokens
@@ -43,12 +44,16 @@ export async function readingTransport(host: ZoteroLike): Promise<ReadingTranspo
       const prompt = readingPrompt(task, request)
       reportProgress(onProgress, { stage: request.previousOperation ? 'repairing' : 'queued', receivedCharacters: 0 })
       return traceRequest({ clientFeature: 'translation', clientRequestId: request.id, taskId: `sdt-${task.id}`, operationId: request.operation, signal },
-        { configSource: 'aiModelSettings', model: model.route === 'byok' ? model.config?.model : model.selection.selection?.kind === 'model' ? model.selection.selection.modelId : undefined }, async tracked => {
+        { configSource: 'aiModelSettings', model: model.route === 'byok' ? model.config?.model : model.route === 'subscription' ? model.subscription?.model : model.selection.selection?.kind === 'model' ? model.selection.selection.modelId : undefined }, async tracked => {
       let output: string
       try { output = await translationScheduler(host).run({ address: service, task: task.id, operation: request.operation, signal, totalTimeoutMs: READING_AI_TOTAL_TIMEOUT_MS, fetchImpl: network }, async (fetchImpl, signal) => {
-        const client = model.route === 'byok' ? new ReliableByokChatClient({ config: model.config!, fetchImpl }) : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host })
+        const client = model.route === 'byok'
+          ? new ReliableByokChatClient({ config: model.config!, fetchImpl })
+          : model.route === 'subscription'
+            ? createReliableSubscriptionChatClient(host, model.subscription!, fetchImpl)
+            : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host })
         reportProgress(onProgress, { stage: 'sent' })
-        return retryPDFTranslation({ route: model.route === 'byok' ? 'byok' : 'jadense', signal,
+        return retryPDFTranslation({ route: model.route === 'jadense' ? 'jadense' : 'byok', signal,
           run: () => { const allow = allowUnconfirmedRetry; allowUnconfirmedRetry = false; return client.send({ maxOutputTokens: request.maxOutputTokens, allowUnconfirmedRetry: allow, diagnostic: tracked.diagnostic, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: request.id, conversationId: `sdt-${task.id}`, taskId: `sdt-${task.id}`, operationId: request.operation,
             previousOperationId: request.previousOperation, messages: [{ id: request.id, role: 'user', text: prompt }], signal, requireComplete: true, reuseCompletedOperation: true }) },
           recover: async error => {

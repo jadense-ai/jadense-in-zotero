@@ -726,15 +726,12 @@ describe("manager page state", () => {
     expect(dialog).toContain('<svg xmlns="http://www.w3.org/2000/svg"')
   })
 
-  it("includes a first-use Quick start dialog for both AI setup paths", () => {
+  it("mounts the interactive onboarding dialog and its demo styles", () => {
     const xhtml = readFileSync(new URL("../../content/manager.xhtml", import.meta.url), "utf8")
-    const dialog = xhtml.match(/<dialog id="jadense-quick-start-dialog"[\s\S]*?<\/dialog>/)?.[0] ?? ""
 
-    expect(dialog).toContain("快速开始")
-    expect(dialog).toContain("连接攻玉账号")
-    expect(dialog).toContain("BYOK 配置")
-    expect(dialog).toContain("设置 → 功能配置")
-    expect(dialog).toContain('id="jadense-quick-start-settings"')
+    expect(xhtml).toContain('id="jadense-quick-start-dialog"')
+    expect(xhtml).toContain('aria-labelledby="jadense-quick-start-title"')
+    expect(xhtml).toContain('href="onboarding-preview.css"')
   })
 
   it("uses a themed custom confirmation layer for local conversation deletion", () => {
@@ -950,11 +947,11 @@ describe("manager page state", () => {
     expect(xhtml.match(/data-settings-section=/g)).toHaveLength(1)
     expect(xhtml).not.toContain('data-settings-section="jadense"')
     expect(xhtml).toContain('data-settings-section="byok"')
-    for (const name of ["general", "features", "ocr", "shortcuts", "connection", "ai"]) {
+    for (const name of ["general", "features", "ocr", "shortcuts", "connection", "ai", "subscription"]) {
       expect(xhtml).toContain(`id="jadense-settings-tab-${name}"`)
       expect(xhtml).toContain(`id="jadense-settings-panel-${name}"`)
     }
-    const settingsTabOrder = ["general", "features", "ocr", "shortcuts", "connection", "ai"].map((name) => xhtml.indexOf(`id="jadense-settings-tab-${name}"`))
+    const settingsTabOrder = ["general", "features", "ocr", "shortcuts", "connection", "ai", "subscription"].map((name) => xhtml.indexOf(`id="jadense-settings-tab-${name}"`))
     expect(settingsTabOrder).toEqual([...settingsTabOrder].sort((a, b) => a - b))
     expect(xhtml).toContain('>连接攻玉</button>')
     expect(xhtml).toContain('role="tablist" aria-label="设置分区"')

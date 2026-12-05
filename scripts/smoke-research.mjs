@@ -1002,9 +1002,10 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     }
     if (config.classificationOnly) {
       await stage('classification')
+      Zotero.Prefs.set('extensions.jadenseInZotero.onboardingProgress', JSON.stringify({ version: 2, stage: 'completed', features: [] }), true)
       readerDoc.querySelector('.jadense-reader-brand').click()
       manager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'classification Manager')
-      await verifyClassification({ Zotero, manager, assert, waitFor, screenshot, report,
+      await verifyClassification({ Zotero, manager, assert, waitFor, screenshot, report, findManager,
         assertNoManager: () => assert(!findManagers().some(candidate => !candidate.closed), 'Classification opened the workbench'),
         openClassification: async ids => {
           const main = Zotero.getMainWindow()
@@ -1275,13 +1276,27 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       const pref = 'extensions.jadenseInZotero.selectionExperience'
       const stored = () => JSON.parse(Zotero.Prefs.get(pref, true) || '{}')
       const save = patch => Zotero.Prefs.set(pref, JSON.stringify({ ...stored(), ...patch }), true)
-      assert(stored().placement === 'remember' && stored().behavior === 'wait', 'Selection defaults changed')
+      const pin = translationPanel.querySelector('.jadense-translation-pin')
+      const completed = () => !translationPanel.hidden && translationPanel.querySelector('.jadense-translation-actions > button')?.disabled === false
+      const clickPage = win => {
+        const page = win.document.querySelector('#viewer .page')
+        assert(page, 'No page in the native PDF frame')
+        page.dispatchEvent(new win.MouseEvent('click', Components.utils.cloneInto({ bubbles: true, button: 0 }, win)))
+      }
+      await stage('selection-window-dismissal')
+      assert(stored().placement === 'remember' && stored().behavior === 'wait' && stored().pinned === false
+        && pin?.getAttribute('aria-pressed') === 'false', 'Selection defaults changed')
       const title = translationPanel.querySelector('header')
       // 直接向可聚焦标题发送，保持合成事件目标与真实键盘路径一致。
       title.dispatchEvent(new reader._iframeWindow.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
       const geometry = stored().geometry
       assert(geometry?.width > 0 && geometry?.height > 0, 'User geometry was not saved')
-      translationPanel.querySelector('.jadense-translation-close').click()
+      const savedHistory = Zotero.Prefs.get('extensions.jadenseInZotero.translationHistory')
+      translationPanel.querySelector('.jadense-translation-result').click()
+      assert(!translationPanel.hidden, 'Clicking the translation dismissed its panel')
+      clickPage(figureWindow)
+      assert(translationPanel.hidden && Zotero.Prefs.get('extensions.jadenseInZotero.translationHistory') === savedHistory,
+        'Clicking the PDF did not dismiss the panel while preserving history')
       popup = await showSelection()
       popup.querySelector('[data-jadense-action="translate"]').click()
       await waitFor(() => !translationPanel.hidden, 'reopened remembered panel')
@@ -1295,6 +1310,12 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       assert(rect.left >= 7 && rect.top >= 7 && rect.right <= reader._iframeWindow.innerWidth - 7 && rect.bottom <= reader._iframeWindow.innerHeight - 7, 'Anchored panel escaped Reader viewport')
       assert(rect.left < geometry.left - 50, 'Selection mode did not move the panel beside the selected text')
       await screenshot('selection-experience-anchor')
+      await waitFor(completed, 'reopened translation finished')
+      pin.focus()
+      assert(readerDoc.activeElement === pin, 'Panel pin cannot receive keyboard focus')
+      pin.click()
+      clickPage(figureWindow)
+      assert(!translationPanel.hidden && stored().pinned === true && pin.getAttribute('aria-pressed') === 'true', 'Pinned panel dismissed on a PDF click')
       const appearance = translationPanel.querySelector('.jdx-window-appearance')
       appearance.open = true
       for (const theme of ['light', 'dark']) {
@@ -1304,7 +1325,21 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         await screenshot('selection-experience-settings-' + theme)
       }
       appearance.open = false
-      translationPanel.querySelector('.jadense-translation-close').click()
+      pressKey(figureWindow, 'Escape')
+      assert(translationPanel.hidden && stored().pinned === true, 'Escape failed to close the pinned panel')
+      popup = await showSelection()
+      popup.querySelector('[data-jadense-action="translate"]').click()
+      await waitFor(completed, 'pinned translation reopened')
+      assert(pin.getAttribute('aria-pressed') === 'true', 'Pin state was lost when the panel reopened')
+      reader._internalReader.toggleVerticalSplit()
+      const split = await waitFor(() => reader._internalReader._secondaryView, 'secondary PDF view')
+      await split.initializedPromise
+      const splitWindow = await waitFor(() => split._iframeWindow?.document.querySelector('#viewer .page') && split._iframeWindow, 'secondary PDF page')
+      pin.click()
+      assert(!translationPanel.hidden && stored().pinned === false, 'Unpinning closed the panel before the next outside click')
+      await waitFor(() => { clickPage(splitWindow); return translationPanel.hidden }, 'outside dismissal in the secondary PDF view')
+      reader._internalReader.toggleVerticalSplit()
+      report.checks.push('selection-native-pdf-and-split-outside-dismissal', 'selection-pin-retained-and-escape-close')
       const count = translationState().records.length
       save({ behavior: 'translate' })
       await showSelection()
@@ -3525,11 +3560,12 @@ async function main() {
       if (stub.requests.some(request => !['model-catalog', 'account-profile', 'points-status'].includes(request.kind))) throw new Error('Sidebar recovery dispatched a business request')
       report.checks.push('no-generation-or-upload-request')
     }
-    if (!companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only") && (stub.requests.filter((request) => request.kind === "upload-metadata").length !== 2
+    const verifyFullResearchRequests = !companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")
+    if (verifyFullResearchRequests && (stub.requests.filter((request) => request.kind === "upload-metadata").length !== 2
       || stub.requests.filter((request) => request.kind === "upload-pdf").length !== 1)) {
       throw new Error("Expected two metadata uploads and exactly one multipart PDF; missing or disabled PDFs must not dispatch files")
     }
-    if (!companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only") && (stub.requests.filter((request) => request.kind === "analysis-jadense").length !== 3
+    if (verifyFullResearchRequests && (stub.requests.filter((request) => request.kind === "analysis-jadense").length !== 3
       || stub.requests.filter((request) => request.kind === "analysis-byok").length !== 1
       || stub.requests.filter((request) => request.kind === "translation").length !== 3
       || stub.requests.filter((request) => request.kind === "markdown").length !== 1
@@ -3546,7 +3582,7 @@ async function main() {
     }
     if (stub.requests.some((request) => request.kind === "points-check-in")) throw new Error("Plugin UI must never dispatch a direct check-in POST")
     report.checks.push("no-plugin-check-in-post")
-    if (!companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
+    if (!companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
     await writeFile(reportPath, JSON.stringify(report, null, 2))
     await writeFile(path.join(smokeRoot, "request-summary.json"), JSON.stringify(stub.requests, null, 2))
     passed = true

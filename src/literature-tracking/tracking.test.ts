@@ -1,7 +1,7 @@
 import { browserAccount } from "../../test/browser-account"
 /** 前沿雷达回归：输入/日期、执行中断、缓存/历史恢复、自动收费去重和真实原生导入边界。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultProfile, due, normalizeProfile, point, range } from './model'
+import { defaultProfile, due, normalizeProfile, point, range, visibleScore } from './model'
 import { query } from './arxiv'
 import { TrackingStore } from './store'
 import { TrackingRuntime, prepareSession, type Session } from './runtime'
@@ -13,10 +13,7 @@ import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
 import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
 import { saveByokModel, saveByokProvider } from '@/zotero/ai-settings'
 import { readRadarModel, saveRadarModel, radarSetupIssue, RADAR_MODEL_PREF } from './settings'
-import { prepareSelfJev } from './self-jev'
-import { parseReview, reviewResponseFormat } from './evaluation'
-import { requestHash } from '@/chat/temporary-request-store'
-import { paperIdentity } from './papers'
+import { parseReview, reviewResponseFormat, screeningResponseFormat } from './evaluation'
 
 it('persists structured review sections and preserves old history with additive fields', async () => {
   const f=fixture(); await f.runtime.ready
@@ -62,26 +59,19 @@ describe('store',()=>{
   it('preserves in-memory results when disk fails',async()=>{const f=storeFixture();await f.store.load();f.io.writeUTF8.mockRejectedValue(new Error('full'));f.store.state.runs.push(makeDemo());expect(await f.store.save()).toBe(false);expect(f.store.state.runs).toHaveLength(1)})
 })
 describe('run lifecycle',()=>{
-  it('isolates all-mode Jev requests while reusing the existing any-mode result',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','synthetic-mode-key')
-    const fetcher=vi.fn(async()=>new Response(JSON.stringify({answers:{relevance:{choice:'accepted'},relevanceScore:{score:3}}})))
-    const session=await prepareSelfJev(f.runtime.host,f.store,fetcher),profile={...defaultProfile(),keywords:['science']},signal=new AbortController().signal
-    await session.judge(demoPapers[0],profile,signal);await session.judge(demoPapers[0],{...profile,searchMode:'all'},signal);await session.judge(demoPapers[0],profile,signal)
-    expect(fetcher).toHaveBeenCalledTimes(2);expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)).questions.relevance.instructions).toContain('EVERY interest')
-  })
   async function configured(){const f=fixture();await f.runtime.ready;await f.runtime.saveProfile({...defaultProfile(),keywords:['研究','retrieval'],review:true});return f}
-  it('runs translation, Jev and optional review without modifying chat preferences',async()=>{const f=await configured();await f.runtime.start();const run=f.store.state.runs[0];expect(run.status).toBe('complete');expect(run.keywords).toEqual(['machine learning','retrieval']);expect(f.session.judge).toHaveBeenCalledTimes(2);expect(run.candidates.every(row=>row.decision==='accepted'&&row.review==='complete')).toBe(true);expect([...f.prefs.keys()].filter(key=>key!==RADAR_MODEL_PREF)).toHaveLength(3)})
+  it('runs translation, screening and optional review without modifying chat preferences',async()=>{const f=await configured();await f.runtime.start();const run=f.store.state.runs[0];expect(run.status).toBe('complete');expect(run.keywords).toEqual(['machine learning','retrieval']);expect(f.session.judge).toHaveBeenCalledTimes(2);expect(run.candidates.every(row=>row.decision==='accepted'&&row.review==='complete')).toBe(true);expect([...f.prefs.keys()].filter(key=>key!==RADAR_MODEL_PREF)).toHaveLength(3)})
 
   it('keeps papers with missing abstracts but skips their optional abstract review',async()=>{const f=await configured();f.search.mockImplementation(async input=>{await input.onPage([{...demoPapers[0],abstract:''}],1)});await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(1);expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].candidates[0]).toMatchObject({decision:'accepted',review:'unavailable'})})
-  it('with review off still runs Jev, but never calls review',async()=>{const f=await configured();f.store.state.profile.review=false;await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(2);expect(f.session.review).not.toHaveBeenCalled()})
+  it('with review off still runs screening, but never calls review',async()=>{const f=await configured();f.store.state.profile.review=false;await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(2);expect(f.session.review).not.toHaveBeenCalled()})
   it('rejected papers do not get reviews',async()=>{const f=await configured();vi.mocked(f.session.judge).mockResolvedValue({accepted:false});await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].candidates[0].decision).toBe('rejected')})
   it('review failure retains accepted papers',async()=>{const f=await configured();vi.mocked(f.session.review).mockRejectedValue(new Error('unavailable'));await f.runtime.start();expect(f.store.state.runs[0]).toMatchObject({status:'partial'});expect(f.store.state.runs[0].candidates[0]).toMatchObject({decision:'accepted',review:'failed'})})
   it('translation failure only omits the affected interest',async()=>{const f=await configured();vi.mocked(f.session.translate).mockRejectedValue(new Error('unavailable'));await f.runtime.start();expect(f.store.state.runs[0].keywords).toEqual(['retrieval']);expect(f.store.state.runs[0].warnings).toHaveLength(1)})
   it('all-keyword mode keeps failed translations instead of broadening the run',async()=>{const f=await configured();f.store.state.profile.searchMode='all';vi.mocked(f.session.translate).mockRejectedValue(new Error('unavailable'));await f.runtime.start();expect(f.store.state.runs[0].keywords).toEqual(['研究','retrieval']);expect(f.search).toHaveBeenCalledWith(expect.objectContaining({searchMode:'all',keywords:['研究','retrieval']}));expect(f.store.state.runs[0].warnings[0]).toContain('保留原关键词')})
-  it('invalid Jev result is incomplete instead of rejected',async()=>{const f=await configured();vi.mocked(f.session.judge).mockRejectedValue(new Error('invalid'));await f.runtime.start();expect(f.store.state.runs[0].candidates.every(row=>row.decision==='failed')).toBe(true)})
-  it('disabling mode stops dispatch after the in-flight call',async()=>{const f=await configured();vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);return {accepted:true}});await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(1);expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].status).toBe('stopped')})
+  it('invalid model result is incomplete instead of rejected',async()=>{const f=await configured();vi.mocked(f.session.judge).mockRejectedValue(new Error('invalid'));await f.runtime.start();expect(f.store.state.runs[0].candidates.every(row=>row.decision==='failed')).toBe(true)})
+  it('keeps the selected text model when Jadense mode changes',async()=>{const f=await configured();vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);return {accepted:true}});await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(2);expect(f.session.review).toHaveBeenCalledTimes(2);expect(f.store.state.runs[0].status).toBe('complete')})
   it('changing accounts stops dispatch and does not review under new identity',async()=>{const f=await configured();vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.token',browserAccount('new-account'));return {accepted:true}});await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].status).toBe('stopped')})
-  it('does not start while mode is off',async()=>{const f=await configured();f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);await expect(f.runtime.start()).rejects.toThrow();expect(f.search).not.toHaveBeenCalled()})
+  it('does not start without a configured text model',async()=>{const f=await configured();f.prefs.delete('extensions.jadenseInZotero.token');await expect(f.runtime.start()).rejects.toThrow();expect(f.search).not.toHaveBeenCalled()})
   it('keeps a run snapshot when interests change while searching',async()=>{const f=await configured();f.search.mockImplementation(async input=>{f.store.state.profile.keywords=['changed'];await input.onPage(demoPapers.slice(0,1),1)});await f.runtime.start();expect(f.store.state.runs[0].profile.keywords).toEqual(['研究','retrieval'])})
   it('persists one daily attempt even when retrieval fails',async()=>{const f=await configured();f.store.state.profile.automatic=true;f.search.mockRejectedValue(new Error('offline'));await f.runtime.tick();await f.runtime.tick();expect(f.search).toHaveBeenCalledTimes(1)})
   it('manual completion satisfies daily schedule, and runs stay separate',async()=>{const f=await configured();f.store.state.profile.automatic=true;await f.runtime.start();await f.runtime.tick();expect(f.search).toHaveBeenCalledTimes(1);await f.runtime.start();expect(f.store.state.runs).toHaveLength(2)})
@@ -139,78 +129,108 @@ describe('demo',()=>{
     runtime.dispose()
   })
 
-  it('plays complete stages with zero network requests',async()=>{vi.useFakeTimers();const network=vi.fn();vi.stubGlobal('fetch',network);const run=makeDemo();const stages:string[]=[];const playing=playDemo(run,new AbortController().signal,()=>stages.push(run.stage));await vi.runAllTimersAsync();await playing;expect(run.status).toBe('complete');expect(run.candidates.filter(row=>row.decision==='accepted')).toHaveLength(16);expect(stages.some(v=>v.includes('Jev'))).toBe(true);expect(network).not.toHaveBeenCalled()})
+  it('plays complete stages with zero network requests',async()=>{vi.useFakeTimers();const network=vi.fn();vi.stubGlobal('fetch',network);const run=makeDemo();const stages:string[]=[];const playing=playDemo(run,new AbortController().signal,()=>stages.push(run.stage));await vi.runAllTimersAsync();await playing;expect(run.status).toBe('complete');expect(run.candidates.filter(row=>row.decision==='accepted')).toHaveLength(16);expect(stages.some(v=>v.includes('相关性初筛'))).toBe(true);expect(network).not.toHaveBeenCalled()})
 })
-describe('gateway adapters',()=>{
-  function gateway(){
-    const f=fixture();let revision=1
-    vi.spyOn(JadenseApiClient.prototype,'getZoteroAiCapabilities').mockImplementation(async()=>({userId:'owner',decision:{authorized:true,available:true,enabled:true,modelId:'jev',revision,displayName:'Jev',reason:null},ocr:{} as never}))
-    vi.spyOn(JadenseApiClient.prototype,'getChatModels').mockResolvedValue({options:[{kind:'model',modelId:'text',displayName:'Text',description:'',locked:false,sortOrder:0,capabilities:['text']}],defaultSelection:{kind:'model',modelId:'text'}})
-    const judge=vi.spyOn(JadenseApiClient.prototype,'zoteroAiRequest').mockResolvedValue({answers:{relevance:{choice:'accepted',future:true}},future:true})
-    const send=vi.spyOn(ReliableTemporaryChatClient.prototype,'send').mockImplementation(async input=>input.messages[0].text.startsWith('Translate')?'machine learning':'基于标题与摘要：结果')
-    return{...f,judge,send,rev:()=>revision++}
+describe('Jadense text model radar', () => {
+  function gateway() {
+    const f = fixture()
+    const head = vi.fn(async () => new Response(null, { headers: { 'x-jadense-temporary-protocol': '1', 'x-jadense-temporary-account': 'owner' } }))
+    vi.stubGlobal('fetch', head)
+    const catalog = vi.spyOn(JadenseApiClient.prototype, 'getChatModels').mockResolvedValue({
+      options: [{ kind: 'model', modelId: 'text', displayName: 'Text', description: '', locked: false, sortOrder: 0, capabilities: ['text'] }],
+      defaultSelection: { kind: 'model', modelId: 'text' },
+    })
+    const send = vi.spyOn(ReliableTemporaryChatClient.prototype, 'send').mockImplementation(async input => {
+      if (input.responseFormat === screeningResponseFormat) return '{"accepted":true,"score":8}'
+      return input.messages[0].text.startsWith('Translate') ? 'machine learning' : '基于标题与摘要：结果'
+    })
+    return { ...f, head, catalog, send }
   }
-  it('reuses complete results but invalidates Jev cache when binding revision changes',async()=>{
-    const f=gateway();await f.runtime.ready;const profile={...defaultProfile(),keywords:['机器学习'],review:true},signal=new AbortController().signal
-    let session=await prepareSession(f.host,f.store,profile,signal)
-    for(let i=0;i<2;i++){expect(await session.judge(demoPapers[0],profile,signal)).toMatchObject({accepted:true});await session.translate('机器学习',signal);await session.review(demoPapers[0],signal,true)}
-    expect(f.judge).toHaveBeenCalledTimes(1);expect(f.send).toHaveBeenCalledTimes(2)
-    expect(f.send.mock.calls.find(([input])=>input.responseFormat)?.[0].responseFormat).toEqual(reviewResponseFormat)
-    expect(f.send.mock.calls.find(([input])=>input.messages[0].text.startsWith('Translate'))?.[0].responseFormat).toBeUndefined()
-    f.rev();session=await prepareSession(f.host,f.store,profile,signal);await session.judge(demoPapers[0],profile,signal);expect(f.judge).toHaveBeenCalledTimes(2)
-    expect(f.judge.mock.calls[0][1]).toMatchObject({questions:{relevance:{type:'choice'}}});expect(f.judge.mock.calls[0][1]).not.toHaveProperty('modelId')
+  it('uses the chosen text model for all stages and reuses completed results', async () => {
+    const f = gateway(); await f.runtime.ready
+    const profile = { ...defaultProfile(), keywords: ['机器学习'], review: true }, signal = new AbortController().signal
+    const session = await prepareSession(f.host, f.store, profile, signal)
+    for (let i = 0; i < 2; i++) {
+      expect(await session.judge(demoPapers[0], profile, signal)).toMatchObject({ accepted: true, score: { value: 8, source: 'ai-screening' } })
+      expect(await session.translate('机器学习', signal)).toBe('machine learning')
+      expect((await session.review(demoPapers[0], signal, true)).text).toContain('结果')
+    }
+    expect(f.send).toHaveBeenCalledTimes(3)
+    expect(f.send.mock.calls.map(([input]) => input.responseFormat)).toEqual([screeningResponseFormat, undefined, reviewResponseFormat])
+    expect(f.head).toHaveBeenCalledWith('https://jadense.cn/api/chat/temporary', expect.objectContaining({ method: 'HEAD' }))
   })
-  it('invalidates caches for changed interests and document versions',async()=>{const f=gateway();await f.runtime.ready;const signal=new AbortController().signal,profile={...defaultProfile(),keywords:['retrieval'],review:true};const first=await prepareSession(f.host,f.store,profile,signal);await first.review(demoPapers[0],signal,true);await first.review({...demoPapers[0],version:'1706.03762v6'},signal,true);const second=await prepareSession(f.host,f.store,{...profile,keywords:['attention']},signal);await second.review(demoPapers[0],signal,true);expect(f.send).toHaveBeenCalledTimes(3)})
-  it('keeps screening available when optional model catalog is unavailable',async()=>{const f=gateway();await f.runtime.ready;vi.mocked(JadenseApiClient.prototype.getChatModels).mockRejectedValue(new Error('offline'));const profile={...defaultProfile(),review:true},signal=new AbortController().signal,session=await prepareSession(f.host,f.store,profile,signal);expect(await session.judge(demoPapers[0],profile,signal)).toMatchObject({accepted:true});await session.review(demoPapers[0],signal,true);expect(f.send).toHaveBeenCalledOnce()})
-  it('never treats unknown model decision as rejection',async()=>{const f=gateway();await f.runtime.ready;f.judge.mockResolvedValue({answers:{relevance:{choice:'future'}}});const profile=defaultProfile(),signal=new AbortController().signal,session=await prepareSession(f.host,f.store,profile,signal);await expect(session.judge(demoPapers[0],profile,signal)).rejects.toThrow('Jev')})
-  it('requests independent relevance score with Choice and caches its normalized integer result',async()=>{
-    const f=gateway();await f.runtime.ready
-    f.judge.mockResolvedValue({answers:{relevance:{choice:'accepted',confidence:.99},relevanceScore:{score:2.6}},future:true} as never)
-    const profile=defaultProfile(),signal=new AbortController().signal,session=await prepareSession(f.host,f.store,profile,signal)
-    expect(await session.judge(demoPapers[0],profile,signal)).toEqual({accepted:true,score:{value:7,source:'jev'}})
-    expect(await session.judge(demoPapers[0],profile,signal)).toEqual({accepted:true,score:{value:7,source:'jev'}})
-    expect(f.judge).toHaveBeenCalledTimes(1)
-    expect(f.judge.mock.calls[0][1]).toMatchObject({questions:{relevance:{type:'choice'},relevanceScore:{type:'score',criteria:expect.any(Array)}}})
+  it('keeps separate judgments for each account, model, paper version, interest, and search mode', async () => {
+    const f = gateway(); await f.runtime.ready
+    const signal = new AbortController().signal, paper = demoPapers[0], profile = { ...defaultProfile(), keywords: ['learning'] }
+    let session = await prepareSession(f.host, f.store, profile, signal)
+    await session.judge(paper, profile, signal)
+    await session.judge(paper, { ...profile, searchMode: 'all' }, signal)
+    await session.judge(paper, profile, signal)
+    await session.judge({ ...paper, version: 'newversion' }, profile, signal)
+    await session.judge(paper, { ...profile, keywords: ['changed'] }, signal)
+    f.catalog.mockResolvedValue({ options: [{ kind: 'model', modelId: 'other-text', displayName: 'Text', description: '', locked: false, sortOrder: 0, capabilities: ['text'] }], defaultSelection: null })
+    saveRadarModel(f.host, { route: 'jadense', selection: { kind: 'model', modelId: 'other-text' } })
+    session = await prepareSession(f.host, f.store, profile, signal)
+    await session.judge(paper, profile, signal)
+    f.prefs.set('extensions.jadenseInZotero.token', browserAccount('new-owner-token'))
+    f.head.mockImplementation(async () => new Response(null, { headers: { 'x-jadense-temporary-protocol': '1', 'x-jadense-temporary-account': 'other-owner' } }))
+    session = await prepareSession(f.host, f.store, profile, signal)
+    await session.judge(paper, profile, signal)
+    expect(f.send).toHaveBeenCalledTimes(6)
+    expect(f.send.mock.calls[1][0].messages[0].text).toContain('EVERY interest')
+    expect(f.send.mock.calls[0][0].messages[0].text).toContain('AT LEAST ONE interest')
   })
-  it('keeps acceptance when the score is invalid, and never persists provider explanations',async()=>{
-    const f=gateway();await f.runtime.ready
-    f.judge.mockResolvedValue({answers:{relevance:{choice:'accepted'},relevanceScore:{score:999}},reason:'unsolicited'} as never)
-    const profile=defaultProfile(),signal=new AbortController().signal,session=await prepareSession(f.host,f.store,profile,signal)
-    expect(await session.judge(demoPapers[0],profile,signal)).toEqual({accepted:true,score:undefined})
+  it('screens English keywords with review disabled and tolerates an unavailable optional catalog', async () => {
+    const f = gateway(); await f.runtime.ready; f.catalog.mockRejectedValue(new Error('offline'))
+    const profile = { ...defaultProfile(), keywords: ['learning'] }, signal = new AbortController().signal
+    const session = await prepareSession(f.host, f.store, profile, signal)
+    expect(await session.judge({ ...demoPapers[0], abstract: '' }, profile, signal)).toMatchObject({ accepted: true })
+    expect(f.send).toHaveBeenCalledOnce()
+    const prompt = f.send.mock.calls[0][0].messages[0].text
+    const promptData = JSON.parse(prompt.slice(prompt.indexOf('\n{') + 1))
+    expect(promptData).toEqual({ title: demoPapers[0].title, abstract: '', interests: ['learning'] })
+  })
+  it('marks invalid judgments incomplete and retains a valid decision with a bad score', async () => {
+    const f = gateway(); await f.runtime.ready
+    const profile = defaultProfile(), signal = new AbortController().signal
+    const session = await prepareSession(f.host, f.store, profile, signal)
+    f.send.mockResolvedValueOnce('{"accepted":"false","score":9}').mockResolvedValueOnce('{"accepted":true,"score":999,"reason":"unsolicited"}')
+    await expect(session.judge(demoPapers[0], profile, signal)).rejects.toThrow('有效的相关性判断')
+    expect(Object.keys(f.store.state.cache)).toHaveLength(0)
+    expect(await session.judge(demoPapers[1], profile, signal)).toEqual({ accepted: true, score: undefined })
     expect(JSON.stringify(f.store.state.cache)).not.toContain('unsolicited')
   })
-  it('ignores scores on rejected decisions and parses fallback review without another model call',async()=>{
-    const f=gateway();await f.runtime.ready
-    f.judge.mockResolvedValue({answers:{relevance:{choice:'rejected'},relevanceScore:{score:4}}} as never)
-    f.send.mockResolvedValue('{"text":"基于标题与摘要：检索方法评析","score":7.5,"future":true}')
-    const profile={...defaultProfile(),review:true},signal=new AbortController().signal,session=await prepareSession(f.host,f.store,profile,signal)
-    expect(await session.judge(demoPapers[0],profile,signal)).toEqual({accepted:false,score:undefined})
-    expect(await session.review(demoPapers[0],signal,true)).toEqual({text:'基于标题与摘要：检索方法评析',score:{value:8,source:'ai'}})
-    expect(f.send).toHaveBeenCalledTimes(1)
-    expect(await session.review(demoPapers[0],signal,false)).toEqual({text:'基于标题与摘要：检索方法评析'})
+  it('ignores scores on rejected decisions and accepts fallback JSON for review', async () => {
+    const f = gateway(); await f.runtime.ready
+    const profile = { ...defaultProfile(), review: true }, signal = new AbortController().signal
+    const session = await prepareSession(f.host, f.store, profile, signal)
+    f.send.mockResolvedValueOnce('{"accepted":false,"score":4}').mockResolvedValue('{"text":"基于标题与摘要：检索方法评析","score":7.5,"future":true}')
+    expect(await session.judge(demoPapers[0], profile, signal)).toEqual({ accepted: false, score: undefined })
+    expect(await session.review(demoPapers[0], signal, true)).toEqual({ text: '基于标题与摘要：检索方法评析', score: { value: 8, source: 'ai' } })
+    expect(await session.review(demoPapers[0], signal, false)).toEqual({ text: '基于标题与摘要：检索方法评析' })
   })
 })
 
 describe('score pipeline and history',()=>{
   async function configured(review=true){const f=fixture();await f.runtime.ready;await f.runtime.saveProfile({...defaultProfile(),keywords:['retrieval'],review});return f}
-  it('completes each Jev decision before review and keeps its score over AI output',async()=>{
+  it('completes each screening decision before review and keeps its score over AI output',async()=>{
     const f=await configured(),events:string[]=[]
-    vi.mocked(f.session.judge).mockImplementation(async paper=>{events.push(`judge:${paper.id}`);return {accepted:true,score:{value:8,source:'jev'}}})
+    vi.mocked(f.session.judge).mockImplementation(async paper=>{events.push(`judge:${paper.id}`);return {accepted:true,score:{value:8,source:'ai-screening'}}})
     vi.mocked(f.session.review).mockImplementation(async(paper,_signal,needScore)=>{events.push(`review:${paper.id}`);expect(needScore).toBe(false);return {text:'基于标题与摘要：本文检索方法。',score:{value:10,source:'ai'}}})
     await f.runtime.start()
     expect(events).toEqual(demoPapers.slice(0,2).flatMap(p=>[`judge:${p.id}`,`review:${p.id}`]))
-    expect(f.store.state.runs[0].candidates.every(row=>row.score?.source==='jev'&&row.score.value===8)).toBe(true)
+    expect(f.store.state.runs[0].candidates.every(row=>row.score?.source==='ai-screening'&&row.score.value===8)).toBe(true)
   })
-  it('fills missing Jev score in the existing review request only',async()=>{
+  it('fills missing screening score in the existing review request only',async()=>{
     const f=await configured();vi.mocked(f.session.review).mockResolvedValue({text:'预评正文',score:{value:7.6,source:'ai'}})
     await f.runtime.start();expect(f.session.review).toHaveBeenCalledTimes(2)
     expect(vi.mocked(f.session.review).mock.calls.every(call=>call[2]===true)).toBe(true)
     expect(f.store.state.runs[0].candidates[0].score).toEqual({value:8,source:'ai'})
   })
-  it('retains Jev scores with review off and never reviews rejected papers',async()=>{
-    const f=await configured(false);vi.mocked(f.session.judge).mockResolvedValue({accepted:true,score:{value:0,source:'jev'}})
-    await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled();expect(f.store.state.runs[0].candidates[0].score?.value).toBe(0)
-    f.store.state.profile.review=true;vi.mocked(f.session.judge).mockResolvedValue({accepted:false,score:{value:10,source:'jev'}})
+  it('retains screening scores with review off and never reviews rejected papers',async()=>{
+    const f=await configured(false);vi.mocked(f.session.judge).mockResolvedValue({accepted:true,score:{value:0,source:'ai-screening'}})
+    await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled();expect(visibleScore(f.store.state.runs[0].candidates[0], false)?.value).toBe(0)
+    f.store.state.profile.review=true;vi.mocked(f.session.judge).mockResolvedValue({accepted:false,score:{value:10,source:'ai-screening'}})
     await f.runtime.start();expect(f.session.review).not.toHaveBeenCalled()
     expect(f.store.state.runs[0].candidates.every(row=>row.review==='off'&&!row.text&&!row.score)).toBe(true)
   })
@@ -253,48 +273,61 @@ it('skips automatic runs when no source is selected', async () => {
   expect(f.store.state.runs).toHaveLength(0)
 })
 
-describe('generic radar',()=>{
-  it('retains the old arXiv scope until sources are confirmed in the interest profile',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    f.store.state.profile={...defaultProfile(),keywords:['learning'],sources:['crossref','openalex']}
+describe('radar settings and upgrades', () => {
+  it.each([
+    ['generic', false, ['arxiv']],
+    ['generic', true, ['crossref', 'openalex']],
+    ['jadense', false, ['crossref', 'openalex']],
+  ] as const)('freezes the effective old %s profile once with explicit selection %s', async (mode, sourceSelectionConfirmed, expected) => {
+    const f = storeFixture(JSON.stringify({
+      version: 1, profile: { ...defaultProfile(), keywords: ['learning'], sources: ['crossref', 'openalex'], sourceSelectionConfirmed, automatic: true },
+      schedule: { day: '2026-09-27' }, imports: { paper: { libraryID: 1, itemID: 45 } },
+    }))
+    await f.store.load(mode)
+    expect(f.store.state.profile.sources).toEqual(expected)
+    expect(f.store.state.profile.automatic).toBe(true)
+    expect(f.store.state.schedule.day).toBe('2026-09-27')
+    expect(f.store.state.imports.paper.itemID).toBe(45)
+    const restored = storeFixture(f.disk())
+    await restored.store.load(mode === 'generic' ? 'jadense' : 'generic')
+    expect(restored.store.state.profile.sources).toEqual(expected)
+  })
+  it('runs a daily BYOK task when the model is ready and then skips later attempts', async () => {
+    const f = fixture(); await f.runtime.ready
+    f.prefs.delete('extensions.jadenseInZotero.token')
+    saveRadarModel(f.host, { route: 'byok', modelId: 'own-model' })
+    await f.runtime.saveProfile({ ...defaultProfile(), keywords: ['learning'], automatic: true, sources: ['arxiv', 'crossref'] })
+    await f.runtime.tick()
+    expect(f.search).not.toHaveBeenCalled()
+    configureByok(f.host)
+    await f.runtime.tick(); await f.runtime.tick()
+    expect(f.search).toHaveBeenCalledTimes(1)
+    expect(f.store.state.runs[0].mode).toBe('generic')
+    expect(f.search).toHaveBeenCalledWith(expect.objectContaining({ sources: ['arxiv', 'crossref'] }))
+  })
+  it('checks the selected text model independently of Jadense mode', async () => {
+    const f = fixture(); await f.runtime.ready
+    f.prefs.set('extensions.jadenseInZotero.jadenseMode', false)
+    expect(radarSetupIssue(f.host)).toBe('')
+    f.prefs.delete('extensions.jadenseInZotero.token')
+    expect(radarSetupIssue(f.host)).toContain('BYOK')
+    saveRadarModel(f.host, { route: 'byok', modelId: 'own-model' })
+    expect(radarSetupIssue(f.host)).toContain('BYOK')
+    configureByok(f.host)
+    expect(radarSetupIssue(f.host)).toBe('')
+  })
+  it('stops a BYOK run when the selected model config changes during screening', async () => {
+    const f = fixture(); await f.runtime.ready
+    configureByok(f.host)
+    saveRadarModel(f.host, { route: 'byok', modelId: 'own-model' })
+    f.store.state.profile = { ...defaultProfile(), keywords: ['learning'] }
+    vi.mocked(f.session.judge).mockImplementation(async () => {
+      configureByok(f.host, 'replacement-key')
+      return { accepted: true }
+    })
     await f.runtime.start()
-    expect(f.search).toHaveBeenCalledWith(expect.objectContaining({sources:['arxiv']}))
-    expect(f.store.state.profile.sources).toEqual(['crossref','openalex'])
-    expect(f.store.state.runs[0]).toMatchObject({mode:'generic',profile:{sources:['arxiv']},status:'complete'})
-    await f.runtime.saveProfile({...f.store.state.profile,sourceSelectionConfirmed:true})
-    await f.runtime.start()
-    expect(f.search).toHaveBeenLastCalledWith(expect.objectContaining({sources:['crossref','openalex']}))
-    expect(f.store.state.runs[0]).toMatchObject({mode:'generic',profile:{sources:['crossref','openalex'],sourceSelectionConfirmed:true},status:'complete'})
-  })
-  it('runs the daily task when the self Jev key is ready, then skips later attempts',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false)
-    f.store.state.profile={...defaultProfile(),keywords:['learning'],automatic:true,sources:[]}
-    await f.runtime.tick();expect(f.search).not.toHaveBeenCalled()
-    f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    await f.runtime.saveProfile({...f.store.state.profile,sources:['arxiv','crossref'],sourceSelectionConfirmed:true})
-    await f.runtime.tick();await f.runtime.tick()
-    expect(f.search).toHaveBeenCalledTimes(1);expect(f.store.state.runs[0].mode).toBe('generic')
-    expect(f.search).toHaveBeenCalledWith(expect.objectContaining({sources:['arxiv','crossref']}))
-  })
-  it('requires Jev and requires BYOK only for translation or review',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false)
-    expect(radarSetupIssue(f.host,['learning'],false)).toContain('Jev')
-    f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    expect(radarSetupIssue(f.host,['learning'],false)).toBe('')
-    expect(radarSetupIssue(f.host,['中文'],false)).toContain('BYOK')
-    expect(radarSetupIssue(f.host,['learning'],true)).toContain('BYOK')
-  })
-  it('stops a generic run when mode changes during Jev review',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    f.store.state.profile={...defaultProfile(),keywords:['learning']}
-    vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.jadenseMode',true);return {accepted:true}})
-    await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(1);expect(f.store.state.runs[0].status).toBe('stopped')
-  })
-  it('stops a generic run when its TypeSafe key changes during review',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    f.store.state.profile={...defaultProfile(),keywords:['learning']}
-    vi.mocked(f.session.judge).mockImplementation(async()=>{f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','replacement-key');return {accepted:true}})
-    await f.runtime.start();expect(f.session.judge).toHaveBeenCalledTimes(1);expect(f.store.state.runs[0].status).toBe('stopped')
+    expect(f.session.judge).toHaveBeenCalledOnce()
+    expect(f.store.state.runs[0]).toMatchObject({ status: 'stopped', candidates: [{ decision: 'pending' }, { decision: 'pending' }] })
   })
   it.each(['standard', 'premium'])('migrates the legacy profile route %s to Auto', async routeTier => {
     const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'route', routeTier } } }))
@@ -334,61 +367,57 @@ describe('generic radar',()=>{
   })
 })
 
-describe('self Jev and BYOK adapters',()=>{
-  it('preserves the previous policy pending fence without dispatching the new prompt', async () => {
-    const f=fixture(); await f.runtime.ready
-    f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    const fetcher=vi.fn(), session=await prepareSelfJev(f.host,f.store,fetcher)
-    const paper=demoPapers[0], profile={...defaultProfile(),keywords:['learning']}
-    const state={title:paper.title,abstract:paper.abstract,interests:profile.keywords}
-    const previous=await requestHash(JSON.stringify(['tracking-self-jev-v1',session.account.slice('typesafe:'.length),paperIdentity(paper),paper.version,state]))
-    f.store.state.cache[previous]=JSON.stringify({status:'pending'})
-    await expect(session.judge(paper,profile,new AbortController().signal)).rejects.toThrow('未确认')
-    expect(fetcher).not.toHaveBeenCalled()
-    f.runtime.dispose()
-  })
-  it('sends only research fields to TypeSafe and reuses the completed decision',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    const fetcher=vi.fn(async(_url:string,_init:RequestInit)=>new Response(JSON.stringify({answers:{relevance:{choice:'accepted'},relevanceScore:{score:3}}}),{status:200,headers:{'Content-Type':'application/json'}}))
-    const session=await prepareSelfJev(f.host,f.store,fetcher as typeof fetch),signal=new AbortController().signal,profile={...defaultProfile(),keywords:['learning']}
-    expect(await session.judge(demoPapers[0],profile,signal)).toEqual({accepted:true,score:{value:8,source:'jev'}})
-    expect(await session.judge(demoPapers[0],profile,signal)).toMatchObject({accepted:true})
-    expect(fetcher).toHaveBeenCalledTimes(1)
-    const [url,init]=fetcher.mock.calls[0],body=JSON.parse(String(init.body))
-    expect(url).toBe('https://api.typesafe.ai/v1/systemone')
-    expect(body).toMatchObject({model:'jev-latest',state:{title:demoPapers[0].title,interests:['learning']},questions:{relevance:{type:'choice'},relevanceScore:{type:'score'}}})
-    expect(body.state).not.toHaveProperty('pdf');expect(JSON.stringify(f.store.state.cache)).not.toContain('fixture-key')
-  })
-  it('does not redispatch an uncertain self Jev request',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    const fetcher=vi.fn(async()=>{throw new Error('connection lost')}) as unknown as typeof fetch
-    const session=await prepareSelfJev(f.host,f.store,fetcher),signal=new AbortController().signal,profile={...defaultProfile(),keywords:['learning']}
-    await expect(session.judge(demoPapers[0],profile,signal)).rejects.toThrow('未确认')
-    await expect(session.judge(demoPapers[0],profile,signal)).rejects.toThrow('未确认')
-    expect(fetcher).toHaveBeenCalledTimes(1)
-  })
-  it('keeps an invalid successful TypeSafe response unconfirmed',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    const fetcher=vi.fn(async()=>new Response('<html>upstream error</html>',{status:200})) as unknown as typeof fetch
-    const session=await prepareSelfJev(f.host,f.store,fetcher),signal=new AbortController().signal,profile={...defaultProfile(),keywords:['learning']}
-    await expect(session.judge(demoPapers[0],profile,signal)).rejects.toThrow('未确认')
-    await expect(session.judge(demoPapers[0],profile,signal)).rejects.toThrow('未确认')
-    expect(fetcher).toHaveBeenCalledTimes(1)
-  })
-  it('uses the radar BYOK model for translation and review in generic mode',async()=>{
-    const f=fixture();await f.runtime.ready;f.prefs.set('extensions.jadenseInZotero.jadenseMode',false);f.prefs.set('extensions.jadenseInZotero.typesafeApiKey','fixture-key')
-    saveByokProvider(f.host,{id:'own',name:'Own',protocol:'openai-chat-completions',baseUrl:'https://model.invalid/v1',apiKey:'model-key'})
-    saveByokModel(f.host,{id:'own-model',providerId:'own',name:'Own model',model:'own-v1'})
-    saveRadarModel(f.host,{route:'byok',modelId:'own-model',thinkingEffort:'high'})
+function configureByok(host: ZoteroLike, apiKey = 'model-key') {
+  saveByokProvider(host, { id: 'own', name: 'Own', protocol: 'openai-chat-completions', baseUrl: 'https://model.invalid/v1', apiKey })
+  saveByokModel(host, { id: 'own-model', providerId: 'own', name: 'Own model', model: 'own-v1' })
+}
+
+describe('BYOK text model radar', () => {
+  it('uses its radar BYOK model for screening, translation, and review without a Jadense connection', async () => {
+    const f = fixture(); await f.runtime.ready
+    f.prefs.delete('extensions.jadenseInZotero.token')
+    configureByok(f.host)
+    saveRadarModel(f.host, { route: 'byok', modelId: 'own-model', thinkingEffort: 'high' })
     const efforts: (string | undefined)[] = []
-    const send=vi.spyOn(ReliableByokChatClient.prototype,'send').mockImplementation(async function(input){
-      efforts.push((this as unknown as {config:{thinkingEffort?:string}}).config.thinkingEffort)
-      return input.messages[0].text.startsWith('Translate')?'machine learning':'{"text":"基于标题与摘要：测试评价"}'
+    const send = vi.spyOn(ReliableByokChatClient.prototype, 'send').mockImplementation(async function(input) {
+      efforts.push((this as unknown as { config: { thinkingEffort?: string } }).config.thinkingEffort)
+      if (input.responseFormat === screeningResponseFormat) return '{"accepted":true,"score":0}'
+      return input.messages[0].text.startsWith('Translate') ? 'machine learning' : '{"text":"基于标题与摘要：测试评价"}'
     })
-    const session=await prepareSession(f.host,f.store,{...defaultProfile(),keywords:['中文'],review:true},new AbortController().signal,'generic')
-    expect(await session.translate('中文',new AbortController().signal)).toBe('machine learning')
-    expect((await session.review(demoPapers[0],new AbortController().signal,true)).text).toContain('测试评价')
-    expect(send).toHaveBeenCalledTimes(2)
-    expect(efforts).toEqual(['high','high'])
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    const profile = { ...defaultProfile(), keywords: ['中文'], review: true }, signal = new AbortController().signal
+    const session = await prepareSession(f.host, f.store, profile, signal)
+    expect(await session.judge(demoPapers[0], profile, signal)).toEqual({ accepted: true, score: { value: 0, source: 'ai-screening' } })
+    expect(await session.translate('中文', signal)).toBe('machine learning')
+    expect((await session.review(demoPapers[0], signal, true)).text).toContain('测试评价')
+    expect(send).toHaveBeenCalledTimes(3)
+    expect(efforts).toEqual(['high', 'high', 'high'])
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(JSON.stringify(f.store.state)).not.toContain('model-key')
+  })
+
+  it('preserves an unconfirmed BYOK execution fence after credential renewal', async () => {
+    const f = fixture(); await f.runtime.ready
+    configureByok(f.host)
+    saveRadarModel(f.host, { route: 'byok', modelId: 'own-model' })
+    const disk = new Map<string, string>()
+    vi.stubGlobal('PathUtils', { profileDir: 'fixture', join: (...parts: string[]) => parts.join('/'), filename: (value: string) => value.split('/').at(-1) })
+    vi.stubGlobal('IOUtils', {
+      makeDirectory: async () => {},
+      writeUTF8: async (path: string, text: string) => { disk.set(path, text) },
+      readUTF8: async (path: string) => disk.get(path),
+      getChildren: async (directory: string) => [...disk.keys()].filter(path => path.slice(0, path.lastIndexOf('/')) === directory),
+    })
+    const fetcher = vi.fn(async () => { throw new Error('network disconnected') })
+    vi.stubGlobal('fetch', fetcher)
+    const signal = new AbortController().signal, profile = { ...defaultProfile(), keywords: ['learning'] }
+    const session = await prepareSession(f.host, f.store, profile, signal)
+    await expect(session.judge(demoPapers[0], profile, signal)).rejects.toThrow()
+    configureByok(f.host, 'new-key')
+    const renewed = await prepareSession(f.host, f.store, profile, signal)
+    await expect(renewed.judge(demoPapers[0], profile, signal)).rejects.toMatchObject({ code: 'BYOK_EXECUTION_UNCONFIRMED' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify([...disk])).not.toContain('model-key')
   })
 })

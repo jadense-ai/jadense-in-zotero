@@ -9,6 +9,8 @@ import { uiText } from "@/zotero/ui-preferences"
  */
 import type { ByokConfig } from "@/chat/byok-chat"
 import { ReliableByokChatClient as ByokChatClient } from "@/chat/reliable-byok-chat"
+import { createReliableSubscriptionChatClient } from "./ai-client"
+import type { SubscriptionModelConfig } from "./ai-settings"
 import {
   MAX_ANALYSIS_NOTES_LENGTH,
   type PaperAnalysisHistoryPreferenceStore,
@@ -68,6 +70,7 @@ export type PaperAnalysisModelState = {
   ready: boolean
   issue: string
   config?: ByokConfig
+  subscription?: SubscriptionModelConfig
 }
 
 export type PaperAnalysisRunResult = {
@@ -163,6 +166,9 @@ function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch): 
     async send(input, model) {
       if (model.selection.route === "byok") {
         return new ByokChatClient({ config: model.config!, fetchImpl }).send(input)
+      }
+      if (model.selection.route === "subscription") {
+        return createReliableSubscriptionChatClient(zotero, model.subscription!, fetchImpl).send(input)
       }
       const connection = readConnection(zotero)
       return new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host: zotero }).send({ ...input, clientFeature: "analysis" })
@@ -381,7 +387,7 @@ export async function runIndependentPaperAnalysis(input: {
               requireComplete: true,
               maxOutputTokens: plan!.outputTokens,
               ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
-              ...(!isRepair && model.selection.route !== 'byok' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
+              ...(!isRepair && model.selection.route === 'jadense' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
               onProgress: state => {
                 if (signal.aborted || generationFinished) return
                 if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
@@ -644,7 +650,7 @@ export async function runIndependentPaperAnalysis(input: {
                   requireComplete: true,
                   maxOutputTokens: plan!.outputTokens,
                   ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
-                  ...(model.selection.route !== 'byok' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
+                  ...(model.selection.route === 'jadense' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
                   onProgress: state => {
                     if (signal.aborted || generationFinished) return
                     if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
@@ -760,7 +766,7 @@ export async function runIndependentPaperAnalysis(input: {
             requireComplete: true,
             ...(plan ? { maxOutputTokens: plan.outputTokens } : {}),
             ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
-            ...(!task?.repair && model.selection.route !== 'byok'
+            ...(!task?.repair && model.selection.route === 'jadense'
               ? { responseFormat: task && plan?.version !== 2 && plan?.version !== 3 ? LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT : PAPER_ANALYSIS_RESPONSE_FORMAT }
               : {}),
             onProgress: state => {

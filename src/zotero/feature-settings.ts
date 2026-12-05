@@ -34,7 +34,12 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
     wirePDFTranslationSettings(host, root.querySelector('[data-translation-scope="document"]'), () => { show(true); selectSettingsGroup(ocrRoot, 'layout'); ocrRoot.querySelector<HTMLElement>('[data-pdf-engine-settings]')?.scrollIntoView?.({ block: 'start' }); ocrRoot.querySelector<HTMLElement>('[data-pdf-engine-settings] button')?.focus() }),
     wireAnalysisSettings(host, root.querySelector('[data-feature-group="analysis"]')),
     wireReferenceAISetting(host, root.querySelector('[data-feature-group="analysis"]')),
-    mountClassificationSettings(doc, host, root.querySelector<HTMLElement>('[data-classification-settings-host]')),
+    mountClassificationSettings(root.querySelector<HTMLElement>('[data-classification-settings-host]'), () => {
+      selectSettingsGroup(root, 'chat')
+      const model = root.querySelector<HTMLElement>('[id$="feature-chat-model"] .jdx-select-trigger')
+      model?.scrollIntoView?.({ block: 'center' })
+      model?.focus()
+    }),
   ]
   const commandControls = root.querySelector<HTMLElement>('[data-chat-quick-commands-settings]')
   if (commandControls) stops.push(bindChatQuickCommandSettings(commandControls, host))

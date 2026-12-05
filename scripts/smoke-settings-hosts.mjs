@@ -39,7 +39,7 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   const preferences = await waitFor(() => findWindowContaining('jadense-in-zotero-preferences-pane'), 'settings preferences window')
   const doc = preferences.document
   const root = doc.getElementById('jadense-in-zotero-preferences-pane')
-  await waitFor(() => root.querySelector('[data-classification-settings-host] input'), 'native settings initialization')
+  await waitFor(() => root.querySelector('[data-classification-settings-host] button'), 'native settings initialization')
   report.preferencesObserversRegistered = [...activeObservers.values()].filter(belongsToPane).length
   assert(report.preferencesObserversRegistered > 10, 'Native preference observer accounting did not capture the pane')
   const selectNative = key => {

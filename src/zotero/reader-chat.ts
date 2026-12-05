@@ -18,6 +18,7 @@ import { collectSourceForItem } from './research-context'
 import { effectiveFeatureModelSelection, featureModelSelectionFromKey, featureModelSelectionKey, featureModelState, featureFollowsChat, saveFeatureModelSelection } from './ai-settings'
 import { bindModelSelectToast, buildFeatureModelSelectOptions, configureFeatureModelThinking, jadenseChatModelSelectionIssue, shouldRefreshModelCatalog } from './ai-model-select'
 import { rememberModelCatalog } from './model-catalog'
+import { refreshSubscriptionModelsSilently } from './subscription-auth'
 import { openManagerWindow } from './manager-window'
 import { readConnection, type ZoteroLike } from './runtime'
 
@@ -75,6 +76,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   let newSessionGeneration = 0
   let firstSendPending = false
   let needsConnection = false
+  let needsSubscription = false
   const saveDraft = () => drafts.set(sessionID, { text: input.value, image, scroll: messageList.scrollTop })
   const error = (value: unknown) => { if (disposed) return; chatStatus.textContent = value instanceof Error ? value.message : String(value); chatStatus.dataset.state = 'error' }
   const quick = new QuickChatHistory(runtime.history, update, error)
@@ -146,11 +148,13 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     attach.disabled = readingImage
     modelIssue.hidden = ai.ready && !issue
     needsConnection = !ai.ready && ai.route === 'jadense' && Boolean(ai.selection.selection)
+    needsSubscription = !ai.ready && ai.route === 'subscription'
     const reason = modelIssue.hidden ? '' : ai.ready ? issue : needsConnection ? uiText('尚未连接攻玉。', 'Jadense is not connected.')
+      : ai.route === 'subscription' ? uiText('当前订阅对话模型不可用。', 'The selected subscription chat model is unavailable.')
       : ai.route === 'byok' ? uiText('当前 BYOK 对话模型不可用。', 'The selected BYOK chat model is unavailable.')
       : uiText('尚未配置对话模型。', 'Choose a chat model to send a message.')
     if (issueText.textContent !== reason) issueText.textContent = reason
-    configure.textContent = needsConnection ? uiText('连接攻玉', 'Connect Jadense') : uiText('配置对话模型', 'Configure chat model')
+    configure.textContent = needsConnection ? uiText('连接攻玉', 'Connect Jadense') : needsSubscription ? uiText('配置订阅接入', 'Open Subscriptions') : uiText('配置对话模型', 'Configure chat model')
     hint.hidden = !modelIssue.hidden
     input.setAttribute('aria-describedby', modelIssue.hidden ? hint.id : issueText.id)
     input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, Math.max(48, Math.min(160, root.clientHeight * .28)))}px`
@@ -184,7 +188,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   }
   configure.onclick = () => {
     const opened = openManagerWindow({ zotero: host, win: host.getMainWindow?.() ?? win as Window & typeof globalThis,
-      context: { pluginID: 'jadense-in-zotero@jadense.cn', rootURI: '' }, section: needsConnection ? 'settings-connection' : 'settings-features', focusChatModel: !needsConnection })
+      context: { pluginID: 'jadense-in-zotero@jadense.cn', rootURI: '' }, section: needsConnection ? 'settings-connection' : needsSubscription ? 'settings-subscription' : 'settings-features', focusChatModel: !needsConnection && !needsSubscription })
     if (!opened) error(uiText('暂时无法打开设置，请从工作台进入设置。', 'Settings could not open. Open Settings from the workbench.'))
   }
   models.onChange(value => { const selected = featureModelSelectionFromKey(value); if (selected) saveFeatureModelSelection(host, featureFollowsChat(host, runtime.feature(sessionID)) ? 'chat' : image ? 'chat' : runtime.feature(sessionID), selected, catalog); update() })
@@ -289,6 +293,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   let catalogController = new AbortController(), catalogIdentity = '', catalogUpdatedAt = 0, catalogLoading = false
   cleanups.push(() => catalogController.abort())
   async function refreshCatalog() {
+    void refreshSubscriptionModelsSilently(host, 'openai', win.fetch?.bind(win))
     let controller: AbortController | undefined
     try {
     const connection = readConnection(host), identity = `${connection.baseUrl}\n${connection.token}`

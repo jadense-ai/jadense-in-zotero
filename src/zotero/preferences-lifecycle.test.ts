@@ -37,7 +37,8 @@ it('keeps tab drafts through repeated showing and releases observers before Zote
     const root = win.document.getElementById('jadense-in-zotero-preferences-pane')!
     root.dispatchEvent(new win.Event('load'))
     expect(root.getAttribute('data-jadense-initialized')).toBe('true')
-    expect(root.querySelector('[data-classification-settings-host] input')).toBeTruthy()
+    const configureClassificationModel = root.querySelector<HTMLButtonElement>('[data-classification-settings-host] button')!
+    expect(configureClassificationModel).toBeTruthy()
     const count = observers.size
     expect(count).toBeGreaterThan(10)
     root.dispatchEvent(new win.Event('showing'))
@@ -58,6 +59,10 @@ it('keeps tab drafts through repeated showing and releases observers before Zote
     expect(quickCommandsList.querySelector('[data-quick-commands-new]')).toBeTruthy()
     generalFeatures.click()
     expect(quickCommandsPage.hidden).toBe(true)
+    root.querySelector<HTMLButtonElement>('[data-settings-target="organization"]')!.click()
+    configureClassificationModel.click()
+    expect(generalFeatures.getAttribute('aria-current')).toBe('page')
+    expect(win.document.activeElement).toBe(root.querySelector('#jadense-in-zotero-feature-chat-model .jdx-select-trigger'))
     const draft = win.document.getElementById('jadense-in-zotero-byok-provider-name') as HTMLInputElement
     tab('byok').click()
     draft.value = 'Unsaved provider name'
@@ -67,7 +72,7 @@ it('keeps tab drafts through repeated showing and releases observers before Zote
     expect(tab('general').getAttribute('aria-selected')).toBe('true')
     expect(win.document.activeElement).toBe(tab('general'))
     tab('general').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'End', bubbles: true }))
-    expect(tab('byok').getAttribute('aria-selected')).toBe('true')
+    expect(tab('subscription').getAttribute('aria-selected')).toBe('true')
     expect(panels.filter(panel => !panel.hidden)).toHaveLength(1)
     root.dispatchEvent(new win.Event('unload'))
     expect([...observerKeys.values()], 'pane unload must run before the host nukes the sandbox').toEqual([])

@@ -241,14 +241,14 @@ export async function consumeByokStream(
       throw Object.assign(redactedError(errorMessage || nested, apiKey, uiText("OpenAI Responses 生成失败。", "OpenAI Responses failed.")), requestIssue(event.error ?? object(event.response)?.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" }))
     }
     if (event.type === "response.output_text.delta") append(event.delta)
-    if (event.type === 'response.output_text.done' || event.type === 'response.completed') {
+    if (event.type === 'response.output_text.done' || event.type === 'response.completed' || event.type === 'response.done') {
       const snapshot = event.type === 'response.output_text.done' ? event.text
         : (Array.isArray(object(event.response)?.output) ? object(event.response)!.output as unknown[] : [])
           .flatMap(item => Array.isArray(object(item)?.content) ? object(item)!.content as unknown[] : [])
           .map(item => typeof object(item)?.text === 'string' ? object(item)!.text as string : '').join('')
       if (typeof snapshot === 'string' && snapshot.startsWith(accumulatedText)) append(snapshot.slice(accumulatedText.length))
     }
-    if (event.type === "response.completed") complete = true
+    if (event.type === "response.completed" || event.type === "response.done") complete = true
     if (event.type === "response.incomplete") {
       complete = true
       if (!acceptTruncated) throw incompleteError("truncated")

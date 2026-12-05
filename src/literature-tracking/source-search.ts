@@ -134,7 +134,7 @@ export async function fetchSourcePage(source: SourceID,input: SearchInput,keywor
   if(!valid[source])throw new Error('Invalid source response')
   return parseSource(source,j)
 }
-/** 与 Web 的模式语义一致：完整短语在题名或摘要匹配，筛选先于候选上限和 Jev 费用。 */
+/** 与 Web 的模式语义一致：完整短语在题名或摘要匹配，筛选先于候选上限与模型调用。 */
 export function matchesKeywords(paper: Pick<Paper, 'title' | 'abstract'>, keywords: string[], mode: 'all' | 'any' = 'any') {
   const normalize = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
   const fields = [normalize(paper.title), normalize(paper.abstract)], terms = keywords.map(normalize).filter(Boolean)

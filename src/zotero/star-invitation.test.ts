@@ -1,7 +1,8 @@
 /** 邀请仅依据本机行为，覆盖跨日冷却、重启持久化及可选存储故障。 */
 import { describe, expect, it, vi } from 'vitest'
 import type { ZoteroLike } from './runtime'
-import { readStarInvitation, recordStarInvitationUse, STAR_INVITATION_PREF, starInvitationDue } from './star-invitation'
+import { noteOnboardingStarInvitation, openStarRepository, readStarInvitation, recordStarInvitationUse, STAR_INVITATION_PREF, starInvitationDue } from './star-invitation'
+import { REPOSITORY_URL } from './manager-help'
 
 function fixture() {
   const values = new Map<string, unknown>()
@@ -10,6 +11,25 @@ function fixture() {
 }
 
 describe('local Star invitation', () => {
+  it('shares the onboarding invitation cooldown without implying a Star', () => {
+    const { host } = fixture()
+    for (let i = 0; i < 5; i++) recordStarInvitationUse(host)
+    expect(starInvitationDue(readStarInvitation(host))).toBe(true)
+    noteOnboardingStarInvitation(host)
+    expect(starInvitationDue(readStarInvitation(host))).toBe(false)
+    expect(readStarInvitation(host)?.outcome).toBe('unknown')
+    const launchURL = vi.fn()
+    openStarRepository({ ...host, launchURL } as ZoteroLike)
+    expect(launchURL).toHaveBeenCalledWith(REPOSITORY_URL)
+    expect(readStarInvitation(host)?.outcome).toBe('likely')
+  })
+
+  it('does not change the invitation outcome if launching the browser fails', () => {
+    const { host } = fixture()
+    expect(() => openStarRepository(host)).toThrow()
+    expect(readStarInvitation(host)?.outcome).toBe('unknown')
+  })
+
   it('counts successful uses to five and survives a new host instance', () => {
     const { host } = fixture()
     for (let i = 0; i < 4; i++) recordStarInvitationUse(host)

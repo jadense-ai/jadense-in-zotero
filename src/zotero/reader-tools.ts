@@ -1082,6 +1082,11 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-translation-panel] button {appearance:none;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:5px;padding:5px 9px;color:inherit;background:transparent;font:inherit;cursor:pointer;}
 [data-jadense-translation-panel] button:hover:not(:disabled) {background:var(--jdx-reader-hover,rgba(17,21,16,.06));}
 [data-jadense-translation-panel] button:disabled {cursor:default;opacity:.5;}
+.jadense-translation-header-actions {display:flex;align-items:center;gap:4px;margin-inline-start:auto;}
+[data-jadense-translation-panel] .jadense-translation-pin {display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-color:transparent;}
+.jadense-translation-pin svg {width:16px;height:16px;}
+[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"] {background:var(--jdx-reader-active);border-color:#16cf8c;}
+[data-jadense-translation-panel] .jadense-translation-pin:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
 [data-jadense-translation-panel] .jadense-translation-close {border:0;padding:2px 7px;font-size:calc(18px * var(--jdx-font-scale,1));line-height:1.2;}
 .jadense-translation-content {min-height:0;overflow-y:auto;padding:12px;}
 .jadense-translation-label {margin:0 0 4px;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));font-weight:650;letter-spacing:.02em;}
@@ -1227,7 +1232,7 @@ export function registerReaderTools(
   }
   const nodes = new Set<HTMLElement>()
   const handlers = new Map<ReaderEventType, ReaderHandler>()
-  const shortcutCleanups = new Map<Document, () => void>()
+  const viewCleanups = new Map<Document, () => void>()
   const analysisCleanups = new Map<HTMLElement, () => void>()
   const toolbarMenus = new Map<HTMLElement, ReturnType<typeof bindReaderActionMenu>>()
   const selectionAnchors = new Map<Document, () => { left: number; top: number; bottom: number } | undefined>()
@@ -1238,6 +1243,7 @@ export function registerReaderTools(
     show: (anchor: HTMLElement, text: string) => void
     hide: () => void
     dismiss: () => boolean
+    dismissOnOutsideClick: (event: MouseEvent) => void
     beginTranslation: (selection: ReaderToolbarAction) => number
     setTranslationLanguages: (requestID: number, languages: TranslationLanguages) => boolean
     setTranslationSource: (requestID: number, selection: ReaderToolbarAction) => boolean
@@ -1272,13 +1278,22 @@ export function registerReaderTools(
     const translationHeader = doc.createElement("header")
     const translationTitle = doc.createElement("strong")
     translationTitle.textContent = uiText("智能翻译", "AI translation")
+    const headerActions = doc.createElement("div")
+    headerActions.className = "jadense-translation-header-actions"
+    const translationPin = doc.createElement("button")
+    translationPin.type = "button"
+    translationPin.className = "jadense-translation-pin"
+    const pinLabel = uiText("钉住浮窗", "Pin translation panel")
+    translationPin.setAttribute("aria-label", pinLabel)
+    translationPin.append(lineIcon(doc, "m16 3 5 5-2 1-4 5v3l-2 2-4-4-5 5 5-5-4-4 2-2h3l5-4z"))
     const translationClose = doc.createElement("button")
     translationClose.type = "button"
     translationClose.className = "jadense-translation-close"
     translationClose.setAttribute("aria-label", uiText("关闭翻译浮窗", "Close translation panel"))
     translationClose.title = uiText("关闭", "Close")
     translationClose.textContent = "×"
-    translationHeader.append(translationTitle, translationClose)
+    headerActions.append(translationPin, translationClose)
+    translationHeader.append(translationTitle, headerActions)
     const sentenceLanguages = translationLanguageControls(doc, "本句")
     const retranslate = doc.createElement("button")
     retranslate.type = "button"
@@ -1333,18 +1348,28 @@ export function registerReaderTools(
     for (const [value, label] of [['remember', uiText('记住窗口位置', 'Remember position')], ['selection', uiText('跟随选中文本', 'Near selection')]]) {
       const option = doc.createElement('option'); option.value = value; option.textContent = label; placement.append(option)
     }
-    placement.value = readSelectionPreferences(zotero).placement
     placement.addEventListener('change', () => { saveSelectionPreferences(zotero, { placement: placement.value === 'selection' ? 'selection' : 'remember' }); interaction.clamp() })
     const placementLabel = doc.createElement('label')
     placementLabel.textContent = uiText('浮窗位置', 'Panel position')
     placementLabel.append(placement)
     appearance.element.querySelector('.jdx-window-appearance-menu')?.append(placementLabel)
+    const syncSettings = () => {
+      const { placement: position, pinned } = readSelectionPreferences(zotero)
+      placement.value = position
+      translationPin.setAttribute("aria-pressed", String(pinned))
+      translationPin.title = pinned ? uiText("取消钉住浮窗", "Unpin translation panel") : pinLabel
+    }
+    translationPin.addEventListener("click", () => {
+      saveSelectionPreferences(zotero, { pinned: !readSelectionPreferences(zotero).pinned })
+      syncSettings()
+    })
+    syncSettings()
     themeRoot(translationPanel)
     let latestProgress: (RequestProgress & { startedAt: number }) | undefined
     const refreshProgress = () => { if (latestProgress && !stopTranslation.hidden) progressText.textContent = `${requestStageLabel(latestProgress.stage)} · ${Math.max(0, Math.floor((Date.now() - latestProgress.startedAt) / 1000))}s · ${uiText('已接收正文', 'Text received')} ${latestProgress.receivedCharacters ?? 0}` }
     const progressTimer = doc.defaultView?.setInterval?.(refreshProgress, 1000)
     let translationRequestID = 0
-    let translationError = false
+    let translationComplete = false
     let translationMarkdown = ""
     let translationSelection: ReaderToolbarAction | undefined
     let noticeHandle: ToastHandle | undefined
@@ -1357,7 +1382,24 @@ export function registerReaderTools(
       noticeHandle = undefined
       noticeVisible = false
     }
-    const closeTranslation = () => { markDiagnosticAbort(selectionJobs.get(doc)?.signal, "user_stop"); selectionJobs.get(doc)?.abort(); translationRequestID += 1; appearance.close(); translationPanel.hidden = true }
+    const hideTranslation = () => {
+      translationRequestID += 1
+      appearance.close()
+      translationPanel.hidden = true
+    }
+    const closeTranslation = () => {
+      const controller = selectionJobs.get(doc)
+      hideTranslation()
+      markDiagnosticAbort(controller?.signal, "user_stop")
+      controller?.abort()
+    }
+    const dismissOnOutsideClick = (event: MouseEvent) => {
+      if (event.button !== 0 || translationPanel.hidden || !translationComplete) return
+      const target = event.target as Node | null
+      if (target?.nodeType && translationPanel.contains(target)) return
+      if (readSelectionPreferences(zotero).pinned) return
+      hideTranslation()
+    }
     const dismiss = () => {
       if (appearance.close()) return true
       for (const [node, menu] of toolbarMenus) if (node.ownerDocument === doc && menu.close()) return true
@@ -1375,7 +1417,7 @@ export function registerReaderTools(
       // 语言一经改变，旧请求的增量和结束事件均失效，下一次发送仍引用原选文快照。
       translationRequestID += 1
       translationMarkdown = ""
-      translationError = false
+      translationComplete = false
       resultText.textContent = uiText("语言已修改，点击「重新翻译」。", "Languages changed. Click “Translate again”.")
       resultText.setAttribute("data-error", "false")
       copyTranslation.disabled = true
@@ -1392,17 +1434,17 @@ export function registerReaderTools(
       translate(doc, retranslate, next)
     })
     copyTranslation.addEventListener("click", () => {
-      const value = translationError ? "" : translationMarkdown.trim()
-      if (!value) return
-      void doc.defaultView?.navigator.clipboard?.writeText(value)
+      if (!translationComplete) return
+      void doc.defaultView?.navigator.clipboard?.writeText(translationMarkdown.trim())
     })
     const remove = () => {
       markDiagnosticAbort(selectionJobs.get(doc)?.signal, "reader_selection_changed"); selectionJobs.get(doc)?.abort(); selectionJobs.delete(doc)
       clearTimeout(automaticSelections.get(doc)?.timer); automaticSelections.delete(doc); selectionAnchors.delete(doc)
       hide()
       for (const [root, stop] of themeCleanups) if (root.ownerDocument === doc) { stop(); themeCleanups.delete(root) }
-      shortcutCleanups.get(doc)?.()
+      viewCleanups.get(doc)?.()
       doc.removeEventListener("keydown", onKeyDown)
+      doc.removeEventListener("click", dismissOnOutsideClick, true)
       doc.defaultView?.removeEventListener("pagehide", remove)
       style.remove()
       textAppearance.remove()
@@ -1419,9 +1461,10 @@ export function registerReaderTools(
     }
     const entry = {
       reposition: interaction.clamp,
-      refreshSettings: () => { placement.value = readSelectionPreferences(zotero).placement; interaction.clamp() },
+      refreshSettings: () => { syncSettings(); interaction.clamp() },
       hide,
       dismiss,
+      dismissOnOutsideClick,
       remove,
       beginTranslation: (selection: ReaderToolbarAction) => {
         latestProgress = { stage: 'queued', startedAt: Date.now(), receivedCharacters: 0 }; stopTranslation.hidden = false; refreshProgress()
@@ -1434,11 +1477,11 @@ export function registerReaderTools(
         retranslate.disabled = true
         translationMarkdown = ""
         resultText.textContent = uiText("正在翻译…", "Translating…")
-        translationError = false
+        translationComplete = false
         resultText.setAttribute("data-error", "false")
         copyTranslation.disabled = true
         translationPanel.hidden = false
-        placement.value = readSelectionPreferences(zotero).placement
+        syncSettings()
         interaction.open(selectionAnchors.get(doc))
         return translationRequestID
       },
@@ -1468,9 +1511,9 @@ export function registerReaderTools(
         if (error && translationMarkdown) renderTranslationMarkdown(translationMarkdown)
         else if (error || !text) resultText.textContent = displayText
         else renderTranslationMarkdown(displayText)
-        translationError = error
+        translationComplete = !error && Boolean(translationMarkdown.trim())
         resultText.setAttribute("data-error", String(error))
-        copyTranslation.disabled = !translationMarkdown.trim()
+        copyTranslation.disabled = !translationComplete
         retranslate.disabled = false
       },
       show: (anchor: HTMLElement, message: string) => {
@@ -1482,6 +1525,7 @@ export function registerReaderTools(
     }
     documents.set(doc, entry)
     doc.addEventListener("keydown", onKeyDown)
+    doc.addEventListener("click", dismissOnOutsideClick, true)
     doc.defaultView?.addEventListener("pagehide", remove, { once: true })
     return entry
   }
@@ -1540,13 +1584,14 @@ export function registerReaderTools(
       if (active && !controller.signal.aborted && documents.has(doc)) feedback.show(anchor, error instanceof Error ? error.message : String(error))
     })
   }
-  /** PDF iframe 不向外层冒泡键盘事件；跟随主视图/分屏加载并在卸载时解除监听。 */
-  const bindTranslationShortcut = (event: ReaderEvent) => {
+  /** PDF iframe 的键盘和点击事件不经过外层文档，随主视图和分屏绑定及清理。 */
+  const bindReaderViewEvents = (event: ReaderEvent) => {
     const { doc, reader } = event
-    if (shortcutCleanups.has(doc)) return
-    const bindings = new Map<NonNullable<ReaderPdfView["_iframeWindow"]>, EventListener>()
+    if (viewCleanups.has(doc)) return
+    const bindings = new Map<NonNullable<ReaderPdfView["_iframeWindow"]>, () => void>()
     const reposition = () => documents.get(doc)?.reposition()
     const clearSelection = () => { markDiagnosticAbort(selectionJobs.get(doc)?.signal, "reader_selection_changed"); selectionJobs.get(doc)?.abort(); clearTimeout(automaticSelections.get(doc)?.timer); automaticSelections.delete(doc) }
+    const onOutsideClick = (event: MouseEvent) => documents.get(doc)?.dismissOnOutsideClick(event)
     let disposed = false
     const bind = (win: ReaderPdfView["_iframeWindow"], primary?: boolean) => {
       if (!win?.addEventListener || bindings.has(win)) return
@@ -1568,8 +1613,19 @@ export function registerReaderTools(
       win.addEventListener("keydown", handler, true)
       win.addEventListener('scroll', reposition, true)
       win.addEventListener('resize', reposition)
-      if (primary !== undefined) win.addEventListener('pointerdown', clearSelection, true)
-      bindings.set(win, handler)
+      if (primary !== undefined) {
+        win.addEventListener('pointerdown', clearSelection, true)
+        win.addEventListener('click', onOutsideClick, true)
+      }
+      bindings.set(win, () => {
+        win.removeEventListener?.('keydown', handler, true)
+        win.removeEventListener?.('scroll', reposition, true)
+        win.removeEventListener?.('resize', reposition)
+        if (primary !== undefined) {
+          win.removeEventListener?.('pointerdown', clearSelection, true)
+          win.removeEventListener?.('click', onOutsideClick, true)
+        }
+      })
     }
     const refresh = async () => {
       try {
@@ -1577,11 +1633,9 @@ export function registerReaderTools(
         const internal = reader._internalReader
         const views = [internal?._primaryView, internal?._secondaryView]
         if (disposed || !active) return
-        for (const [win, handler] of bindings) {
+        for (const [win, unbind] of bindings) {
           if (win !== doc.defaultView && !views.some((view) => view?._iframeWindow === win)) {
-            win.removeEventListener?.("keydown", handler, true)
-            win.removeEventListener?.('scroll', reposition, true); win.removeEventListener?.('resize', reposition)
-            win.removeEventListener?.('pointerdown', clearSelection, true)
+            unbind()
             bindings.delete(win)
           }
         }
@@ -1613,17 +1667,13 @@ export function registerReaderTools(
     }
     doc.addEventListener("load", onLoad, true)
     bind(doc.defaultView ?? undefined)
-    shortcutCleanups.set(doc, () => {
+    viewCleanups.set(doc, () => {
       disposed = true
       observer?.disconnect()
       doc.removeEventListener("load", onLoad, true)
-      for (const [win, handler] of bindings) {
-        win.removeEventListener?.("keydown", handler, true)
-        win.removeEventListener?.('scroll', reposition, true); win.removeEventListener?.('resize', reposition)
-        win.removeEventListener?.('pointerdown', clearSelection, true)
-      }
+      for (const unbind of bindings.values()) unbind()
       bindings.clear()
-      shortcutCleanups.delete(doc)
+      viewCleanups.delete(doc)
     })
     void refresh()
   }
@@ -1664,7 +1714,7 @@ export function registerReaderTools(
         nodes.delete(node); toolbarMenus.delete(node)
       }
       const feedback = documentTools(event.doc)
-      if (type === "renderToolbar") bindTranslationShortcut(event)
+      if (type === "renderToolbar") bindReaderViewEvents(event)
       const group = event.doc.createElement("span")
       group.setAttribute("data-jadense-reader-tools", type)
       themeRoot(group)

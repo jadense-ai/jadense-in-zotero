@@ -2,6 +2,8 @@
 import { JadenseApiClient, type JadenseChatModelCatalog } from '@/jadense/api'
 import { featureModelState, readByokSettings, rememberAiModelCapabilities, type AiFeature, type FeatureModelSelection } from './ai-settings'
 import { readConnection, type ZoteroLike } from './runtime'
+import { refreshSubscriptionModelsSilently } from './subscription-auth'
+import { readSubscriptionProviderState } from './subscription-credential'
 
 type Cache = NonNullable<ZoteroLike['__jadenseModelCatalogCache']>
 const MODEL_CATALOG_SUCCESS_TTL_MS = 60_000
@@ -40,7 +42,12 @@ export function hasFreshModelCatalog(host: ZoteroLike) {
 
 /** 失败只影响元数据显示，绝不把目录健康作为发送条件。 */
 export async function refreshModelCatalog(host: ZoteroLike, feature: AiFeature, fetchImpl?: typeof fetch) {
-  if (featureModelState(host, feature).route !== 'jadense') return
+  const modelState = featureModelState(host, feature)
+  if (modelState.selection.route === 'subscription') {
+    await refreshSubscriptionModelsSilently(host, modelState.selection.provider, fetchImpl)
+    return
+  }
+  if (modelState.route !== 'jadense') return
   const connection = readConnection(host)
   if (!connection.token) return
   const key = identity(host)
@@ -75,9 +82,10 @@ export function featureModelMetadata(host: ZoteroLike, feature: AiFeature) {
   return selectionModelMetadata(host, featureModelState(host, feature).selection)
 }
 
-/** 按实际选择读取能力，BYOK 与平台使用同一接缝；不回退到另一模型。 */
+/** 按实际选择读取能力，订阅、BYOK 与平台使用同一接缝；不回退到另一模型。 */
 export function selectionModelMetadata(host: ZoteroLike, selection: FeatureModelSelection) {
   if (selection.route === 'byok') return readByokSettings(host).models.find(model => model.id === selection.modelId)
+  if (selection.route === 'subscription') return readSubscriptionProviderState(host, selection.provider).models.find(model => model.id === selection.modelId)
   const catalog = cachedModelCatalog(host)
   const selected = selection.selection?.kind === 'default' || !selection.selection ? catalog?.defaultSelection : selection.selection
   return catalog?.options.find(option => selected?.kind === 'model'

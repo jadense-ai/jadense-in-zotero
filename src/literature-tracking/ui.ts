@@ -1,6 +1,5 @@
 /** 发现前沿对齐 Web 的欢迎页、历史及小玉进度界面；执行与收藏仍由宿主运行时负责。 */
 import type { OptionalPageContext } from '@/zotero/optional-features'
-import { modeEnabled } from '@/zotero/jadense-mode-state'
 import { createActionMenu, actionMenuStyles } from './action-menu'
 import { createChevron } from '@/zotero/ui/chevron'
 import { actionIcon } from '@/zotero/ui/controls'
@@ -25,7 +24,7 @@ export function mountTracking({host,document:doc,registerPage}: OptionalPageCont
   const runtime=tracking(host);runtime.startScheduler()
   const {section:root,button:entry}=registerPage('literature-tracking',t('发现前沿','Discover frontiers'),'radar');root.classList.add('lt-page');root.dataset.feature='literature-tracking'
   const style=el(doc,'style');style.textContent=styles+discoveryStyles+discoveryOverrides+progressStyles+actionMenuStyles+paperCardStyles;doc.head.append(style)
-  let disposed=false,ready=false,viewID='',importing=false,lastMode=modeEnabled(host),historyExpanded=false,homeVisible=false,starting=false,stopping='',navigation=0,renderedView=''
+  let disposed=false,ready=false,viewID='',importing=false,historyExpanded=false,homeVisible=false,starting=false,stopping='',navigation=0,renderedView=''
   let closeDialog:(()=>void)|undefined,closeFavorite:(()=>void)|undefined
   const cards=new Map<string,ReturnType<typeof createPaperCard>>(),native=host as unknown as ImportHost
   const current=()=>viewID?runtime.store.state.runs.find(run=>run.id===viewID):undefined
@@ -97,8 +96,7 @@ export function mountTracking({host,document:doc,registerPage}: OptionalPageCont
   const stopMotion=observeMotion(doc,[welcomeSvg,progress.orb])
   function render(){
     if(disposed)return
-    const enabled=modeEnabled(host);if(enabled!==lastMode){closeDialog?.();closeDialog=undefined;lastMode=enabled}
-    const profile=runtime.store.state.profile,run=current(),accepted=selectedPapers(run?.candidates??[],run?.profile.review??false),active=runtime.store.state.runs.find(row=>row.status==='running'),issue=radarSetupIssue(host,profile.keywords,profile.review,profile.model)
+    const profile=runtime.store.state.profile,run=current(),accepted=selectedPapers(run?.candidates??[],run?.profile.review??false),active=runtime.store.state.runs.find(row=>row.status==='running'),issue=radarSetupIssue(host,profile.model)
     demo.disabled=starting||!!active||importing;loading.hidden=ready;gate.hidden=!ready||!issue||run?.source==='demo';gateText.textContent=issue
     const showHome=!viewID, running=run?.status==='running', showResults=!!run&&!running
     const view=!ready?'loading':showHome?'home':running?'running':'results'

@@ -4,7 +4,7 @@ import { uiText } from './ui-preferences'
 
 /** 明确限流可重发；攻玉不确定响应只能恢复原执行，BYOK 不确定响应立即交还用户。 */
 export async function generateAnalysis(options: {
-  signal: AbortSignal; route: 'byok' | 'jadense'
+  signal: AbortSignal; route: 'byok' | 'jadense' | 'subscription'
   send: (signal: AbortSignal, progress: () => void) => Promise<string>
   recover: (signal: AbortSignal, progress: () => void, error: unknown) => Promise<string>
   onProgress?: (message: string) => void

@@ -2,14 +2,17 @@
 import { expect, it } from 'vitest'
 import { readSelectionPreferences, saveSelectionPreferences } from './selection-preferences'
 
-it('defaults to waiting and remembered position, preserves independent settings and ignores additive data', () => {
+it('defaults to waiting and auto-dismissal and preserves independent window preferences', () => {
   let value = ''
   const host = { Prefs: { get: () => value, set: (_key: string, next: unknown) => { value = String(next) } } }
-  expect(readSelectionPreferences(host)).toEqual({ placement: 'remember', behavior: 'wait' })
-  saveSelectionPreferences(host, { behavior: 'quote' })
-  saveSelectionPreferences(host, { placement: 'selection', geometry: { left: 30, top: 40, width: 500, height: 300 } })
-  value = JSON.stringify({ ...JSON.parse(value), future: true })
-  expect(readSelectionPreferences(host)).toMatchObject({ behavior: 'quote', placement: 'selection', geometry: { width: 500 } })
+  expect(readSelectionPreferences(host)).toEqual({ placement: 'remember', behavior: 'wait', pinned: false })
+  const geometry = { left: 30, top: 40, width: 500, height: 300 }
+  value = JSON.stringify({ behavior: 'quote', placement: 'selection', geometry, future: true })
+  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', geometry, pinned: false })
+  saveSelectionPreferences(host, { pinned: true })
+  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', geometry, pinned: true })
+  value = JSON.stringify({ pinned: 'true' })
+  expect(readSelectionPreferences(host).pinned).toBe(false)
   value = '{broken'
   expect(readSelectionPreferences(host).behavior).toBe('wait')
   expect(() => saveSelectionPreferences({ Prefs: { get: () => { throw Error() }, set: () => { throw Error() } } }, { behavior: 'translate' })).not.toThrow()

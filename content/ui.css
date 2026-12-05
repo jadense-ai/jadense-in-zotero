@@ -1,3 +1,4 @@
+@import url("theme.css");
 @import url("translation-interface.css");
 @import url("status.css");
 /* Manager 共享基础控件；具体业务布局不进入本文件。 */
@@ -182,11 +183,27 @@
 .jdx-tabs button[aria-selected="true"]::after { content:""; position:absolute; left:16px; right:16px; top:0; height:2px; background:var(--jdx-green); }
 .jdx-tabs button:focus-visible { outline:2px solid var(--jdx-green); outline-offset:-3px; }
 .jdx-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; border:1px solid transparent; border-radius:6px; padding:5px 10px; font:inherit; line-height:1.45; color:var(--jdx-muted); background:transparent; cursor:pointer; }
-.jdx-button:hover:not(:disabled) { color:var(--jdx-text); background:var(--jdx-subtle); }
+.jdx-button:hover:not(:disabled, .jdx-button-primary) { color:var(--jdx-text); background:var(--jdx-subtle); }
 .jdx-button:focus-visible,.jdx-search:focus-visible,.jdx-check input:focus-visible { outline:2px solid var(--jdx-green); outline-offset:2px; }
 .jdx-button:disabled { opacity:.45; cursor:default; }
-.jdx-button-primary { background:var(--jdx-green); color:#07351f; font-weight:600; }
-.jdx-button-primary:hover:not(:disabled) { background:#25df9b; color:#07351f; }
+
+button:is(.jdx-button-primary, .jdx-manager-primary, .jdx-pref-primary, .jdx-sync-row-primary, .lt-button.lt-primary) {
+  appearance: none;
+  border: 0;
+  background: var(--jdx-green);
+  color: var(--jdx-background);
+  font-weight: normal;
+}
+button:is(.jdx-button-primary, .jdx-manager-primary, .jdx-pref-primary, .jdx-sync-row-primary, .lt-button.lt-primary):hover:enabled {
+  background: color-mix(in srgb, var(--jdx-green), var(--jdx-text) 8%);
+}
+button:is(.jdx-button-primary, .jdx-manager-primary, .jdx-pref-primary, .jdx-sync-row-primary, .lt-button.lt-primary):active:enabled {
+  background: color-mix(in srgb, var(--jdx-green), var(--jdx-text) 16%);
+}
+button:is(.jdx-button-primary, .jdx-manager-primary, .jdx-pref-primary, .jdx-sync-row-primary, .lt-button.lt-primary):focus-visible {
+  outline: 2px solid var(--jdx-green);
+  outline-offset: 2px;
+}
 .jdx-notice { color:var(--jdx-muted); font-size:calc(12px * var(--jdx-font-scale,1)); line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
 .jdx-notice:empty { display:none; }
 .jdx-notice[data-kind="error"] { color:var(--jdx-red); }
@@ -855,13 +872,6 @@
   font-size: calc(12px * var(--jdx-font-scale, 1));
   cursor: pointer;
 }
-.jdx-quick-command-save {
-  border-color: var(--jdx-green);
-  background: var(--jdx-green);
-  color: #07351f;
-  font-weight: 600;
-}
-.jdx-quick-command-save:hover { filter: brightness(0.96); }
 .jdx-quick-command-cancel:hover,
 .jdx-quick-commands-empty-btn:hover,
 .jdx-quick-command-confirm-cancel:hover {

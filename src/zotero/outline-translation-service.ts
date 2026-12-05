@@ -1,6 +1,7 @@
 import { translateMachineText } from '@/chat/machine-translation'
 import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
 import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
+import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
 import { responseFormatInstructions, type ChatResponseFormat } from '@/chat/response-format'
 import { translationLanguageLabel, type TranslationLanguages } from '@/chat/translation-languages'
 import { translationScheduler, translationSpeed } from '@/chat/translation-queue'
@@ -93,8 +94,14 @@ async function translateAIHeadings(host: ZoteroLike, texts: string[], languages:
   if (!model.ready) throw new Error(model.issue)
   const destination = model.route === 'jadense'
     ? { route: model.route, connection: readConnection(host), selection: model.selection.selection }
-    : { route: model.route, config: model.config! }
-  const address = destination.route === 'jadense' ? destination.connection.baseUrl : destination.config.baseUrl
+    : model.route === 'subscription'
+      ? { route: model.route, subscription: model.subscription! }
+      : { route: model.route, config: model.config! }
+  const address = destination.route === 'jadense'
+    ? destination.connection.baseUrl
+    : destination.route === 'subscription'
+      ? subscriptionServiceAddress(destination.subscription.provider)
+      : destination.config.baseUrl
   const budget = translationModelBudget(host)
   const overhead = textTokenCost(outlinePrompt([], languages) + responseFormatInstructions(OUTLINE_FORMAT))
   const remaining = budget.contextWindow - overhead - Math.max(256, Math.ceil(budget.contextWindow * .02))
@@ -110,7 +117,9 @@ async function translateAIHeadings(host: ZoteroLike, texts: string[], languages:
     const output = await translationScheduler(host).run({ address, task, operation, fetchImpl, signal }, (network, requestSignal) => {
       const client = destination.route === 'byok'
         ? new ReliableByokChatClient({ config: destination.config, fetchImpl: network })
-        : new ReliableTemporaryChatClient({ ...destination.connection, selection: destination.selection, host, fetchImpl: network })
+        : destination.route === 'subscription'
+          ? createReliableSubscriptionChatClient(host, destination.subscription, network)
+          : new ReliableTemporaryChatClient({ ...destination.connection, selection: destination.selection, host, fetchImpl: network })
       return client.send({
         signal: requestSignal, requireComplete: true, maxOutputTokens, responseFormat: OUTLINE_FORMAT,
         clientFeature: 'translation', clientOperation: 'selection_translation', clientRequestId: crypto.randomUUID(),

@@ -1,7 +1,9 @@
 /** 功能模型选择器的共同展示：合并攻玉目录与本地 BYOK，供 Manager 和原生设置使用。 */
 import type { JadenseChatModelCatalog, JadenseChatModelOption, JadenseChatSelection } from "@/jadense/api"
+import { formatSubscriptionPlanLabel, SUBSCRIPTION_PROVIDERS, subscriptionProviderDescriptor } from "@/chat/openai-subscription"
 import { jadenseChatSelectionKey, normalizeJadenseChatSelection, readByokSettings, byokModelThinkingEfforts, featureModelSelectionKey, effectiveFeatureModelSelection, featureFollowsChat, saveFeatureModelSelection, type AiFeature, type FeatureModelSelection } from "./ai-settings"
 import type { ZoteroLike } from "./runtime"
+import { readSubscriptionProviderState, readSubscriptionStateStore, subscriptionCredentialPointer } from "./subscription-credential"
 import type { JdxSelect, JdxSelectOption } from "./custom-select"
 import { show } from "./ui/toast"
 import { getUiLocale, uiText } from "./ui-preferences"
@@ -54,24 +56,47 @@ export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, ca
   const byokModel = selection.route === "byok" ? readByokSettings(zotero).models.find(model => model.id === selection.modelId) : undefined
   const byokEfforts = byokModelThinkingEfforts(byokModel)
   const staleByokEffort = selection.route === "byok" && Boolean(selection.thinkingEffort && !byokEfforts.includes(selection.thinkingEffort))
-  const value = selection.route === "byok" ? staleByokEffort ? "auto" : selection.thinkingEffort ?? "auto"
-    : selected?.kind === "model" ? selected.thinkingEffort ?? option?.defaultThinkingEffort ?? "auto" : "auto"
-  const levels = (selection.route === "byok" ? byokModel ? byokEfforts : []
-    : [...new Set([...efforts.filter(value => value !== 'none'), ...(option?.reasoningConfig?.reasoningRequired === false ? ['none'] : []), ...(efforts.length ? ['auto'] : [])])])
+  const subModel = selection.route === "subscription"
+    ? readSubscriptionProviderState(zotero, selection.provider).models.find(model => model.id === selection.modelId)
+    : undefined
+  const subEfforts = subModel?.thinkingEfforts ?? []
+  const staleSubEffort = selection.route === "subscription" && Boolean(selection.thinkingEffort && !subEfforts.includes(selection.thinkingEffort))
+  const value = selection.route === "byok"
+    ? staleByokEffort ? "auto" : selection.thinkingEffort ?? "auto"
+    : selection.route === "subscription"
+      ? staleSubEffort ? "auto" : selection.thinkingEffort ?? "auto"
+      : selected?.kind === "model" ? selected.thinkingEffort ?? option?.defaultThinkingEffort ?? "auto" : "auto"
+  const levels = (selection.route === "byok"
+    ? byokModel ? byokEfforts : []
+    : selection.route === "subscription"
+      ? subModel && subEfforts.length ? [...new Set([...subEfforts, "auto"])] : []
+      : [...new Set([...efforts.filter(value => value !== 'none'), ...(option?.reasoningConfig?.reasoningRequired === false ? ['none'] : []), ...(efforts.length ? ['auto'] : [])])])
     .map(value => ({ value, label: modelThinkingLabel(value) }))
   const notice = staleByokEffort
     ? uiText('此前选定的思考档位已不在此模型配置中，本次使用提供商默认；请重新选择。', 'The saved thinking effort is no longer configured for this model. Requests use the provider default until you choose another.')
-    : selected?.kind === 'model' && catalog.thinkingContractVersion !== 1
-      ? uiText('服务端尚未确认支持思考设置', 'The server has not confirmed thinking settings support') : ''
-  const label = selection.route === 'byok' ? value === 'auto' ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
-    : selected?.kind === 'auto' ? uiText('使用所选模型的默认值', 'Model default') : !efforts.length ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
+    : staleSubEffort
+      ? uiText('此前选定的思考档位已不再受此订阅模型支持，本次使用模型默认；请重新选择。', 'The saved thinking effort is no longer supported by this subscription model. Requests use the model default until you choose another.')
+      : selected?.kind === 'model' && catalog.thinkingContractVersion !== 1
+        ? uiText('服务端尚未确认支持思考设置', 'The server has not confirmed thinking settings support') : ''
+  const label = selection.route === 'byok'
+    ? value === 'auto' ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
+    : selection.route === 'subscription'
+      ? !subEfforts.length
+        ? uiText('模型默认', 'Model default')
+        : value === 'auto'
+          ? subModel?.defaultThinkingEffort
+            ? uiText(`默认（${modelThinkingLabel(subModel.defaultThinkingEffort)}）`, `Default (${modelThinkingLabel(subModel.defaultThinkingEffort)})`)
+            : uiText('模型默认', 'Model default')
+          : modelThinkingLabel(value)
+      : selected?.kind === 'auto' ? uiText('使用所选模型的默认值', 'Model default') : !efforts.length ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
   select.setModelControl({ selectionKey: featureModelSelectionKey(selection), levels, value, label, notice,
-    ...((selection.route === "byok" && byokModel || selected?.kind === "model" && option && !option.locked) && levels.length ? { onCommit: (thinkingEffort: string) => {
+    ...((selection.route === "byok" && byokModel || selection.route === "subscription" && subModel || selected?.kind === "model" && option && !option.locked) && levels.length ? { onCommit: (thinkingEffort: string) => {
       try {
         // 目录刷新/跨窗换模型之后，旧手势不能覆盖新选择。
         const current = read()
         if (featureModelSelectionKey(current) !== featureModelSelectionKey(selection)) return
         if (selection.route === "byok") save({ route: "byok", modelId: selection.modelId, ...(thinkingEffort !== "auto" ? { thinkingEffort } : {}) })
+        else if (selection.route === "subscription") save({ route: "subscription", provider: selection.provider, modelId: selection.modelId, ...(thinkingEffort !== "auto" ? { thinkingEffort } : {}) })
         else if (selected?.kind === "model") save({ route: "jadense", selection: { ...selected, thinkingEffort } })
         configureModelThinking(select, zotero, catalog, read, save)
       } catch {
@@ -175,9 +200,41 @@ export function jadenseChatModelSelectionIssue(
     : ""
 }
 
-/** 两种来源始终同时可选；空目录或未登录不隐藏已保存的 BYOK 模型。 */
+/** 攻玉内置、已连接订阅与 BYOK 三类来源同时可选；空目录或未登录不隐藏已配置的订阅和 BYOK 模型。 */
 export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: JadenseChatModelCatalog, selection: FeatureModelSelection, english = getUiLocale() === "en-US"): JdxSelectOption[] {
   const options = buildJadenseChatModelSelectOptions(catalog, selection.route === "jadense" ? normalizeJadenseChatSelection(selection.selection) : undefined, english)
+  const subscriptions = readSubscriptionStateStore(zotero)
+  for (const descriptor of SUBSCRIPTION_PROVIDERS) {
+    if (!subscriptionCredentialPointer(zotero, descriptor.id)) continue
+    const state = subscriptions.providers[descriptor.id]
+    if (!state?.models.length) continue
+    const planLabel = formatSubscriptionPlanLabel(state.account?.planType)
+    const providerLabel = english ? "GPT subscription" : "GPT 订阅"
+    const groupLabel = english ? "GPT subscription models" : "GPT 订阅模型"
+    const meta = planLabel || (english ? "Subscription" : "订阅")
+    options.push(...state.models.map((model) => {
+      const features = capabilityLabels(model.capabilities, english)
+      const reasoningSummary = model.thinkingEfforts?.length
+        ? english ? `${model.thinkingEfforts.length} thinking levels` : `${model.thinkingEfforts.length} 档思考`
+        : ""
+      return {
+        value: `sub:${model.provider}:${model.id}`,
+        ...modelLogo(model.id),
+        iconPath: "M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9-4.3-4.1 5.9-.9L12 3z",
+        label: model.name || model.id,
+        description: [
+          planLabel ? `${providerLabel} (${planLabel})` : providerLabel,
+          model.name && model.name !== model.id ? model.id : "",
+          model.description || "",
+          features ? `${english ? "Supports: " : "支持："}${features}` : "",
+          capacityDescription(model, english),
+          reasoningSummary,
+        ].filter(Boolean).join(" · "),
+        group: groupLabel,
+        meta,
+      }
+    }))
+  }
   const settings = readByokSettings(zotero)
   options.push(...settings.models.map(model => ({
     value: `byok:${model.id}`,
@@ -189,6 +246,23 @@ export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: Jade
   })))
   const key = featureModelSelectionKey(selection)
   if (!key) return options
-  if (!options.some(option => option.value === key)) options.push({ value: key, label: english ? "Unavailable BYOK model" : "已失效的 BYOK 模型", group: english ? "Current selection" : "当前选择", disabled: true, disabledReason: english ? "This BYOK model is unavailable." : "此 BYOK 模型已不可用。" })
+  if (!options.some(option => option.value === key)) {
+    if (selection.route === "subscription") {
+      const providerLabel = subscriptionProviderDescriptor(selection.provider).shortName()
+      options.push({
+        value: key,
+        ...modelLogo(selection.modelId),
+        label: selection.modelId || (english ? "Unavailable subscription model" : "已失效的订阅模型"),
+        description: english
+          ? `${providerLabel} model is unavailable. Reconnect or refresh models in Settings → Subscriptions.`
+          : `${providerLabel}模型当前不可用；请在「设置 → 订阅接入」重新登录或刷新模型列表。`,
+        group: english ? "Current selection" : "当前选择",
+        disabled: true,
+        disabledReason: english ? "This subscription model is unavailable." : "此订阅模型当前不可用。",
+      })
+    } else {
+      options.push({ value: key, label: english ? "Unavailable BYOK model" : "已失效的 BYOK 模型", group: english ? "Current selection" : "当前选择", disabled: true, disabledReason: english ? "This BYOK model is unavailable." : "此 BYOK 模型已不可用。" })
+    }
+  }
   return options
 }

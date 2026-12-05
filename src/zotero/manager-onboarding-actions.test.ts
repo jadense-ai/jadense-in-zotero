@@ -1,71 +1,145 @@
-/** 教学复用真实调度入口的边界测试：不携带当前会话，不把接纳、片段或取消误判为成功。 */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { appendLocalChatMessage, createLocalChatSession, readLocalChatState } from '@/chat/local-chat-store'
-import { checkOnboardingEngines, sendOnboardingHello } from './manager-onboarding-actions'
+import { browserAccount } from '../../test/browser-account'
+import { saveAutoFollowChatModel, saveFeatureModelSelection } from './ai-settings'
+import { saveCloudOCRConfig } from './cloud-ocr-config'
+import { MODE_PREF, OCR_ENGINE_PREF } from './jadense-mode-state'
+import { createOnboardingSetupActions } from './manager-onboarding-actions'
+import { rememberModelCatalog } from './model-catalog'
+import { readTranslationInterface, saveTranslationInterface } from './translation-interface'
 import type { ZoteroLike } from './runtime'
 
-const fakes = vi.hoisted(() => ({ runtime: null as unknown, ocr: vi.fn(), exists: vi.fn(), check: vi.fn() }))
-vi.mock('./chat-runtime', () => ({ chatRuntime: () => fakes.runtime }))
-vi.mock('./local-ocr', () => ({ checkLocalOCR: fakes.ocr }))
+const fakes = vi.hoisted(() => ({ ocr: vi.fn(), cachedOCR: vi.fn(), cloud: vi.fn(), exists: vi.fn(), layout: vi.fn() }))
+vi.mock('./local-ocr', () => ({ cachedOCR: fakes.cachedOCR, checkLocalOCR: fakes.ocr }))
+vi.mock('./jadense-ocr', () => ({ jadenseOCRSnapshot: fakes.cloud }))
 vi.mock('./pdf-translation-runtime', () => ({ PDF_ENGINE: 'engine', pdfRuntimeRoot: () => 'runtime', pdfPlatform: () => ({ IOUtils: { exists: fakes.exists }, PathUtils: { join: (...parts: string[]) => parts.join('/') } }) }))
-vi.mock('./pdf-translation-jobs', () => ({ pdfTranslationJobs: () => ({ checkEngine: fakes.check }) }))
+vi.mock('./pdf-translation-jobs', () => ({ pdfTranslationJobs: () => ({ checkEngine: fakes.layout }) }))
 
-function fixture(status: 'complete' | 'failed' | 'streaming' = 'complete', text = '你好！', kind = 'success') {
+function fixture(invalidToken: string | null = null) {
   const data = new Map<string, unknown>()
-  const preferences = { get: (key: string) => data.get(key), set: (key: string, value: unknown) => { data.set(key, value) }, clear: (key: string) => { data.delete(key) } }
-  const host = { Prefs: preferences } as ZoteroLike
-  const runtime = { busy: false, history: { ready: async () => {}, cached: (id: string) => readLocalChatState(preferences).sessions.find(row => row.id === id) }, preferences, statusKind: kind, status: 'response status', send: vi.fn(async (input: { sessionID: string; prompt: string; prepare: () => Promise<unknown> }) => {
-    expect(input.prompt).toBe('你好')
-    expect(await input.prepare()).toEqual({ requestText: '你好', requireComplete: true })
-    appendLocalChatMessage(preferences, input.sessionID, { id: 'hello-reply', role: 'assistant', text, status, createdAt: new Date().toISOString() })
-    return true
-  }) }
-  fakes.runtime = runtime
-  return { host, runtime, preferences }
+  const host = { Prefs: { get: (key: string) => data.get(key), set: (key: string, value: unknown) => { data.set(key, value) }, clear: (key: string) => { data.delete(key) } } } satisfies ZoteroLike
+  return { host, actions: createOnboardingSetupActions(host, () => invalidToken) }
 }
 
-beforeEach(() => { vi.clearAllMocks(); fakes.ocr.mockResolvedValue({ ready: true, modelsReady: true }); fakes.exists.mockResolvedValue(true); fakes.check.mockResolvedValue(undefined) })
+beforeEach(() => {
+  vi.resetAllMocks()
+  fakes.ocr.mockResolvedValue({ ready: true, modelsReady: true })
+  fakes.exists.mockResolvedValue(true)
+  fakes.layout.mockResolvedValue(undefined)
+})
 
-describe('onboarding hello', () => {
-  it('creates a separate empty conversation and requires a complete nonempty response', async () => {
-    const { host, preferences } = fixture()
-    const existing = createLocalChatSession(preferences, { title: 'Existing work' })
-    appendLocalChatMessage(preferences, existing.id, { id: 'draft-context', role: 'user', text: 'Private context', createdAt: new Date().toISOString() })
-    const created = vi.fn()
-    expect(await sendOnboardingHello(host, created)).toEqual({ success: true })
-    expect(created).toHaveBeenCalledOnce()
-    const state = readLocalChatState(preferences)
-    expect(state.activeSessionId).not.toBe(existing.id)
-    expect(state.sessions.find(s => s.id === existing.id)?.messages[0].text).toBe('Private context')
-    expect(state.sessions.find(s => s.id === state.activeSessionId)?.sources).toEqual([])
+describe('onboarding setup reads', () => {
+  it('uses a verified local OCR snapshot without probing an engine', () => {
+    const { host, actions } = fixture()
+    fakes.cachedOCR.mockReturnValue({ ready: true, modelsReady: true })
+    expect(actions.getEngine('ocr')).toEqual({ ready: true })
+    expect(actions.getEngine('layout')).toEqual({ ready: false, pending: true })
+    host.Prefs.set(OCR_ENGINE_PREF, 'mineru')
+    expect(actions.getEngine('ocr')).toEqual({ ready: false, pending: true })
+    expect(fakes.ocr).not.toHaveBeenCalled()
+    expect(fakes.layout).not.toHaveBeenCalled()
   })
-  it.each([['failed', 'failure', 'error'], ['streaming', 'partial', 'success'], ['complete', '  ', 'success'], ['complete', 'text', 'idle']] as const)('does not accept %s / %s / %s', async (status, text, kind) => {
-    const { host } = fixture(status, text, kind)
-    expect((await sendOnboardingHello(host)).success).toBe(false)
+
+  it('deduplicates analysis following Chat and keeps translation separate', () => {
+    const { host, actions } = fixture()
+    expect(actions.getModels(['chat', 'analysis', 'translation'], false).map(row => row.id)).toEqual(['chat', 'translation'])
+    saveAutoFollowChatModel(host, false)
+    expect(actions.getModels(['analysis'], false).map(row => row.id)).toEqual(['analysis'])
   })
-  it('does not create or dispatch while another conversation is running', async () => {
-    const { host, runtime, preferences } = fixture()
-    runtime.busy = true
-    expect((await sendOnboardingHello(host)).success).toBe(false)
-    expect(runtime.send).not.toHaveBeenCalled()
-    expect(readLocalChatState(preferences).sessions).toEqual([])
+
+  it('checks cached picture support and availability for the actual Chat model', () => {
+    const { host, actions } = fixture()
+    host.Prefs.set('extensions.jadenseInZotero.token', browserAccount('fixture-access-token'))
+    const id = 'fixture-model'
+    saveFeatureModelSelection(host, 'chat', { route: 'jadense', selection: { kind: 'model', modelId: id } })
+    const cache = (capabilities: string[], locked = false) => rememberModelCatalog(host, {
+      defaultSelection: { kind: 'model', modelId: id },
+      options: [{ kind: 'model', modelId: id, displayName: 'Fixture', description: '', capabilities, locked }],
+    })
+    expect(actions.getModels(['chat'], true)).toEqual([{ id: 'chat', status: { ready: true, issue: expect.any(String) } }])
+    cache(['text'])
+    expect(actions.getModels(['chat'], true)).toEqual([{ id: 'chat', status: { ready: false, issue: expect.any(String) } }])
+    expect(actions.getModels(['chat'], false)).toEqual([{ id: 'chat', status: { ready: true } }])
+    cache(['text', 'imageInput'])
+    expect(actions.getModels(['chat'], true)).toEqual([{ id: 'chat', status: { ready: true } }])
+    cache(['imageInput'], true)
+    expect(actions.getModels(['chat'], true)[0].status.ready).toBe(false)
+  })
+
+  it('applies the keyless service only to the requested scope', () => {
+    const { host, actions } = fixture()
+    saveTranslationInterface(host, { kind: 'machine', service: 'libretranslate' }, 'document')
+    expect(actions.getTranslation('selection')).toBe('ai')
+    expect(actions.getTranslation('document')).toBe('local')
+    expect(actions.useKeylessTranslation('selection')).toBe(true)
+    expect(actions.getTranslation('selection')).toBe('machine')
+    expect(readTranslationInterface(host, 'selection')).toEqual({ kind: 'machine', service: 'bing' })
+    expect(readTranslationInterface(host, 'document')).toEqual({ kind: 'machine', service: 'libretranslate' })
+  })
+
+  it('checks the radar model independently of the Chat default and OCR mode', () => {
+    const { host, actions } = fixture()
+    expect(actions.getConnection().ready).toBe(false)
+    expect(actions.getRadarModel()).toMatchObject({ ready: false, issue: expect.stringContaining('BYOK') })
+    host.Prefs.set('extensions.jadenseInZotero.token', browserAccount('fixture-access-token'))
+    saveFeatureModelSelection(host, 'chat', { route: 'byok', modelId: 'unavailable-chat-model' })
+    host.Prefs.set('extensions.jadenseInZotero.radarModel', JSON.stringify({ route: 'jadense', selection: { kind: 'auto' } }))
+    expect(actions.getConnection().ready).toBe(true)
+    expect(actions.getRadarModel().ready).toBe(true)
+    expect(actions.getModels(['chat'], false)[0].status.ready).toBe(false)
+    host.Prefs.set(MODE_PREF, true)
+    expect(actions.getRadarModel().ready).toBe(true)
+    expect(createOnboardingSetupActions(host, () => 'fixture-access-token').getRadarModel().ready).toBe(false)
   })
 })
 
 describe('onboarding engine checks', () => {
-  it('requires OCR model readiness and an actual successful PDF check', async () => {
-    expect(await checkOnboardingEngines(fixture().host, new AbortController().signal)).toEqual({ ocr: true, pdf: true })
-    expect(fakes.check).toHaveBeenCalledOnce()
+  it('leaves both engines unchecked until explicitly asked and respects independent selection', async () => {
+    const { actions } = fixture()
+    const { signal } = new AbortController()
+    expect(actions.getEngine('ocr')).toEqual({ ready: false, pending: true })
+    expect(actions.getEngine('layout')).toEqual({ ready: false, pending: true })
+    expect(fakes.ocr).not.toHaveBeenCalled()
+    expect(fakes.exists).not.toHaveBeenCalled()
+    expect(await actions.checkEngine('ocr', signal)).toEqual({ ready: true })
+    expect(fakes.ocr).toHaveBeenCalledWith(expect.anything(), true, signal)
+    expect(fakes.layout).not.toHaveBeenCalled()
+    expect(await actions.checkEngine('layout', signal)).toEqual({ ready: true })
+    expect(fakes.layout).toHaveBeenCalledOnce()
+    expect(fakes.ocr).toHaveBeenCalledOnce()
   })
-  it('does not install or check a missing PDF engine', async () => {
-    fakes.ocr.mockResolvedValue({ ready: true, modelsReady: false }); fakes.exists.mockResolvedValue(false)
-    expect(await checkOnboardingEngines(fixture().host, new AbortController().signal)).toEqual({ ocr: false, pdf: false })
-    expect(fakes.check).not.toHaveBeenCalled()
+
+  it('does not launch an uninstalled engine or report OCR without its models as ready', async () => {
+    const { actions } = fixture()
+    const { signal } = new AbortController()
+    fakes.exists.mockResolvedValue(false)
+    fakes.ocr.mockResolvedValue({ ready: true, modelsReady: false })
+    expect((await actions.checkEngine('layout', signal)).ready).toBe(false)
+    expect(fakes.layout).not.toHaveBeenCalled()
+    expect((await actions.checkEngine('ocr', signal)).ready).toBe(false)
   })
-  it('contains independent check failures to their engine', async () => {
-    fakes.check.mockRejectedValue(new Error('broken PDF engine'))
-    expect(await checkOnboardingEngines(fixture().host, new AbortController().signal)).toEqual({ ocr: true, pdf: false })
-    fakes.ocr.mockRejectedValue(new Error('OCR unavailable')); fakes.check.mockResolvedValue(undefined)
-    expect(await checkOnboardingEngines(fixture().host, new AbortController().signal)).toEqual({ ocr: false, pdf: true })
+
+  it('checks cloud OCR configuration without testing its provider or local OCR', async () => {
+    const { host, actions } = fixture()
+    const { signal } = new AbortController()
+    host.Prefs.set(OCR_ENGINE_PREF, 'custom')
+    expect((await actions.checkEngine('ocr', signal)).ready).toBe(false)
+    await saveCloudOCRConfig(host, { engine: 'custom', endpoint: 'https://ocr.test/v1', model: 'fixture', consent: true, key: 'fixture-ocr-key' })
+    expect(await actions.checkEngine('ocr', signal)).toEqual({ ready: true, issue: expect.any(String) })
+    expect(fakes.ocr).not.toHaveBeenCalled()
+    expect(fakes.cloud).not.toHaveBeenCalled()
+  })
+
+  it('checks Jadense cloud OCR metadata only after user action and propagates cancellation', async () => {
+    const { host, actions } = fixture()
+    host.Prefs.set(MODE_PREF, true)
+    host.Prefs.set(OCR_ENGINE_PREF, 'jadense')
+    expect(actions.getEngine('ocr').pending).toBe(true)
+    expect(fakes.cloud).not.toHaveBeenCalled()
+    const controller = new AbortController()
+    expect(await actions.checkEngine('ocr', controller.signal)).toEqual({ ready: true })
+    expect(fakes.cloud).toHaveBeenCalledWith(host, controller.signal)
+    controller.abort()
+    await expect(actions.checkEngine('ocr', controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fakes.cloud).toHaveBeenCalledOnce()
   })
 })

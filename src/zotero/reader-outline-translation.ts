@@ -43,6 +43,7 @@ const BUTTON = 'data-jadense-outline-translate'
 const EDIT = 'data-jadense-outline-edit'
 const ACTION = `:is([${BUTTON}], [${EDIT}])`
 const STYLE = `
+@import url("chrome://jadense-in-zotero/content/theme.css");
 ${SIDEBAR} .sidebar-toolbar .end:has(> [${BUTTON}]:not([hidden])){display:flex;align-items:center;min-width:0}
 ${SIDEBAR} .sidebar-toolbar .end:has(> [${BUTTON}]:not([hidden])) .search-box{min-width:0}
 ${SIDEBAR} .sidebar-toolbar .end:has(> [${BUTTON}]:not([hidden])) .search-box input{min-width:0}

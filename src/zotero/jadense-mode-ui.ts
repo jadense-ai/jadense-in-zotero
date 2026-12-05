@@ -20,7 +20,7 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
   const description = doc.createElementNS(ns, 'p')
   description.id = 'jadense-connection-mode-description'
   description.className = 'jdx-conn-meta'
-  description.textContent = uiText('开启后使用攻玉的 Jev 分类与前沿初筛。本机 OCR 未就绪时可使用攻玉 OCR。', 'Use Jadense for Jev classification and Frontier Radar screening, and for OCR when local OCR is unavailable.')
+  description.textContent = uiText('本机 OCR 未就绪时，开启此模式可使用攻玉 OCR。', 'Enable this mode to use Jadense OCR when local OCR is unavailable.')
   button.setAttribute('aria-describedby', description.id)
   const status = doc.createElementNS(ns, 'div'); status.setAttribute('role', 'status'); status.className = 'jdx-mode-status jdx-manager-inline-status jdx-conn-status-banner'
   wrap.append(button, description, status); root.append(wrap)
@@ -38,7 +38,7 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
   doc.addEventListener('keydown', dismissEscape)
   const update = () => {
     button.setAttribute('aria-checked', String(modeEnabled(host)))
-    button.title = pending ? uiText('攻玉模式：等待连接；点击取消开启', 'Jadense mode: waiting for connection; click to cancel') : uiText(`攻玉模式：${modeEnabled(host) ? '已开启' : '已关闭'}。接管 Jev；本机 OCR 未就绪时使用攻玉。当前任务保持原配置。`, `Jadense mode: ${modeEnabled(host) ? 'on' : 'off'}. Use Jadense for Jev and when local OCR is unprepared. Current tasks keep their configuration.`)
+    button.title = pending ? uiText('等待连接。点击可取消开启。', 'Waiting for connection. Click to cancel.') : uiText(`攻玉模式${modeEnabled(host) ? '已开启' : '已关闭'}`, `Jadense mode is ${modeEnabled(host) ? 'on' : 'off'}`)
   }
   const stopMode = observeJadenseMode(host, update)
   const enable = async () => {
@@ -46,7 +46,7 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
     checking = true; const current = revision
     try {
       const catalog = await jadenseAiClient(host).getZoteroAiCapabilities()
-      if (!catalog.decision?.authorized || !catalog.ocr?.authorized) throw new Error(uiText('当前账号连接未获使用 Jev 和 OCR 的授权，请在「连接攻玉」中重新授权。', 'Your connection lacks access to Jev and OCR. Authorize it again in Connect Jadense.'))
+      if (!catalog.ocr?.authorized) throw new Error(uiText('当前账号连接未获使用攻玉 OCR 的授权，请在「连接攻玉」中重新授权。', 'Your connection lacks access to Jadense OCR. Reauthorize it in Connect Jadense.'))
       const ready = await localOCRReadiness(host)
       if (disposed || current !== revision || !pending) return
       saveJadenseMode(host, true, ready); pending = false
@@ -60,7 +60,7 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
     if (modeEnabled(host)) { revision++; pending = false; saveJadenseMode(host, false); showStatus('success', uiText('已关闭，新任务使用原配置。', 'Disabled; new tasks use your original settings.')); update(); return }
     if (pending) { revision++; pending = false; showStatus('notice', uiText('已取消开启。', 'Activation canceled.')); update(); return }
     if (host.Prefs?.get(MODE_CONSENT_PREF, true) !== true) {
-      const accepted = doc.defaultView?.confirm(uiText('开启攻玉模式，让攻玉为你提供 Jev 智能分类与 OCR 识别服务。\n\nJev 无需另配模型密钥；本机 OCR 未就绪时，攻玉可接力完成识别。你仍可自由选择 OCR 引擎。\n\n是否开启攻玉模式？', 'Let Jadense handle your Jev classification and OCR needs.\n\nJev works without a separate model API key. When local OCR is not ready, Jadense can take over recognition. You can still choose your preferred OCR engine.\n\nEnable Jadense mode?'))
+      const accepted = doc.defaultView?.confirm(uiText('本机 OCR 未就绪时，攻玉模式可使用 OCR 识别服务。你仍可在 OCR 设置中选择引擎。\n\n是否开启攻玉模式？', 'Jadense mode provides OCR when local OCR is unavailable. You can choose an engine in OCR settings.\n\nEnable Jadense mode?'))
       if (!accepted) return
       host.Prefs?.set(MODE_CONSENT_PREF, true, true)
     }

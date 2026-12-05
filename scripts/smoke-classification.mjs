@@ -1,5 +1,5 @@
-/** 隔离 Zotero profile 验证真实收藏夹读写；仅 TypeSafe 返回值合成，不访问真实密钥。 */
-export async function verifyClassification({ Zotero, manager, assert, waitFor, screenshot, report, openClassification, assertNoManager }) {
+/** 隔离 Zotero profile 验证真实收藏夹读写；文本模型响应使用合成数据。 */
+export async function verifyClassification({ Zotero, manager, assert, waitFor, screenshot, report, openClassification, assertNoManager, findManager }) {
   const libraryID = Zotero.Libraries.userLibraryID
   const makeFolder = async (name, parentID) => {
     const folder = new Zotero.Collection(); folder.libraryID = libraryID; folder.name = name
@@ -13,22 +13,24 @@ export async function verifyClassification({ Zotero, manager, assert, waitFor, s
     item.setCollections([outside.id]); await item.saveTx(); papers.push(item)
   }
   let doc = manager.document
-  const key = doc.getElementById('jadense-typesafe-key')
-  assert(key?.type === 'password', 'Classification key is missing or unmasked')
+  const byokPref = 'extensions.jadenseInZotero.byokConfig', modelPref = 'extensions.jadenseInZotero.aiModelSettings'
+  const previousByok = Zotero.Prefs.get(byokPref), previousModels = Zotero.Prefs.get(modelPref, true)
+  const baseUrl = 'https://classification-fixture.invalid/v1'
+  const setChatModel = chat => Zotero.Prefs.set(modelPref, JSON.stringify({ ...JSON.parse(previousModels || '{}'), version: 1, models: { ...JSON.parse(previousModels || '{}').models, chat } }), true)
   let originalFetch = manager.fetch
   let calls = 0, mode = 'success'
   const fetcher = async (url, init) => {
-    if (String(url) !== 'https://api.typesafe.ai/v1/systemone') return originalFetch.call(manager, url, init)
+    if (String(url) !== `${baseUrl}/chat/completions`) return originalFetch.call(manager, url, init)
     calls++
     const body = JSON.parse(init.body)
-    assert(body.model === 'jev-latest' && body.questions.classification.type === 'choice', 'Wrong TypeSafe protocol')
-    assert(!('key' in body.state) && !('collections' in body.state), 'Internal item identity leaked into model state')
+    const { paper, candidates } = JSON.parse(body.messages[0].content.split('\n')[1])
+    assert(body.model === 'classification-fixture' && body.response_format.type === 'json_schema', 'Wrong classification text model or response contract')
+    assert(Object.keys(paper).sort().join() === 'abstract,tags,title' && candidates.every(candidate => Object.keys(candidate).sort().join() === 'id,path'), 'Internal item or collection data leaked into model prompt')
     if (mode === 'error') return new manager.Response('synthetic private body', { status: 401 })
-    const choice = body.questions.classification.criteria.research ? 'research' : body.state.title.startsWith('Accuracy') ? `collection_${target.id}` : 'none'
-    return new manager.Response(JSON.stringify({ answers: { classification: { choice, confidence: .7 } }, additive: true }))
+    const choice = paper.title.startsWith('Accuracy') ? `collection_${target.id}` : 'none'
+    const content = JSON.stringify({ choice, confidence: .7 })
+    return new manager.Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\n`)
   }
-  manager.fetch = fetcher
-  const settings = doc.querySelector('[data-feature-group="classification"]')
   const press = (root, label) => {
     const control = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === label)
     assert(control && !control.disabled, 'Missing or disabled button: ' + label); control.click()
@@ -39,11 +41,24 @@ export async function verifyClassification({ Zotero, manager, assert, waitFor, s
     manager.fetch = fetcher; doc = manager.document
   }
   try {
-    key.value = 'synthetic-classification-smoke-key'; press(settings, '测试密钥')
-    await waitFor(() => settings.textContent.includes('密钥测试通过'), 'key test')
-    press(settings, '保存密钥')
-    assert(Zotero.Prefs.get('extensions.jadenseInZotero.typesafeApiKey', true) === key.value, 'Classification key not saved')
-    manager.fetch = originalFetch; manager.close()
+    Zotero.Prefs.set(byokPref, JSON.stringify({
+      version: 2, activeProviderId: 'classification', activeModelId: 'classification',
+      providers: [{ id: 'classification', name: 'Classification fixture', protocol: 'openai-chat-completions', baseUrl, apiKey: 'synthetic' }],
+      models: [{ id: 'classification', providerId: 'classification', model: 'classification-fixture', maxOutputTokens: 2048 }],
+    }))
+    setChatModel({ route: 'byok', modelId: 'classification' })
+    doc.getElementById('jadense-manager-nav-settings').click()
+    doc.getElementById('jadense-settings-tab-features').click()
+    const modelTrigger = await waitFor(() => {
+      const trigger = doc.querySelector('#jadense-feature-chat-model .jdx-select-trigger')
+      return trigger && !trigger.disabled && trigger
+    }, 'Chat model selector ready')
+    doc.querySelector('[data-settings-target="organization"]').click()
+    manager.focus()
+    press(doc.querySelector('[data-feature-group="classification"]'), '配置对话模型')
+    assert(!doc.querySelector('[data-settings-task="chat"]').hidden, 'Library organization did not open the Chat model settings')
+    await waitFor(() => doc.activeElement === modelTrigger, 'Chat model focus')
+    manager.close()
     await waitFor(() => manager.closed, 'settings workbench closed')
     await open(); assertNoManager()
     const dialog = await waitFor(() => doc.querySelector('#jadense-classification-dialog'), 'classification window')
@@ -97,14 +112,24 @@ export async function verifyClassification({ Zotero, manager, assert, waitFor, s
     await screenshot('classification-error', manager)
     press(dialog, '返回上一步')
     assert(!dialog.querySelector('.jdx-classification-choose').hidden, 'Back did not restore selection')
-    Zotero.Prefs.set('extensions.jadenseInZotero.typesafeApiKey', '', true)
+    setChatModel({ route: 'jadense' })
     const beforeGuide = calls; generate()
-    assert(dialog.querySelector('dialog').open && calls === beforeGuide, 'Missing key should guide without a request')
-    await screenshot('classification-key-guide', manager)
+    assert(dialog.querySelector('dialog').open && calls === beforeGuide, 'Missing model should guide without a request')
+    await screenshot('classification-model-guide', manager)
     press(dialog.querySelector('dialog'), '取消')
     assert(!dialog.querySelector('dialog').open, 'Guide cancel failed')
-    assert(![...dialog.querySelectorAll('button')].some(button => ['配置密钥', '撤销上次归类', '重新选择分类', '关闭'].includes(button.textContent)), 'Removed action still present')
+    generate()
+    press(dialog.querySelector('dialog'), '前往配置')
+    const settingsManager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'Workbench opened from missing-model guide')
+    const settingsDoc = settingsManager.document
+    await waitFor(() => settingsDoc.activeElement?.closest('#jadense-feature-chat-model'), 'Chat model focused from missing-model guide')
+    assert(!dialog.querySelector('dialog').open && !settingsDoc.querySelector('[data-settings-task="chat"]').hidden, 'Guide did not open the Chat model settings')
+    assert(![...dialog.querySelectorAll('button')].some(button => ['撤销上次归类', '重新选择分类', '关闭'].includes(button.textContent)), 'Removed action still present')
     assert(!dialog.querySelector('.jdx-classification-close'), 'Redundant close button remains')
-    report.checks.push('classification-key-mask-test-save', 'classification-native-nested-folders', 'classification-preview-no-write', 'classification-native-add-preserves-existing', 'classification-unmatched-unchanged', 'classification-steps-back-complete', 'classification-missing-key-guide', 'classification-provider-error-contained', 'classification-narrow-viewport', 'classification-native-menu-independent-window')
-  } finally { manager.fetch = originalFetch }
+    report.checks.push('classification-chat-model-settings', 'classification-native-nested-folders', 'classification-preview-no-write', 'classification-native-add-preserves-existing', 'classification-unmatched-unchanged', 'classification-steps-back-complete', 'classification-missing-model-guide', 'classification-guide-opens-chat-model', 'classification-provider-error-contained', 'classification-narrow-viewport', 'classification-native-menu-independent-window')
+  } finally {
+    manager.fetch = originalFetch
+    if (previousByok === undefined) Zotero.Prefs.clear(byokPref); else Zotero.Prefs.set(byokPref, previousByok)
+    if (previousModels === undefined) Zotero.Prefs.clear(modelPref, true); else Zotero.Prefs.set(modelPref, previousModels, true)
+  }
 }

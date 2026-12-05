@@ -5,6 +5,7 @@ export const SELECTION_PREF = 'extensions.jadenseInZotero.selectionExperience'
 export type SelectionPreferences = {
   placement: 'remember' | 'selection'
   behavior: 'wait' | 'translate' | 'quote'
+  pinned: boolean
   geometry?: { left: number; top: number; width: number; height: number }
 }
 export function readSelectionPreferences(host: UiPreferenceHost): SelectionPreferences {
@@ -14,6 +15,7 @@ export function readSelectionPreferences(host: UiPreferenceHost): SelectionPrefe
   return {
     placement: value.placement === 'selection' ? 'selection' : 'remember',
     behavior: value.behavior === 'translate' || value.behavior === 'quote' ? value.behavior : 'wait',
+    pinned: value.pinned === true,
     ...(geometry && [geometry.left, geometry.top, geometry.width, geometry.height].every(Number.isFinite)
       && geometry.width > 0 && geometry.height > 0 ? { geometry } : {}),
   }

@@ -1,3 +1,5 @@
+@import url("theme.css");
+
 /* 工作台错误诊断：筛选、单条详情与整库操作在各自的作用范围内排列。 */
 .jdx-diagnostics [hidden] { display: none !important; }
 .jdx-diagnostics { overflow: auto; min-width: 0; overflow-wrap: anywhere; }
@@ -35,7 +37,6 @@
   --jdx-subtle: #f1f4ef;
   --jdx-line: #d9e2dd;
   --jdx-line-strong: #b9c7c0;
-  --jdx-green: #16cf8c;
   --jdx-green-deep: #0f7c56;
   --jdx-red: #b42318;
   --jdx-blue: #2f66c5;
@@ -1051,20 +1052,6 @@ textarea {
   opacity: 0.58;
 }
 
-.jdx-manager-actions .jdx-manager-primary,
-.jdx-manager-primary {
-  border-color: var(--jdx-green);
-  background: var(--jdx-green);
-  color: #07351f;
-  font-weight: 700;
-}
-
-.jdx-manager-actions .jdx-manager-primary:hover,
-.jdx-manager-primary:hover {
-  border-color: #0fac73;
-  background: #22d997;
-}
-
 .jdx-manager-shell button.jdx-manager-danger {
   color: var(--jdx-red);
 }
@@ -1392,14 +1379,6 @@ textarea {
 @media (prefers-reduced-motion: reduce) { .jdx-chat-dock .jdx-manager-inline-status[data-busy="true"]::before { animation: none; } }
 #jadense-chat-stop { font-weight: 600; }
 
-.jdx-chat-sessions .jdx-manager-primary,
-.jdx-chat-composer .jdx-manager-primary {
-  border-color: var(--jdx-green);
-  color: #07351f;
-  background: var(--jdx-green);
-  font-weight: 700;
-}
-
 .jdx-chat-sessions button:disabled,
 .jdx-chat-composer button:disabled,
 .jdx-chat-composer textarea:disabled,
@@ -1646,14 +1625,6 @@ textarea {
 .jdx-confirm-dialog-actions .jdx-confirm-dialog-danger { border-color: var(--jdx-red); color: var(--jdx-red); font-weight: 650; }
 .jdx-confirm-dialog-actions .jdx-confirm-dialog-danger:hover { background: var(--jdx-press-bg); }
 .jdx-confirm-dialog-actions button:disabled { cursor: default; opacity: .58; }
-.jdx-quick-start-dialog { max-width: min(620px, calc(100vw - 40px)); }
-.jdx-quick-start-dialog > p { margin: 12px 0; }
-.jdx-quick-start-options { display: grid; gap: 10px; margin: 16px 0; padding: 0; list-style: none; counter-reset: quick-start; }
-.jdx-quick-start-options li { counter-increment: quick-start; padding: 12px 14px 12px 42px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface-sunken); position: relative; }
-.jdx-quick-start-options li::before { content: counter(quick-start); position: absolute; left: 14px; top: 12px; display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; color: var(--jdx-active-text); background: var(--jdx-active-bg); font-weight: 700; }
-.jdx-quick-start-options strong { display: block; margin-bottom: 4px; }
-.jdx-quick-start-options p { margin: 0; color: var(--jdx-muted); line-height: 1.65; }
-.jdx-quick-start-note { padding: 10px 12px; background: var(--jdx-press-bg); border-radius: 6px; }
 .jdx-chat-source-panel { background: var(--jdx-surface-sunken); }
 
 .jdx-titlebar .jdx-manager-sidebar-toggle { padding: 4px; color: var(--jdx-muted); }
@@ -1740,22 +1711,9 @@ textarea {
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.jdx-sync-section button:is(.jdx-sync-secondary-btn, .jdx-sync-row-btn, .jdx-manager-actions button:not(.jdx-manager-primary)):hover:not(:disabled) {
+.jdx-sync-section button:is(.jdx-sync-secondary-btn, .jdx-sync-row-btn, .jdx-manager-actions button):not(:where(.jdx-manager-primary, .jdx-sync-row-primary)):hover:not(:disabled) {
   background: var(--jdx-subtle);
   border-color: var(--jdx-line-strong);
-}
-
-.jdx-sync-section button.jdx-manager-primary {
-  border-color: #12b87a;
-  background: var(--jdx-green);
-  color: #072b19;
-  font-weight: 650;
-}
-
-.jdx-sync-section button.jdx-manager-primary:hover:not(:disabled) {
-  border-color: #0fa76e;
-  background: #1ed995;
-  color: #072b19;
 }
 
 .jdx-sync-section button.jdx-manager-danger {
@@ -2243,19 +2201,6 @@ textarea {
   min-height: 30px;
   padding: 4px 10px;
   font-size: calc(12px * var(--jdx-font-scale, 1));
-}
-
-.jdx-sync-section button.jdx-sync-row-primary {
-  border-color: rgb(22 207 140 / 0.42);
-  background: var(--jdx-active-bg);
-  color: var(--jdx-green-deep);
-  font-weight: 600;
-}
-
-.jdx-sync-section button.jdx-sync-row-primary:hover:not(:disabled) {
-  border-color: var(--jdx-green);
-  background: var(--jdx-green);
-  color: #072b19;
 }
 
 .jdx-sync-section button.jdx-sync-row-open {

@@ -24,7 +24,7 @@ describe("JadenseApiClient", () => {
   it("does not query or resubmit a revoked token", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(Response.json({ code: 'insufficient_scope', message: 'revoked' }, { status: 403 }))
     const client = new JadenseApiClient({ baseUrl: 'http://localhost:3000', token: 'synthetic', fetchImpl })
-    await expect(client.zoteroAiRequest('decision', { operationId: 'stable' })).rejects.toMatchObject({ status: 403 })
+    await expect(client.zoteroAiRequest('ocr', { operationId: 'stable' })).rejects.toMatchObject({ status: 403 })
     expect(fetchImpl).toHaveBeenCalledOnce()
   })
   it('distinguishes an empty HTTP rejection from a failed response-body read', async () => {

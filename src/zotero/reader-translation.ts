@@ -6,6 +6,7 @@ import { literatureIdentity } from "./document-identity"
  * 上游接收本地选区，下游按独立翻译模型生成译文并写入独立翻译历史。
  */
 import { ReliableByokChatClient as ByokChatClient } from "@/chat/reliable-byok-chat"
+import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from "./ai-client"
 import { buildTranslationPrompt, normalizeSelectionTranslation } from "@/chat/paper-analysis"
 import { normalizeTranslationLanguages, translationLanguageLabel } from "@/chat/translation-languages"
 import { ReliableTemporaryChatClient as TemporaryChatClient } from "@/chat/reliable-temporary-chat"
@@ -96,10 +97,12 @@ export async function translateReaderSelection(input: {
       const parts = capacitySlices(selectedText, limit, text => Math.max(0, textTokenCost(JSON.stringify(text)) - quoteCost))
       const results: string[] = []
       for (const [index, part] of parts.entries()) {
-      const result = await translationScheduler(input.zotero).run({ address: model.route === 'byok' ? model.config!.baseUrl : connection.baseUrl, task: id, signal: input.signal, fetchImpl: input.fetchImpl }, async (network, signal) => {
+      const result = await translationScheduler(input.zotero).run({ address: model.route === 'byok' ? model.config!.baseUrl : model.route === 'subscription' ? subscriptionServiceAddress(model.subscription!.provider) : connection.baseUrl, task: id, signal: input.signal, fetchImpl: input.fetchImpl }, async (network, signal) => {
       const client = model.route === "byok"
         ? new ByokChatClient({ config: model.config!, fetchImpl: network })
-        : new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network, host: input.zotero })
+        : model.route === "subscription"
+          ? createReliableSubscriptionChatClient(input.zotero, model.subscription!, network)
+          : new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network, host: input.zotero })
       return client.send({
         onProgress: input.onProgress, requireComplete: true, maxOutputTokens: budget.maxOutputTokens,
         clientFeature: "translation", clientOperation: "selection_translation",

@@ -1,4 +1,4 @@
-/** 仅浏览器合成分类 fixture；通过 ?classification=1 注入独立分类页，不访问 TypeSafe。 */
+/** 浏览器合成分类 fixture，模拟对话模型，不访问真实提供商。 */
 /* global window, document */
 export function installClassificationPreview() {
   if (window.location.pathname !== '/classification.xhtml' && !new URLSearchParams(window.location.search).has('classification')) return
@@ -19,20 +19,28 @@ export function installClassificationPreview() {
   })
   host.Items.get = id => papers.find(paper => paper.id === Number(id)) || originalGet(id)
   host.Collections.getByLibrary = () => folders
-  host.Prefs.set('extensions.jadenseInZotero.typesafeApiKey', 'synthetic-classification-key-not-a-credential', true)
+  const baseUrl = 'https://classification-fixture.invalid/v1'
+  host.Prefs.set('extensions.jadenseInZotero.byokConfig', JSON.stringify({
+    version: 2, activeProviderId: 'classification', activeModelId: 'classification',
+    providers: [{ id: 'classification', name: 'Classification fixture', protocol: 'openai-chat-completions', baseUrl, apiKey: 'synthetic' }],
+    models: [{ id: 'classification', providerId: 'classification', model: 'classification-fixture', maxOutputTokens: 2048 }],
+  }))
+  host.Prefs.set('extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: true, models: { chat: { route: 'byok', modelId: 'classification' } } }), true)
   window.JadenseClassification = { zotero: host, itemIDs: papers.map(paper => paper.id), openSettings: () => window.open('/manager.xhtml?section=settings-features', '_blank') }
   let mode = 'success'
   window.fetch = async (url, init) => {
-    if (String(url) !== 'https://api.typesafe.ai/v1/systemone') return originalFetch(url, init)
+    if (String(url) !== `${baseUrl}/chat/completions`) return originalFetch(url, init)
     if (mode === 'error') return new Response('synthetic error', { status: 401 })
     if (mode === 'slow') await new Promise((resolve, reject) => {
       const timer = setTimeout(resolve, 10_000)
       init.signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true })
     })
-    const body = JSON.parse(init.body), criteria = body.questions.classification.criteria
-    const preferred = body.state.title.includes('aerosol') ? 'collection_103' : body.state.title.includes('hallucinations') ? 'collection_104' : 'none'
-    const choice = criteria.research ? 'research' : Object.hasOwn(criteria, preferred) ? preferred : 'none'
-    return new Response(JSON.stringify({ answers: { classification: { type: 'choice', choice, confidence: choice === 'none' ? .96 : choice === 'collection_103' ? .70 : .47 } }, future: true }))
+    const body = JSON.parse(init.body)
+    const { paper, candidates } = JSON.parse(body.messages[0].content.split('\n')[1])
+    const preferred = paper.title.includes('aerosol') ? 'collection_103' : paper.title.includes('hallucinations') ? 'collection_104' : 'none'
+    const choice = candidates.some(candidate => candidate.id === preferred) ? preferred : 'none'
+    const content = JSON.stringify({ choice, confidence: choice === 'none' ? .96 : choice === 'collection_103' ? .70 : .47 })
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\n`)
   }
   window.addEventListener('DOMContentLoaded', () => {
     const bar = document.getElementById('fixture-counters')?.parentElement || document.body

@@ -59,7 +59,7 @@ describe('source catalog and legacy records',()=>{
     await searchSources(options)
     const papers=vi.mocked(options.onPage).mock.calls.flatMap(call=>call[0]);expect(papers).toHaveLength(1);expect(papers[0].doi).toBe(doi)
   })
-  it('defaults new profiles to four sources and restores legacy profiles to arXiv',()=>{expect(sources).toHaveLength(13);expect(defaultSources).toHaveLength(4);expect(defaultProfile().sources).toEqual(defaultSources);expect(normalizeProfile({keywords:['test']} ).sources).toEqual(['arxiv']);expect(normalizeProfile({sources:[]} ).sources).toEqual([])})
+  it('defaults new profiles and records with no sources field to arXiv',()=>{expect(sources).toHaveLength(13);expect(defaultSources).toEqual(['arxiv']);expect(defaultProfile().sources).toEqual(defaultSources);expect(normalizeProfile({keywords:['test']} ).sources).toEqual(['arxiv']);expect(normalizeProfile({sources:[]} ).sources).toEqual([])})
   it('normalizes old history without losing new optional source data',()=>{const old=normalizePaper(demoPapers[0]);expect(old.origins?.[0].source).toBe('arxiv');expect(old.oa).toBe('open');const modern=parseSource('hal',fixtures.hal).papers[0];expect(normalizePaper({...modern,future:true} as Paper)).toMatchObject({itemType:'thesis',datePrecision:'year',origins:modern.origins})})
   it('searches a hundred sources by name and fields without hiding selections',()=>{const catalog=Array.from({length:100},(_,i)=>({...sources[i%13],name:`Source ${i}`}));expect(filterSources(catalog,'Source 99')).toHaveLength(1);expect(filterSources(catalog,'医学').length).toBeGreaterThan(1);expect(filterSources(catalog,'')).toHaveLength(100)})
 })

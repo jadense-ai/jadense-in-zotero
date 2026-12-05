@@ -70,8 +70,9 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
   panel.setAttribute('data-jadense-reader-theme', '')
   panel.setAttribute('aria-label', uiText('PDF 译文', 'Translated PDF'))
   status.hidden = true; status.setAttribute('role', 'dialog'); status.setAttribute('aria-label', uiText('翻译状态', 'Translation status'))
-  style.textContent = `${READER_UI_THEME_CSS}
-.jdx-pdf-translation{position:absolute;inset:0;z-index:3;pointer-events:none;color:var(--jdx-reader-text,#222);display:flex;align-items:flex-end;flex-direction:column;font:calc(13px * var(--jdx-font-scale,1)) system-ui;min-width:0;container-type:inline-size;--jdx-green:#16cf8c;--jdx-text:var(--jdx-reader-text);--jdx-muted:var(--jdx-reader-muted);--jdx-line:var(--jdx-reader-line);--jdx-line-strong:var(--jdx-reader-border);--jdx-surface:var(--jdx-reader-background);--jdx-subtle:var(--jdx-reader-surface);--jdx-active-bg:var(--jdx-reader-active);--jdx-green-deep:var(--jdx-green)}
+  style.textContent = `@import url("${chromeContentUrl('theme.css')}");
+${READER_UI_THEME_CSS}
+.jdx-pdf-translation{position:absolute;inset:0;z-index:3;pointer-events:none;color:var(--jdx-reader-text,#222);display:flex;align-items:flex-end;flex-direction:column;font:calc(13px * var(--jdx-font-scale,1)) system-ui;min-width:0;container-type:inline-size;--jdx-text:var(--jdx-reader-text);--jdx-muted:var(--jdx-reader-muted);--jdx-line:var(--jdx-reader-line);--jdx-line-strong:var(--jdx-reader-border);--jdx-surface:var(--jdx-reader-background);--jdx-subtle:var(--jdx-reader-surface);--jdx-active-bg:var(--jdx-reader-active);--jdx-green-deep:var(--jdx-green)}
 .jdx-pdf-translation-toolbar{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--jdx-reader-line);flex:none;box-sizing:border-box;width:100%;min-height:42px;background:var(--jdx-reader-background,#fff);pointer-events:auto;white-space:nowrap;overflow:hidden}
 .jdx-pdf-translation-group{display:flex;align-items:center;gap:4px;min-width:0}
 .jdx-pdf-translation-primary{width:100%}
