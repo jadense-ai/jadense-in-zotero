@@ -18,7 +18,6 @@ import { collectSourceForItem } from './research-context'
 import { effectiveFeatureModelSelection, featureModelSelectionFromKey, featureModelSelectionKey, featureModelState, featureFollowsChat, saveFeatureModelSelection } from './ai-settings'
 import { bindModelSelectToast, buildFeatureModelSelectOptions, configureFeatureModelThinking, jadenseChatModelSelectionIssue, shouldRefreshModelCatalog } from './ai-model-select'
 import { rememberModelCatalog } from './model-catalog'
-import { refreshSubscriptionModelsSilently } from './subscription-auth'
 import { openManagerWindow } from './manager-window'
 import { readConnection, type ZoteroLike } from './runtime'
 
@@ -293,7 +292,6 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   let catalogController = new AbortController(), catalogIdentity = '', catalogUpdatedAt = 0, catalogLoading = false
   cleanups.push(() => catalogController.abort())
   async function refreshCatalog() {
-    void refreshSubscriptionModelsSilently(host, 'openai', win.fetch?.bind(win))
     let controller: AbortController | undefined
     try {
     const connection = readConnection(host), identity = `${connection.baseUrl}\n${connection.token}`

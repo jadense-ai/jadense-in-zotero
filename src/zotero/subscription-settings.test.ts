@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest"
 import { OPENAI_CODEX_MODELS_URL, OPENAI_CODEX_RESPONSES_URL, OPENAI_OAUTH_REDIRECT_URI, OPENAI_OAUTH_TOKEN_URL } from "@/chat/openai-subscription"
+import { OPENAI_CODEX_USAGE_URL } from "@/chat/openai-subscription-usage"
 import { buildFeatureModelSelectOptions, configureModelThinking } from "./ai-model-select"
 import {
   effectiveFeatureModelSelection,
@@ -37,19 +38,21 @@ function createHost() {
     email: "user@example.test",
     "https://api.openai.com/auth": { chatgpt_account_id: "acct_ui", chatgpt_plan_type: "plus" },
   })).toString("base64url")}.sig`
+  const simulation = { emptyModels: false, failUsage: false }
   const fetchImpl = vi.fn(async (url: string | URL | Request) => {
     const href = String(url)
     if (href === OPENAI_OAUTH_TOKEN_URL) {
       return Response.json({ access_token: "tok-ui", refresh_token: "ref-ui", id_token: idToken, expires_in: 3600 })
     }
     if (href.startsWith(OPENAI_CODEX_MODELS_URL)) {
+      if (simulation.emptyModels) return Response.json({ models: [] })
       return Response.json({
         models: [
           {
             slug: "gpt-5.4",
             display_name: "GPT-5.4",
             visibility: "list",
-            supported_in_api: true,
+            supported_in_api: false,
             context_window: 400000,
             max_output_tokens: 128000,
             input_modalities: ["text", "image"],
@@ -59,6 +62,18 @@ function createHost() {
         ],
       })
     }
+    if (href === OPENAI_CODEX_USAGE_URL) {
+      if (simulation.failUsage) return new Response("unavailable", { status: 503 })
+      return Response.json({
+        rate_limit: {
+          allowed: true,
+          limit_reached: false,
+          primary_window: { used_percent: 0, limit_window_seconds: 18_000, reset_at: 1_893_456_000 },
+          secondary_window: { used_percent: 64, limit_window_seconds: 604_800, reset_at: 1_893_456_000 },
+        },
+        credits: { has_credits: true, unlimited: false, balance: "12.50" },
+      })
+    }
     if (href === OPENAI_CODEX_RESPONSES_URL) {
       return new Response('data: {"type":"response.output_text.delta","delta":"OK"}\n\ndata: {"type":"response.completed","response":{"output":[]}}\n\n', {
         status: 200,
@@ -66,7 +81,7 @@ function createHost() {
       })
     }
     return new Response("Not Found", { status: 404 })
-  }) as unknown as typeof fetch
+  })
 
   class BusyHttpServer {
     registerPathHandler() {}
@@ -103,7 +118,7 @@ function createHost() {
     getMainWindow: () => win as unknown as Window & typeof globalThis,
     launchURL,
   }
-  return { host, prefs, fetchImpl, launchURL }
+  return { host, prefs, fetchImpl, launchURL, simulation }
 }
 
 describe("Subscription model selector, budget, and Settings UI", () => {
@@ -170,8 +185,8 @@ describe("Subscription model selector, budget, and Settings UI", () => {
     expect(budget.output).toBe(100_000)
   })
 
-  it("mounts the Subscription settings workspace, connects via manual callback fallback, tests a model, and disconnects", async () => {
-    const { host, fetchImpl, launchURL } = createHost()
+  it("connects via manual callback, keeps cached models and usage through failures, and disconnects", async () => {
+    const { host, fetchImpl, launchURL, simulation } = createHost()
     const root = document.createElement("div")
     document.body.append(root)
     const onChanged = vi.fn()
@@ -182,7 +197,11 @@ describe("Subscription model selector, budget, and Settings UI", () => {
     })
 
     const authorizeBtn = root.querySelector<HTMLButtonElement>("#jadense-manager-sub-authorize")!
+    const subscriptionSection = root.querySelector("#jadense-manager-sub-subscription-heading")!.closest("section")!
+    const modelsSection = root.querySelector("#jadense-manager-sub-models-heading")!.closest("section")!
     expect(authorizeBtn.textContent).toContain("登录")
+    expect(authorizeBtn.closest(".jdx-sub-panel-header")).not.toBeNull()
+    expect(modelsSection.hidden).toBe(true)
     authorizeBtn.click()
     await vi.waitFor(() => expect(launchURL).toHaveBeenCalledTimes(1))
 
@@ -199,16 +218,76 @@ describe("Subscription model selector, budget, and Settings UI", () => {
     })
     expect(onChanged).toHaveBeenCalled()
 
-    // Connectivity test button probes the synced model.
-    root.querySelector<HTMLButtonElement>('[data-test-subscription-model="gpt-5.4"]')!.click()
+    // Quota and model requests are independent and use the response's actual windows.
+    const usagePanel = root.querySelector<HTMLElement>("#jadense-manager-sub-usage-panel")!
+    expect(subscriptionSection.contains(usagePanel)).toBe(true)
+    expect(modelsSection.hidden).toBe(false)
+    expect(modelsSection.contains(root.querySelector('[data-subscription-model-id="gpt-5.4"]'))).toBe(true)
+    const refreshButtons = ["models", "usage"].map((kind) => root.querySelector<HTMLButtonElement>(`#jadense-manager-sub-refresh-${kind}`)!)
+    for (const button of refreshButtons) {
+      expect(button.querySelector("svg")).not.toBeNull()
+      expect(button.textContent).toBe("")
+      expect(button.getAttribute("aria-label")).toBe(button.title)
+      expect(button.closest(".jdx-sub-panel-header")).not.toBeNull()
+    }
     await vi.waitFor(() => {
-      expect(root.querySelector("#jadense-manager-sub-models-status")?.getAttribute("data-state")).toBe("success")
+      expect(usagePanel.querySelector('[data-subscription-usage-window="primary"]')?.textContent).toContain("0%")
+      expect(usagePanel.querySelector('[data-subscription-usage-window="secondary"]')?.textContent).toContain("64%")
+      expect(usagePanel.textContent).toContain("12.50")
+      expect(usagePanel.querySelector('[role="meter"][aria-valuenow="0"]')).not.toBeNull()
+      expect(usagePanel.querySelector('[role="meter"][aria-valuenow="64"]')).not.toBeNull()
     })
 
+    const reopened = document.createElement("div")
+    const callsBeforeReopen = fetchImpl.mock.calls.length
+    const destroyReopened = mountSubscriptionSettings(reopened, host, { hostKind: "preferences", fetchImpl: () => fetchImpl })
+    expect(reopened.querySelector('[data-subscription-model-id="gpt-5.4"]')).not.toBeNull()
+    expect(reopened.querySelector('#jadense-in-zotero-sub-usage-panel')?.textContent).toContain("64%")
+    expect(fetchImpl).toHaveBeenCalledTimes(callsBeforeReopen)
+    destroyReopened()
+
+    simulation.emptyModels = true
+    root.querySelector<HTMLButtonElement>("#jadense-manager-sub-refresh-models")!.click()
+    await vi.waitFor(() => {
+      const modelStatus = root.querySelector("#jadense-manager-sub-models-status")
+      expect(modelStatus?.getAttribute("data-state")).toBe("error")
+      expect(modelStatus?.textContent).toContain("上次保存")
+      expect(root.querySelector('[data-subscription-model-id="gpt-5.4"]')).not.toBeNull()
+    })
+
+    simulation.failUsage = true
+    root.querySelector<HTMLButtonElement>("#jadense-manager-sub-refresh-usage")!.click()
+    await vi.waitFor(() => {
+      expect(root.querySelector("#jadense-manager-sub-usage-status")?.getAttribute("data-state")).toBe("error")
+      expect(usagePanel.textContent).toContain("64%")
+      expect(root.querySelector('[data-subscription-model-id="gpt-5.4"]')).not.toBeNull()
+    })
+
+    // Connectivity test button probes the synced model.
+    const testButton = root.querySelector<HTMLButtonElement>('[data-test-subscription-model="gpt-5.4"]')!
+    expect(testButton.textContent).toBe("")
+    expect(testButton.getAttribute("aria-label")).toContain("GPT-5.4")
+    testButton.focus()
+    testButton.click()
+    expect(testButton.getAttribute("aria-disabled")).toBe("true")
+    await vi.waitFor(() => {
+      expect(root.querySelector("#jadense-manager-sub-models-status")?.getAttribute("data-state")).toBe("success")
+      expect(testButton.getAttribute("aria-disabled")).toBe("false")
+    })
+    expect(document.activeElement).toBe(testButton)
+
     // Disconnect cleans up models and resets state.
-    root.querySelector<HTMLButtonElement>("#jadense-manager-sub-disconnect")!.click()
+    const disconnectButton = root.querySelector<HTMLButtonElement>("#jadense-manager-sub-disconnect")!
+    expect(disconnectButton.closest(".jdx-sub-panel-header")).toBe(authorizeBtn.closest(".jdx-sub-panel-header"))
+    expect(disconnectButton.textContent).toBe("")
+    expect(document.getElementById(disconnectButton.getAttribute("aria-describedby")!)?.textContent).toContain("本机")
+    disconnectButton.focus()
+    disconnectButton.click()
     expect(root.querySelector('[data-subscription-model-id="gpt-5.4"]')).toBeNull()
+    expect(usagePanel.hidden).toBe(true)
+    expect(modelsSection.hidden).toBe(true)
     expect(root.querySelector<HTMLButtonElement>("#jadense-manager-sub-authorize")?.dataset.authState).toBe("disconnected")
+    expect(document.activeElement).toBe(authorizeBtn)
 
     destroy()
     root.remove()

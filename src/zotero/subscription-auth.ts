@@ -7,8 +7,10 @@ import {
   buildOpenAiAuthorizeUrl,
   exchangeOpenAiAuthorizationCode,
   fetchOpenAiSubscriptionModels,
+  formatSubscriptionModelFailure,
   refreshOpenAiAccessToken,
   SubscriptionAuthError,
+  subscriptionModelFailure,
   subscriptionProviderDescriptor,
   type SubscriptionAccountInfo,
   type SubscriptionModel,
@@ -18,9 +20,11 @@ import { SubscriptionChatClient, type SubscriptionAuthToken } from "@/chat/subsc
 import { AI_INITIAL_MODEL_PREF_KEY, readConnection, type ZoteroLike } from "./runtime"
 import {
   forgetSubscriptionCredential,
+  isSameSubscriptionAccount,
   persistSubscriptionCredential,
   readSubscriptionCredential,
   readSubscriptionProviderState,
+  subscriptionAccountChanged,
   subscriptionCredentialPointer,
   writeSubscriptionProviderState,
 } from "./subscription-credential"
@@ -28,8 +32,6 @@ import { openSubscriptionCallback } from "./subscription-loopback"
 import { uiText } from "./ui-preferences"
 
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000
-const MODEL_REFRESH_TTL_MS = 60_000
-const MODEL_REFRESH_FAILURE_COOLDOWN_MS = 10_000
 const AUTHORIZATION_TIMEOUT_MS = 10 * 60_000
 
 type PendingAuthSession = {
@@ -41,9 +43,8 @@ type PendingAuthSession = {
 }
 
 type ModelRefreshSlot = {
-  pending?: Promise<SubscriptionModel[]>
-  fetchedAt?: number
-  failedAt?: number
+  epoch: number
+  pending: Promise<SubscriptionModel[]>
 }
 
 type SubscriptionHost = ZoteroLike & {
@@ -55,8 +56,8 @@ type SubscriptionHost = ZoteroLike & {
   __jadenseSubscriptionEpoch?: Partial<Record<SubscriptionProviderId, number>>
 }
 
-function currentConnectionEpoch(host: SubscriptionHost, provider: SubscriptionProviderId): number {
-  return host.__jadenseSubscriptionEpoch?.[provider] ?? 0
+export function subscriptionConnectionEpoch(host: ZoteroLike, provider: SubscriptionProviderId): number {
+  return (host as SubscriptionHost).__jadenseSubscriptionEpoch?.[provider] ?? 0
 }
 
 function bumpConnectionEpoch(host: SubscriptionHost, provider: SubscriptionProviderId): number {
@@ -64,6 +65,10 @@ function bumpConnectionEpoch(host: SubscriptionHost, provider: SubscriptionProvi
   const next = (map[provider] ?? 0) + 1
   map[provider] = next
   return next
+}
+
+function connectionChangedError() {
+  return new SubscriptionAuthError(uiText("订阅连接已更改，请重试。", "The subscription connection changed. Try again."))
 }
 
 export type SubscriptionConnectionState = "disconnected" | "pending" | "connected" | "locked" | "expired"
@@ -91,7 +96,7 @@ export type SubscriptionAuthorizeResult = {
   modelsError?: string
 }
 
-function network(host: ZoteroLike, override?: typeof fetch): typeof fetch {
+export function subscriptionFetch(host: ZoteroLike, override?: typeof fetch): typeof fetch {
   if (override) return override
   const win = host.getMainWindow?.()
   return win?.fetch?.bind(win) ?? globalThis.fetch.bind(globalThis)
@@ -147,7 +152,7 @@ export function readSubscriptionStatus(host: ZoteroLike, provider: SubscriptionP
     tokenExpiresAt: credential?.expiresAt ?? stored.tokenExpiresAt,
     models: stored.models,
     modelsUpdatedAt: stored.modelsUpdatedAt,
-    modelsError: stored.modelsError,
+    modelsError: stored.modelsError ? formatSubscriptionModelFailure(stored.modelsError) : undefined,
   }
 }
 
@@ -209,7 +214,10 @@ export async function ensureSubscriptionAccessToken(
     return refreshMap[provider]!
   }
 
-  const web = network(host, options.fetchImpl)
+  const web = subscriptionFetch(host, options.fetchImpl)
+  const epoch = subscriptionConnectionEpoch(host, provider)
+  const isCurrent = () => subscriptionConnectionEpoch(host, provider) === epoch
+    && subscriptionCredentialPointer(host, provider) === pointer
   const work = (async (): Promise<SubscriptionAuthToken> => {
     try {
       if (!credential.refreshToken) {
@@ -228,20 +236,26 @@ export async function ensureSubscriptionAccessToken(
         fetchImpl: web,
         signal: options.signal,
       })
-      await persistSubscriptionCredential(host, provider, next, pointer, () => subscriptionCredentialPointer(host, provider) === pointer)
-      const stored = readSubscriptionProviderState(host, provider)
+      await persistSubscriptionCredential(host, provider, next, pointer, isCurrent)
+      if (subscriptionConnectionEpoch(host, provider) !== epoch || !subscriptionCredentialPointer(host, provider)) {
+        throw connectionChangedError()
+      }
+      const accountChanged = subscriptionAccountChanged(credential.account, next.account)
+      if (accountChanged) bumpConnectionEpoch(typed, provider)
+      const stored = accountChanged ? { provider, models: [] } : readSubscriptionProviderState(host, provider)
       writeSubscriptionProviderState(host, provider, {
         ...stored,
         account: next.account,
         tokenExpiresAt: next.expiresAt,
         authExpired: false,
       })
+      if (accountChanged) throw connectionChangedError()
       return {
         accessToken: next.accessToken,
         accountId: next.account.accountId,
       }
     } catch (error) {
-      if (error instanceof SubscriptionAuthError && error.permanent) {
+      if (error instanceof SubscriptionAuthError && error.permanent && isCurrent()) {
         const stored = readSubscriptionProviderState(host, provider)
         writeSubscriptionProviderState(host, provider, {
           ...stored,
@@ -259,55 +273,49 @@ export async function ensureSubscriptionAccessToken(
   return work
 }
 
-/** 自动读取并缓存订阅账号当前可用模型；遇到 401 时强制刷新令牌并重试一次。 */
+/** 首次连接或手动请求时读取并保存可用模型；遇到 401 时续期令牌并重试一次。 */
 export async function refreshSubscriptionModels(
   host: ZoteroLike,
   provider: SubscriptionProviderId,
-  options: { force?: boolean; fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+  options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<SubscriptionModel[]> {
   const typed = host as SubscriptionHost
-  const pointer = subscriptionCredentialPointer(host, provider)
-  if (!pointer) return []
-
   const slots = typed.__jadenseSubscriptionModelsRefresh ??= {}
-  const slot = slots[provider] ??= {}
-  const now = Date.now()
-  if (slot.pending) return slot.pending
-  if (!options.force && slot.fetchedAt && now - slot.fetchedAt < MODEL_REFRESH_TTL_MS) {
-    return readSubscriptionProviderState(host, provider).models
-  }
-  if (!options.force && slot.failedAt && now - slot.failedAt < MODEL_REFRESH_FAILURE_COOLDOWN_MS) {
-    return readSubscriptionProviderState(host, provider).models
-  }
+  const epoch = subscriptionConnectionEpoch(host, provider)
+  const pending = slots[provider]
+  if (pending?.epoch === epoch) return pending.pending
 
-  const web = network(host, options.fetchImpl)
-  const epoch = currentConnectionEpoch(typed, provider)
+  const pointer = subscriptionCredentialPointer(host, provider)
+  const account = readSubscriptionProviderState(host, provider).account
+  const isCurrent = () => {
+    const currentPointer = subscriptionCredentialPointer(host, provider)
+    return subscriptionConnectionEpoch(host, provider) === epoch && Boolean(currentPointer)
+      && (currentPointer === pointer || !subscriptionAccountChanged(account, readSubscriptionCredential(host, provider)?.account))
+  }
+  const checkConnection = () => {
+    options.signal?.throwIfAborted()
+    if (!isCurrent()) throw connectionChangedError()
+  }
+  const web = subscriptionFetch(host, options.fetchImpl)
   const task = (async (): Promise<SubscriptionModel[]> => {
     try {
-      let auth = await ensureSubscriptionAccessToken(host, provider, { fetchImpl: web, signal: options.signal })
+      const authOptions = { fetchImpl: web, signal: options.signal }
+      const resolveAuth = async (forceRefresh = false) => {
+        const auth = await ensureSubscriptionAccessToken(host, provider, { ...authOptions, forceRefresh })
+        checkConnection()
+        return auth
+      }
+      const auth = await resolveAuth()
       let models: SubscriptionModel[]
       try {
-        models = await fetchOpenAiSubscriptionModels({
-          accessToken: auth.accessToken,
-          accountId: auth.accountId,
-          fetchImpl: web,
-          signal: options.signal,
-        })
+        models = await fetchOpenAiSubscriptionModels({ ...auth, ...authOptions })
       } catch (error) {
-        if (error instanceof SubscriptionAuthError && error.status === 401) {
-          auth = await ensureSubscriptionAccessToken(host, provider, { forceRefresh: true, fetchImpl: web, signal: options.signal })
-          models = await fetchOpenAiSubscriptionModels({
-            accessToken: auth.accessToken,
-            accountId: auth.accountId,
-            fetchImpl: web,
-            signal: options.signal,
-          })
-        } else {
-          throw error
-        }
+        if (!(error instanceof SubscriptionAuthError) || error.status !== 401) throw error
+        checkConnection()
+        const renewed = await resolveAuth(true)
+        models = await fetchOpenAiSubscriptionModels({ ...renewed, ...authOptions })
       }
-      // 防止在异步拉取期间用户已断开或切换订阅账号，把旧结果写回；允许同会话的 401 令牌指针轮换。
-      if (currentConnectionEpoch(typed, provider) !== epoch || !subscriptionCredentialPointer(host, provider)) return []
+      checkConnection()
       const previous = readSubscriptionProviderState(host, provider)
       const credential = readSubscriptionCredential(host, provider)
       writeSubscriptionProviderState(host, provider, {
@@ -319,42 +327,25 @@ export async function refreshSubscriptionModels(
         modelsUpdatedAt: new Date().toISOString(),
         modelsError: undefined,
       })
-      slot.fetchedAt = Date.now()
-      slot.failedAt = undefined
       recordInitialSubscriptionModelIfNeeded(host, provider, models)
       return models
     } catch (error) {
-      slot.failedAt = Date.now()
-      if (!options.signal?.aborted && currentConnectionEpoch(typed, provider) === epoch && subscriptionCredentialPointer(host, provider)) {
+      if (!options.signal?.aborted && isCurrent()) {
         const previous = readSubscriptionProviderState(host, provider)
         writeSubscriptionProviderState(host, provider, {
           ...previous,
-          modelsError: error instanceof Error ? error.message : uiText("读取可用模型失败。", "Failed to load available models."),
+          modelsError: subscriptionModelFailure(error),
         })
       }
       throw error
     }
   })()
 
-  slot.pending = task
+  slots[provider] = { epoch, pending: task }
   void task.finally(() => {
-    if (slot.pending === task) slot.pending = undefined
+    if (slots[provider]?.pending === task) delete slots[provider]
   }).catch(() => undefined)
   return task
-}
-
-/** 后台静默刷新：失败时保留已有缓存模型，绝不阻断发送或界面渲染。 */
-export async function refreshSubscriptionModelsSilently(
-  host: ZoteroLike,
-  provider: SubscriptionProviderId,
-  fetchImpl?: typeof fetch,
-): Promise<void> {
-  if (!subscriptionCredentialPointer(host, provider)) return
-  try {
-    await refreshSubscriptionModels(host, provider, { force: false, fetchImpl })
-  } catch {
-    // 可选刷新失败保留本地已同步目录。
-  }
 }
 
 async function runAuthorizeFlow(
@@ -367,8 +358,8 @@ async function runAuthorizeFlow(
   const { signal } = controller
   const descriptor = subscriptionProviderDescriptor(provider)
   const platform = host.getMainWindow?.()?.crypto ?? globalThis.crypto
-  const web = network(host, fetchImpl)
-  const previousPointer = subscriptionCredentialPointer(host, provider)
+  const web = subscriptionFetch(host, fetchImpl)
+  const epoch = subscriptionConnectionEpoch(host, provider)
 
   const state = base64Url(platform.getRandomValues(new Uint8Array(32)))
   const codeVerifier = base64Url(platform.getRandomValues(new Uint8Array(32)))
@@ -413,30 +404,33 @@ async function runAuthorizeFlow(
       host,
       provider,
       bundle,
-      previousPointer,
-      () => !signal.aborted,
+      subscriptionCredentialPointer(host, provider),
+      () => !signal.aborted && subscriptionConnectionEpoch(host, provider) === epoch,
     )
+    signal.throwIfAborted()
     bumpConnectionEpoch(host, provider)
+    if (host.__jadenseSubscriptionRefresh) delete host.__jadenseSubscriptionRefresh[provider]
 
     const existing = readSubscriptionProviderState(host, provider)
+    const cached = isSameSubscriptionAccount(existing.account, bundle.account) ? existing : { models: [] }
     writeSubscriptionProviderState(host, provider, {
-      ...existing,
+      ...cached,
       provider,
       account: bundle.account,
       connectedAt: new Date().toISOString(),
       tokenExpiresAt: bundle.expiresAt,
       authExpired: false,
-      modelsError: undefined,
     })
 
-    // 订阅连接成功后立即自动读取上游可用模型目录并写入本地模型列表。
-    let models: SubscriptionModel[] = []
+    let models = cached.models
     let modelsError: string | undefined
-    try {
-      models = await refreshSubscriptionModels(host, provider, { force: true, fetchImpl: web, signal })
-    } catch (error) {
-      models = readSubscriptionProviderState(host, provider).models
-      modelsError = error instanceof Error ? error.message : uiText("已连接订阅，但读取可用模型列表失败。", "Connected, but failed to load available models.")
+    if (!models.length) {
+      try {
+        models = await refreshSubscriptionModels(host, provider, { fetchImpl: web, signal })
+      } catch (error) {
+        signal.throwIfAborted()
+        modelsError = formatSubscriptionModelFailure(subscriptionModelFailure(error))
+      }
     }
 
     return {
@@ -549,7 +543,7 @@ export async function testSubscriptionModel(
   modelId: string,
   options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<string> {
-  const web = network(host, options.fetchImpl)
+  const web = subscriptionFetch(host, options.fetchImpl)
   const client = new SubscriptionChatClient({
     config: { provider, model: modelId },
     resolveAuth: (authOptions) => ensureSubscriptionAccessToken(host, provider, {

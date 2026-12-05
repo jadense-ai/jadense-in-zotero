@@ -32,7 +32,6 @@ import { wireDiagnosticsPanel } from "./diagnostics-panel"
 import { wireOCRSettings } from './ocr-settings'
 import { mountSubscriptionSettings } from './ui/subscription-settings'
 import { allSubscriptionPrefKeys } from './subscription-credential'
-import { refreshSubscriptionModelsSilently } from './subscription-auth'
 import { mountChatComposer } from "./chat-composer-ui"
 import { bindChatEvidenceToggle } from './chat-evidence-settings'
 import { bindChatQuickCommands } from "./chat-quick-commands-ui"
@@ -3179,7 +3178,6 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   for (const select of [...Object.values(elements.featureModelSelects), elements.chatModelSelect]) {
     bindModelSelectToast(select)
     select.onOpen(() => {
-      void refreshSubscriptionModelsSilently(zotero, "openai", managerFetch())
       if (chatModelCatalogStatus !== "loading" && shouldRefreshModelCatalog(chatModelCatalogUpdatedAt) && readConnection(zotero).token) {
         void refreshJadenseChatModelCatalog(elements, zotero)
       }
@@ -3846,7 +3844,6 @@ export function initJadenseManagerPage() {
       }
     }, 0)
   })
-  void refreshSubscriptionModelsSilently(zotero, "openai", managerFetch())
   renderByokConfig(elements, zotero)
   refreshManagerState(elements, zotero)
   renderChat(elements, zotero)

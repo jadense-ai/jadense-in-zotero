@@ -8,9 +8,11 @@ import {
   SUBSCRIPTION_PROVIDER_IDS,
   type SubscriptionAccountInfo,
   type SubscriptionModel,
+  type SubscriptionModelFailure,
   type SubscriptionProviderId,
   type SubscriptionTokenBundle,
 } from "@/chat/openai-subscription"
+import { normalizeStoredSubscriptionUsage, normalizeSubscriptionUsageFailure, type SubscriptionUsage, type SubscriptionUsageFailure } from "@/chat/openai-subscription-usage"
 import { geckoModules } from "./account-credential"
 import type { ZoteroLike } from "./runtime"
 import { uiText } from "./ui-preferences"
@@ -34,7 +36,16 @@ export type SubscriptionProviderState = {
   authExpired?: boolean
   models: SubscriptionModel[]
   modelsUpdatedAt?: string
-  modelsError?: string
+  modelsError?: SubscriptionModelFailure
+  usage?: SubscriptionUsageRecord
+}
+
+type SubscriptionUsageRecord = {
+  credentialPointer: string
+  account?: SubscriptionAccountInfo
+  data?: SubscriptionUsage
+  updatedAt?: string
+  error?: SubscriptionUsageFailure
 }
 
 export type SubscriptionStateStore = {
@@ -185,6 +196,9 @@ export async function persistSubscriptionCredential(
   const login = new nsLoginInfo()
   login.init(LOGIN_ORIGIN, null, LOGIN_REALM, pointer, serialized, "", "")
   await manager.addLoginAsync(login)
+  const typed = host as SubscriptionHost
+  const cache = typed.__jadenseSubscriptionCredentials ??= {}
+  const previousCache = cache[provider]
   try {
     if (loginFor(manager, pointer)?.password !== serialized) {
       throw new Error(uiText("未能验证保存的订阅凭据。", "Could not verify the saved subscription credential."))
@@ -192,12 +206,12 @@ export async function persistSubscriptionCredential(
     if ((stillCurrent && !stillCurrent()) || subscriptionCredentialPointer(host, provider) !== previous) {
       throw new Error(uiText("订阅连接操作已被替换。", "The subscription connection changed."))
     }
-    host.Prefs.set(subscriptionCredentialPrefKey(provider), pointer, true)
-    const typed = host as SubscriptionHost
-    const cache = typed.__jadenseSubscriptionCredentials ??= {}
+    // Pref observers can read the credential synchronously when its pointer changes.
     cache[provider] = { pointer, credential }
+    host.Prefs.set(subscriptionCredentialPrefKey(provider), pointer, true)
   } catch (error) {
     if (subscriptionCredentialPointer(host, provider) !== pointer) {
+      if (cache[provider]?.pointer === pointer) cache[provider] = previousCache
       try { manager.removeLogin(login) } catch { /* 清理回滚失败不遮盖主错误。 */ }
     }
     throw error
@@ -264,6 +278,40 @@ function normalizeAccount(value: unknown): SubscriptionAccountInfo | undefined {
   }
 }
 
+export function isSameSubscriptionAccount(previous?: SubscriptionAccountInfo, next?: SubscriptionAccountInfo): boolean {
+  if (!previous || !next || previous.accountId !== next.accountId) return false
+  if (previous.userId && next.userId) return previous.userId === next.userId
+  if (previous.email && next.email) return previous.email.toLowerCase() === next.email.toLowerCase()
+  return Boolean(previous.accountId)
+}
+
+export function subscriptionAccountChanged(previous?: SubscriptionAccountInfo, next?: SubscriptionAccountInfo): boolean {
+  if (!previous || !next) return false
+  if (previous.accountId && next.accountId && previous.accountId !== next.accountId) return true
+  if (previous.userId && next.userId) return previous.userId !== next.userId
+  return Boolean(previous.email && next.email && previous.email.toLowerCase() !== next.email.toLowerCase())
+}
+
+function normalizeStoredModelFailure(value: unknown): SubscriptionModelFailure | undefined {
+  if (trimmed(value)) return { kind: "unknown" }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  const { kind, status } = value as Record<string, unknown>
+  switch (kind) {
+    case "network":
+    case "format":
+    case "empty":
+    case "unknown":
+      return { kind }
+    case "http":
+    case "authorization":
+      return typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599
+        ? { kind, status }
+        : { kind: "unknown" }
+    default:
+      return undefined
+  }
+}
+
 function normalizeProviderState(provider: SubscriptionProviderId, value: unknown): SubscriptionProviderState {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { provider, models: [] }
@@ -277,8 +325,9 @@ function normalizeProviderState(provider: SubscriptionProviderId, value: unknown
   const tokenExpiresAt = typeof row.tokenExpiresAt === "number" && Number.isFinite(row.tokenExpiresAt) && row.tokenExpiresAt > 0
     ? row.tokenExpiresAt
     : undefined
-  const modelsUpdatedAt = trimmed(row.modelsUpdatedAt) || undefined
-  const modelsError = trimmed(row.modelsError) || undefined
+  const modelsUpdatedAt = models.length ? trimmed(row.modelsUpdatedAt) || undefined : undefined
+  const modelsError = normalizeStoredModelFailure(row.modelsError)
+  const usage = normalizeUsageRecord(provider, row.usage)
   return {
     provider,
     ...(account ? { account } : {}),
@@ -288,7 +337,20 @@ function normalizeProviderState(provider: SubscriptionProviderId, value: unknown
     models,
     ...(modelsUpdatedAt ? { modelsUpdatedAt } : {}),
     ...(modelsError ? { modelsError } : {}),
+    ...(usage ? { usage } : {}),
   }
+}
+
+function normalizeUsageRecord(provider: SubscriptionProviderId, value: unknown): SubscriptionUsageRecord | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  const row = value as Record<string, unknown>
+  const credentialPointer = trimmed(row.credentialPointer)
+  if (!isSubscriptionCredentialPointer(credentialPointer, provider)) return undefined
+  const account = normalizeAccount(row.account)
+  const data = normalizeStoredSubscriptionUsage(row.data)
+  const updatedAt = trimmed(row.updatedAt) || undefined
+  const error = normalizeSubscriptionUsageFailure(row.error)
+  return { credentialPointer, account, data, updatedAt, error }
 }
 
 export function readSubscriptionStateStore(host: ZoteroLike): SubscriptionStateStore {
@@ -302,7 +364,10 @@ export function readSubscriptionStateStore(host: ZoteroLike): SubscriptionStateS
     const providers: Partial<Record<SubscriptionProviderId, SubscriptionProviderState>> = {}
     for (const [key, value] of Object.entries(parsed.providers as Record<string, unknown>)) {
       if (!isSubscriptionProviderId(key)) continue
-      providers[key] = normalizeProviderState(key, value)
+      const state = normalizeProviderState(key, value)
+      const cached = (host as SubscriptionHost).__jadenseSubscriptionCredentials?.[key]
+      const account = cached && cached.pointer === subscriptionCredentialPointer(host, key) ? cached.credential.account : undefined
+      providers[key] = subscriptionAccountChanged(state.account, account) ? { provider: key, models: [] } : state
     }
     return { version: 1, providers }
   } catch {

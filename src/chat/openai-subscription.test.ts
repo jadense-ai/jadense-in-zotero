@@ -176,11 +176,12 @@ describe("OpenAI GPT subscription protocol", () => {
             supported_in_api: true,
           },
           {
-            slug: "web-only-model",
-            display_name: "Web Only",
+            slug: "subscription-only-model",
+            display_name: "Subscription Only",
             visibility: "list",
             supported_in_api: false,
           },
+          { slug: "unlisted-model", visibility: "none", supported_in_api: true },
         ],
       })
     }) as unknown as typeof fetch
@@ -212,7 +213,25 @@ describe("OpenAI GPT subscription protocol", () => {
         thinkingEfforts: ["low", "medium", "high", "xhigh"],
         defaultThinkingEffort: "medium",
       },
+      {
+        id: "subscription-only-model",
+        provider: "openai",
+        name: "Subscription Only",
+        capabilities: ["text"],
+      },
     ])
+  })
+
+  it.each([
+    { body: "<html>Sign in</html>", message: /unrecognized|无法识别/ },
+    { body: JSON.stringify({ unexpected: [] }), message: /unrecognized|无法识别/ },
+    { body: JSON.stringify({ models: [] }), message: /no selectable models|未返回可选模型/ },
+    { body: JSON.stringify({ models: [{ slug: "hidden", visibility: "hide" }] }), message: /no selectable models|未返回可选模型/ },
+  ])("rejects invalid or empty successful catalog responses ($body)", async ({ body, message }) => {
+    await expect(fetchOpenAiSubscriptionModels({
+      accessToken: "synthetic-token",
+      fetchImpl: async () => new Response(body),
+    })).rejects.toThrow(message)
   })
 
   it("handles fallback OpenAI data-array model payloads gracefully", () => {

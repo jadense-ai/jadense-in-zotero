@@ -20,8 +20,10 @@ import {
 import {
   readSubscriptionCredential,
   readSubscriptionProviderState,
+  SUBSCRIPTION_STATE_PREF_KEY,
   subscriptionCredentialPrefKey,
 } from "./subscription-credential"
+import { getUiLocale, initializeUiLocale } from "./ui-preferences"
 
 function fakeJwt(payload: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url")
@@ -62,19 +64,45 @@ function createFixture(options: { portBusy?: boolean } = {}) {
   }
 
   let tokenRefreshCount = 0
+  let modelFetchCount = 0
   let failModelsFirst401 = false
-  const idToken = fakeJwt({
-    email: "scholar@example.test",
-    "https://api.openai.com/auth": {
-      chatgpt_account_id: "acct_plus_1",
-      chatgpt_plan_type: "plus",
-      chatgpt_user_id: "usr_1",
-    },
-  })
+  let accountId = "acct_plus_1"
+  let modelPayload: unknown = {
+    models: [
+      {
+        slug: "gpt-5.4",
+        display_name: "GPT-5.4",
+        visibility: "list",
+        supported_in_api: false,
+        context_window: 400000,
+        max_output_tokens: 128000,
+        input_modalities: ["text", "image"],
+        default_reasoning_level: "medium",
+        supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }],
+      },
+      {
+        slug: "gpt-5.3-codex",
+        display_name: "GPT-5.3 Codex",
+        visibility: "list",
+        supported_in_api: false,
+        context_window: 272000,
+        input_modalities: ["text"],
+        supported_reasoning_levels: [{ effort: "medium" }, { effort: "high" }, { effort: "xhigh" }],
+      },
+    ],
+  }
 
   const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const href = String(url)
     if (href === OPENAI_OAUTH_TOKEN_URL) {
+      const idToken = fakeJwt({
+        email: "scholar@example.test",
+        "https://api.openai.com/auth": {
+          chatgpt_account_id: accountId,
+          chatgpt_plan_type: "plus",
+          chatgpt_user_id: "usr_1",
+        },
+      })
       const params = new URLSearchParams(String(init?.body))
       if (params.get("grant_type") === "authorization_code") {
         return Response.json({
@@ -93,35 +121,13 @@ function createFixture(options: { portBusy?: boolean } = {}) {
       })
     }
     if (href.startsWith(OPENAI_CODEX_MODELS_URL)) {
+      modelFetchCount += 1
       const auth = new Headers(init?.headers).get("authorization")
       if (failModelsFirst401 && auth === "Bearer access-token-initial") {
         failModelsFirst401 = false
         return Response.json({ error: { message: "Expired" } }, { status: 401 })
       }
-      return Response.json({
-        models: [
-          {
-            slug: "gpt-5.4",
-            display_name: "GPT-5.4",
-            visibility: "list",
-            supported_in_api: true,
-            context_window: 400000,
-            max_output_tokens: 128000,
-            input_modalities: ["text", "image"],
-            default_reasoning_level: "medium",
-            supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }],
-          },
-          {
-            slug: "gpt-5.3-codex",
-            display_name: "GPT-5.3 Codex",
-            visibility: "list",
-            supported_in_api: true,
-            context_window: 272000,
-            input_modalities: ["text"],
-            supported_reasoning_levels: [{ effort: "medium" }, { effort: "high" }, { effort: "xhigh" }],
-          },
-        ],
-      })
+      return Response.json(modelPayload)
     }
     return new Response("Not Found", { status: 404 })
   }) as unknown as typeof fetch
@@ -173,8 +179,20 @@ function createFixture(options: { portBusy?: boolean } = {}) {
     stop,
     triggerCallback,
     getRefreshCount: () => tokenRefreshCount,
+    getModelFetchCount: () => modelFetchCount,
     setFailModelsFirst401: (value: boolean) => { failModelsFirst401 = value },
+    setAccountId: (value: string) => { accountId = value },
+    setModelPayload: (value: unknown) => { modelPayload = value },
   }
+}
+
+async function completeAuthorization(f: ReturnType<typeof createFixture>, host = f.host) {
+  const launchCount = f.launch.mock.calls.length
+  const pending = authorizeSubscription(host, "openai")
+  await vi.waitFor(() => expect(f.launch).toHaveBeenCalledTimes(launchCount + 1))
+  const state = new URL(f.launch.mock.calls[launchCount][0]).searchParams.get("state")!
+  submitSubscriptionCallbackUrl(host, "openai", `${OPENAI_OAUTH_REDIRECT_URI}?code=synthetic-code&state=${state}`)
+  return pending
 }
 
 describe("Zotero GPT subscription authentication and auto model discovery", () => {
@@ -271,8 +289,129 @@ describe("Zotero GPT subscription authentication and auto model discovery", () =
     submitSubscriptionCallbackUrl(f2.host, "openai", `${OPENAI_OAUTH_REDIRECT_URI}?code=c2&state=${state2}`)
     await p2
     f2.setFailModelsFirst401(true)
-    const models = await refreshSubscriptionModels(f2.host, "openai", { force: true })
+    const models = await refreshSubscriptionModels(f2.host, "openai")
     expect(models).toHaveLength(2)
     expect(f2.getRefreshCount()).toBe(1)
+  })
+
+  it("reuses a saved catalog across host instances and same-account sign-in until manual refresh", async () => {
+    const f = createFixture({ portBusy: true })
+    const initial = await completeAuthorization(f)
+    const savedAt = readSubscriptionStatus(f.host, "openai").modelsUpdatedAt
+    expect(f.getModelFetchCount()).toBe(1)
+    expect(savedAt).toBeTruthy()
+
+    const restoredHost = { Prefs: f.host.Prefs, getMainWindow: f.host.getMainWindow, launchURL: f.launch }
+    f.setModelPayload({ models: [{ slug: "replacement-model", visibility: "list" }] })
+    expect(readSubscriptionStatus(restoredHost, "openai").models).toEqual(initial.models)
+    expect((await completeAuthorization(f, restoredHost)).models).toEqual(initial.models)
+    expect(readSubscriptionStatus(restoredHost, "openai").modelsUpdatedAt).toBe(savedAt)
+    expect(f.getModelFetchCount()).toBe(1)
+
+    const results = await Promise.all([
+      refreshSubscriptionModels(restoredHost, "openai"),
+      refreshSubscriptionModels(restoredHost, "openai"),
+    ])
+    expect(results.map(models => models.map(model => model.id))).toEqual([["replacement-model"], ["replacement-model"]])
+    expect(f.getModelFetchCount()).toBe(2)
+    expect(readSubscriptionStatus(f.host, "openai").models).toEqual(results[0])
+  })
+
+  it("retains the last successful catalog and timestamp after an empty manual refresh", async () => {
+    const f = createFixture({ portBusy: true })
+    const initial = await completeAuthorization(f)
+    const savedAt = readSubscriptionStatus(f.host, "openai").modelsUpdatedAt
+    f.setModelPayload({ models: [] })
+
+    await expect(refreshSubscriptionModels(f.host, "openai")).rejects.toThrow(/no selectable models|未返回可选模型/)
+    expect(readSubscriptionStatus(f.host, "openai")).toMatchObject({
+      state: "connected",
+      models: initial.models,
+      modelsUpdatedAt: savedAt,
+      modelsError: expect.stringMatching(/no selectable models|未返回可选模型/),
+    })
+  })
+
+  it("keeps auth connected after an empty initial fetch and ignores legacy empty success timestamps", async () => {
+    const f = createFixture({ portBusy: true })
+    f.setModelPayload({ models: [] })
+    expect(await completeAuthorization(f)).toMatchObject({
+      models: [],
+      modelsError: expect.stringMatching(/no selectable models|未返回可选模型/),
+    })
+    expect(readSubscriptionStatus(f.host, "openai").state).toBe("connected")
+    expect(readSubscriptionStatus(f.host, "openai").modelsUpdatedAt).toBeUndefined()
+
+    const raw = JSON.parse(String(f.prefs.get(SUBSCRIPTION_STATE_PREF_KEY)))
+    raw.providers.openai.modelsUpdatedAt = "2026-01-01T01:00:00.000Z"
+    f.prefs.set(SUBSCRIPTION_STATE_PREF_KEY, JSON.stringify(raw))
+    expect(readSubscriptionStatus(f.host, "openai").modelsUpdatedAt).toBeUndefined()
+  })
+
+  it("localizes persisted model failures in the restarted interface language", async () => {
+    const originalLocale = getUiLocale()
+    try {
+      initializeUiLocale({ locale: "zh-CN" })
+      const f = createFixture({ portBusy: true })
+      await completeAuthorization(f)
+      await expect(refreshSubscriptionModels(f.host, "openai", {
+        fetchImpl: async () => new Response(null, { status: 503 }),
+      })).rejects.toThrow("读取 GPT 订阅模型列表失败（503）。")
+
+      const raw = JSON.parse(String(f.prefs.get(SUBSCRIPTION_STATE_PREF_KEY)))
+      expect(raw.providers.openai.modelsError).toEqual({ kind: "http", status: 503 })
+      const restartedHost = { Prefs: f.host.Prefs, getMainWindow: f.host.getMainWindow, locale: "en-US" }
+      initializeUiLocale(restartedHost)
+      expect(readSubscriptionStatus(restartedHost, "openai").modelsError).toBe("Failed to load GPT subscription models (503).")
+
+      raw.providers.openai.modelsError = "旧版错误提示"
+      f.prefs.set(SUBSCRIPTION_STATE_PREF_KEY, JSON.stringify(raw))
+      expect(readSubscriptionStatus(restartedHost, "openai").modelsError).toBe("Failed to load available models.")
+    } finally {
+      initializeUiLocale({ locale: originalLocale })
+    }
+  })
+
+  it("clears the old account catalog and ignores an in-flight refresh after switching accounts", async () => {
+    const f = createFixture({ portBusy: true })
+    await completeAuthorization(f)
+    const oldResponse = Promise.withResolvers<Response>()
+    const oldFetch = vi.fn(() => oldResponse.promise)
+    const refreshing = refreshSubscriptionModels(f.host, "openai", { fetchImpl: oldFetch })
+    await vi.waitFor(() => expect(oldFetch).toHaveBeenCalledOnce())
+
+    const modelsOnPointerChange = vi.fn(() => readSubscriptionProviderState(f.host, "openai").models)
+    f.host.Prefs?.registerObserver?.(subscriptionCredentialPrefKey("openai"), modelsOnPointerChange)
+    f.setAccountId("acct_other_workspace")
+    f.setModelPayload({ models: [] })
+    expect(await completeAuthorization(f)).toMatchObject({
+      account: { accountId: "acct_other_workspace" },
+      models: [],
+      modelsError: expect.any(String),
+    })
+    expect(modelsOnPointerChange).toHaveReturnedWith([])
+    const obsolete = expect(refreshing).rejects.toThrow(/connection changed|订阅连接已更改/)
+    oldResponse.resolve(Response.json({ models: [{ slug: "old-account-model" }] }))
+    await obsolete
+    expect(readSubscriptionStatus(f.host, "openai")).toMatchObject({
+      account: { accountId: "acct_other_workspace" },
+      models: [],
+    })
+    expect(readSubscriptionStatus(f.host, "openai").modelsUpdatedAt).toBeUndefined()
+  })
+
+  it("clears the catalog if a renewed token changes the ChatGPT account", async () => {
+    const f = createFixture({ portBusy: true })
+    await completeAuthorization(f)
+    f.setAccountId("acct_other_workspace")
+
+    await expect(ensureSubscriptionAccessToken(f.host, "openai", { forceRefresh: true }))
+      .rejects.toThrow(/connection changed|订阅连接已更改/)
+    expect(readSubscriptionStatus(f.host, "openai")).toMatchObject({
+      state: "connected",
+      account: { accountId: "acct_other_workspace" },
+      models: [],
+    })
+    expect(f.getModelFetchCount()).toBe(1)
   })
 })

@@ -19,7 +19,6 @@ import { wireOCRSettings } from './ocr-settings'
 import { wirePreferencesNavigation } from './settings-navigation'
 import { mountSubscriptionSettings } from './ui/subscription-settings'
 import { allSubscriptionPrefKeys } from './subscription-credential'
-import { refreshSubscriptionModelsSilently } from './subscription-auth'
 /** 原生设置后备入口：共享功能模型偏好，并独立管理攻玉连接与 BYOK 目录。 */
 import { getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, saveDisplayLanguage, saveTheme, uiText, wireReadingPreferences } from "./ui-preferences"
 import {
@@ -651,7 +650,6 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   for (const select of Object.values(elements.featureModels)) {
     bindModelSelectToast(select)
     select.onOpen(() => {
-      void refreshSubscriptionModelsSilently(Zotero, "openai", document.defaultView?.fetch?.bind(document.defaultView))
       const connection = readConnection(Zotero)
       if (shouldRefreshModelCatalog(featureCatalogUpdatedAt) && connection.token && featureCatalogLoadingIdentity !== `${connection.baseUrl}\n${connection.token}`) void refreshFeatureModelCatalog(elements)
     })
@@ -662,7 +660,6 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     try { const id = Zotero.Prefs?.registerObserver?.(key, () => renderFeatureModels(elements), key === AI_MODEL_SETTINGS_PREF_KEY || subscriptionKeys.has(key)); if (id !== undefined) modelObservers.push(id) } catch { /* 可选跨窗显示。 */ }
   }
   own(() => modelObservers.forEach(id => Zotero.Prefs?.unregisterObserver?.(id)))
-  void refreshSubscriptionModelsSilently(Zotero, "openai", document.defaultView?.fetch?.bind(document.defaultView))
   renderHelpSteps(elements, strings)
   const prefBrandSlot = document.getElementById("jadense-in-zotero-brand-slot")
   if (prefBrandSlot && prefBrandSlot.childElementCount === 0) {

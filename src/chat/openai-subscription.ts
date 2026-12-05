@@ -19,7 +19,7 @@ export const OPENAI_OAUTH_SCOPES = "openid profile email offline_access"
 export const OPENAI_CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
 export const OPENAI_CODEX_RESPONSES_URL = `${OPENAI_CODEX_BASE_URL}/responses`
 export const OPENAI_CODEX_MODELS_URL = `${OPENAI_CODEX_BASE_URL}/models`
-export const OPENAI_CODEX_CLIENT_VERSION = "0.104.0"
+export const OPENAI_CODEX_CLIENT_VERSION = "0.174.0"
 export const OPENAI_CODEX_ORIGINATOR = "codex_cli_rs"
 export const OPENAI_CODEX_USER_AGENT = `${OPENAI_CODEX_ORIGINATOR}/${OPENAI_CODEX_CLIENT_VERSION}`
 export const OPENAI_CODEX_DEFAULT_INSTRUCTIONS = "You are a helpful academic research assistant."
@@ -42,8 +42,8 @@ export const SUBSCRIPTION_PROVIDERS: readonly SubscriptionProviderDescriptor[] =
     name: () => uiText("ChatGPT / GPT 订阅", "ChatGPT / GPT subscription"),
     shortName: () => uiText("GPT 订阅", "GPT subscription"),
     description: () => uiText(
-      "通过 OpenAI OAuth 授权登录 ChatGPT Plus / Pro / Team 订阅，自动读取账号可用模型并直连 ChatGPT 后端，不经过攻玉服务器。",
-      "Sign in with your ChatGPT Plus / Pro / Team subscription via OpenAI OAuth. Automatically discovers available models and connects directly to ChatGPT without going through Jadense.",
+      "通过 OpenAI OAuth 登录 ChatGPT 订阅。模型请求直连 ChatGPT 后端。",
+      "Sign in with your ChatGPT subscription via OpenAI OAuth. Model requests connect directly to ChatGPT.",
     ),
     endpointUrl: OPENAI_CODEX_RESPONSES_URL,
     modelsUrl: OPENAI_CODEX_MODELS_URL,
@@ -98,6 +98,46 @@ export class SubscriptionAuthError extends Error {
     super(message)
     this.name = "SubscriptionAuthError"
   }
+}
+
+export type SubscriptionModelFailure =
+  | { kind: "network" | "format" | "empty" | "unknown" }
+  | { kind: "http" | "authorization"; status: number }
+
+export function formatSubscriptionModelFailure(failure: SubscriptionModelFailure): string {
+  switch (failure.kind) {
+    case "network":
+      return uiText("无法读取 GPT 订阅模型列表，请检查网络连接或代理后重试。", "Could not fetch GPT subscription models. Check your network or proxy and try again.")
+    case "format":
+      return uiText("GPT 订阅返回了无法识别的模型列表格式。", "The GPT subscription returned an unrecognized model catalog format.")
+    case "empty":
+      return uiText("GPT 订阅未返回可选模型。", "The GPT subscription returned no selectable models.")
+    case "authorization":
+      return uiText(`无法使用 GPT 订阅凭据读取模型（${failure.status}）。`, `Could not authorize GPT subscription model discovery (${failure.status}).`)
+    case "http":
+      if (failure.status === 401) {
+        return uiText("模型目录拒绝了 GPT 订阅凭据（401），请重新登录。", "The model catalog rejected your GPT subscription credentials (401). Sign in again.")
+      }
+      if (failure.status === 403) {
+        return uiText("当前账号无法访问 GPT 订阅模型目录（403），请确认订阅状态。", "This account cannot access the GPT subscription model catalog (403). Verify your subscription.")
+      }
+      return uiText(`读取 GPT 订阅模型列表失败（${failure.status}）。`, `Failed to load GPT subscription models (${failure.status}).`)
+    default:
+      return uiText("读取可用模型失败。", "Failed to load available models.")
+  }
+}
+
+class SubscriptionModelCatalogError extends SubscriptionAuthError {
+  constructor(readonly failure: SubscriptionModelFailure, detail?: string) {
+    const status = "status" in failure ? failure.status : undefined
+    super(detail || formatSubscriptionModelFailure(failure), status, status === 401)
+  }
+}
+
+export function subscriptionModelFailure(error: unknown): SubscriptionModelFailure {
+  if (error instanceof SubscriptionModelCatalogError) return error.failure
+  if (error instanceof SubscriptionAuthError && error.status) return { kind: "authorization", status: error.status }
+  return { kind: "unknown" }
 }
 
 type JsonObject = Record<string, unknown>
@@ -436,17 +476,17 @@ function normalizeReasoningEfforts(value: unknown): string[] | undefined {
   return levels.size ? [...levels] : undefined
 }
 
-/** 规范化 ChatGPT Codex 模型目录响应，过滤隐藏或不可在 API 使用的条目并保留优先级排序。 */
-export function normalizeOpenAiSubscriptionModels(payload: unknown): SubscriptionModel[] {
+function modelCatalogEntries(payload: unknown): unknown[] | undefined {
   const root = asObject(payload)
-  const rawList = Array.isArray(root?.models)
-    ? root.models
-    : Array.isArray(root?.data)
-      ? root.data
-      : Array.isArray(payload)
-        ? payload
-        : []
+  if (Array.isArray(root?.models)) return root.models
+  if (Array.isArray(root?.data)) return root.data
+  if (Array.isArray(payload)) return payload
+  return undefined
+}
 
+/** 规范化 ChatGPT Codex 模型目录响应，保留面向订阅显示的模型及优先级。 */
+export function normalizeOpenAiSubscriptionModels(payload: unknown): SubscriptionModel[] {
+  const rawList = modelCatalogEntries(payload) ?? []
   const indexed: Array<{ index: number; priority: number; model: SubscriptionModel }> = []
   const seen = new Set<string>()
 
@@ -456,8 +496,8 @@ export function normalizeOpenAiSubscriptionModels(payload: unknown): Subscriptio
     const id = trimmedString(row.slug) || trimmedString(row.id)
     if (!id || seen.has(id)) return
     const visibility = trimmedString(row.visibility).toLowerCase()
-    if (visibility === "hide" || visibility === "hidden") return
-    if (row.supported_in_api === false) return
+    if (visibility && visibility !== "list") return
+    // supported_in_api belongs to API-key access. The Codex OAuth catalog also lists subscription-only models.
 
     seen.add(id)
     const name = trimmedString(row.display_name) || trimmedString(row.name) || id
@@ -525,9 +565,7 @@ export async function fetchOpenAiSubscriptionModels(input: {
     })
   } catch (error) {
     if (input.signal?.aborted || asObject(error)?.name === "AbortError") throw error
-    throw new SubscriptionAuthError(
-      uiText("无法读取 GPT 订阅模型列表，请检查网络连接或代理后重试。", "Could not fetch GPT subscription models. Check your network or proxy and try again."),
-    )
+    throw new SubscriptionModelCatalogError({ kind: "network" })
   }
 
   let parsed: unknown = null
@@ -539,13 +577,15 @@ export async function fetchOpenAiSubscriptionModels(input: {
 
   if (!response.ok) {
     const { message } = extractOAuthError(parsed)
-    const fallback = response.status === 401
-      ? uiText("GPT 订阅授权已过期，请重新登录。", "Your GPT subscription authorization expired. Sign in again.")
-      : response.status === 403
-        ? uiText("当前账号暂不支持通过订阅访问模型列表，请确认 ChatGPT 订阅状态。", "This account cannot access the subscription model catalog. Verify your ChatGPT plan.")
-        : uiText(`读取 GPT 订阅模型列表失败（${response.status}）。`, `Failed to load GPT subscription models (${response.status}).`)
-    throw new SubscriptionAuthError(redactSecret(message || fallback, token), response.status, response.status === 401)
+    throw new SubscriptionModelCatalogError({ kind: "http", status: response.status }, redactSecret(message, token))
   }
 
-  return normalizeOpenAiSubscriptionModels(parsed)
+  if (!modelCatalogEntries(parsed)) {
+    throw new SubscriptionModelCatalogError({ kind: "format" })
+  }
+  const models = normalizeOpenAiSubscriptionModels(parsed)
+  if (!models.length) {
+    throw new SubscriptionModelCatalogError({ kind: "empty" })
+  }
+  return models
 }

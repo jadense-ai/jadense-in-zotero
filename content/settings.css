@@ -899,206 +899,212 @@
   #jadense-manager-section-settings .jdx-conn-row { padding: 14px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-auth-icon-spinner, .jdx-conn-refresh-icon, .jdx-conn-callout-svg-pending, .jdx-conn-status-dot, .jdx-pref-status-dot, .jdx-conn-metric-value, .jdx-sub-status-dot) {
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-conn-auth-icon-spinner, .jdx-conn-refresh-icon, .jdx-conn-callout-svg-pending, .jdx-conn-status-dot, .jdx-pref-status-dot, .jdx-conn-metric-value) {
     animation: none !important;
   }
 }
 
-/* 订阅接入双宿主统一贴边 Rail 架构、账号指标条与自动同步模型列表。 */
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-manager-settings-card[data-subscription-settings], .jdx-pref-card[data-settings-section="subscription"]) {
-  padding: 0; gap: 0;
-}
+/* 工作台与原生偏好共用订阅接入布局。 */
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout {
-  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0; min-width: 0; align-items: stretch;
+  display: grid; gap: 16px; min-width: 0;
+  color: var(--settings-text);
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-sidebar {
-  display: flex; flex-direction: column; align-self: stretch; gap: 8px; min-width: 0;
-  padding: 12px 8px; border-right: 1px solid var(--settings-line); border-radius: 7px 0 0 7px;
-  background: var(--settings-rail);
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-section {
+  display: grid; align-content: start; gap: 10px; min-width: 0;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-sidebar .jdx-sub-panel-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-sidebar h4 {
-  margin: 0; font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--settings-text);
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-list {
-  display: flex; flex-direction: column; gap: 4px; min-width: 0;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-item {
-  display: grid; gap: 3px; width: 100%; min-width: 0; min-height: 46px; height: auto;
-  border: 1px solid transparent; border-radius: 6px; padding: 8px 10px;
-  background: transparent; color: var(--settings-text); text-align: start; cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-item:hover {
-  background: var(--settings-surface);
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-item[aria-selected="true"] {
-  border-color: rgb(22 207 140 / 0.35); background: var(--settings-active); color: var(--settings-green);
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-name-wrap {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-item strong {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: calc(13px * var(--jdx-font-scale, 1));
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-item small {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--settings-muted); font-size: calc(11px * var(--jdx-font-scale, 1)); line-height: 1.4;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-item[aria-selected="true"] small {
-  color: var(--settings-text); opacity: 0.78;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-logo {
-  display: inline-block; flex: 0 0 16px; width: 16px; height: 16px;
-  background-color: currentColor;
-  mask-image: var(--jdx-sub-logo-url); -webkit-mask-image: var(--jdx-sub-logo-url);
-  mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat;
-  mask-position: center; -webkit-mask-position: center;
-  mask-size: contain; -webkit-mask-size: contain;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-editor {
-  display: grid; align-content: start; gap: 14px; min-width: 0; padding: 18px 20px; container-type: inline-size;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-section + .jdx-sub-section {
+  padding-top: 14px; border-top: 1px solid var(--settings-line);
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-panel-header {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-header-lead {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0;
+  display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; min-width: 0;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-editor h4 {
-  margin: 0; font-size: calc(15px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--settings-text); line-height: 1.4;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin: 0;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-panel-header p {
-  margin: 3px 0 0; font-size: calc(12px * var(--jdx-font-scale, 1)); color: var(--settings-muted); line-height: 1.5;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout :is(h4, h5, h6) {
+  margin: 0; color: var(--settings-text); font-weight: 600; line-height: 1.45;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout h4 {
+  font-size: calc(15px * var(--jdx-font-scale, 1));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout h5 {
+  font-size: calc(13px * var(--jdx-font-scale, 1));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout h6 {
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-account {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 10px; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-brand {
+  display: grid; place-items: center; align-self: start; width: 36px; height: 36px;
+  border: 1px solid var(--settings-line); border-radius: 6px; background: var(--settings-rail);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-logo {
+  display: inline-block; width: 20px; height: 20px; background-color: currentColor;
+  mask: var(--jdx-sub-logo-url) center / contain no-repeat;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-identity {
+  display: grid; gap: 3px; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-provider-title {
+  font-size: calc(14px * var(--jdx-font-scale, 1)); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-account-meta {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; min-width: 0;
+  color: var(--settings-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.5; overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-plan {
+  padding: 0 6px; border: 1px solid var(--settings-line); border-radius: 4px;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-status-pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
-  border: 1px solid var(--settings-line); background: var(--settings-rail);
-  color: var(--settings-muted); font-size: calc(11px * var(--jdx-font-scale, 1)); font-weight: 550; line-height: 1.5;
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border-radius: 999px;
+  color: var(--settings-muted); background: var(--settings-rail);
+  font-size: calc(11px * var(--jdx-font-scale, 1)); font-weight: 600; line-height: 1.5;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-status-dot {
-  width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: 0 0 7px;
+  flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-status-pill[data-state="connected"] {
-  border-color: rgb(22 207 140 / 0.38); background: var(--settings-active); color: var(--settings-green);
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-status-pill[data-state="pending"] {
-  border-color: rgb(22 207 140 / 0.32); color: var(--settings-green);
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-status-pill:is([data-state="connected"], [data-state="pending"]) {
+  color: var(--settings-green); background: var(--settings-active);
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-status-pill:is([data-state="expired"], [data-state="locked"]) {
-  border-color: color-mix(in srgb, var(--jdx-pref-error, var(--jdx-red, #b42318)) 38%, transparent);
-  color: var(--jdx-pref-error, var(--jdx-red, #b42318));
+  color: var(--jdx-red); background: color-mix(in srgb, var(--jdx-red) 10%, var(--settings-surface));
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metrics {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0; border: 1px solid var(--settings-line); border-radius: 6px;
-  background: var(--settings-rail); overflow: hidden;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-icon-button {
+  box-sizing: border-box; display: inline-grid; place-items: center; flex: 0 0 34px;
+  width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0;
+  border: 1px solid var(--settings-line); border-radius: 6px;
+  background: var(--settings-surface); color: var(--settings-text); cursor: pointer;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric {
-  display: grid; gap: 2px; min-width: 0; padding: 10px 12px;
-  border-right: 1px solid var(--settings-line);
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-icon-button:is(.jdx-manager-danger, .jdx-pref-danger) {
+  color: var(--jdx-red);
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric:last-child {
-  border-right: 0;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px;
+  max-width: 100%; padding: 5px 9px; border-radius: 6px; font: inherit; line-height: 1.45;
+  white-space: normal; overflow-wrap: anywhere;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric dt {
-  margin: 0; font-size: calc(11px * var(--jdx-font-scale, 1)); color: var(--settings-muted); line-height: 1.4;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button.jdx-button-primary {
+  border: 1px solid var(--settings-green); background: var(--settings-active);
+  color: var(--jdx-active-text, var(--settings-text)); cursor: pointer;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric dd {
-  margin: 0; font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--settings-text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button.jdx-button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-green) 8%, var(--settings-active));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button.jdx-button-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-green) 14%, var(--settings-active));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button:not(:is(.jdx-manager-primary, .jdx-pref-primary, .jdx-manager-danger, .jdx-pref-danger)) {
+  border: 1px solid var(--settings-line); background: var(--settings-surface); color: var(--settings-text); cursor: pointer;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-sub-icon-button, .jdx-sub-label-button) svg {
+  display: block; flex: 0 0 17px; width: 17px; height: 17px;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-icon-button:hover:not(:disabled, [aria-disabled="true"]),
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button:hover:not(:disabled, [aria-disabled="true"], .jdx-manager-primary, .jdx-pref-primary, .jdx-manager-danger, .jdx-pref-danger) {
+  border-color: var(--jdx-hover-line, var(--settings-line)); background: var(--settings-rail);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-icon-button:active:not(:disabled, [aria-disabled="true"]),
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-sub-label-button:active:not(:disabled, [aria-disabled="true"], .jdx-manager-primary, .jdx-pref-primary, .jdx-manager-danger, .jdx-pref-danger) {
+  background: var(--jdx-press-bg, var(--settings-rail));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-sub-icon-button, .jdx-sub-label-button):is(:disabled, [aria-disabled="true"]) {
+  cursor: default; opacity: 0.62;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-callback {
-  display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--settings-line); border-radius: 6px;
-  background: var(--settings-rail); min-width: 0;
+  display: grid; gap: 6px; min-width: 0; padding: 8px 10px;
+  border: 1px solid var(--settings-line); border-radius: 6px; background: var(--settings-rail);
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-callback-label {
-  font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--settings-text);
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-callback-help {
-  margin: 0; font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.6; color: var(--settings-muted);
-  overflow-wrap: anywhere;
+  font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-callback-row {
-  display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 6px; min-width: 0;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-callback-row input {
-  flex: 1 1 240px; min-width: 0;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-models-panel {
-  display: grid; gap: 12px; min-width: 0; border-top: 1px solid var(--settings-line); padding: 18px 0 0; margin-top: 4px;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-list {
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage,
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-data,
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-group {
   display: grid; gap: 6px; min-width: 0;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-row {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
-  min-width: 0; padding: 10px 12px; border: 1px solid var(--settings-line); border-radius: 6px;
-  background: var(--settings-surface);
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-windows {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-icon {
-  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px;
-  background: var(--settings-rail); color: var(--settings-text); flex: 0 0 28px;
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-window {
+  display: grid; align-content: start; gap: 4px; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-window:only-child {
+  grid-column: 1 / -1;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-window-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px;
+  font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.5; overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-window-head strong {
+  font-variant-numeric: tabular-nums; font-weight: 600;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-meter {
+  display: block; overflow: hidden; height: 6px; border-radius: 3px;
+  background: var(--jdx-press-bg, var(--settings-line));
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-meter > span {
+  display: block; height: 100%; border-radius: inherit; background: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-meter[data-exhausted="true"] > span {
+  background: var(--jdx-red);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-footer {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(
+  .jdx-sub-callback-help, .jdx-sub-usage-detail,
+  .jdx-sub-model-count, .jdx-sub-model-update, .jdx-sub-model-meta, .jdx-sub-model-desc
+) {
+  margin: 0; color: var(--settings-muted); font-size: calc(12px * var(--jdx-font-scale, 1)); line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-count {
+  min-inline-size: 1.4em; padding-inline: 5px; border-radius: 6px;
+  background: var(--settings-rail); text-align: center; font-variant-numeric: tabular-nums;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout :is(.jdx-manager-inline-status, .jdx-pref-status):empty {
+  display: none;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-list {
+  display: grid; min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  min-width: 0; padding: 6px 0; border-bottom: 1px solid var(--settings-line);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-row:last-child {
+  border-bottom: 0;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-info {
-  display: grid; gap: 2px; min-width: 0;
+  display: grid; gap: 1px; min-width: 0;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-title {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px; min-width: 0;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-title strong {
-  font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; color: var(--settings-text);
-  overflow-wrap: anywhere;
+  font-size: calc(13px * var(--jdx-font-scale, 1)); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere;
 }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-slug {
-  font-size: calc(11px * var(--jdx-font-scale, 1)); color: var(--settings-muted);
-  background: var(--settings-rail); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere;
+  color: var(--settings-muted); font-size: calc(11px * var(--jdx-font-scale, 1)); overflow-wrap: anywhere;
 }
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-meta {
-  font-size: calc(11px * var(--jdx-font-scale, 1)); color: var(--settings-muted); line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-desc {
-  margin: 2px 0 0; font-size: calc(11.5px * var(--jdx-font-scale, 1)); color: var(--settings-muted); line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-test {
-  min-height: 30px; padding: 4px 10px; border: 1px solid var(--settings-line); border-radius: 6px;
-  background: var(--settings-surface); color: var(--settings-text); font: inherit;
-  font-size: calc(12px * var(--jdx-font-scale, 1)); cursor: pointer; white-space: nowrap;
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-test:hover:not(:disabled) {
-  border-color: var(--settings-green); color: var(--settings-green); background: var(--settings-active);
-}
-:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-test:disabled {
-  opacity: 0.5; cursor: default;
-}
-@container (max-width: 700px) {
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-layout { grid-template-columns: minmax(0, 1fr); }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-sidebar {
-    border-right: 0; border-bottom: 1px solid var(--settings-line); border-radius: 7px 7px 0 0; padding: 12px;
+@container (max-width: 440px) {
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-usage-windows {
+    grid-template-columns: minmax(0, 1fr);
   }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-editor { padding: 14px; }
 }
-@container (max-width: 540px) {
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (forced-colors: active) {
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-meter {
+    forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas;
   }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric {
-    border-bottom: 1px solid var(--settings-line);
-  }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric:nth-child(2n) {
-    border-right: 0;
-  }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-metric:nth-last-child(-n+2) {
-    border-bottom: 0;
-  }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-row {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-model-test {
-    grid-column: 2; justify-self: start;
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-sub-meter[data-exhausted] > span {
+    background: Highlight;
   }
 }

@@ -1,5 +1,13 @@
 # 更新说明 / Changelog
 
+## 0.8.1 — 2026-12-05
+
+- ChatGPT 订阅接入可查看 Codex 已用比例、重置时间和可用积分，支持手动刷新。
+- 修复订阅模型目录遗漏仅向订阅用户开放的模型。模型列表保存在本机，手动刷新失败时保留上一次成功读取的列表。
+
+- View Codex usage, reset times, and available credits in your ChatGPT subscription settings, with an option to refresh usage.
+- The catalog now includes subscription-only models. It saves the last successful model list locally and keeps it available if a manual refresh fails.
+
 ## 0.8.0 — 2026-12-05
 
 - 新增 ChatGPT 订阅接入。通过浏览器授权后，插件自动读取账号可用模型，可在模型选择器中用于对话、翻译和文献功能。
