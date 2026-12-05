@@ -1,0 +1,115 @@
+name: Copy verified v0.8.1 release assets
+on:
+  push:
+    branches: [codex/zotero-0.8.1-asset-transfer]
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 24a8e2d429e3db59923b51cd79e401977af1548c
+          persist-credentials: false
+      - name: Transfer missing assets to the existing release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          from hashlib import file_digest
+          from pathlib import Path
+          import json, os, shutil, subprocess, zipfile
+
+          repo = 'jadense-ai/jadense-in-zotero'
+          tag = 'v0.8.1'
+          release_id = 470135846
+          engine_tag = 'v0.6.5'
+          xpi = 'jadense-in-zotero-v0.8.1.xpi'
+          offline = 'jadense-in-zotero-v0.8.1-windows-x64-offline.zip'
+          guide = 'jadense-in-zotero 离线安装详细流程.pdf'
+          engine_names = ['jadense-pdf-engine-0.6.4-1-windows-x64.zip', 'jadense-ocr-engine-2.126.0-3.9.2-1-windows-x64.zip']
+          assets = {'jadense-in-zotero-v0.8.1.xpi': {'file': 'jadense-in-zotero-v0.8.1.xpi', 'size': 4616971, 'sha256': 'a7fb2ff24dfc7e8433caa15658aa0483b47f04a5b4a4ab3ae5fdd8ef6d346688'}, 'jadense-in-zotero-v0.8.1-windows-x64-offline.zip': {'file': 'jadense-in-zotero-v0.8.1-windows-x64-offline.zip', 'size': 1316106740, 'sha256': '3f428977470a0efab31bb4556623de63d15e3a21b27a7cffaef75530d0dc0840'}, 'jadense-pdf-engine-0.6.4-1-windows-x64.zip': {'file': 'jadense-pdf-engine-0.6.4-1-windows-x64.zip', 'size': 454424663, 'sha256': '579e19fc3e09ff1532f739aa0ab2c715a9047396daca23fb427bb82f4c7c9ebd'}, 'jadense-ocr-engine-2.126.0-3.9.2-1-windows-x64.zip': {'file': 'jadense-ocr-engine-2.126.0-3.9.2-1-windows-x64.zip', 'size': 856821566, 'sha256': '775db6909dece9aef9b1a0a5f17de79638ab50f42efc1da298d2b93e2af66901'}, 'release-metadata.json': {'file': 'release-metadata.json', 'size': 14485, 'sha256': '98f36902740d162d1bb491600e13dfa3ced08a7299f4c826338a431b1cd89a2e'}, 'SHA256SUMS': {'file': 'SHA256SUMS', 'size': 95, 'sha256': '39e1451b97c0950ed9cf40ad7d4a49a8ecbe607826d5d88a6352efe0eca30f94'}, 'distribution-metadata.json': {'file': 'distribution-metadata.json', 'size': 835, 'sha256': 'e106a5664afff0a864b4585e66fabbe69b3e02c2ec1675d87be1f7cb68805310'}, 'DISTRIBUTION-SHA256SUMS': {'file': 'DISTRIBUTION-SHA256SUMS', 'size': 440, 'sha256': '1052781ba32479fcef4ef8d0a42b37ed62af03ace6ba9a4edf2c1f372e8452ec'}}
+          entries = [{'name': 'jadense-in-zotero-v0.8.1.xpi', 'date': (2026, 12, 5, 16, 0, 38), 'system': 0, 'attribute': 2176188416, 'size': 4616971, 'sha256': 'a7fb2ff24dfc7e8433caa15658aa0483b47f04a5b4a4ab3ae5fdd8ef6d346688'}, {'name': 'jadense-pdf-engine-0.6.4-1-windows-x64.zip', 'date': (2026, 12, 5, 16, 0, 46), 'system': 0, 'attribute': 2176188416, 'size': 454424663, 'sha256': '579e19fc3e09ff1532f739aa0ab2c715a9047396daca23fb427bb82f4c7c9ebd'}, {'name': 'jadense-ocr-engine-2.126.0-3.9.2-1-windows-x64.zip', 'date': (2026, 12, 5, 16, 0, 46), 'system': 0, 'attribute': 2176188416, 'size': 856821566, 'sha256': '775db6909dece9aef9b1a0a5f17de79638ab50f42efc1da298d2b93e2af66901'}, {'name': 'jadense-in-zotero 离线安装详细流程.pdf', 'date': (2026, 12, 5, 16, 0, 48), 'system': 0, 'attribute': 25165824, 'size': 242882, 'sha256': '2a8e8bda4953728d0192f1f19a052c0ffce362d8383b8ba664d5f03392514d4a'}]
+
+          def sha(path):
+              with path.open('rb') as stream:
+                  return file_digest(stream, 'sha256').hexdigest()
+
+
+          def reconstruct(path, entries, sources):
+              with zipfile.ZipFile(path, 'x', compression=zipfile.ZIP_STORED) as archive:
+                  for entry in entries:
+                      info = zipfile.ZipInfo(entry['name'], tuple(entry['date']))
+                      info.file_size = entry['size']
+                      info.create_system = entry['system']
+                      info.external_attr = entry['attribute']
+                      with sources[entry['name']].open('rb') as source, archive.open(info, 'w') as destination:
+                          shutil.copyfileobj(source, destination, 1024 * 1024)
+
+
+          def github(*args):
+              return subprocess.check_output(['gh', *args], text=True)
+
+
+          def draft():
+              release = json.loads(github('api', f'repos/{repo}/releases/{release_id}'))
+              if release['tag_name'] != tag or not release['draft']:
+                  raise ValueError('Expected the specified release draft')
+              return {asset['name']: asset for asset in release['assets']}
+
+
+          def uploaded(current, name):
+              remote = current.get(name)
+              if remote is None:
+                  return False
+              expected = assets[name]
+              if (remote['state'] != 'uploaded' or remote['size'] != expected['size']
+                      or remote.get('digest') != 'sha256:' + expected['sha256']):
+                  raise ValueError(f'Existing asset does not match the official release: {name}')
+              return True
+
+
+          current = draft()
+          for name in assets:
+              if name not in [*engine_names, offline] and not uploaded(current, name):
+                  raise ValueError(f'Upload all verified prerequisite files before transferring: {name}')
+          missing = [name for name in [*engine_names, offline] if not uploaded(current, name)]
+          output = Path(os.environ['RUNNER_TEMP']) / 'verified-assets'
+          output.mkdir()
+          if missing:
+              required = {name for name in missing if name in engine_names}
+              if offline in missing:
+                  required.update(entry['name'] for entry in entries)
+              sources = {}
+              for entry in entries:
+                  name = entry['name']
+                  if name not in required:
+                      continue
+                  if name == guide:
+                      path = Path('docs') / name
+                  else:
+                      path = output / name
+                      github('release', 'download', tag if name == xpi else engine_tag,
+                             '--repo', repo, '--pattern', name, '--dir', str(output))
+                  if path.stat().st_size != entry['size'] or sha(path) != entry['sha256']:
+                      raise ValueError(f'Asset does not match the original ZIP entry: {name}')
+                  sources[name] = path
+              if offline in missing:
+                  path = output / offline
+                  reconstruct(path, entries, sources)
+                  if path.stat().st_size != assets[offline]['size'] or sha(path) != assets[offline]['sha256']:
+                      raise ValueError('Reconstructed offline ZIP does not match the original')
+
+          for name in [*engine_names, offline]:
+              if not uploaded(draft(), name):
+                  github('release', 'upload', tag, '--repo', repo, str(output / name))
+                  if not uploaded(draft(), name):
+                      raise ValueError(f'Asset is absent after upload: {name}')
+              print('Verified release asset:', name, flush=True)
+
+          final = draft()
+          if set(final) != set(assets) or not all(uploaded(final, name) for name in assets):
+              raise ValueError('The complete release draft does not match the verified assets')
+          print(f'All {len(final)} release assets match the official SHA-256 digests.', flush=True)
