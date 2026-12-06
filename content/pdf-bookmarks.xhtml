@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title data-ui-en="PDF bookmarks">PDF 大纲</title>
+    <link rel="stylesheet" href="manager.css" />
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="status.css" />
+    <link rel="stylesheet" href="pdf-bookmarks.css" />
+    <script defer="defer" src="pdf-bookmarks.js"></script>
+  </head>
+  <body class="jdx-pdf-bookmarks-body">
+    <main class="jdx-pdf-bookmarks">
+      <header class="jdx-pdf-bookmarks-heading">
+        <div>
+          <h1 id="pdf-bookmarks-title" tabindex="-1" data-ui-en="PDF bookmarks">PDF 大纲</h1>
+          <p id="pdf-bookmarks-file" class="jdx-pdf-bookmarks-muted"></p>
+        </div>
+        <button id="pdf-bookmarks-reload" type="button" data-ui-en="Reload PDF" class="jdx-button" hidden="hidden">重新读取 PDF</button>
+      </header>
+      <section id="pdf-bookmarks-workspace" class="jdx-pdf-bookmarks-workspace" hidden="hidden">
+        <div class="jdx-pdf-bookmarks-index">
+          <header class="jdx-pdf-bookmarks-index-header">
+            <h2 data-ui-en="Bookmarks">书签</h2>
+            <button id="pdf-bookmarks-add" class="jdx-button" type="button" data-ui-en="Add bookmark">添加书签</button>
+          </header>
+          <p id="pdf-bookmarks-empty" data-ui-en="This PDF has no bookmarks." class="jdx-pdf-bookmarks-muted" hidden="hidden">此 PDF 暂无书签。</p>
+          <ul id="pdf-bookmarks-index" class="jdx-pdf-bookmarks-list"></ul>
+          <div id="pdf-bookmarks-paging" class="jdx-pdf-bookmarks-paging" hidden="hidden">
+            <button id="pdf-bookmarks-previous" class="jdx-button" type="button" data-ui-en="Previous">上一页</button>
+            <span id="pdf-bookmarks-range"></span>
+            <button id="pdf-bookmarks-next" class="jdx-button" type="button" data-ui-en="Next">下一页</button>
+          </div>
+        </div>
+        <section id="pdf-bookmarks-details" class="jdx-pdf-bookmarks-details" hidden="hidden">
+          <h2 data-ui-en="Edit bookmark">编辑书签</h2>
+          <label for="pdf-bookmarks-heading" data-ui-en="Title">标题</label>
+          <input id="pdf-bookmarks-heading" type="text" />
+          <label for="pdf-bookmarks-page" data-ui-en="Destination page">目标页码</label>
+          <input id="pdf-bookmarks-page" type="number" min="1" step="1" aria-describedby="pdf-bookmarks-destination" />
+          <p id="pdf-bookmarks-destination" class="jdx-pdf-bookmarks-muted"></p>
+          <div class="jdx-pdf-bookmarks-tools" role="group" aria-label="排列书签" data-ui-en-aria-label="Arrange bookmarks">
+            <button id="pdf-bookmarks-up" class="jdx-button" type="button" data-ui-en="Move up">上移</button>
+            <button id="pdf-bookmarks-down" class="jdx-button" type="button" data-ui-en="Move down">下移</button>
+            <button id="pdf-bookmarks-indent" class="jdx-button" type="button" data-ui-en="Indent">缩进</button>
+            <button id="pdf-bookmarks-outdent" class="jdx-button" type="button" data-ui-en="Outdent">提升层级</button>
+            <button id="pdf-bookmarks-remove" class="jdx-button" type="button" data-ui-en="Remove">删除</button>
+          </div>
+        </section>
+      </section>
+      <footer class="jdx-pdf-bookmarks-footer">
+        <p id="pdf-bookmarks-status" class="jdx-notice" role="status" aria-live="polite"></p>
+        <div id="pdf-bookmarks-confirm" class="jdx-pdf-bookmarks-confirm" hidden="hidden">
+          <p id="pdf-bookmarks-confirm-message"></p>
+          <div class="jdx-pdf-bookmarks-actions">
+            <button id="pdf-bookmarks-cancel" class="jdx-button" type="button" data-ui-en="Cancel">取消</button>
+            <button id="pdf-bookmarks-confirm-action" class="jdx-button jdx-button-primary" type="button"></button>
+          </div>
+        </div>
+        <div class="jdx-pdf-bookmarks-actions">
+          <button id="pdf-bookmarks-restore" class="jdx-button" type="button" data-ui-en="Restore previous PDF" hidden="hidden">恢复上一个版本</button>
+          <button id="pdf-bookmarks-write" class="jdx-button" type="button" data-ui-en="Replace source PDF" hidden="hidden">写回原 PDF</button>
+          <button id="pdf-bookmarks-copy" class="jdx-button jdx-button-primary" type="button" data-ui-en="Save copy" disabled="disabled">保存副本</button>
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>
