@@ -150,7 +150,7 @@ export function paperAnalysisModelState(zotero: ZoteroLike, invalidJadenseToken:
   return featureModelState(zotero, "analysis", invalidJadenseToken)
 }
 
-function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch): PaperAnalysisRunnerServices {
+function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch, task?: AnalysisTask): PaperAnalysisRunnerServices {
   return {
     readPdf: readPdfForAnalysis,
     appendHistory: (_prefs, record) => analysisHistoryStore(zotero).append(record),
@@ -165,7 +165,7 @@ function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch): 
     },
     async send(input, model) {
       if (model.selection.route === "byok") {
-        return new ByokChatClient({ config: model.config!, fetchImpl }).send(input)
+        return new ByokChatClient({ config: model.config!, fetchImpl }).send({ ...input, clientFeature: "analysis", legacyMaxOutputTokens: task?.inputPlan?.outputTokens })
       }
       if (model.selection.route === "subscription") {
         return createReliableSubscriptionChatClient(zotero, model.subscription!, fetchImpl).send(input)
@@ -217,7 +217,7 @@ export async function runIndependentPaperAnalysis(input: {
   input.signal.throwIfAborted()
   const model = paperAnalysisModelState(input.zotero, input.invalidJadenseToken)
   if (!model.ready && task?.generation !== 'complete') throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
-  const defaults = defaultServices(input.zotero, input.fetchImpl)
+  const defaults = defaultServices(input.zotero, input.fetchImpl, task)
   const services = { ...defaults, ...input.services }
 
   const analysisMode: AnalysisMode = task?.inputPlan?.analysisMode
@@ -257,7 +257,7 @@ export async function runIndependentPaperAnalysis(input: {
   const suggestedMaxAnnotations = task?.inputPlan ? task.inputPlan.suggestedMaxAnnotations
     : !task || task.generation === 'new' && !task.repair ? readAnalysisAnnotationSuggestion(input.zotero) : undefined
 
-  // 已派发旧任务没有 plan 或使用 v1/v2，继续使用原提示与预算；新策略不得改写原执行身份。
+  // 已派发旧任务保留原提示与输入规划；BYOK 的旧输出估算仅用于匹配已有执行回执。
   let plan = task?.inputPlan
   // 用户继续旧的汇总失败任务时，只为尚未完成的汇总建立新身份；已付费原文批次不重跑。
   if (task?.resumeRequested && plan?.incomplete && plan.version !== 3) {
@@ -385,7 +385,7 @@ export async function runIndependentPaperAnalysis(input: {
               sources: [],
               signal,
               requireComplete: true,
-              maxOutputTokens: plan!.outputTokens,
+              ...(model.selection.route !== 'byok' ? { maxOutputTokens: plan!.outputTokens } : {}),
               ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
               ...(!isRepair && model.selection.route === 'jadense' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
               onProgress: state => {
@@ -648,7 +648,7 @@ export async function runIndependentPaperAnalysis(input: {
                   sources: [],
                   signal,
                   requireComplete: true,
-                  maxOutputTokens: plan!.outputTokens,
+                  ...(model.selection.route !== 'byok' ? { maxOutputTokens: plan!.outputTokens } : {}),
                   ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
                   ...(model.selection.route === 'jadense' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
                   onProgress: state => {
@@ -764,7 +764,7 @@ export async function runIndependentPaperAnalysis(input: {
             sources: [],
             signal,
             requireComplete: true,
-            ...(plan ? { maxOutputTokens: plan.outputTokens } : {}),
+            ...(plan && model.selection.route !== 'byok' ? { maxOutputTokens: plan.outputTokens } : {}),
             ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
             ...(!task?.repair && model.selection.route === 'jadense'
               ? { responseFormat: task && plan?.version !== 2 && plan?.version !== 3 ? LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT : PAPER_ANALYSIS_RESPONSE_FORMAT }

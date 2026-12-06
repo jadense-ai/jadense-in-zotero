@@ -30,6 +30,31 @@ const headers = {
 }
 const byokConfig = { protocol: 'openai-chat-completions' as const, baseUrl: 'https://provider.test', apiKey: 'synthetic', model: 'fixture', maxOutputTokens: 1000 }
 
+it.each(['completed', 'partial', 'unknown'] as const)('preserves %s BYOK analysis receipts when an old estimated output cap is removed', async state => {
+  const storage = disk(), text = '{"summary":"Retained analysis","annotations":[]}'
+  const config = { ...byokConfig, maxOutputTokens: 96000 }
+  const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    expect(JSON.parse(String(init?.body)).max_completion_tokens).toBe(4096)
+    if (state === 'unknown') throw new TypeError('Synthetic response lost after dispatch')
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: state === 'completed' ? 'stop' : 'length' }] })}\n\n`)
+  })
+  const open = () => new ReliableByokChatClient({ config, fetchImpl }, storage.open())
+  const oldInput = { ...input, clientFeature: 'analysis' as const, maxOutputTokens: 4096 }
+  if (state === 'completed') await expect(open().send(oldInput)).resolves.toBe(text)
+  else if (state === 'unknown') await expect(open().send(oldInput)).rejects.toThrow('Synthetic response lost after dispatch')
+  else await expect(open().send(oldInput)).rejects.toMatchObject({ executionState: state })
+
+  const resumedInput = { ...input, clientRequestId: 'resumed-analysis', clientFeature: 'analysis' as const, legacyMaxOutputTokens: 4096 }
+  if (state === 'completed') await expect(open().send(resumedInput)).resolves.toBe(text)
+  else await expect(open().send(resumedInput)).rejects.toMatchObject({ executionState: state, partialText: state === 'partial' ? text : '' })
+  expect(fetchImpl).toHaveBeenCalledOnce()
+  if (state === 'unknown') {
+    await expect(open().send({ ...resumedInput, messages: [{ ...input.messages[0], text: 'Different document content' }] }))
+      .rejects.toThrow('BYOK request identity belongs to different input')
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  }
+})
+
 it('preserves an expired operation tombstone when the PDF UI supplies a new request UUID', async () => {
   const storage = disk()
   const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {

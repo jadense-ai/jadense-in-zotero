@@ -19,8 +19,18 @@ export class ReliableByokChatClient extends ByokChatClient {
     const budgetedContent = { ...content, ...(input.maxOutputTokens ? { maxOutputTokens: input.maxOutputTokens } : {}) }
     const fingerprint = await requestHash(JSON.stringify({ config: semanticConfig, ...budgetedContent }))
     const legacyFingerprint = await requestHash(JSON.stringify({ config: this.options.config, ...budgetedContent }))
+    // 解析输出估算不再限制请求；旧执行仍复用回执或保持未确认，不能因升级重新派发。
+    const analysisFingerprints = new Set<string>()
+    if (input.clientFeature === 'analysis' && input.maxOutputTokens === undefined && input.legacyMaxOutputTokens && input.operationId) {
+      const oldContent = { ...content, maxOutputTokens: input.legacyMaxOutputTokens }
+      analysisFingerprints.add(await requestHash(JSON.stringify({ config: semanticConfig, ...oldContent })))
+      analysisFingerprints.add(await requestHash(JSON.stringify({ config: this.options.config, ...oldContent })))
+    }
     const rows = await this.store.list({ account, conversation: input.conversationId })
-    for (const row of rows) if (row.fingerprint === legacyFingerprint) { row.fingerprint = fingerprint; await this.store.save(row) }
+    for (const row of rows) if (row.fingerprint === legacyFingerprint
+      || row.body.operationId === input.operationId && analysisFingerprints.has(row.fingerprint)) {
+      row.fingerprint = fingerprint; await this.store.save(row)
+    }
     const completed = input.reuseCompletedOperation && input.operationId ? rows.find(row => row.account === account && row.body.operationId === input.operationId && row.status === 'completed' && row.fingerprint === fingerprint) : undefined
     if (completed) { reportProgress(input.onProgress, { stage: 'receiving', receivedCharacters: completed.text?.length ?? 0 }); return completed.text ?? '' }
     const terminal = input.reuseCompletedOperation && input.operationId ? rows.find(row => row.account === account

@@ -19,7 +19,7 @@ export function readModelLimits(host: ZoteroLike, feature: AiFeature, options: {
     safetyTokens: Math.max(256, Math.ceil(contextWindow * .02)) }
 }
 
-/** Chat/解析为输出预留窗口的四分之一；实际请求携带同一预算，不能只在本地扣减。 */
+/** Chat/解析为输出预留窗口的四分之一；BYOK 解析仅用此估算规划输入，不覆盖用户配置的请求上限。 */
 export function modelRequestBudget(host: ZoteroLike, feature: AiFeature, options: Parameters<typeof readModelLimits>[2] = {}) {
   const limits = readModelLimits(host, feature, options)
   const output = Math.max(1, Math.min(limits.outputLimit, Math.floor(limits.contextWindow / 4)))

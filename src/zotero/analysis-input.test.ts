@@ -3,7 +3,7 @@ import { browserAccount } from "../../test/browser-account"
 import { describe, expect, it, vi } from 'vitest'
 import { runIndependentPaperAnalysis } from './paper-analysis-runner'
 import { newAnalysisTask } from './analysis-task-store'
-import { textTokenCost } from './model-budget'
+import { modelRequestBudget, textTokenCost } from './model-budget'
 import { responseFormatInstructions } from '@/chat/response-format'
 import type { PdfAnalysisSnapshot } from './reader-tools'
 import type { ZoteroLike } from './runtime'
@@ -48,11 +48,13 @@ describe('model-aware independent analysis', () => {
   it('scales per-chunk limit to 85% of model input budget: chunks on 8K and finishes in 1 call on 1M while covering all passages', async () => {
     for (const context of [8192, 1048576]) {
       const { host, snapshot } = fixture(context), seen = new Set<string>()
+      const budget = modelRequestBudget(host, 'analysis', { structured: true })
       const saveAnnotations = vi.fn(async () => ({ created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }))
       const send = vi.fn(async input => {
         const prompt = input.messages[0].text as string
         const estimate = textTokenCost(JSON.stringify(input.messages)) + textTokenCost(responseFormatInstructions(input.responseFormat))
-        expect(estimate + input.maxOutputTokens + Math.max(256, Math.ceil(context * .02))).toBeLessThan(context)
+        expect(estimate + budget.output + Math.max(256, Math.ceil(context * .02))).toBeLessThan(context)
+        expect(input).not.toHaveProperty('maxOutputTokens')
         for (const match of prompt.matchAll(/"id":"(p\d+-s0)"/g)) seen.add(match[1])
         expect(saveAnnotations).not.toHaveBeenCalled()
         return JSON.stringify({ summary: 'Combined evidence', sections: [], annotations: [{ passageId: 'p0-s0', category: 'claim', comment: 'Supported observation' }] })
@@ -77,6 +79,32 @@ describe('model-aware independent analysis', () => {
       services: { readPdf: async () => snapshot, send, saveAnnotations, validateSource: async () => {} } })
     expect(send).toHaveBeenCalledOnce()
     expect(saveAnnotations).toHaveBeenCalledOnce()
+  })
+
+  it('keeps BYOK output estimates out of chunk, repair and summary requests', async () => {
+    const { host, snapshot } = fixture(16384), task = newAnalysisTask(42)
+    let interrupted = false
+    const send = vi.fn(async input => {
+      expect(input).not.toHaveProperty('maxOutputTokens')
+      const prompt = input.messages[0].text as string
+      if (!interrupted) {
+        interrupted = true
+        throw new RequestExecutionError('Synthetic truncated chunk', 'partial', '{"summary":"Retained section","sections":[],"annotations":[]}', { code: 'STREAM_INCOMPLETE' })
+      }
+      return JSON.stringify({ summary: prompt.startsWith('Combine ALL') ? 'Combined summary' : 'Section summary', sections: [], annotations: [] })
+    })
+    const result = await runIndependentPaperAnalysis({
+      zotero: host, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
+      task, checkpoint: async () => true,
+      services: { readPdf: async () => snapshot, send, validateSource: async () => {} },
+    })
+    const prompts = send.mock.calls.map(([request]) => request.messages[0].text)
+    expect(prompts.some(prompt => prompt.startsWith('Repair missing parts'))).toBe(true)
+    expect(prompts.some(prompt => prompt.startsWith('Combine ALL'))).toBe(true)
+    expect(task.inputPlan?.outputTokens).toBe(4096)
+    expect(result.continuation).toBeUndefined()
+    expect(result.record.summary).toBe('Combined summary')
+    expect(task.generation).toBe('complete')
   })
 
   it('plans 100 pages (4,000 passages) fast, skips trailing References, keeps Appendix, and adapts chunk count to model budget', () => {
@@ -334,6 +362,7 @@ describe('model-aware independent analysis', () => {
     task.response = batch(0, 32)
     const send = vi.fn(async input => {
       expect(input.clientRequestId).not.toBe(oldRequestID)
+      expect(input).not.toHaveProperty('maxOutputTokens')
       expect(input.previousRequestId).toBe(oldRequestID)
       expect(input.messages[0].text).toContain('Saved batch 96')
       expect(input.messages[0].text).not.toContain('Important independent evidence')

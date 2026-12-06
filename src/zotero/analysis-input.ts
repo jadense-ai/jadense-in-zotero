@@ -75,6 +75,7 @@ export type AnalysisSummaryRequestState = {
 export type AnalysisInputPlan = {
   version: 1 | 2 | 3
   inputTokens: number
+  /** BYOK 仅用于预留输入空间；实际请求使用用户配置的输出上限。 */
   outputTokens: number
   /** v1/v2 保存冻结提示；v3 保持空数组，按 chunks.ranges 即时构造提示词以消除多 MB 重复序列化。 */
   prompts: string[]

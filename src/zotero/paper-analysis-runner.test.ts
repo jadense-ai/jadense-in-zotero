@@ -5,6 +5,9 @@ import { appendPaperAnalysisRecord, readPaperAnalysisHistory } from "@/chat/pape
 import type { PdfAnalysisSnapshot, SavedAnalysisAnnotations } from "./reader-tools"
 import type { ZoteroLike } from "./runtime"
 import { AUTO_FOLLOW_CHAT_MODEL_PREF_KEY } from "./ai-settings"
+import { newAnalysisTask } from './analysis-task-store'
+import { textTokenCost } from './model-budget'
+import type { ByokProtocol } from '@/chat/byok-chat'
 import {
   paperAnalysisModelState,
   runIndependentPaperAnalysis,
@@ -62,6 +65,83 @@ function structured(summary = "总结") {
 }
 
 describe("independent paper analysis", () => {
+  it.each([
+    ['openai-chat-completions', 'max_completion_tokens'],
+    ['openai-responses', 'max_output_tokens'],
+    ['anthropic-messages', 'max_tokens'],
+  ] as const)('uses configured BYOK output limits over %s without imposing the planning estimate', async (protocol: ByokProtocol, outputField) => {
+    for (const contextWindow of [undefined, 131072]) {
+      for (const maxOutputTokens of [undefined, 96000, 2000]) {
+        const configuredOutput = maxOutputTokens ?? 96000
+        const { zotero } = fakeZotero({
+          analysisModel: { route: 'byok', modelId: 'fixture-model' },
+          byok: {
+            version: 2,
+            providers: [{ id: 'fixture-provider', protocol, baseUrl: 'https://synthetic.invalid/v1', apiKey: 'synthetic-key' }],
+            models: [{ id: 'fixture-model', providerId: 'fixture-provider', model: 'synthetic-model', contextWindow, maxOutputTokens }],
+          },
+        })
+        const pdf = snapshot(), task = newAnalysisTask(pdf.itemID)
+        const responseText = structured('完整解析')
+        const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body))
+          expect(body[outputField]).toBe(configuredOutput)
+          expect(body).not.toHaveProperty('legacyMaxOutputTokens')
+          const events = protocol === 'openai-chat-completions'
+            ? [{ choices: [{ delta: { content: responseText }, finish_reason: 'stop' }] }]
+            : protocol === 'openai-responses'
+              ? [{ type: 'response.output_text.delta', delta: responseText }, { type: 'response.completed' }]
+              : [{ type: 'content_block_delta', delta: { type: 'text_delta', text: responseText } }, { type: 'message_stop' }]
+          return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
+        })
+        const saveAnnotations = vi.fn(async () => ({ ...emptySaved(), created: 1 }))
+        const result = await runIndependentPaperAnalysis({
+          zotero, itemID: pdf.itemID, fetchImpl, signal: new AbortController().signal,
+          task, checkpoint: async () => true,
+          services: { readPdf: async () => pdf, validateSource: async () => {}, saveAnnotations },
+        })
+        expect(task.inputPlan?.outputTokens).toBe(Math.min(configuredOutput, (contextWindow ?? 16384) / 4))
+        expect(result.continuation).toBeUndefined()
+        expect(result.annotations.created).toBe(1)
+        expect(fetchImpl).toHaveBeenCalledOnce()
+      }
+    }
+  })
+
+  it('completes an analysis exceeding 4096 estimated output tokens when BYOK context length is unset', async () => {
+    const { zotero } = fakeZotero({
+      analysisModel: { route: 'byok', modelId: 'fixture-model' },
+      byok: {
+        version: 2,
+        providers: [{ id: 'fixture-provider', protocol: 'openai-chat-completions', baseUrl: 'https://synthetic.invalid/v1', apiKey: 'synthetic-key' }],
+        models: [{ id: 'fixture-model', providerId: 'fixture-provider', model: 'synthetic-model', maxOutputTokens: 96000 }],
+      },
+    })
+    const pdf = snapshot(), task = newAnalysisTask(pdf.itemID)
+    pdf.passages = Array.from({ length: 12 }, (_, index) => ({ ...pdf.passages[0], id: `p0-s${index}` }))
+    const annotations = pdf.passages.map(passage => ({ passageId: passage.id, category: 'evidence', comment: '合成实验结果支持该项论点并说明其证据边界。'.repeat(30) }))
+    const responseText = JSON.stringify({ summary: '完整长篇解析', sections: [], annotations })
+    expect(textTokenCost(responseText)).toBeGreaterThan(4096)
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body))
+      const complete = body.max_completion_tokens >= textTokenCost(responseText)
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: complete ? responseText : responseText.slice(0, 4096) }, finish_reason: complete ? 'stop' : 'length' }] })}\n\n`)
+    })
+    const saveAnnotations = vi.fn(async (_host: unknown, _snapshot: PdfAnalysisSnapshot, savedAnnotations: readonly unknown[]) => ({ ...emptySaved(), created: savedAnnotations.length }))
+    const result = await runIndependentPaperAnalysis({
+      zotero, itemID: pdf.itemID, fetchImpl, signal: new AbortController().signal,
+      task, checkpoint: async () => true,
+      services: { readPdf: async () => pdf, validateSource: async () => {}, saveAnnotations },
+    })
+    expect(task.inputPlan?.outputTokens).toBe(4096)
+    expect(result.record.summary).toBe('完整长篇解析')
+    expect(result.record.warnings).toEqual([])
+    expect(result.continuation).toBeUndefined()
+    expect(result.annotations.created).toBe(annotations.length)
+    expect(saveAnnotations.mock.calls[0][2]).toEqual(expect.arrayContaining(annotations.map(row => expect.objectContaining(row))))
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+
   it('keeps sampling diagnostics in the request and metadata but out of visible warnings', async () => {
     const { zotero } = fakeZotero({ token: 'synthetic-token' })
     const pdf = snapshot()

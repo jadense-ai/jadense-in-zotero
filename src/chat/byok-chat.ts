@@ -26,6 +26,8 @@ export type ByokConfig = {
 }
 
 export type ByokSendInput = TemporaryChatSendInput & {
+  /** 仅匹配升级前解析任务的执行指纹，不参与 Provider 请求。 */
+  legacyMaxOutputTokens?: number
   /** 仅连接测试使用：已收到合法流但触发探针上限时仍证明连接可用。 */
   acceptTruncated?: boolean
 }
