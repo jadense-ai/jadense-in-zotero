@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 0.8.3 — 2026-12-07
+
+- 划词翻译浮窗改用紧凑双行标题：标题行显示生成进度，语言选择与「重新翻译 / 停止」合并为一行；完成后可直接重新翻译。
+- 浮窗默认随译文和原文展开自动调整高度，最高 560px；手动拖动上下边缘后会记住固定高度，位置与宽度偏好继续保留。
+- 点击浮窗外部会收起并取消尚未完成的翻译；图钉继续保持浮窗打开，关闭与 Esc 行为不变。
+
+- The selection translation panel now uses a compact two-row header: streaming status shares the title row, and language selectors share one contextual Retranslate/Stop action.
+- The panel grows with streamed output and source text up to 560 px by default; after a vertical resize it remembers a fixed height while keeping position and width preferences.
+- Clicking outside dismisses the panel and cancels unfinished translation. Pinning keeps it open, while Close and Escape remain available.
+
 ## 0.8.2 — 2026-12-07
 
 - 新增「检查文献条目」：从 Zotero 选区或收藏夹检查字段问题，按 DOI、Crossref、DataCite、DOAJ 和 Zotero 转换器查询候选，预览后应用所选字段，并可按批次撤销。
