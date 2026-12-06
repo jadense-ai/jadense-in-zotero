@@ -109,28 +109,37 @@ describe('selected-text translation font size', () => {
 })
 
 describe('selected-text translation dismissal', () => {
-  it('keeps partial output and errors visible, then dismisses after a successful retry', async () => {
+  it('dismisses an in-flight partial translation on outside click and cancels its request', async () => {
     const context = fixture()
-    let fail!: (error: Error) => void
+    let signal: AbortSignal | undefined
     context.onAction.mockImplementationOnce(async (_action, hooks) => {
+      signal = hooks?.signal
       hooks?.onTranslationText?.('Partial translation')
-      return new Promise((_resolve, reject) => { fail = reject })
+      return new Promise(() => {})
     })
-    const { doc, panel, result } = context.start()
+    const { doc, panel, result, translate } = context.start()
     await vi.waitFor(() => expect(result.textContent?.trim()).toBe('Partial translation'))
     doc.body.click()
-    expect(panel.hidden).toBe(false)
-    fail(new Error('Synthetic provider failure'))
-    await vi.waitFor(() => expect(result.getAttribute('data-error')).toBe('true'))
-    doc.body.click()
-    expect(panel.hidden).toBe(false)
-    panel.querySelector<HTMLButtonElement>('[data-jadense-sentence-languages] button')!.click()
+    expect(panel.hidden).toBe(true)
+    expect(signal?.aborted).toBe(true)
+    translate.click()
     await vi.waitFor(() => expect(result.querySelector('h2')?.textContent).toBe('译文标题'))
     result.querySelector('h2')!.click()
     expect(panel.hidden).toBe(false)
     doc.body.click()
     expect(panel.hidden).toBe(true)
     expect(context.onAction).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a provider error visible until the next outside click', async () => {
+    const context = fixture()
+    context.onAction.mockRejectedValueOnce(new Error('Synthetic provider failure'))
+    const { doc, panel, result } = context.start()
+    await vi.waitFor(() => expect(result.getAttribute('data-error')).toBe('true'))
+    panel.click()
+    expect(panel.hidden).toBe(false)
+    doc.body.click()
+    expect(panel.hidden).toBe(true)
   })
 
   it('syncs the pin across reader windows and keeps outside clicks local', async () => {

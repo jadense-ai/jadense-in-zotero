@@ -786,15 +786,17 @@ describe("native reader toolbars", () => {
       const panel = doc.body.children.find((node) => node.attributes.has("data-jadense-translation-panel"))!
       const source = descendants(panel).find((node) => node.attributes.get("aria-label") === "本句源语言")!
       const target = descendants(panel).find((node) => node.attributes.get("aria-label") === "本句目标语言")!
-      const retry = descendants(panel).find((node) => node.textContent === "重新翻译")!
+      const retry = descendants(panel).find((node) => node.className === "jadense-translation-run")!
       const result = panel.children[1].children[1]
       const originalSection = panel.children[1].children[2] as ElementStub & { open?: boolean }
-      expect(retry.disabled).toBe(true)
+      expect(retry.textContent).toBe("停止")
+      expect(retry.disabled).toBe(false)
       target.value = "ja"
       source.value = "auto"
       target.handlers.get("change")!()
       pending[0].delta?.("Old stream")
       expect(result.textContent).toContain("语言已修改")
+      expect(retry.textContent).toBe("重新翻译")
       expect(pending).toHaveLength(1)
       fixture.reader._internalReader._state.primaryViewSelectionPopup = null
       retry.handlers.get("click")!()
@@ -821,6 +823,7 @@ describe("native reader toolbars", () => {
       expect(onAction.mock.calls[2][0]).toMatchObject({ text: "Next sentence", languages: { sourceLanguage: "fr", targetLanguage: "de" } })
       pending[2].finish({ translation: "" })
       await vi.waitFor(() => expect(result.textContent).toContain("没有返回"))
+      expect(retry.textContent).toBe("重新翻译")
       expect(retry.disabled).toBe(false)
     } finally { cleanup() }
   })
@@ -1239,6 +1242,61 @@ describe("native reader toolbars", () => {
     panel.children[2].children[1].handlers.get("click")!()
     expect(doc.clipboardWrite).toHaveBeenCalledWith("## 完整译文\n\n- 公式：$E = mc^2$")
     cleanup()
+  })
+
+  it("dismisses a translation on outside click unless its icon-only pin is active", async () => {
+    const fixture = host()
+    const register = vi.fn()
+    fixture.zotero.Reader!.registerEventListener = register
+    const pending: Array<{ signal?: AbortSignal; resolve: (value: { translation: string }) => void }> = []
+    const onAction = vi.fn((_action: unknown, hooks?: { signal?: AbortSignal }) =>
+      new Promise<{ translation: string }>((resolve) => pending.push({ signal: hooks?.signal, resolve })))
+    const cleanup = registerReaderTools(fixture.zotero, "test@jadense", onAction)
+    const doc = new DocumentStub(), primaryDoc = new DocumentStub()
+    const append = vi.fn((node: ElementStub) => doc.body.append(node))
+    try {
+      Object.assign(fixture.reader._internalReader._primaryView._iframeWindow, primaryDoc.defaultView, { document: primaryDoc })
+      register.mock.calls[0][1]({ reader: fixture.reader, doc, append })
+      await vi.waitFor(() => expect(primaryDoc.windowHandlers.has("click")).toBe(true))
+      register.mock.calls[1][1]({
+        reader: fixture.reader,
+        doc,
+        append,
+        params: { annotation: { text: "Selected source", position: { pageIndex: 0 }, pageLabel: "1" } },
+      })
+      actionButtons(append.mock.calls[1][0])[0].handlers.get("click")!()
+      const panel = doc.body.children.find((node) => node.attributes.has("data-jadense-translation-panel"))!
+      await vi.waitFor(() => expect(pending).toHaveLength(1))
+      expect(panel.hidden).toBe(false)
+
+      const pin = descendants(panel.children[0]).find((node) => node.className === "jadense-translation-pin")!
+      expect(pin.attributes.get("aria-pressed")).toBe("false")
+      expect(pin.attributes.get("aria-label")).toBe("钉住浮窗")
+      expect(pin.textContent).toBe("")
+      expect(descendants(pin).some((node) => node.tagName === "svg")).toBe(true)
+
+      const outsideClick = doc.handlers.get("click") as unknown as (event: { button: number; target: ElementStub }) => void
+      outsideClick({ button: 0, target: panel.children[1] })
+      expect(panel.hidden).toBe(false)
+
+      pin.handlers.get("click")!()
+      expect(pin.attributes.get("aria-pressed")).toBe("true")
+      expect(pin.title).toBe("取消钉住浮窗")
+      const pdfOutsideClick = primaryDoc.windowHandlers.get("click") as unknown as (event: { button: number; target: ElementStub }) => void
+      pdfOutsideClick({ button: 0, target: primaryDoc.body })
+      outsideClick({ button: 0, target: doc.body })
+      expect(panel.hidden).toBe(false)
+      expect(pending[0].signal?.aborted).toBe(false)
+
+      pin.handlers.get("click")!()
+      expect(pin.attributes.get("aria-pressed")).toBe("false")
+      pdfOutsideClick({ button: 0, target: primaryDoc.body })
+      expect(panel.hidden).toBe(true)
+      expect(pending[0].signal?.aborted).toBe(true)
+    } finally {
+      cleanup()
+      for (const request of pending) request.resolve({ translation: "late" })
+    }
   })
 
   it("keeps empty-selection actions inside the reader with a dismissible live hint", async () => {

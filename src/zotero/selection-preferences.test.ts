@@ -5,12 +5,12 @@ import { readSelectionPreferences, saveSelectionPreferences } from './selection-
 it('defaults to waiting and auto-dismissal and preserves independent window preferences', () => {
   let value = ''
   const host = { Prefs: { get: () => value, set: (_key: string, next: unknown) => { value = String(next) } } }
-  expect(readSelectionPreferences(host)).toEqual({ placement: 'remember', behavior: 'wait', pinned: false })
+  expect(readSelectionPreferences(host)).toEqual({ placement: 'remember', behavior: 'wait', pinned: false, heightMode: 'auto' })
   const geometry = { left: 30, top: 40, width: 500, height: 300 }
-  value = JSON.stringify({ behavior: 'quote', placement: 'selection', geometry, future: true })
-  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', geometry, pinned: false })
+  value = JSON.stringify({ behavior: 'quote', placement: 'selection', heightMode: 'manual', geometry, future: true })
+  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', heightMode: 'manual', geometry, pinned: false })
   saveSelectionPreferences(host, { pinned: true })
-  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', geometry, pinned: true })
+  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', heightMode: 'manual', geometry, pinned: true })
   value = JSON.stringify({ pinned: 'true' })
   expect(readSelectionPreferences(host).pinned).toBe(false)
   value = '{broken'

@@ -187,8 +187,8 @@ export function translationGlassBackground(root: HTMLElement) {
 
 /** 标题栏移动、八个边缘缩放共用几何约束；键盘聚焦标题栏后方向键移动，Shift + 方向键缩放。 */
 export function makeTranslationWindowInteractive(root: HTMLElement, header: HTMLElement, preferences?: {
-  read(): { placement: 'remember' | 'selection'; geometry?: { left: number; top: number; width: number; height: number } }
-  save(geometry: { left: number; top: number; width: number; height: number }, moved: boolean): void
+  read(): { placement: 'remember' | 'selection'; heightMode?: 'auto' | 'manual'; geometry?: { left: number; top: number; width: number; height: number } }
+  save(geometry: { left: number; top: number; width: number; height: number }, moved: boolean, heightMode: 'auto' | 'manual'): void
 }) {
   const doc = root.ownerDocument, win = doc.defaultView
   const glass = translationGlassBackground(root)
@@ -200,6 +200,7 @@ export function makeTranslationWindowInteractive(root: HTMLElement, header: HTML
   const bounds = () => ({ right: (win?.innerWidth || 800) - 8, bottom: (win?.innerHeight || 600) - 8 })
   let anchor: (() => { left: number; top: number; bottom: number } | undefined) | undefined
   let preferred: { left: number; top: number; width: number; height: number } | undefined
+  let heightMode: 'auto' | 'manual' = preferences?.read().heightMode === 'manual' ? 'manual' : 'auto'
   const fitMenu = () => {
     const height = root.getBoundingClientRect().height
     const footerHeight = root.querySelector?.("footer")?.getBoundingClientRect().height || 48
@@ -211,13 +212,27 @@ export function makeTranslationWindowInteractive(root: HTMLElement, header: HTML
     let rect = root.getBoundingClientRect()
     const edge = bounds()
     if (preferences && !drag) {
-      preferred ??= preferences.read().geometry ?? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-      const width = Math.min(Math.max(300, preferred.width), Math.max(1, edge.right - 8)), height = Math.min(Math.max(220, preferred.height), Math.max(1, edge.bottom - 8))
+      const saved = preferences.read()
+      heightMode = saved.heightMode === 'manual' ? 'manual' : 'auto'
+      preferred ??= saved.geometry ?? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      const width = Math.min(Math.max(300, preferred.width), Math.max(1, edge.right - 8))
+      const maximumHeight = Math.max(1, Math.min(560, edge.bottom - 8))
+      root.style.width = `${width}px`
+      root.dataset.heightMode = heightMode
+      root.style.maxHeight = `${maximumHeight}px`
+      let height: number
+      if (heightMode === 'auto') {
+        // 自动高度交给内容撑开；仅在内容超过视口时由宿主滚动。
+        root.style.height = ""
+        height = Math.min(Math.max(200, root.getBoundingClientRect().height || 200), maximumHeight)
+      } else {
+        height = Math.min(Math.max(220, preferred.height), maximumHeight)
+        root.style.height = `${height}px`
+      }
       const candidate = preferences.read().placement === 'selection' ? anchor?.() : undefined
       const selection = candidate && [candidate.left, candidate.top, candidate.bottom].every(Number.isFinite) ? candidate : undefined
       const left = selection?.left ?? preferred.left
       const top = selection ? (selection.bottom + 8 + height <= edge.bottom ? selection.bottom + 8 : selection.top - height - 8) : preferred.top
-      root.style.width = `${width}px`; root.style.height = `${height}px`
       rect = { ...rect, left, top, width, height } as DOMRect
     }
     root.style.left = `${limit(rect.left, 8, edge.right - rect.width)}px`
@@ -229,7 +244,7 @@ export function makeTranslationWindowInteractive(root: HTMLElement, header: HTML
     if (!preferences) return
     const rect = root.getBoundingClientRect()
     preferred = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-    preferences.save(preferred, moved)
+    preferences.save(preferred, moved, heightMode)
   }
   const change = (rect: DOMRect, direction: string, dx: number, dy: number) => {
     const edge = bounds(), minWidth = Math.min(300, edge.right - 8), minHeight = Math.min(220, edge.bottom - 8)
@@ -237,12 +252,18 @@ export function makeTranslationWindowInteractive(root: HTMLElement, header: HTML
       root.style.left = `${limit(rect.left + dx, 8, edge.right - rect.width)}px`
       root.style.top = `${limit(rect.top + dy, 8, edge.bottom - rect.height)}px`
     } else {
+      const resizesHeight = (direction.includes("n") || direction.includes("s")) && dy !== 0
+      if (resizesHeight) {
+        heightMode = "manual"
+        root.dataset.heightMode = "manual"
+      }
       const left = direction.includes("w") ? limit(rect.left + dx, 8, rect.right - minWidth) : rect.left
       const top = direction.includes("n") ? limit(rect.top + dy, 8, rect.bottom - minHeight) : rect.top
       const right = direction.includes("e") ? limit(rect.right + dx, left + minWidth, edge.right) : rect.right
       const bottom = direction.includes("s") ? limit(rect.bottom + dy, top + minHeight, edge.bottom) : rect.bottom
       root.style.left = `${left}px`; root.style.top = `${top}px`
-      root.style.width = `${right - left}px`; root.style.height = `${bottom - top}px`
+      root.style.width = `${right - left}px`
+      if (resizesHeight) root.style.height = `${bottom - top}px`
     }
     root.style.right = "auto"
     fitMenu()
@@ -282,7 +303,15 @@ export function makeTranslationWindowInteractive(root: HTMLElement, header: HTML
     observer = new (win as Window & typeof globalThis).ResizeObserver(clamp); observer.observe(root)
     const footer = root.querySelector("footer"); if (footer) observer.observe(footer)
   } catch { /* 没有观察器仍可拖动、缩放并响应窗口变化。 */ }
-  return { clamp, open(getAnchor?: typeof anchor) { anchor = getAnchor; preferred = preferences?.read().geometry; const initial = !preferred; clamp(); if (initial && preferred) preferences?.save(preferred, false) }, remove: () => {
+  return { clamp, open(getAnchor?: typeof anchor) {
+    anchor = getAnchor
+    const saved = preferences?.read()
+    heightMode = saved?.heightMode === 'manual' ? 'manual' : 'auto'
+    preferred = saved?.geometry
+    const initial = !preferred
+    clamp()
+    if (initial && preferred) preferences?.save(preferred, false, heightMode)
+  }, remove: () => {
     end(); glass.remove(); observer?.disconnect(); win?.removeEventListener("resize", clamp)
     root.removeEventListener("pointerdown", start); root.removeEventListener("lostpointercapture", end)
     doc.removeEventListener("pointermove", move); doc.removeEventListener("pointerup", end); doc.removeEventListener("pointercancel", end)

@@ -29,6 +29,7 @@ class TestElement extends EventTarget {
   children: TestElement[] = []
   parent?: TestElement
   hidden = false
+  autoHeight = 350
   clientLeft = 1
   clientTop = 1
   constructor(readonly ownerDocument: TestDocument, readonly tagName: string) { super() }
@@ -43,7 +44,7 @@ class TestElement extends EventTarget {
   }
   getBoundingClientRect() {
     const left = parseFloat(this.style.left), top = parseFloat(this.style.top)
-    const width = parseFloat(this.style.width), height = parseFloat(this.style.height)
+    const width = parseFloat(this.style.width), height = this.style.height ? parseFloat(this.style.height) : this.autoHeight
     return { left, top, width, height, right: left + width, bottom: top + height }
   }
   setPointerCapture = vi.fn(() => { throw new Error("synthetic pointer") })
@@ -54,10 +55,14 @@ function event(target: EventTarget, name: string, properties: Record<string, unk
   target.dispatchEvent(value)
   return value
 }
-function fixture(preferences?: Parameters<typeof makeTranslationWindowInteractive>[2]) {
+function fixture(preferences?: Parameters<typeof makeTranslationWindowInteractive>[2], heightMode: 'auto' | 'manual' = 'manual') {
   const doc = new TestDocument(), root = new TestElement(doc, "aside"), header = new TestElement(doc, "header")
   const button = new TestElement(doc, "button"); root.append(header); header.append(button)
-  const control = makeTranslationWindowInteractive(root as unknown as HTMLElement, header as unknown as HTMLElement, preferences)
+  const configured = preferences && {
+    read: () => ({ heightMode, ...preferences.read() }),
+    save: preferences.save,
+  }
+  const control = makeTranslationWindowInteractive(root as unknown as HTMLElement, header as unknown as HTMLElement, configured)
   const down = (target: TestElement) => event(root, "pointerdown", { target, button: 0, pointerId: 1, clientX: 0, clientY: 0 })
   const move = (dx: number, dy: number) => event(doc, "pointermove", { pointerId: 1, clientX: dx, clientY: dy })
   const resize = (direction: string, dx: number, dy: number) => {
@@ -79,7 +84,26 @@ describe("shared translation floating geometry", () => {
     f.control.clamp()
     expect(f.root.getBoundingClientRect()).toMatchObject(geometry)
     event(f.header, 'keydown', { key: 'ArrowLeft', target: f.header })
-    expect(save).toHaveBeenLastCalledWith({ ...geometry, left: 490 }, true)
+    expect(save).toHaveBeenLastCalledWith({ ...geometry, left: 490 }, true, 'manual')
+    f.control.remove()
+  })
+  it('sizes to content by default and keeps an explicit height only after a vertical resize', () => {
+    const geometry = { left: 100, top: 80, width: 430, height: 500 }
+    const f = fixture({ read: () => ({ placement: 'remember', heightMode: 'auto', geometry }), save: vi.fn() })
+    f.root.autoHeight = 260
+    f.control.open()
+    expect(f.root.dataset.heightMode).toBe('auto')
+    expect(f.root.style.height).toBe('')
+    expect(f.root.getBoundingClientRect().height).toBe(260)
+    f.root.autoHeight = 390
+    f.control.clamp()
+    expect(f.root.getBoundingClientRect().height).toBe(390)
+    f.resize('se', 30, 0)
+    expect(f.root.dataset.heightMode).toBe('auto')
+    expect(f.root.style.height).toBe('')
+    f.resize('s', 0, 30)
+    expect(f.root.dataset.heightMode).toBe('manual')
+    expect(f.root.getBoundingClientRect().height).toBe(420)
     f.control.remove()
   })
   it('positions below selection, flips above near the bottom, and contains oversized windows', () => {

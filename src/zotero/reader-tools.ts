@@ -1075,32 +1075,44 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-reader-label {min-width:0;overflow-wrap:anywhere;}
 [data-jadense-translation-panel] {
   position:fixed;z-index:10000;top:56px;right:16px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
-  box-sizing:border-box;width:min(430px,calc(100vw - 16px));min-width:min(300px,calc(100vw - 16px));min-height:min(220px,calc(100vh - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:hidden;
+  box-sizing:border-box;width:min(430px,calc(100vw - 16px));min-width:min(300px,calc(100vw - 16px));min-height:min(200px,calc(100vh - 16px));max-width:calc(100vw - 16px);max-height:min(560px,calc(100vh - 16px));overflow:hidden;
   border:1px solid var(--jdx-reader-border,rgba(17,21,16,.16));border-radius:8px;
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-background,Canvas);
   box-shadow:0 8px 24px rgba(0,0,0,.14);font:calc(13px * var(--jdx-font-scale,1))/1.65 system-ui,sans-serif;
 }
 [data-jadense-translation-panel][hidden] {display:none;}
-[data-jadense-translation-panel] header {display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
+[data-jadense-translation-panel] header {display:grid;gap:6px;padding:8px 10px 9px;border-bottom:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
 [data-jadense-translation-panel] header strong {font-size:calc(13px * var(--jdx-font-scale,1));}
 [data-jadense-translation-panel] button {appearance:none;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:5px;padding:5px 9px;color:inherit;background:transparent;font:inherit;cursor:pointer;}
 [data-jadense-translation-panel] button:hover:not(:disabled) {background:var(--jdx-reader-hover,rgba(17,21,16,.06));}
+[data-jadense-translation-panel] button:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
 [data-jadense-translation-panel] button:disabled {cursor:default;opacity:.5;}
+.jadense-translation-heading {display:flex;align-items:center;gap:8px;min-width:0;}
+.jadense-translation-heading strong {flex:none;line-height:1.4;}
+.jadense-translation-progress {flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));font-variant-numeric:tabular-nums;}
+.jadense-translation-progress[hidden] {display:none!important;}
 .jadense-translation-header-actions {display:flex;align-items:center;gap:4px;margin-inline-start:auto;}
-[data-jadense-translation-panel] .jadense-translation-pin {display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-color:transparent;}
+[data-jadense-translation-panel] .jadense-translation-pin {display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-color:transparent;color:var(--jdx-reader-muted,currentColor);}
 .jadense-translation-pin svg {width:16px;height:16px;}
-[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"] {background:var(--jdx-reader-active);border-color:#16cf8c;}
+[data-jadense-translation-panel] .jadense-translation-pin:hover:not(:disabled) {color:var(--jdx-reader-text,CanvasText);}
+[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"] {color:var(--jdx-reader-accent,#0f7b58);background:var(--jdx-reader-accent-soft,rgba(15,123,88,.12));border-color:var(--jdx-reader-accent,#0f7b58);}
+[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"]:hover:not(:disabled) {color:var(--jdx-reader-accent,#0f7b58);}
 [data-jadense-translation-panel] .jadense-translation-pin:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
-[data-jadense-translation-panel] .jadense-translation-close {border:0;padding:2px 7px;font-size:calc(18px * var(--jdx-font-scale,1));line-height:1.2;}
-.jadense-translation-content {min-height:0;overflow-y:auto;padding:12px;}
+[data-jadense-translation-panel] .jadense-translation-close {display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-color:transparent;color:var(--jdx-reader-muted,currentColor);}
+[data-jadense-translation-panel] .jadense-translation-close:hover:not(:disabled) {color:var(--jdx-reader-text,CanvasText);}
+[data-jadense-translation-panel] .jadense-translation-close:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
+.jadense-translation-close svg {width:16px;height:16px;}
+.jadense-translation-controls {display:flex;align-items:center;gap:6px;min-width:0;}
+.jadense-translation-sr-only {position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;}
+.jadense-translation-content {min-height:0;overflow-y:auto;padding:10px 12px 8px;overscroll-behavior:contain;}
 .jadense-translation-label {margin:0 0 4px;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));font-weight:650;letter-spacing:.02em;}
 .jadense-translation-text {margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere;}
 /* 覆盖阅读器宿主的禁选样式，原文和 Markdown 译文均允许原生拖选复制。 */
 [data-jadense-translation-panel] .jadense-translation-text,
 [data-jadense-translation-panel] .jadense-translation-text * {-moz-user-select:text;user-select:text;}
-.jadense-translation-result {margin-bottom:0;padding:10px;border-radius:7px;background:var(--jdx-reader-surface,rgba(17,21,16,.04));}
-.jadense-translation-source {margin-top:14px;border-top:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
-.jadense-translation-source summary {cursor:pointer;padding:9px 0;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));font-weight:650;}
+.jadense-translation-result {margin-bottom:0;padding:0;border-radius:0;background:transparent;}
+.jadense-translation-source {margin-top:6px;border-top:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
+.jadense-translation-source summary {cursor:pointer;padding:7px 0 3px;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));font-weight:650;}
 .jadense-translation-source .jadense-translation-text {margin:0 0 4px;}
 .jadense-translation-result[data-error="true"] {color:var(--jdx-reader-error,#b42318);}
 .jadense-translation-markdown:not([data-error="true"]) {white-space:normal;}
@@ -1118,17 +1130,16 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 .jadense-translation-markdown .katex {font-size:1.04em;}
 .jadense-translation-markdown .katex-display {display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;margin:10px 0;padding-block:2px;}
 .jadense-translation-markdown .jdx-math-error {color:var(--jdx-reader-error,#b42318);}
-.jadense-translation-actions {display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:9px 12px;border-top:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
-.jadense-translation-languages {display:inline-flex;align-items:center;gap:4px;min-width:0;}
-[data-jadense-reader-tools] .jadense-translation-languages {margin-inline-start:4px;padding-inline-start:5px;border-inline-start:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
-.jadense-translation-languages select {box-sizing:border-box;width:82px;min-width:0;height:28px;padding:2px 3px;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:5px;color:inherit;background:var(--jdx-reader-background,Canvas);font:calc(12px * var(--jdx-font-scale,1)) system-ui,sans-serif;}
+.jadense-translation-actions {display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:5px 10px;border-top:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
+.jadense-translation-languages {display:flex;flex:0 1 auto;align-items:center;gap:4px;min-width:0;max-width:calc(100% - 5.5em);}
+.jadense-translation-languages select {box-sizing:border-box;flex:0 1 auto;width:auto;min-width:0;max-width:9em;height:28px;padding:2px 4px;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:5px;color:inherit;background:var(--jdx-reader-background,Canvas);font:calc(12px * var(--jdx-font-scale,1)) system-ui,sans-serif;}
 .jadense-translation-languages select:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
+.jadense-translation-run {flex:none;margin-inline-start:auto;min-height:28px;padding:0 9px!important;border-color:transparent!important;background:var(--jdx-reader-accent-soft,rgba(15,123,88,.12))!important;color:var(--jdx-reader-accent,#0f7b58)!important;font-size:calc(12px * var(--jdx-font-scale,1))!important;font-weight:650;white-space:nowrap;}
+.jadense-translation-run:hover:not(:disabled) {border-color:var(--jdx-reader-accent,#0f7b58)!important;}
+.jadense-translation-run[data-mode="stop"] {background:var(--jdx-reader-hover,rgba(17,21,16,.06))!important;color:var(--jdx-reader-text,CanvasText)!important;}
 [data-jadense-reader-tools] select {box-sizing:border-box;max-width:100%;min-width:0;padding:4px 6px;border:1px solid var(--jdx-reader-line);border-radius:5px;background:var(--jdx-reader-background,Canvas);color:inherit;font:inherit;}
 [data-jadense-reader-tools="renderTextSelectionPopup"] > select {flex:1 1 100%;width:100%;}
-[data-jadense-translation-panel] header {flex-wrap:wrap;gap:6px;}
-[data-jadense-sentence-languages] {flex-basis:100%;flex-wrap:wrap;}
-[data-jadense-sentence-languages] button {margin-inline-start:auto;}
-.jadense-translation-language-hint {flex-basis:100%;margin:0;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));}
+.jadense-translation-language-hint {margin:0;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));}
 [data-jadense-reader-tools] .jadense-reader-actions-toggle {display:none;width:28px;padding:0;font-size:14px;letter-spacing:1px;}
 .jadense-reader-actions {display:inline-flex;align-items:center;gap:2px;color:var(--jdx-reader-text,CanvasText);}
 [data-jadense-reader-tools][data-compact=true] > .jadense-reader-actions {display:none;}
@@ -1159,6 +1170,8 @@ const LANGUAGES_ICON = [
   "m22 22-5-10-5 10",
   "M14 18h6",
 ] as const
+
+let translationPanelSequence = 0
 
 /** 统一线性图标仅作装饰；完整动作名仍由原生 button 的 aria-label/title 承担。 */
 function lineIcon(doc: Document, d: string | readonly string[], strokeWidth = "1.7"): SVGSVGElement {
@@ -1284,38 +1297,53 @@ export function registerReaderTools(
     translationTitle.textContent = uiText("智能翻译", "AI translation")
     const headerActions = doc.createElement("div")
     headerActions.className = "jadense-translation-header-actions"
+    const progressText = doc.createElement("span")
+    progressText.className = "jadense-translation-progress"
+    progressText.setAttribute("role", "status")
+    progressText.setAttribute("aria-live", "polite")
+    progressText.setAttribute("aria-atomic", "true")
+    progressText.hidden = true
     const translationPin = doc.createElement("button")
     translationPin.type = "button"
     translationPin.className = "jadense-translation-pin"
     const pinLabel = uiText("钉住浮窗", "Pin translation panel")
     translationPin.setAttribute("aria-label", pinLabel)
-    translationPin.append(lineIcon(doc, "m16 3 5 5-2 1-4 5v3l-2 2-4-4-5 5 5-5-4-4 2-2h3l5-4z"))
+    translationPin.append(lineIcon(doc, [
+      "M12 17v5",
+      "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
+    ]))
     const translationClose = doc.createElement("button")
     translationClose.type = "button"
     translationClose.className = "jadense-translation-close"
     translationClose.setAttribute("aria-label", uiText("关闭翻译浮窗", "Close translation panel"))
     translationClose.title = uiText("关闭", "Close")
-    translationClose.textContent = "×"
+    translationClose.append(lineIcon(doc, ["M6 6l12 12", "M18 6 6 18"]))
     headerActions.append(translationPin, translationClose)
-    translationHeader.append(translationTitle, headerActions)
+    const translationHeading = doc.createElement("div")
+    translationHeading.className = "jadense-translation-heading"
+    translationHeading.append(translationTitle, progressText, headerActions)
     const sentenceLanguages = translationLanguageControls(doc, "本句")
     const retranslate = doc.createElement("button")
     retranslate.type = "button"
+    retranslate.className = "jadense-translation-run"
+    retranslate.dataset.mode = "retry"
     retranslate.textContent = uiText("重新翻译", "Translate again")
+    retranslate.title = uiText("使用当前语言重新翻译", "Translate again with these languages")
     retranslate.disabled = true
-    sentenceLanguages.element.append(retranslate)
     const languageHint = doc.createElement("p")
-    languageHint.className = "jadense-translation-language-hint"
+    languageHint.className = "jadense-translation-language-hint jadense-translation-sr-only"
+    languageHint.id = `jadense-selection-language-hint-${++translationPanelSequence}`
     languageHint.textContent = uiText("语言修改仅用于当前选文。", "Language changes apply to this selection only.")
-    const progressText = doc.createElement('p'), stopTranslation = doc.createElement('button')
-    progressText.setAttribute('role', 'status'); progressText.className = 'jadense-translation-language-hint'
-    stopTranslation.type = 'button'; stopTranslation.textContent = uiText('停止', 'Stop'); stopTranslation.hidden = true
-    stopTranslation.addEventListener('click', () => { const controller = selectionJobs.get(doc); markDiagnosticAbort(controller?.signal, 'user_stop'); controller?.abort() })
-    translationHeader.append(sentenceLanguages.element, languageHint, progressText, stopTranslation)
+    sentenceLanguages.element.setAttribute("aria-describedby", languageHint.id)
+    retranslate.setAttribute("aria-describedby", languageHint.id)
+    const translationControls = doc.createElement("div")
+    translationControls.className = "jadense-translation-controls"
+    translationControls.append(sentenceLanguages.element, retranslate)
+    translationHeader.append(translationHeading, translationControls, languageHint)
     const translationContent = doc.createElement("div")
     translationContent.className = "jadense-translation-content"
     const resultLabel = doc.createElement("p")
-    resultLabel.className = "jadense-translation-label"
+    resultLabel.className = "jadense-translation-label jadense-translation-sr-only"
     resultLabel.textContent = uiText("译文", "Translation")
     const resultText = doc.createElement("div")
     resultText.className = "jadense-translation-text jadense-translation-result jadense-translation-markdown"
@@ -1342,8 +1370,8 @@ export function registerReaderTools(
     noticeHost.append(translationPanel)
     const interaction = makeTranslationWindowInteractive(translationPanel, translationHeader, {
       read: () => readSelectionPreferences(zotero),
-      save: (geometry, moved) => {
-        void Promise.resolve(saveSelectionPreferences(zotero, { geometry, ...(moved ? { placement: 'remember' as const } : {}) })).catch(() => {})
+      save: (geometry, moved, heightMode) => {
+        void Promise.resolve(saveSelectionPreferences(zotero, { geometry, heightMode, ...(moved ? { placement: 'remember' as const } : {}) })).catch(() => {})
         if (moved) placement.value = 'remember'
       },
     })
@@ -1357,27 +1385,53 @@ export function registerReaderTools(
     placementLabel.textContent = uiText('浮窗位置', 'Panel position')
     placementLabel.append(placement)
     appearance.element.querySelector('.jdx-window-appearance-menu')?.append(placementLabel)
-    const syncSettings = () => {
-      const { placement: position, pinned } = readSelectionPreferences(zotero)
-      placement.value = position
+    let pinned = readSelectionPreferences(zotero).pinned
+    const renderPin = () => {
       translationPin.setAttribute("aria-pressed", String(pinned))
       translationPin.title = pinned ? uiText("取消钉住浮窗", "Unpin translation panel") : pinLabel
     }
+    const syncSettings = () => {
+      const preferences = readSelectionPreferences(zotero)
+      const { placement: position } = preferences
+      placement.value = position
+      pinned = preferences.pinned
+      renderPin()
+    }
     translationPin.addEventListener("click", () => {
-      void Promise.resolve(saveSelectionPreferences(zotero, { pinned: !readSelectionPreferences(zotero).pinned })).catch(() => {})
-      syncSettings()
+      const previous = pinned
+      const next = !previous
+      // 设置库写入是异步的；先更新浮窗语义，避免外部点击在提交前仍按旧状态处理。
+      pinned = next
+      renderPin()
+      void Promise.resolve(saveSelectionPreferences(zotero, { pinned: next })).catch(() => {
+        if (pinned !== next) return
+        pinned = previous
+        renderPin()
+      })
     })
     syncSettings()
     themeRoot(translationPanel)
     let latestProgress: (RequestProgress & { startedAt: number }) | undefined
-    const refreshProgress = () => { if (latestProgress && !stopTranslation.hidden) progressText.textContent = `${requestStageLabel(latestProgress.stage)} · ${Math.max(0, Math.floor((Date.now() - latestProgress.startedAt) / 1000))}s · ${uiText('已接收正文', 'Text received')} ${latestProgress.receivedCharacters ?? 0}` }
+    const refreshProgress = () => {
+      if (!latestProgress || progressText.hidden) return
+      const received = latestProgress.receivedCharacters === undefined ? '' : ` · ${latestProgress.receivedCharacters} ${uiText('字', 'chars')}`
+      progressText.textContent = `${requestStageLabel(latestProgress.stage)} · ${Math.max(0, Math.floor((Date.now() - latestProgress.startedAt) / 1000))}s${received}`
+    }
     const progressTimer = doc.defaultView?.setInterval?.(refreshProgress, 1000)
     let translationRequestID = 0
     let translationComplete = false
     let translationMarkdown = ""
     let translationSelection: ReaderToolbarAction | undefined
+    let translationBusy = false
+    let stopAvailableAt = 0
     let noticeHandle: ToastHandle | undefined
     let noticeVisible = false
+    const renderTranslationAction = () => {
+      retranslate.dataset.mode = translationBusy ? "stop" : "retry"
+      retranslate.textContent = translationBusy ? uiText("停止", "Stop") : uiText("重新翻译", "Translate again")
+      retranslate.title = translationBusy ? uiText("停止翻译", "Stop translation") : uiText("使用当前语言重新翻译", "Translate again with these languages")
+      retranslate.disabled = !translationBusy && !translationSelection
+    }
     const renderTranslationMarkdown = (text: string, target = resultText) => {
       try { updateChatMarkdown(target, text) } catch { target.textContent = text }
     }
@@ -1398,11 +1452,11 @@ export function registerReaderTools(
       controller?.abort()
     }
     const dismissOnOutsideClick = (event: MouseEvent) => {
-      if (event.button !== 0 || translationPanel.hidden || !translationComplete) return
+      if (event.button !== 0 || translationPanel.hidden) return
       const target = event.target as Node | null
-      if (target?.nodeType && translationPanel.contains(target)) return
-      if (readSelectionPreferences(zotero).pinned) return
-      hideTranslation()
+      if (target && translationPanel.contains(target)) return
+      if (pinned) return
+      closeTranslation()
     }
     const dismiss = () => {
       if (appearance.close()) return true
@@ -1420,16 +1474,31 @@ export function registerReaderTools(
       if (!translationSelection) return
       // 语言一经改变，旧请求的增量和结束事件均失效，下一次发送仍引用原选文快照。
       translationRequestID += 1
+      const controller = selectionJobs.get(doc)
+      markDiagnosticAbort(controller?.signal, "selection_language_changed")
+      controller?.abort()
+      translationBusy = false
+      latestProgress = undefined
+      progressText.textContent = ""
+      progressText.hidden = true
       translationMarkdown = ""
       translationComplete = false
       resultText.textContent = uiText("语言已修改，点击「重新翻译」。", "Languages changed. Click “Translate again”.")
       resultText.setAttribute("data-error", "false")
       copyTranslation.disabled = true
-      retranslate.disabled = false
+      renderTranslationAction()
     }
     sentenceLanguages.source.addEventListener("change", changeSentenceLanguages)
     sentenceLanguages.target.addEventListener("change", changeSentenceLanguages)
     retranslate.addEventListener("click", () => {
+      if (translationBusy) {
+        // 翻译开始与按钮改为“停止”发生在同一次点击中；短暂忽略回弹双击，避免误停新请求。
+        if (Date.now() < stopAvailableAt) return
+        const controller = selectionJobs.get(doc)
+        markDiagnosticAbort(controller?.signal, "user_stop")
+        controller?.abort()
+        return
+      }
       if (!translationSelection || retranslate.disabled) return
       const next = { ...translationSelection, languages: sentenceLanguages.get() }
       if (preparedSelections.has(translationSelection)) preparedSelections.add(next)
@@ -1471,14 +1540,18 @@ export function registerReaderTools(
       dismissOnOutsideClick,
       remove,
       beginTranslation: (selection: ReaderToolbarAction) => {
-        latestProgress = { stage: 'queued', startedAt: Date.now(), receivedCharacters: 0 }; stopTranslation.hidden = false; refreshProgress()
         translationRequestID += 1
+        translationBusy = true
+        stopAvailableAt = Date.now() + 350
+        latestProgress = { stage: 'queued', startedAt: Date.now(), receivedCharacters: 0 }
+        progressText.hidden = false
+        refreshProgress()
         translationSelection = selection
         sourceSection.open = false
         renderTranslationMarkdown(selection.text ?? "", sourceText)
         sentenceLanguages.set(selection.languages ?? DEFAULT_TRANSLATION_LANGUAGES)
         sentenceLanguages.disable(true)
-        retranslate.disabled = true
+        renderTranslationAction()
         translationMarkdown = ""
         resultText.textContent = uiText("正在翻译…", "Translating…")
         translationComplete = false
@@ -1493,6 +1566,7 @@ export function registerReaderTools(
         if (requestID !== translationRequestID || translationPanel.hidden) return false
         sentenceLanguages.set(languages)
         sentenceLanguages.disable(false)
+        renderTranslationAction()
         return true
       },
       setTranslationSource: (requestID: number, selection: ReaderToolbarAction) => {
@@ -1509,7 +1583,10 @@ export function registerReaderTools(
       updateProgress: (requestID: number, progress: RequestProgress) => { if (requestID !== translationRequestID) return; latestProgress = { ...latestProgress, ...progress, startedAt: latestProgress?.stage === progress.stage ? latestProgress.startedAt : Date.now() }; refreshProgress() },
       finishTranslation: (requestID: number, text: string, error = false) => {
         if (requestID !== translationRequestID) return
-        stopTranslation.hidden = true; progressText.textContent = error ? text : ''
+        translationBusy = false
+        latestProgress = undefined
+        progressText.textContent = ""
+        progressText.hidden = true
         translationMarkdown = error ? translationMarkdown : text
         const displayText = text || (error ? uiText("翻译未完成。", "Translation did not complete.") : uiText("AI 没有返回可显示的译文。", "The AI did not return a translation."))
         if (error && translationMarkdown) renderTranslationMarkdown(translationMarkdown)
@@ -1518,7 +1595,7 @@ export function registerReaderTools(
         translationComplete = !error && Boolean(translationMarkdown.trim())
         resultText.setAttribute("data-error", String(error))
         copyTranslation.disabled = !translationComplete
-        retranslate.disabled = false
+        renderTranslationAction()
       },
       show: (anchor: HTMLElement, message: string) => {
         hide()
@@ -1561,7 +1638,6 @@ export function registerReaderTools(
         : await readArticleTranslationLanguages(zotero, selection.itemID)
       if (controller.signal.aborted || !active || !documents.has(doc)) return undefined
       if (!feedback.setTranslationLanguages(requestID, languages)) return undefined
-      if (selectionJobs.get(doc) === controller) selectionJobs.delete(doc)
       return onAction({ ...prepared, languages }, { signal: controller.signal, onTranslationProgress: progress => feedback.updateProgress(requestID, progress), onTranslationText: (text) => feedback.updateTranslation(requestID, text) })
     }).then((result) => {
       if (controller.signal.aborted || !active || !documents.has(doc)) return
@@ -1570,6 +1646,8 @@ export function registerReaderTools(
       if (controller.signal.aborted) return
       if (!active || !documents.has(doc)) return
       feedback.finishTranslation(requestID, error instanceof Error ? error.message : uiText("翻译未完成，请稍后重试。", "Translation did not complete. Please try again."), true)
+    }).finally(() => {
+      if (selectionJobs.get(doc) === controller) selectionJobs.delete(doc)
     })
   }
   /** 手动引用和自动引用共享 OCR 准备，旧选区或已关闭 Reader 的结果不得继续打开对话。 */

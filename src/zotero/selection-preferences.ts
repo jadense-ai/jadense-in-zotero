@@ -7,6 +7,7 @@ export type SelectionPreferences = {
   placement: 'remember' | 'selection'
   behavior: 'wait' | 'translate' | 'quote'
   pinned: boolean
+  heightMode: 'auto' | 'manual'
   geometry?: { left: number; top: number; width: number; height: number }
 }
 export function readSelectionPreferences(host: UiPreferenceHost): SelectionPreferences {
@@ -22,6 +23,7 @@ function parseSelectionPreferences(raw: unknown): SelectionPreferences {
     placement: value.placement === 'selection' ? 'selection' : 'remember',
     behavior: value.behavior === 'translate' || value.behavior === 'quote' ? value.behavior : 'wait',
     pinned: value.pinned === true,
+    heightMode: value.heightMode === 'manual' ? 'manual' : 'auto',
     ...(geometry && [geometry.left, geometry.top, geometry.width, geometry.height].every(Number.isFinite)
       && geometry.width > 0 && geometry.height > 0 ? { geometry } : {}),
   }
