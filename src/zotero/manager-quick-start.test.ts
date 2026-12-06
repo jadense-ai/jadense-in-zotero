@@ -61,12 +61,21 @@ function fixture(host = fakeHost(), overrides: Partial<ManagerQuickStartActions>
 }
 
 describe("onboarding", () => {
-  it("opens with Xiaoyu's independent greeting before the feature tour", () => {
+  it("opens with Xiaoyu's independent greeting and pricing clarity notice before the feature tour", () => {
     const f = fixture()
     expect(f.step()).toBe("welcome")
     expect(f.dialog.textContent).toContain("你好，我是小玉")
     expect(f.dialog.textContent).toContain("别急，我们慢慢看")
     expect(f.dialog.querySelector(".jdx-xiaoyu-svg-hero")).toBeTruthy()
+    const zhNotice = f.dialog.querySelector(".jdx-onboarding-welcome-notice")
+    expect(zhNotice).toBeTruthy()
+    expect(zhNotice?.querySelectorAll(".jdx-onboarding-welcome-notice-item")).toHaveLength(3)
+    expect(zhNotice?.textContent).toContain("插件功能本身不收费")
+    expect(zhNotice?.textContent).toContain("自行接入 AI")
+    expect(zhNotice?.textContent).toContain("没有强制收费")
+    expect(zhNotice?.textContent).toContain("多模型聚合 API")
+    expect(zhNotice?.textContent).toContain("不登录攻玉账号也完全不影响插件功能完整性")
+    expect(zhNotice?.textContent).not.toMatch(/[<>›‹»«⌄▾▸]/u)
     expect(f.dialog.querySelectorAll("[data-onboarding-feature]")).toHaveLength(0)
 
     f.click("start-tour")
@@ -81,6 +90,13 @@ describe("onboarding", () => {
     expect(en.step()).toBe("welcome")
     expect(en.dialog.textContent).toContain("Hi, I’m Xiaoyu")
     expect(en.dialog.textContent).toContain("No rush")
+    const enNotice = en.dialog.querySelector(".jdx-onboarding-welcome-notice")
+    expect(enNotice).toBeTruthy()
+    expect(enNotice?.querySelectorAll(".jdx-onboarding-welcome-notice-item")).toHaveLength(3)
+    expect(enNotice?.textContent).toContain("The plugin itself is free")
+    expect(enNotice?.textContent).toContain("connect your own AI")
+    expect(enNotice?.textContent).toContain("multi-model API")
+    expect(enNotice?.textContent).toContain("won’t limit any plugin features")
   })
 
   it("keeps feature preview separate from selection and strips noisy meta labels across all 13 demos", () => {

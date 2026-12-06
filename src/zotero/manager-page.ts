@@ -1,3 +1,6 @@
+import { afterSettingsWrite } from "./settings-save"
+import { settingsPrefs } from "./settings-store"
+import { mountByokMigrationStatus, mountSettingsSection, mountSettingsStorageStatus } from "./settings-section"
 import { chatDocuments } from './chat-documents'
 import { ChatTranscriptWindow, QuickChatHistory } from './chat-history-view'
 import { openChatHistoryWindow } from './chat-history-window'
@@ -489,8 +492,8 @@ export const MANAGER_OPERATION_PREF_KEYS = [
 
 /** 跨窗口修改请求目的地或凭据时通知 Manager；调用方负责中止正在使用旧快照的任务。 */
 export function observeManagerOperationPreferences(zotero: ZoteroLike, onChange: (key: string) => void) {
-  const prefs = zotero.Prefs
-  if (!prefs?.registerObserver || !prefs.unregisterObserver) return () => undefined
+  const prefs = settingsPrefs(zotero)
+  if (!prefs) return () => undefined
   const observerIDs: unknown[] = []
   const subscriptionKeys = new Set(allSubscriptionPrefKeys())
   for (const key of MANAGER_OPERATION_PREF_KEYS) {
@@ -1026,7 +1029,7 @@ function renderPaperAnalysisHistory(elements: ManagerElements, zotero: ZoteroLik
 
 /** 有图片上下文时，输入栏与追问共同使用图片解读模型。 */
 export function activeChatFeature(zotero: ZoteroLike): "chat" | "figure" {
-  const history = zotero.Prefs ? chatHistory(zotero) : null
+  const history = settingsPrefs(zotero) ? chatHistory(zotero) : null
   const session = history?.cached(history.activeSessionId ?? '')
   if (newConversationDrafts.has(zotero) || !session || sessionImageDrafts.has(session.id)) return "chat"
   const last = session.lastAttachment ?? [...session.messages].reverse().find(message => message.image || message.file)
@@ -1101,7 +1104,7 @@ function setActiveSection(elements: ManagerElements, section: ManagerSection | s
   const isUpload = section === "migrate" || section === "migrate-sync"
   const isSettings = section === "settings" || section === "settings-ocr" || section === "settings-connection" || section === "settings-features" || section === "settings-subscription"
   const zotero = resolveZoteroFromWindow()
-  renderNewChatNavigation(elements.navChat, isChat, zotero?.Prefs ? currentChatSessionID(zotero) : null)
+  renderNewChatNavigation(elements.navChat, isChat, settingsPrefs(zotero) ? currentChatSessionID(zotero) : null)
   elements.navTranslations.dataset.active = String(isTranslations)
   elements.navAnalysis.dataset.active = String(isAnalysis)
   elements.navUpload.dataset.active = String(isUpload)
@@ -1195,7 +1198,7 @@ function wireSettingsTabs(elements: ManagerElements, zotero: ZoteroLike | null, 
     let draft = readReaderShortcut(zotero, action)
     const render = () => {
       input.value = formatReaderShortcut(draft) || uiText("未设置", "Not set")
-      save.disabled = !zotero?.Prefs?.set || draft === readReaderShortcut(zotero, action)
+      save.disabled = !settingsPrefs(zotero)?.set || draft === readReaderShortcut(zotero, action)
     }
     render()
     for (const control of [input, save, reset, disable]) {
@@ -1229,13 +1232,13 @@ function wireSettingsTabs(elements: ManagerElements, zotero: ZoteroLike | null, 
       render()
       setStatus(elements.shortcutStatus, uiText("点击「保存」后停用此快捷键。", "Click Save to disable this shortcut."))
     })
-    save.addEventListener("click", () => {
+    save.addEventListener("click", async () => {
       const otherAction = action === "capture" ? "translate" : "capture"
       if (draft && formatReaderShortcut(draft) === formatReaderShortcut(readReaderShortcut(zotero, otherAction))) {
         setStatus(elements.shortcutStatus, uiText("此组合键已用于另一个操作，请选择不同的快捷键。", "This key combination is used by another action. Choose a different shortcut."), "error")
         return
       }
-      const saved = saveReaderShortcut(zotero, action, draft)
+      const saved = await saveReaderShortcut(zotero, action, draft)
       render()
       setStatus(elements.shortcutStatus, saved ? uiText("快捷键已保存，已打开的 PDF 阅读器立即生效。", "Shortcut saved and applied to all open PDF readers.") : uiText("暂时无法保存快捷键，请从 Zotero 重新打开设置。", "Unable to save the shortcut. Reopen settings from Zotero."), saved ? "success" : "error")
     })
@@ -1247,7 +1250,7 @@ const THEME_DARK_PREF_KEY = "extensions.jadenseInZotero.managerThemeDark"
 
 export function readSidebarCollapsed(zotero: ZoteroLike): boolean {
   try {
-    const stored = zotero.Prefs?.get(SIDEBAR_COLLAPSED_PREF_KEY)
+    const stored = settingsPrefs(zotero)?.get(SIDEBAR_COLLAPSED_PREF_KEY)
     if (typeof stored === "boolean") return stored
   } catch {
     // 未保存个人选择时，紧凑窗口优先留出正文宽度。
@@ -1257,7 +1260,7 @@ export function readSidebarCollapsed(zotero: ZoteroLike): boolean {
 
 function persistSidebarCollapsed(zotero: ZoteroLike | null, collapsed: boolean) {
   try {
-    zotero?.Prefs?.set(SIDEBAR_COLLAPSED_PREF_KEY, collapsed)
+    void Promise.resolve(settingsPrefs(zotero)?.set(SIDEBAR_COLLAPSED_PREF_KEY, collapsed)).catch(() => {})
   } catch {
     // 收起状态写不进去时不影响本次使用。
   }
@@ -1278,7 +1281,7 @@ type ChatPanel = keyof typeof CHAT_PANEL_PREF_KEYS
 /** 两侧面板各自记忆用户选择；小窗口的默认收起不覆盖显式偏好。 */
 export function readChatPanelCollapsed(zotero: ZoteroLike | null, panel: ChatPanel): boolean {
   try {
-    const stored = zotero?.Prefs?.get(CHAT_PANEL_PREF_KEYS[panel])
+    const stored = settingsPrefs(zotero)?.get(CHAT_PANEL_PREF_KEYS[panel])
     if (typeof stored === "boolean") return stored
   } catch {
     // 可选布局偏好不可读时按窗口宽度降级。
@@ -1301,7 +1304,7 @@ function toggleChatPanel(elements: ManagerElements, zotero: ZoteroLike | null, p
   const collapsed = elements.chatWorkbench.dataset[`${panel}Collapsed`] !== "true"
   applyChatPanelCollapsed(elements, panel, collapsed)
   try {
-    zotero?.Prefs?.set(CHAT_PANEL_PREF_KEYS[panel], collapsed)
+    void Promise.resolve(settingsPrefs(zotero)?.set(CHAT_PANEL_PREF_KEYS[panel], collapsed)).catch(() => {})
   } catch {
     // 当前窗口仍可操作，不以布局持久化失败阻断对话。
   }
@@ -1310,7 +1313,7 @@ function toggleChatPanel(elements: ManagerElements, zotero: ZoteroLike | null, p
 // 主题优先读用户显式选择;从未选择过时跟随 Zotero/系统的 prefers-color-scheme。
 export function readThemeDark(zotero: ZoteroLike | null): boolean {
   try {
-    const stored = zotero?.Prefs?.get(THEME_DARK_PREF_KEY)
+    const stored = settingsPrefs(zotero)?.get(THEME_DARK_PREF_KEY)
     if (stored === true || stored === false) return stored
   } catch {
     // 未写入过该首选项时 Zotero 会抛错,落入系统主题判断。
@@ -2375,11 +2378,15 @@ async function drainReaderActions(elements: ManagerElements, zotero: ZoteroLike)
   }
 }
 
-function syncFolderSelection(elements: ManagerElements, zotero: ZoteroLike, folderId: string) {
+async function syncFolderSelection(elements: ManagerElements, zotero: ZoteroLike, folderId: string) {
   elements.folderSelect.setValue(folderId)
   // 选中即保存;setValue 不触发 onChange,渲染路径不会递归写入。
   if (folderId) {
-    saveDefaultFolderId(zotero, folderId)
+    try { await saveDefaultFolderId(zotero, folderId) } catch {
+      elements.folderSelect.setValue(readConnection(zotero).defaultFolderId)
+      setStatus(elements.folderStatus, uiText("设置保存失败，请重试。", "Could not save settings. Retry."), "error")
+      return
+    }
     refreshUploadSelection(elements, zotero)
     syncConnectionPanel(zotero)
     syncSyncWorkspace(zotero)
@@ -2461,7 +2468,7 @@ async function loadFolders(elements: ManagerElements, zotero: ZoteroLike) {
   elements.uploadLoadFolders.dataset.busy = "true"
   syncSyncWorkspace(zotero)
   setStatus(elements.folderStatus, uiText("正在加载攻玉收藏夹…", "Loading Jadense folders…"))
-  const result = await refreshFavoriteFoldersCache(zotero, managerFetch())
+  const result = await refreshFavoriteFoldersCache(zotero)
   foldersLoading = false
   elements.uploadLoadFolders.disabled = false
   elements.uploadLoadFolders.dataset.busy = "false"
@@ -2804,7 +2811,7 @@ async function runLinkSync(elements: ManagerElements, zotero: ZoteroLike, linkId
     const status = hasErrors
       ? (result.importedCount > 0 || result.pdfUploadedCount > 0 ? "partial" : "error")
       : "success"
-    recordCollectionSyncLinkSync(zotero, link.id, {
+    await Promise.resolve(recordCollectionSyncLinkSync(zotero, link.id, {
       syncedAt: new Date().toISOString(),
       status,
       importedCount: result.importedCount,
@@ -2819,7 +2826,7 @@ async function runLinkSync(elements: ManagerElements, zotero: ZoteroLike, linkId
       zoteroCollectionPath: matchedZotero?.path,
       jadenseFolderName: targetDisplay.name,
       jadenseFolderPath: targetDisplay.path,
-    })
+    }, link)).catch(error => { diagnostics()?.record("sync", "summary_save_failed", error) })
     syncWorkspaceController?.showUploadResult(result, meta)
     syncWorkspaceController?.setLinksStatus(
       hasErrors
@@ -2839,7 +2846,7 @@ async function runLinkSync(elements: ManagerElements, zotero: ZoteroLike, linkId
     if (classifyJadenseAccountError(error) === "invalid-token") await checkRejectedConnection(elements, zotero, connection)
     if (!sameConnection(zotero, connection) || window.closed) return
     const message = formatUploadErrorMessage(error)
-    recordCollectionSyncLinkSync(zotero, link.id, {
+    await Promise.resolve(recordCollectionSyncLinkSync(zotero, link.id, {
       syncedAt: new Date().toISOString(),
       status: "error",
       importedCount: 0,
@@ -2850,7 +2857,7 @@ async function runLinkSync(elements: ManagerElements, zotero: ZoteroLike, linkId
       pdfFailedCount: 0,
       pdfAssociationPendingCount: 0,
       error: message,
-    })
+    }, undefined, link)).catch(error => { diagnostics()?.record("sync", "summary_save_failed", error) })
     syncWorkspaceController?.setLinksStatus(message, "error")
     syncWorkspaceController?.showError(message, meta)
   } finally {
@@ -2949,7 +2956,7 @@ async function runSyncAllLinks(elements: ManagerElements, zotero: ZoteroLike) {
         })
         if (!sameConnection(zotero, connection) || window.closed) { stopped = true; break }
         const hasErrors = Boolean(result.failedCount || result.pdfFailedCount)
-        recordCollectionSyncLinkSync(zotero, link.id, {
+        await Promise.resolve(recordCollectionSyncLinkSync(zotero, link.id, {
           syncedAt: new Date().toISOString(),
           status: hasErrors ? (result.importedCount > 0 || result.pdfUploadedCount > 0 ? "partial" : "error") : "success",
           importedCount: result.importedCount,
@@ -2964,7 +2971,7 @@ async function runSyncAllLinks(elements: ManagerElements, zotero: ZoteroLike) {
           zoteroCollectionPath: matchedZotero?.path,
           jadenseFolderName: targetDisplay.name,
           jadenseFolderPath: targetDisplay.path,
-        })
+        }, link)).catch(error => { diagnostics()?.record("sync", "summary_save_failed", error) })
         aggregate.totalCount += result.totalCount
         aggregate.importedCount += result.importedCount
         aggregate.skippedCount += result.skippedCount
@@ -2985,7 +2992,7 @@ async function runSyncAllLinks(elements: ManagerElements, zotero: ZoteroLike) {
           break
         }
         const message = formatUploadErrorMessage(error)
-        recordCollectionSyncLinkSync(zotero, link.id, {
+        await Promise.resolve(recordCollectionSyncLinkSync(zotero, link.id, {
           syncedAt: new Date().toISOString(),
           status: "error",
           importedCount: 0,
@@ -2996,7 +3003,7 @@ async function runSyncAllLinks(elements: ManagerElements, zotero: ZoteroLike) {
           pdfFailedCount: 0,
           pdfAssociationPendingCount: 0,
           error: message,
-        })
+        }, undefined, link)).catch(error => { diagnostics()?.record("sync", "summary_save_failed", error) })
         aggregate.failedCount += 1
         aggregate.items.push({
           clientItemId: `link-error:${link.id}`,
@@ -3091,15 +3098,15 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   }
   manager.addEventListener("focus", onFocus)
   const observerIds: unknown[] = []
-  if (zotero.Prefs?.registerObserver && zotero.Prefs.unregisterObserver) {
+  if (settingsPrefs(zotero)) {
     for (const key of SYNC_PANEL_PREF_KEYS) {
-      try { observerIds.push(zotero.Prefs.registerObserver(key, () => refreshManagerState(elements, zotero))) } catch { /* 回到窗口时仍会刷新选区。 */ }
+      try { observerIds.push(settingsPrefs(zotero)?.registerObserver(key, () => refreshManagerState(elements, zotero))) } catch { /* 回到窗口时仍会刷新选区。 */ }
     }
   }
   manager.addEventListener("unload", () => {
     for (const win of libraryWindows) for (const name of selectionEvents) win.removeEventListener(name, queueSelection, true)
     manager.removeEventListener("focus", onFocus)
-    for (const id of observerIds) zotero.Prefs?.unregisterObserver?.(id)
+    for (const id of observerIds) settingsPrefs(zotero)?.unregisterObserver?.(id)
     manager.clearTimeout(pendingSelection)
     displayedUploadSelection = { items: [], collections: [] }
   }, { once: true })
@@ -3160,10 +3167,10 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
   elements.navSettings.addEventListener("click", () => setActiveSection(elements, "settings"))
   elements.translationHistoryRefresh.addEventListener("click", () => renderTranslationHistory(elements, zotero))
   elements.analysisHistoryRefresh.addEventListener("click", () => renderPaperAnalysisHistory(elements, zotero))
-  const selectFeatureModel = (feature: AiFeature, value: string) => {
+  const selectFeatureModel = async (feature: AiFeature, value: string) => {
     if (chatBusy) return
     try {
-      saveFeatureModelSelection(zotero, feature, featureModelSelectionFromKey(value), chatModelCatalog)
+      await saveFeatureModelSelection(zotero, feature, featureModelSelectionFromKey(value), chatModelCatalog)
       refreshManagerState(elements, zotero)
       renderChat(elements, zotero)
       const status = document.getElementById(`${elements.featureModelSelects[feature].element.id}-status`) ?? elements.featureModelStatus
@@ -3183,8 +3190,8 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
       }
     })
   }
-  elements.autoFollowChatModel.addEventListener("change", () => {
-    try { saveAutoFollowChatModel(zotero, elements.autoFollowChatModel.checked) } catch {
+  elements.autoFollowChatModel.addEventListener("change", async () => {
+    try { await saveAutoFollowChatModel(zotero, elements.autoFollowChatModel.checked) } catch {
       renderJadenseChatModel(elements, zotero)
       setStatus(elements.featureModelStatus, uiText("设置保存失败，请重试。", "Could not save settings. Retry."), "error"); return
     }
@@ -3287,14 +3294,19 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     if (itemIDs.length) void attachSources(elements, zotero, "auto", itemIDs).finally(() => drainReaderActions(elements, zotero))
   })
   elements.folderSelect.onChange((value) => syncFolderSelection(elements, zotero, value))
-  elements.includePdf.addEventListener("change", () => {
-    saveCollectionUploadIncludePdfDefault(zotero, elements.includePdf.checked)
+  elements.includePdf.addEventListener("change", async () => {
+    try { await saveCollectionUploadIncludePdfDefault(zotero, elements.includePdf.checked) } catch {
+      elements.includePdf.checked = readCollectionUploadIncludePdfDefault(zotero)
+      setStatus(elements.folderStatus, uiText("设置保存失败，请重试。", "Could not save settings. Retry."), "error")
+      return
+    }
     refreshUploadSelection(elements, zotero)
     syncConnectionPanel(zotero)
     syncSyncWorkspace(zotero)
     setStatus(elements.folderStatus, uiText("PDF 上传选项已保存。", "PDF upload preference saved."), "success")
   })
   elements.chatModelSelect.onChange(value => selectFeatureModel(featureFollowsChat(zotero, activeChatFeature(zotero)) ? "chat" : activeChatFeature(zotero), value))
+  const showByokSaveError = (status: HTMLElement, error: unknown) => setStatus(status, error instanceof Error ? error.message : uiText("设置保存失败，请重试。", "Could not save settings. Retry."), "error")
   const providerChanged = () => setStatus(elements.byokProviderStatus, uiText("尚未保存。点击「保存提供商」应用修改。", "Unsaved. Choose Save provider to apply your edits."))
   for (const field of [elements.byokProviderName, elements.byokBaseUrl, elements.byokKeyInput]) field.addEventListener("input", providerChanged)
   elements.byokModelEditor.addEventListener("input", () => {
@@ -3314,11 +3326,11 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     elements.byokKeyToggle.title = uiText(revealed ? "显示 API 密钥" : "隐藏 API 密钥", revealed ? "Show API key" : "Hide API key")
     setByokSecretToggleIcon(elements.byokKeyToggle, !revealed)
   })
-  const activateByokProvider = (providerId: string) => {
+  const activateByokProvider = async (providerId: string) => {
     setByokModelEditorMode(elements.byokModelEditor, null)
     setStatus(elements.byokProviderStatus, "")
     setStatus(elements.byokStatus, "")
-    selectByokProvider(zotero, providerId)
+    try { await selectByokProvider(zotero, providerId) } catch (error) { showByokSaveError(elements.byokProviderStatus, error); return }
     renderByokConfig(elements, zotero)
     refreshManagerState(elements, zotero)
     renderChat(elements, zotero)
@@ -3349,46 +3361,50 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     event.preventDefault()
     closeByokModelEditor()
   })
-  elements.byokModelSelect.addEventListener("click", (event) => {
+  elements.byokModelSelect.addEventListener("click", async (event) => {
     const target = (event.target as Element).closest<HTMLButtonElement>("button[data-model-id]")
     if (!target) return
     const modelId = target.dataset.modelId ?? ""
     setStatus(elements.byokStatus, "")
     const current = readByokModelEditorMode(elements.byokModelEditor)
     setByokModelEditorMode(elements.byokModelEditor, current?.kind === "edit" && current.modelId === modelId ? null : { kind: "edit", modelId })
-    selectByokModel(zotero, modelId)
+    try { await selectByokModel(zotero, modelId) } catch (error) { showByokSaveError(elements.byokStatus, error); return }
     renderByokConfig(elements, zotero)
     refreshManagerState(elements, zotero)
     renderChat(elements, zotero)
   })
-  elements.byokProviderNew.addEventListener("click", () => {
+  elements.byokProviderNew.addEventListener("click", async () => {
     setByokModelEditorMode(elements.byokModelEditor, null)
-    saveByokProvider(zotero, {
-      id: createId("byok-provider"),
-      name: uiText("新提供商", "New provider"),
-      protocol: "openai-chat-completions",
-      baseUrl: "",
-      apiKey: "",
-    })
+    try {
+      await saveByokProvider(zotero, {
+        id: createId("byok-provider"),
+        name: uiText("新提供商", "New provider"),
+        protocol: "openai-chat-completions",
+        baseUrl: "",
+        apiKey: "",
+      })
+    } catch (error) { showByokSaveError(elements.byokProviderStatus, error); return }
     renderByokConfig(elements, zotero)
     setStatus(elements.byokProviderStatus, uiText("已添加提供商；请填写并保存连接信息。", "Provider added. Enter and save its connection details."), "success")
   })
-  elements.byokProviderDelete.addEventListener("click", () => {
+  elements.byokProviderDelete.addEventListener("click", async () => {
     markDiagnosticAbort(activeChatAbort?.signal, "settings:byokProviderDelete"); activeChatAbort?.abort()
     readerActionQueue.length = 0
     const providerId = readByokSettings(zotero).activeProviderId
     setByokModelEditorMode(elements.byokModelEditor, null)
-    deleteByokProvider(zotero, providerId)
+    try {
+      await deleteByokProvider(zotero, providerId)
+    } catch (error) { showByokSaveError(elements.byokProviderStatus, error); return }
     renderByokConfig(elements, zotero)
     refreshManagerState(elements, zotero)
     renderChat(elements, zotero)
     setStatus(elements.byokProviderStatus, uiText("提供商及其模型已删除。", "Provider and its models deleted."), "success")
   })
-  elements.byokProviderSave.addEventListener("click", () => {
+  elements.byokProviderSave.addEventListener("click", async () => {
     try {
       markDiagnosticAbort(activeChatAbort?.signal, "settings:byokProviderSave"); activeChatAbort?.abort()
       readerActionQueue.length = 0
-      saveByokProvider(zotero, byokProviderDraft(elements, zotero))
+      await saveByokProvider(zotero, byokProviderDraft(elements, zotero))
       renderByokConfig(elements, zotero)
       refreshManagerState(elements, zotero)
       renderChat(elements, zotero)
@@ -3404,25 +3420,27 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     elements.byokModelName.focus()
     setStatus(elements.byokStatus, uiText("已打开添加模型表单；填写模型 ID 后保存。", "The add-model form is open. Enter a model ID and save."), "success")
   })
-  elements.byokModelDelete.addEventListener("click", () => {
+  elements.byokModelDelete.addEventListener("click", async () => {
     markDiagnosticAbort(activeChatAbort?.signal, "settings:byokModelDelete"); activeChatAbort?.abort()
     readerActionQueue.length = 0
     const modelId = readByokSettings(zotero).activeModelId
     if (!modelId) return
     setByokModelEditorMode(elements.byokModelEditor, null)
-    deleteByokModel(zotero, modelId)
+    try {
+      await deleteByokModel(zotero, modelId)
+    } catch (error) { showByokSaveError(elements.byokStatus, error); return }
     renderByokConfig(elements, zotero)
     refreshManagerState(elements, zotero)
     renderChat(elements, zotero)
     setStatus(elements.byokStatus, uiText("模型已删除。", "Model deleted."), "success")
   })
-  elements.byokSave.addEventListener("click", () => {
+  elements.byokSave.addEventListener("click", async () => {
     try {
       markDiagnosticAbort(activeChatAbort?.signal, "settings:byokSave"); activeChatAbort?.abort()
       readerActionQueue.length = 0
       const mode = readByokModelEditorMode(elements.byokModelEditor)
       if (!mode) return
-      saveByokModel(zotero, byokModelDraft(elements, zotero, mode.kind === "edit" ? mode.modelId : ""))
+      await saveByokModel(zotero, byokModelDraft(elements, zotero, mode.kind === "edit" ? mode.modelId : ""))
       setByokModelEditorMode(elements.byokModelEditor, null)
       renderByokConfig(elements, zotero)
       refreshManagerState(elements, zotero)
@@ -3433,11 +3451,13 @@ function wireEvents(elements: ManagerElements, zotero: ZoteroLike) {
     }
   })
   elements.byokTest.addEventListener("click", () => void testByokDraft(elements, zotero))
-  elements.byokClear.addEventListener("click", () => {
+  elements.byokClear.addEventListener("click", async () => {
     markDiagnosticAbort(activeChatAbort?.signal, "settings:byokClear"); activeChatAbort?.abort()
     readerActionQueue.length = 0
     setByokModelEditorMode(elements.byokModelEditor, null)
-    clearByokConfig(zotero)
+    try {
+      await clearByokConfig(zotero)
+    } catch (error) { showByokSaveError(elements.byokStatus, error); return }
     renderByokConfig(elements, zotero)
     refreshManagerState(elements, zotero)
     renderChat(elements, zotero)
@@ -3592,22 +3612,19 @@ export function wireManagerAppearance(
     elements.displayTheme.setValue(readTheme(zotero))
   }
   const stopObservingTheme = observeTheme(zotero, root, updateTheme)
-  elements.displayLanguage.onChange((value) => {
-    const saved = saveDisplayLanguage(zotero, value)
+  elements.displayLanguage.onChange(value => afterSettingsWrite(saveDisplayLanguage(zotero, value), saved => {
     elements.displayLanguage.element.after(elements.generalStatus)
     setStatus(elements.generalStatus, saved
       ? uiText("显示语言已保存，重启 Zotero 后生效。", "Display language saved. Restart Zotero to apply.")
       : uiText("暂时无法保存显示语言。", "Unable to save the display language."), saved ? "success" : "error")
-  })
-  elements.displayTheme.onChange((value) => {
-    const saved = saveTheme(zotero, value)
+  }))
+  elements.displayTheme.onChange(value => afterSettingsWrite(saveTheme(zotero, value), saved => {
     elements.displayTheme.element.after(elements.generalStatus)
     setStatus(elements.generalStatus, saved ? uiText("主题已立即应用。", "Theme applied.") : uiText("暂时无法保存主题设置。", "Unable to save the theme."), saved ? "success" : "error")
-  })
+  }))
   elements.themeToggle.addEventListener("click", () => {
     const dark = root.dataset.theme !== "dark"
-    saveTheme(zotero, dark ? "dark" : "light")
-    updateTheme(dark)
+    afterSettingsWrite(saveTheme(zotero, dark ? "dark" : "light"), saved => { if (saved) updateTheme(dark) })
   })
   return () => { stopObservingLanguage(); stopObservingTheme() }
 }
@@ -3702,24 +3719,31 @@ export function initJadenseManagerPage() {
       const url = jadenseFavoriteFolderUrl(readConnection(zotero).baseUrl, folderId)
       openExternalJadenseUrl(url, (msg) => syncWorkspaceController?.setLinksStatus(msg, "error"))
     },
-    onSaveLink: (draft: CollectionSyncLinkDraft) => {
-      if (!zotero) return
+    onSaveLink: async (draft: CollectionSyncLinkDraft) => {
+      if (!zotero) return false
       try {
-        const saved = upsertCollectionSyncLink(zotero, draft)
+        const saved = await upsertCollectionSyncLink(zotero, draft)
         syncSyncWorkspace(zotero)
         syncWorkspaceController?.setLinksStatus(
           uiText(`已保存连接：「${saved.zoteroCollectionPath}」→「${saved.jadenseFolderPath || saved.jadenseFolderName}」。`, `Saved link: “${saved.zoteroCollectionPath}” → “${saved.jadenseFolderPath || saved.jadenseFolderName}”.`),
           "success",
         )
+        return true
       } catch (error) {
         syncWorkspaceController?.setLinksStatus(error instanceof Error ? error.message : uiText("无法保存收藏夹连接。", "Unable to save folder connection."), "error")
+        return false
       }
     },
-    onDeleteLink: (linkId) => {
-      if (!zotero) return
-      if (deleteCollectionSyncLink(zotero, linkId)) {
+    onDeleteLink: async (linkId) => {
+      if (!zotero) return false
+      try {
+        if (!await deleteCollectionSyncLink(zotero, linkId)) return false
         syncSyncWorkspace(zotero)
         syncWorkspaceController?.setLinksStatus(uiText("已解除收藏夹连接；本地 Zotero 与攻玉端文献均不受影响。", "Folder connection removed. Local Zotero and Jadense papers are unchanged."), "success")
+        return true
+      } catch {
+        syncWorkspaceController?.setLinksStatus(uiText("无法解除收藏夹连接，请重试。", "Could not remove the folder connection. Retry."), "error")
+        return false
       }
     },
     onSyncLink: (linkId) => {
@@ -3759,14 +3783,13 @@ export function initJadenseManagerPage() {
   window.matchMedia?.("(max-width: 820px)").addEventListener("change", () => {
     if (zotero) applySidebarCollapsed(elements, readSidebarCollapsed(zotero))
   })
-  const stopOCR = wireOCRSettings(zotero, elements.settingsPanelOcr.querySelector<HTMLElement>('[data-ocr-settings]'))
+  const stopOCR = mountSettingsSection(elements.settingsPanelOcr.querySelector('[data-ocr-settings]'), 'ocr_settings_mount',
+    (section, rollback) => wireOCRSettings(zotero, section, rollback))
   window.addEventListener("unload", stopOCR, { once: true })
-  const stopSubscriptionSettings = mountSubscriptionSettings(
-    elements.settingsPanelSubscription.querySelector<HTMLElement>('[data-subscription-settings]'),
-    zotero,
-    {
+  const stopSubscriptionSettings = mountSettingsSection(
+    elements.settingsPanelSubscription.querySelector('[data-subscription-settings]'), 'subscription_settings_mount',
+    (section, rollback) => mountSubscriptionSettings(section, zotero, {
       hostKind: "manager",
-      fetchImpl: () => managerFetch(),
       onBeforeDisconnect: () => {
         markDiagnosticAbort(activeChatAbort?.signal, "settings:subscriptionDisconnect")
         activeChatAbort?.abort()
@@ -3777,7 +3800,7 @@ export function initJadenseManagerPage() {
         refreshManagerState(elements, zotero)
         renderChat(elements, zotero)
       },
-    },
+    }, rollback),
   )
   window.addEventListener("unload", stopSubscriptionSettings, { once: true })
   const connectionMode = elements.settingsPanelConnection.querySelector<HTMLElement>("#jadense-connection-mode")
@@ -3791,7 +3814,12 @@ export function initJadenseManagerPage() {
   }
   const stopFeatures = wireFeatureSettings(zotero, elements.settingsPanelFeatures, elements.settingsPanelOcr, ocr => { (ocr ? elements.settingsTabOcr : elements.settingsTabFeatures).click() })
   window.addEventListener("unload", stopFeatures, { once: true })
-  const stopReadingPreferences = wireReadingPreferences(zotero, document.getElementById("jadense-settings-panel-general")!)
+  const generalSettings = document.getElementById("jadense-settings-panel-general")!
+  if (zotero) {
+    window.addEventListener("unload", mountSettingsStorageStatus(zotero, generalSettings), { once: true })
+    window.addEventListener("unload", mountByokMigrationStatus(zotero, elements.settingsPanelAi), { once: true })
+  }
+  const stopReadingPreferences = wireReadingPreferences(zotero, generalSettings)
   window.addEventListener("unload", stopReadingPreferences, { once: true })
   const stopObservingAppearance = wireManagerAppearance(elements, zotero, document.documentElement)
   window.addEventListener("unload", stopObservingAppearance, { once: true })

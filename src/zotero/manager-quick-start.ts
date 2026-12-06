@@ -1,3 +1,5 @@
+import { afterSettingsWrite } from "./settings-save"
+import { settingsPrefs } from "./settings-store"
 import { copyTextToClipboard } from "./connection-display"
 import { appendOnboardingEngineHelp } from "./onboarding-engine-help"
 import { ONBOARDING_FEATURES, renderOnboardingPreview, type OnboardingFeature, type OnboardingFeatureId } from "./onboarding-features"
@@ -19,7 +21,7 @@ export type ManagerQuickStartActions = {
   openSettings(target: OnboardingSettingsTarget): void
   getModels(needed: Array<ModelSetup["id"]>, figure: boolean): ModelSetup[]
   getTranslation(scope: TranslationScope): "ai" | "machine" | "local"
-  useKeylessTranslation(scope: TranslationScope): boolean
+  useKeylessTranslation(scope: TranslationScope): boolean | Promise<boolean>
   getEngine(engine: Engine): SetupStatus
   checkEngine(engine: Engine, signal: AbortSignal): Promise<SetupStatus>
   getConnection(): SetupStatus
@@ -51,7 +53,7 @@ const community = (stage: Stage) => stage === "community-completed" || stage ===
 
 function readProgress(host: ZoteroLike): Progress | null {
   try {
-    const raw = host.Prefs?.get(ONBOARDING_PROGRESS_PREF_KEY, true)
+    const raw = settingsPrefs(host)?.get(ONBOARDING_PROGRESS_PREF_KEY, true)
     const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw
     if (!value || typeof value !== "object") return null
     const row = value as Record<string, unknown>
@@ -74,13 +76,13 @@ export function shouldShowManagerQuickStart(host: ZoteroLike) {
   const progress = readProgress(host)
   if (progress) return !finalized(progress.stage)
   try {
-    const value = host.Prefs?.get(QUICK_START_SHOWN_PREF_KEY)
+    const value = settingsPrefs(host)?.get(QUICK_START_SHOWN_PREF_KEY)
     return value !== true && value !== "true"
   } catch { return true }
 }
 
 export function markManagerQuickStartShown(host: ZoteroLike) {
-  try { host.Prefs?.set(QUICK_START_SHOWN_PREF_KEY, true) } catch { /* 偏好写入失败时保留当前窗口状态。 */ }
+  try { void Promise.resolve(settingsPrefs(host)?.set(QUICK_START_SHOWN_PREF_KEY, true)).catch(() => {}) } catch { /* 偏好写入失败时保留当前窗口状态。 */ }
 }
 
 export function wireManagerQuickStart(document: Document, host: ZoteroLike | null, actions: ManagerQuickStartActions) {
@@ -121,7 +123,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
   }
   function body() { return panel.querySelector<HTMLElement>(".jdx-onboarding-body")! }
   function save() {
-    try { zotero.Prefs?.set(ONBOARDING_PROGRESS_PREF_KEY, JSON.stringify(progress), true) } catch { /* 当前窗口仍保留进度。 */ }
+    try { void Promise.resolve(settingsPrefs(zotero)?.set(ONBOARDING_PROGRESS_PREF_KEY, JSON.stringify(progress), true)).catch(() => {}) } catch { /* 当前窗口仍保留进度。 */ }
   }
   function stopChecks() {
     for (const check of checks.values()) check.abort()
@@ -273,6 +275,26 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     return button("open-" + target, label, () => openSettings(target), variant)
   }
 
+  function svgIcon(paths: readonly string[], size: number, strokeWidth = "1.8") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    svg.setAttribute("viewBox", "0 0 24 24")
+    svg.setAttribute("width", String(size))
+    svg.setAttribute("height", String(size))
+    svg.setAttribute("fill", "none")
+    svg.setAttribute("stroke", "currentColor")
+    svg.setAttribute("stroke-width", strokeWidth)
+    svg.setAttribute("stroke-linecap", "round")
+    svg.setAttribute("stroke-linejoin", "round")
+    svg.setAttribute("aria-hidden", "true")
+    svg.setAttribute("focusable", "false")
+    for (const d of paths) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      path.setAttribute("d", d)
+      svg.append(path)
+    }
+    return svg
+  }
+
   function renderWelcome() {
     const header = element("header", "jdx-onboarding-welcome-top")
     header.append(stepIndicator(1))
@@ -286,11 +308,56 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       "我是住在你 Zotero 里的读论文搭子。看外文卡壳、双栏排版太挤、图表公式一时看不懂，或者文库越攒越乱时，都可以随时叫我。",
       "I’m your reading companion inside Zotero. Whenever a dense paper, tricky figure, unfamiliar term, or growing library slows you down, I’m right here.",
     ))
+    const notice = element("section", "jdx-onboarding-welcome-notice")
+    notice.setAttribute("aria-labelledby", "jadense-onboarding-pricing-title")
+    const noticeHead = element("div", "jdx-onboarding-welcome-notice-head")
+    const noticeIcon = element("span", "jdx-onboarding-welcome-notice-icon")
+    noticeIcon.setAttribute("aria-hidden", "true")
+    noticeIcon.append(svgIcon([
+      "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+      "m9 12 2 2 4-4",
+    ], 15, "1.9"))
+    const noticeTitle = element("h3", "jdx-onboarding-welcome-notice-title", uiText(
+      "先跟你说清楚费用的事，用着更放心",
+      "A quick note on pricing before we start",
+    ))
+    noticeTitle.id = "jadense-onboarding-pricing-title"
+    noticeHead.append(noticeIcon, noticeTitle)
+    const noticeList = element("ul", "jdx-onboarding-welcome-notice-list")
+    const noticeItems: ReadonlyArray<ReadonlyArray<{ text: string; strong?: boolean }>> = [
+      [
+        { text: uiText("插件功能本身不收费", "The plugin itself is free"), strong: true },
+        { text: uiText("，装好就能安心用。", "—install it and use its features at no cost.") },
+      ],
+      [
+        { text: uiText("涉及 AI 的功能，你可以自行接入 AI", "For AI features, you can connect your own AI"), strong: true },
+        { text: uiText("，插件并没有强制收费。", "—the plugin never requires you to pay.") },
+      ],
+      [
+        { text: uiText("攻玉也提供多模型聚合 API", "Jadense also offers a multi-model API"), strong: true },
+        { text: uiText("，登录攻玉账号就能付费使用；", "—sign in to a Jadense account for paid use; ") },
+        { text: uiText("不登录攻玉账号也完全不影响插件功能完整性", "staying signed out won’t limit any plugin features"), strong: true },
+        { text: uiText("。", ".") },
+      ],
+    ]
+    for (const segments of noticeItems) {
+      const item = element("li", "jdx-onboarding-welcome-notice-item")
+      const mark = element("span", "jdx-onboarding-welcome-notice-mark")
+      mark.setAttribute("aria-hidden", "true")
+      mark.append(svgIcon(["M20 6 9 17l-5-5"], 14, "2.2"))
+      const copy = element("span", "jdx-onboarding-welcome-notice-copy")
+      for (const segment of segments) {
+        copy.append(segment.strong ? element("strong", "", segment.text) : document.createTextNode(segment.text))
+      }
+      item.append(mark, copy)
+      noticeList.append(item)
+    }
+    notice.append(noticeHead, noticeList)
     const note = element("p", "jdx-onboarding-welcome-note", uiText(
       "别急，我们慢慢看。接下来一两分钟，我先带你逛逛能帮上什么忙，再只准备你用得上的部分，其余的都可以先放着。",
       "No rush—we’ll take it one step at a time. First I’ll show you what I can help with, then we’ll only set up what you plan to use.",
     ))
-    stage.append(art, title, lead, note)
+    stage.append(art, title, lead, notice, note)
     panel.append(header, stage)
     footer(
       button("start-tour", uiText("好呀，带我看看", "Show me around"), () => transition("intro"), "primary"),
@@ -478,10 +545,10 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
         : uiText("想省事可以直接切到免密钥 Bing，点一下就能用；想让 AI 讲术语再配模型也不迟。", "Switch to keyless Bing for instant use, or set up an AI model below for term explanations.")
       const row = task(scope, label, names(translationFeatures[scope]), { ready, issue })
       if (method === "ai" && !ready) {
-        rowActions(row, button("use-keyless-" + scope, uiText("一键切到免密钥翻译（Bing）", "Use keyless translation (Bing)"), () => {
-          if (actions.useKeylessTranslation(scope)) setMessage(uiText("好啦，已保存 Bing 免密钥翻译接口。", "All set—Bing keyless translation saved."), "success")
+        rowActions(row, button("use-keyless-" + scope, uiText("一键切到免密钥翻译（Bing）", "Use keyless translation (Bing)"), () => afterSettingsWrite(actions.useKeylessTranslation(scope), saved => {
+          if (saved) setMessage(uiText("好啦，已保存 Bing 免密钥翻译接口。", "All set—Bing keyless translation saved."), "success")
           else setMessage(uiText("刚才没保存成功，麻烦再点一次试试。", "Couldn’t save that change. Please try again."))
-        }), button("configure-ai-" + scope, uiText("我想配 AI 翻译", "Set up AI translation"), () => {
+        })), button("configure-ai-" + scope, uiText("我想配 AI 翻译", "Set up AI translation"), () => {
           taskList.querySelector<HTMLButtonElement>('[data-onboarding-action="open-ai"]')?.focus()
         }), openButton(scope, uiText("翻译设置", "Translation settings")))
       } else rowActions(row, openButton(scope, uiText("翻译设置", "Translation settings")))

@@ -258,6 +258,8 @@ async function runHarness(config) {
     const welcome = config.language === 'en-US' ? 'Hi, I’m Xiaoyu' : '你好，我是小玉'
     assert(dialog().open && dialog().querySelector('h2')?.textContent === welcome, 'First use did not show Xiaoyu greeting dialog')
     assert(dialog().querySelector('.jdx-xiaoyu-svg-hero'), 'Xiaoyu welcome portrait missing')
+    const pricingNotice = dialog().querySelector('.jdx-onboarding-welcome-notice')
+    assert(visible(pricingNotice) && pricingNotice.querySelectorAll('.jdx-onboarding-welcome-notice-item').length === 3, 'Welcome pricing statement missing')
     await appearanceMatrix('00-xiaoyu-welcome')
     await click('start-tour'); await expectStep('intro')
     await click('back-welcome'); await expectStep('welcome')

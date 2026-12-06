@@ -1108,3 +1108,6 @@
     background: Highlight;
   }
 }
+[data-item-management-settings] section { display: grid; gap: 10px; }
+[data-item-management-settings] :is(h4, p) { margin: 0; }
+[data-item-management-settings] fieldset { display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 0; border: 1px solid var(--jdx-line-strong, var(--jdx-pref-line)); border-radius: 6px; padding: 8px 12px 12px; }

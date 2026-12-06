@@ -1,13 +1,20 @@
-import { authorizeJadenseAccount, cancelJadenseAuthorization } from "./zotero/account-authorization"
+import { authorizeJadenseAccount, startAccountAuthorizationRuntime, stopAccountAuthorizationRuntime } from "./zotero/account-authorization"
 import { cancelAllSubscriptionAuthorizations } from "./zotero/subscription-auth"
 import { temporaryAccountCapability } from "./chat/temporary-account"
 import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
+import { startSettingsRuntime, stopSettingsRuntime } from '@/zotero/settings-runtime'
+import { initializeSettingsStore, stopSettingsStore } from '@/zotero/settings-store'
 import { migrateTranslationConfiguration } from './zotero/translation-config-migration'
-import { migrateChatDefault0610 } from './zotero/ai-settings'
+import { byokSettingsMigration, migrateChatDefault0610 } from './zotero/ai-settings'
 import { lifecycleTrace } from './zotero/lifecycle-diagnostics'
 import { selectedClassificationIDs } from './zotero/classification'
 import { openClassificationWindow, closeClassificationWindow } from './zotero/classification-window'
+import { closeItemManagementWindows, openItemManagementWindow } from './zotero/item-management-window'
+import { itemManagementInvocation, openItemManagementSession, startItemManagement, stopItemManagement } from './zotero/item-management/controller'
+import { captureStandalonePDFs, stopAttachmentManagement } from './zotero/item-management/attachments'
+import { startItemExports, stopItemExports } from './zotero/item-management/exports'
+import type { ItemRef } from './item-management/model'
 import { closeChatHistoryWindow } from './zotero/chat-history-window'
 declare const __JADENSE_BUILD_ID__: string
 import { saveDiagnosticExport } from './zotero/diagnostics-panel'
@@ -231,7 +238,7 @@ async function runCollectionUploadFlow(win: Window & typeof globalThis) {
     const includePdf = win.confirm(
       uiText(`同时上传可读取的本地 PDF 附件？\n当前默认：${pdfDefault ? "元数据 + PDF" : "仅元数据"}\n确定：元数据 + PDF\n取消：仅元数据`, `Also upload readable local PDF attachments?\nCurrent default: ${pdfDefault ? "Metadata + PDF" : "Metadata only"}\nOK: Metadata + PDF\nCancel: Metadata only`),
     )
-    saveCollectionUploadIncludePdfDefault(Zotero, includePdf)
+    await saveCollectionUploadIncludePdfDefault(Zotero, includePdf)
     await runCommand(() => pushSelectedCollectionToJadense(Zotero, { includePdf }))
   } catch (error) {
     alertUser(error instanceof Error ? error.message : uiText("收藏夹上传失败。", "Collection upload failed."))
@@ -297,7 +304,7 @@ function configureConnection() {
 }
 
 function registerMenus() {
-  unregisterMenus()
+  if (registeredMenuIDs.length) return
   try {
     registeredMenuIDs = registerNativeMenus(Zotero, pluginContext.pluginID, {
       openManager: () => {
@@ -308,6 +315,24 @@ function registerMenus() {
         openClassificationWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, selectedClassificationIDs(Zotero), () => { openManager('settings-features', undefined, true) })
       },
       canClassifySelectedItems: () => selectedClassificationIDs(Zotero).length > 0,
+      inspectItems: {
+        onShowing: (event, context) => {
+          const { main, refs } = itemManagementInvocation(Zotero, event, context)
+          context.setEnabled?.(Boolean(refs.length || captureStandalonePDFs(main, context.items).length))
+        },
+        onCommand: (event, context) => {
+          const { main, refs } = itemManagementInvocation(Zotero, event, context)
+          const standalonePDFs = captureStandalonePDFs(main, context.items)
+          if (refs.length || standalonePDFs.length) openItemInspection(main, refs, { standalonePDFs })
+        },
+      },
+      inspectCollections: {
+        onShowing: (event, context) => context.setEnabled?.(itemManagementInvocation(Zotero, event, context).collections.length > 0),
+        onCommand: (event, context) => {
+          const { main, collections } = itemManagementInvocation(Zotero, event, context)
+          if (collections.length) openItemInspection(main, [], { collections })
+        },
+      },
       exportDiagnostics: () => { void exportDiagnostics() },
       exportSelectedItems: () => {
         void runCommand(() => pushSelectedItemsToJadense(Zotero, {
@@ -328,6 +353,17 @@ function registerMenus() {
     }
   } catch (error) {
     recordInitializationError('menu_registration_failed', error)
+  }
+}
+
+function openItemInspection(main: ZoteroManagerWindow | undefined, refs: ItemRef[], options: Parameters<typeof openItemManagementSession>[3]) {
+  if (!main?.openDialog) return
+  const session = openItemManagementSession(Zotero, main, refs, options)
+  try {
+    if (!openItemManagementWindow(Zotero, main, session)) session.dispose()
+  } catch (error) {
+    session.dispose()
+    recordInitializationError('item_management_window_failed', error)
   }
 }
 
@@ -385,9 +421,16 @@ async function startup(data: BootstrapData = {}) {
     registeredChromeContent = registerChromeContent(pluginContext.rootURI)
     if (!registeredChromeContent) throw Object.assign(new Error('Chrome content unavailable'), { code: 'CHROME_UNAVAILABLE' })
   })
-  migrateTranslationConfiguration(Zotero)
-  migrateChatDefault0610(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
+  await step('settings_storage', async () => {
+    const state = await initializeSettingsStore(Zotero, { migrations: [byokSettingsMigration(Zotero)] })
+    if (state !== 'ready') throw new Error('SETTINGS_STORAGE_UNAVAILABLE')
+    await migrateTranslationConfiguration(Zotero)
+    await migrateChatDefault0610(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
+  })
   await step('locale', () => { initializeUiLocale(Zotero); loadLocalizationIntoOpenWindows() })
+  await step('settings_runtime', () => { startAccountAuthorizationRuntime(Zotero); startSettingsRuntime(Zotero) })
+  await step('item_management', () => { startItemManagement(Zotero) })
+  await step('item_exports', () => { startItemExports(Zotero) })
   await step('menus', () => { registerMenus(); if (!registeredMenuIDs.length) throw new Error('Menus unavailable') })
   await step('preferences', async () => {
     const id = await registerPreferencesPane(Zotero, pluginContext)
@@ -474,7 +517,7 @@ async function shutdown() {
   stopped = true; lifecycleGeneration++; cancelStartupWait?.(); cancelStartupWait = undefined
   const trace = lifecycleTrace(Zotero, 'initialization', 'shutdown')
   const cleanups: Array<[string, () => unknown]> = [
-    ['authorization', () => cancelJadenseAuthorization(Zotero)],
+    ['authorization', () => stopAccountAuthorizationRuntime(Zotero)],
     ['subscription_authorization', () => cancelAllSubscriptionAuthorizations(Zotero)],
     ['optional', () => stopOptionalFeatures(Zotero)],
     ['analysis', () => stopAnalysisRuntime(Zotero)], ['analysis_history', () => stopAnalysisHistoryStore(Zotero)], ['chat', () => stopChatRuntime(Zotero)], ['documents', () => stopDocumentJobs(Zotero)],
@@ -483,10 +526,16 @@ async function shutdown() {
     ['figures', () => { const remove = unregisterReaderFigureTools; unregisterReaderFigureTools = null; remove?.() }],
     ['reader', () => { const remove = unregisterReaderTools; unregisterReaderTools = null; remove?.() }],
     ['classification', () => closeClassificationWindow(Zotero)],
+    ['item_management_windows', () => closeItemManagementWindows(Zotero)],
+    ['item_attachments', () => stopAttachmentManagement(Zotero)],
+    ['item_management', () => stopItemManagement(Zotero)],
+    ['item_exports', () => stopItemExports(Zotero)],
     ['chat_history_window', () => closeChatHistoryWindow(Zotero)],
     ['manager', () => closeManagerWindow(Zotero)], ['chat_documents', () => stopChatDocuments(Zotero)], ['menus', unregisterMenus],
     ['preferences', () => { const id = registeredPreferencesPaneID; registeredPreferencesPaneID = null; unregisterPreferencesPane(Zotero, id) }],
     ['panel', () => { const id = registeredSyncPanelID; registeredSyncPanelID = null; unregisterSyncPanel(Zotero, id, pluginContext.pluginID) }],
+    ['settings_runtime', () => stopSettingsRuntime(Zotero)],
+    ['settings_storage', () => stopSettingsStore(Zotero)],
     ['chrome', () => { const handle = registeredChromeContent; registeredChromeContent = null; unregisterChromeContent(handle) }],
   ]
   let failed = false
@@ -514,8 +563,8 @@ function openManagerForSmoke() {
   log(`smoke manager open result: ${String(opened)}`)
 }
 
-function onMainWindowUnload() {
-  unregisterMenus()
+function onMainWindowUnload(data: { window?: Window & typeof globalThis } = {}) {
+  if (data.window) closeItemManagementWindows(Zotero, data.window)
 }
 
 function install() {

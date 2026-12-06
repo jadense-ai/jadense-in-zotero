@@ -148,6 +148,8 @@ You do not need to install every component upfront. Confirm your base environmen
 
 Settings, chat history, screenshots, translations, analysis notes, API keys, and tokens are stored locally in your Zotero profile directory. **Never share your raw Zotero profile folder publicly.**
 
+In development builds, plugin settings use `jadense-settings.sqlite` and credentials use Zotero's password manager. Fully quit Zotero before backing up the whole profile. Older plugin builds read the preferences retained before migration. Keep the database if you plan to upgrade again. [Profile backup and migration guide (中文)](docs/quick-start.md#升级迁移与本地数据备份)
+
 | Action / mode | Where data goes | Notes |
 | --- | --- | --- |
 | **Local storage & local engines** | Stays on your computer | Local SQLite chat database, notes, local OCR recognition, and PDF typesetting run on-device. |

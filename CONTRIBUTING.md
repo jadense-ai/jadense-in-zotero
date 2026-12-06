@@ -33,6 +33,20 @@ pnpm run build
 
 本仓库包含完整客户端、提示词和测试。客户端测试使用合成资料和本地服务响应。文档配图请使用演示文库和演示账号，裁去本机路径及与步骤无关的内容。
 
+文献条目管理使用独立 profile 和模拟元数据响应验证。基本场景覆盖选区、条目菜单、工具菜单、字段写入和条件撤销。扩展场景增加原生转换器无导入查询、回执恢复、原生未保存编辑和 100 条文献的分段预览。
+
+```powershell
+node scripts/smoke-research.mjs <Zotero可执行文件> --item-management-only --item-management-extended --screenshots
+```
+
+命令接受 `--appearance-language en-US`、`--upgrade-from <旧版XPI>` 和可重复传入的 `--item-management-addon <XPI>`。Zotero 8/9 的条目菜单上下文携带单个收藏夹树行，Zotero 10 提供行数组。条目管理从三个版本共有的 `items` 捕获条目，回执和撤销统一由插件维护。
+
+用 `--item-management-followups` 验证收藏夹范围、按类型规则、同库疑似重复、DOAJ、附件和本地导出。建议同时传入 `--expected-zotero-version <版本>`，并在旧版测试程序的独立副本中关闭应用更新。验证引文键时分别运行 Better BibTeX 启用与未安装的场景。Better BibTeX 启用时由它负责原生引文键，Jadense 的缺键预览、写入和撤销随之停用。
+
+DOAJ 中文检索需要从联网确认中显式启用，只发送原文题名。繁简转换在本地用于比较，DOAJ 的索引范围和元数据权利见其[使用条款](https://doaj.org/terms/)和[中文期刊示例](https://doaj.org/toc/1002-137X)。
+
+阅读器的 Jadense 操作菜单提供「PDF 大纲」。默认保存副本。写回前需关闭正在打开源文件的阅读器，并确认覆盖。插件会先保存原文件备份，恢复时会核对当前文件内容。可用 `--pdf-bookmarks-only` 单独验证大纲工作流。
+
 要核对 0.6.22 正式安装包，从 `v0.6.22` 标签的干净源码开始，在 PowerShell 设置 `$env:SOURCE_DATE_EPOCH = "1795910400"` 后运行 `pnpm run build`。核验使用 Windows x64、Node 24.10.0、pnpm 10.19.0 和锁文件。构建时间会影响 XPI 内嵌的构建标识。
 
 ### 0.6.22 发行验证

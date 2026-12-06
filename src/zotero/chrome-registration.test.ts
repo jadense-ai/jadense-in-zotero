@@ -18,9 +18,8 @@ describe("chrome content registration", () => {
 
     expect(ensureJadenseLocalization(window)).toBe(true)
     expect(ensureJadenseLocalization(window)).toBe(true)
-    expect(insertFTLIfNeeded).toHaveBeenCalledTimes(2)
-    expect(insertFTLIfNeeded).toHaveBeenNthCalledWith(1, "jadense-in-zotero.ftl")
-    expect(insertFTLIfNeeded).toHaveBeenNthCalledWith(2, "jadense-in-zotero.ftl")
+    const resources = [['jadense-in-zotero.ftl'], ['jadense-item-management.ftl'], ['jadense-item-management-tools.ftl']]
+    expect(insertFTLIfNeeded.mock.calls).toEqual([...resources, ...resources])
   })
 
   it("reports unavailable Fluent loading without throwing", () => {

@@ -2,6 +2,7 @@ node_modules/
 .npm-cache/
 build/
 release/
+/ref/
 manifest.json
 .env
 .env.*
@@ -19,3 +20,6 @@ content/ocr/.cache/
 # Python packaging/test bytecode is local runtime output.
 __pycache__/
 *.py[cod]
+
+# 本地资料包，不入库。
+local-materials/

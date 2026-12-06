@@ -1,3 +1,5 @@
+import { settingsPrefs } from "./settings-store"
+import { mountByokMigrationStatus, mountSettingsSection, mountSettingsStorageStatus } from "./settings-section"
 import { checkJadenseCredential } from "./account-authorization"
 import { createJadenseBrandIcon } from "./jadense-brand"
 import { disconnectWithStatus, renderAccountButton, resolveConnectionViewState, wireAccountButton } from "./ui/account-connection"
@@ -392,6 +394,7 @@ let featureCatalogGeneration = 0
 let featureCatalogUpdatedAt = 0
 let featureCatalogIdentity = ""
 let featureCatalogLoadingIdentity = ""
+let featureCatalogController: AbortController | undefined
 let preferencesDisposed = false
 
 function renderFeatureModels(elements: PreferenceElements) {
@@ -411,6 +414,7 @@ async function refreshFeatureModelCatalog(elements: PreferenceElements) {
   const strings = selectPreferencesStrings(getUiLocale())
   const connection = readConnection(Zotero)
   const generation = ++featureCatalogGeneration
+  featureCatalogController?.abort()
   const identity = `${connection.baseUrl}\n${connection.token}`
   featureCatalogLoadingIdentity = identity
   if (identity !== featureCatalogIdentity) { featureModelCatalog = { options: [], defaultSelection: null }; featureCatalogUpdatedAt = 0; featureCatalogIdentity = identity }
@@ -422,6 +426,7 @@ async function refreshFeatureModelCatalog(elements: PreferenceElements) {
   }
   setStatus(elements.featureModelStatus, strings.featureModelLoading)
   const controller = new AbortController()
+  featureCatalogController = controller
   const timeout = setTimeout(() => controller.abort(), 15_000)
   try {
     const ownerWindow = Zotero.getMainWindow?.()
@@ -436,6 +441,7 @@ async function refreshFeatureModelCatalog(elements: PreferenceElements) {
     setStatus(elements.featureModelStatus, strings.featureModelUnavailable)
   } finally {
     clearTimeout(timeout)
+    if (featureCatalogController === controller) featureCatalogController = undefined
     if (!preferencesDisposed && generation === featureCatalogGeneration) { featureCatalogLoadingIdentity = ""; renderFeatureModels(elements) }
   }
 }
@@ -553,6 +559,8 @@ export function initJadensePreferencesPage() {
     if (preferencesDisposed) return
     preferencesDisposed = true
     featureCatalogGeneration++
+    featureCatalogController?.abort()
+    featureCatalogController = undefined
     root.removeEventListener('unload', cleanup)
     root.ownerDocument.defaultView?.removeEventListener('unload', cleanup)
     document.removeEventListener('load', initializeInsertedPane, true)
@@ -597,21 +605,10 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   own(() => theme.destroy())
   const themeOptions = [{ value: "system", label: strings.followZotero }, { value: "light", label: strings.lightTheme }, { value: "dark", label: strings.darkTheme }]
   const generalStatus = element("jadense-in-zotero-general-status")
-  const stopOCR = wireOCRSettings(Zotero, root.querySelector<HTMLElement>('[data-settings-section="ocr"]'))
-  own(stopOCR)
-  const stopSubscription = mountSubscriptionSettings(
-    root.querySelector<HTMLElement>('[data-settings-section="subscription"]'),
-    Zotero,
-    {
-      hostKind: "preferences",
-      fetchImpl: () => {
-        const ownerWindow = document.defaultView
-        return ownerWindow?.fetch?.bind(ownerWindow)
-      },
-      onChanged: () => renderFeatureModels(elements),
-    },
-  )
-  own(stopSubscription)
+  own(mountSettingsStorageStatus(Zotero, root))
+  own(mountByokMigrationStatus(Zotero, root.querySelector('[data-settings-section="byok"]')))
+  own(mountSettingsSection(root.querySelector('[data-settings-section="ocr"]'), 'ocr_settings_mount',
+    (section, rollback) => wireOCRSettings(Zotero, section, rollback)))
   const featuresRoot = root.querySelector<HTMLElement>('[data-settings-section="features"]')!
   const ocrRoot = root.querySelector<HTMLElement>('[data-settings-section="ocr"]')!
   const stopFeatures = wireFeatureSettings(Zotero, featuresRoot, ocrRoot, ocr => {
@@ -630,13 +627,13 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     removalObserver.observe(root.ownerDocument, { childList: true, subtree: true })
     own(() => removalObserver?.disconnect())
   } catch { /* 旧宿主缺少节点观察能力时仍可使用设置，窗口卸载负责清理。 */ }
-  language.onChange(value => {
-    const saved = saveDisplayLanguage(Zotero, value)
+  language.onChange(async value => {
+    const saved = await saveDisplayLanguage(Zotero, value)
     if (!saved) language.setOptions(languageOptions, readDisplayLanguage(Zotero))
     setStatus(generalStatus, saved ? strings.languageSaved : strings.preferenceSaveFailed, saved ? "success" : "error")
   })
-  theme.onChange(value => {
-    const saved = saveTheme(Zotero, value)
+  theme.onChange(async value => {
+    const saved = await saveTheme(Zotero, value)
     theme.setOptions(themeOptions, readTheme(Zotero))
     setStatus(generalStatus, saved ? strings.optionSaved : strings.preferenceSaveFailed, saved ? "success" : "error")
   })
@@ -647,6 +644,11 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     elements.folderSelect.destroy(); elements.byokProtocol.destroy()
     elements.byokThinkingLevels.destroy()
   })
+  own(mountSettingsSection(root.querySelector('[data-settings-section="subscription"]'), 'subscription_settings_mount',
+    (section, rollback) => mountSubscriptionSettings(section, Zotero, {
+      hostKind: "preferences",
+      onChanged: () => renderFeatureModels(elements),
+    }, rollback)))
   for (const select of Object.values(elements.featureModels)) {
     bindModelSelectToast(select)
     select.onOpen(() => {
@@ -657,9 +659,9 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   const modelObservers: unknown[] = []
   const subscriptionKeys = new Set(allSubscriptionPrefKeys())
   for (const key of [AI_MODEL_SETTINGS_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys()]) {
-    try { const id = Zotero.Prefs?.registerObserver?.(key, () => renderFeatureModels(elements), key === AI_MODEL_SETTINGS_PREF_KEY || subscriptionKeys.has(key)); if (id !== undefined) modelObservers.push(id) } catch { /* 可选跨窗显示。 */ }
+    try { const id = settingsPrefs(Zotero)?.registerObserver?.(key, () => renderFeatureModels(elements), key === AI_MODEL_SETTINGS_PREF_KEY || subscriptionKeys.has(key)); if (id !== undefined) modelObservers.push(id) } catch { /* 可选跨窗显示。 */ }
   }
-  own(() => modelObservers.forEach(id => Zotero.Prefs?.unregisterObserver?.(id)))
+  own(() => modelObservers.forEach(id => settingsPrefs(Zotero)?.unregisterObserver?.(id)))
   renderHelpSteps(elements, strings)
   const prefBrandSlot = document.getElementById("jadense-in-zotero-brand-slot")
   if (prefBrandSlot && prefBrandSlot.childElementCount === 0) {
@@ -708,25 +710,25 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     primaryClass: "jdx-pref-primary",
     onStateChange: syncPrefConnectionControls,
   })
-  const connectionObserver = Zotero.Prefs?.registerObserver?.("extensions.jadenseInZotero.token", () => {
+  const connectionObserver = settingsPrefs(Zotero)?.registerObserver?.("extensions.jadenseInZotero.token", () => {
     syncPrefConnectionControls()
     renderConnectionStatus(elements, strings, readConnection(Zotero).token ? "connected" : "unconfigured")
     void refreshFolders(elements, strings)
     void refreshFeatureModelCatalog(elements)
   })
-  if (connectionObserver !== undefined) own(() => Zotero.Prefs?.unregisterObserver?.(connectionObserver))
+  if (connectionObserver !== undefined) own(() => settingsPrefs(Zotero)?.unregisterObserver?.(connectionObserver))
 
-  elements.folderSelect.onChange((value) => {
+  elements.folderSelect.onChange(async (value) => {
     // 选中即保存;选回占位项时不改动已有选择。
     if (!value) return
-    saveDefaultFolderId(Zotero, value)
-    setStatus(elements.folderStatus, strings.folderSaved, "success")
+    try { await saveDefaultFolderId(Zotero, value); setStatus(elements.folderStatus, strings.folderSaved, "success") }
+    catch { elements.folderSelect.setValue(readConnection(Zotero).defaultFolderId); setStatus(elements.folderStatus, strings.preferenceSaveFailed, "error") }
   })
   elements.folderRetry.addEventListener("click", () => void refreshFolders(elements, strings))
 
-  elements.includePdf.addEventListener("change", () => {
-    saveCollectionUploadIncludePdfDefault(Zotero, elements.includePdf.checked)
-    setStatus(elements.status, strings.optionSaved, "success")
+  elements.includePdf.addEventListener("change", async () => {
+    try { await saveCollectionUploadIncludePdfDefault(Zotero, elements.includePdf.checked); setStatus(elements.status, strings.optionSaved, "success") }
+    catch { elements.includePdf.checked = readCollectionUploadIncludePdfDefault(Zotero); setStatus(elements.status, strings.preferenceSaveFailed, "error") }
   })
 
   elements.disconnect.addEventListener("click", async () => {
@@ -744,9 +746,9 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     setStatus(elements.status, message, "success")
   })
 
-  for (const feature of AI_FEATURES) elements.featureModels[feature].onChange(value => {
+  for (const feature of AI_FEATURES) elements.featureModels[feature].onChange(async value => {
     try {
-      saveFeatureModelSelection(Zotero, feature, featureModelSelectionFromKey(value), featureModelCatalog)
+      await saveFeatureModelSelection(Zotero, feature, featureModelSelectionFromKey(value), featureModelCatalog)
       renderFeatureModels(elements)
       setStatus(elements.featureModelStatus, strings.featureModelSaved, "success")
     } catch (error) {
@@ -754,8 +756,8 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
       setStatus(elements.featureModelStatus, error instanceof Error ? error.message : strings.unexpectedError, "error")
     }
   })
-  elements.autoFollowChatModel.addEventListener("change", () => {
-    try { saveAutoFollowChatModel(Zotero, elements.autoFollowChatModel.checked) } catch {
+  elements.autoFollowChatModel.addEventListener("change", async () => {
+    try { await saveAutoFollowChatModel(Zotero, elements.autoFollowChatModel.checked) } catch {
       renderFeatureModels(elements)
       setStatus(elements.featureModelStatus, strings.preferenceSaveFailed, "error"); return
     }
@@ -783,12 +785,12 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     elements.byokKeyToggle.title = revealed ? strings.byokShowKey : strings.byokHideKey
     setByokSecretToggleIcon(elements.byokKeyToggle, !revealed)
   })
-  const activateByokProvider = (providerId: string) => {
+  const activateByokProvider = async (providerId: string) => {
     setByokModelEditorMode(elements.byokModelEditor, null)
     setStatus(elements.byokProviderStatus, "")
     setStatus(elements.byokStatus, "")
-    selectByokProvider(Zotero, providerId)
-    renderByokConfig(elements, strings)
+    try { await selectByokProvider(Zotero, providerId); renderByokConfig(elements, strings) }
+    catch { setStatus(elements.byokProviderStatus, strings.preferenceSaveFailed, "error") }
   }
   elements.byokProviderSelect.addEventListener("click", (event) => {
     const target = (event.target as Element).closest<HTMLButtonElement>("[data-provider-id]")
@@ -816,34 +818,38 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     event.preventDefault()
     closeByokModelEditor()
   })
-  elements.byokModelSelect.addEventListener("click", (event) => {
+  elements.byokModelSelect.addEventListener("click", async (event) => {
     const target = (event.target as Element).closest<HTMLButtonElement>("button[data-model-id]")
     if (!target) return
     const modelId = target.dataset.modelId ?? ""
     setStatus(elements.byokStatus, "")
     const current = readByokModelEditorMode(elements.byokModelEditor)
     setByokModelEditorMode(elements.byokModelEditor, current?.kind === "edit" && current.modelId === modelId ? null : { kind: "edit", modelId })
-    selectByokModel(Zotero, modelId)
-    renderByokConfig(elements, strings)
+    try { await selectByokModel(Zotero, modelId); renderByokConfig(elements, strings) }
+    catch { setStatus(elements.byokStatus, strings.preferenceSaveFailed, "error") }
   })
-  elements.byokProviderNew.addEventListener("click", () => {
+  elements.byokProviderNew.addEventListener("click", async () => {
     setByokModelEditorMode(elements.byokModelEditor, null)
-    saveByokProvider(Zotero, {
-      id: createByokId("byok-provider"), name: strings.byokNewProviderName,
-      protocol: "openai-chat-completions", baseUrl: "", apiKey: "",
-    })
-    renderByokConfig(elements, strings)
-    setStatus(elements.byokProviderStatus, strings.byokProviderAdded, "success")
-  })
-  elements.byokProviderDelete.addEventListener("click", () => {
-    setByokModelEditorMode(elements.byokModelEditor, null)
-    deleteByokProvider(Zotero, readByokSettings(Zotero).activeProviderId)
-    renderByokConfig(elements, strings)
-    setStatus(elements.byokProviderStatus, strings.byokProviderDeleted, "success")
-  })
-  elements.byokProviderSave.addEventListener("click", () => {
     try {
-      saveByokProvider(Zotero, byokProviderDraft(elements))
+      await saveByokProvider(Zotero, {
+        id: createByokId("byok-provider"), name: strings.byokNewProviderName,
+        protocol: "openai-chat-completions", baseUrl: "", apiKey: "",
+      })
+      renderByokConfig(elements, strings)
+      setStatus(elements.byokProviderStatus, strings.byokProviderAdded, "success")
+    } catch { setStatus(elements.byokProviderStatus, strings.preferenceSaveFailed, "error") }
+  })
+  elements.byokProviderDelete.addEventListener("click", async () => {
+    setByokModelEditorMode(elements.byokModelEditor, null)
+    try {
+      await deleteByokProvider(Zotero, readByokSettings(Zotero).activeProviderId)
+      renderByokConfig(elements, strings)
+      setStatus(elements.byokProviderStatus, strings.byokProviderDeleted, "success")
+    } catch { setStatus(elements.byokProviderStatus, strings.preferenceSaveFailed, "error") }
+  })
+  elements.byokProviderSave.addEventListener("click", async () => {
+    try {
+      await saveByokProvider(Zotero, byokProviderDraft(elements))
       renderByokConfig(elements, strings)
       setStatus(elements.byokProviderStatus, strings.byokProviderSaved, "success")
     } catch (error) {
@@ -856,19 +862,21 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     elements.byokModelName.focus()
     setStatus(elements.byokStatus, strings.byokModelAdded, "success")
   })
-  elements.byokModelDelete.addEventListener("click", () => {
+  elements.byokModelDelete.addEventListener("click", async () => {
     const modelId = readByokSettings(Zotero).activeModelId
     if (!modelId) return
     setByokModelEditorMode(elements.byokModelEditor, null)
-    deleteByokModel(Zotero, modelId)
-    renderByokConfig(elements, strings)
-    setStatus(elements.byokStatus, strings.byokModelDeleted, "success")
+    try {
+      await deleteByokModel(Zotero, modelId)
+      renderByokConfig(elements, strings)
+      setStatus(elements.byokStatus, strings.byokModelDeleted, "success")
+    } catch { setStatus(elements.byokStatus, strings.preferenceSaveFailed, "error") }
   })
-  elements.byokSave.addEventListener("click", () => {
+  elements.byokSave.addEventListener("click", async () => {
     try {
       const mode = readByokModelEditorMode(elements.byokModelEditor)
       if (!mode) return
-      saveByokModel(Zotero, byokModelDraft(elements, mode.kind === "edit" ? mode.modelId : ""))
+      await saveByokModel(Zotero, byokModelDraft(elements, mode.kind === "edit" ? mode.modelId : ""))
       setByokModelEditorMode(elements.byokModelEditor, null)
       renderByokConfig(elements, strings)
       setStatus(elements.byokStatus, strings.byokModelSaved, "success")
@@ -877,11 +885,13 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     }
   })
   elements.byokTest.addEventListener("click", () => void testByokDraft(elements, strings))
-  elements.byokClear.addEventListener("click", () => {
+  elements.byokClear.addEventListener("click", async () => {
     setByokModelEditorMode(elements.byokModelEditor, null)
-    clearByokConfig(Zotero)
-    renderByokConfig(elements, strings)
-    setStatus(elements.byokStatus, strings.byokCleared, "success")
+    try {
+      await clearByokConfig(Zotero)
+      renderByokConfig(elements, strings)
+      setStatus(elements.byokStatus, strings.byokCleared, "success")
+    } catch { setStatus(elements.byokStatus, strings.preferenceSaveFailed, "error") }
   })
 }
 

@@ -99,6 +99,14 @@ for (const name of ["chat-history.xhtml", "chat-history.css", "chat-history.js"]
 }
 check(bundledFiles.includes("locale/en-US/jadense-in-zotero.ftl"), "XPI is missing en-US Fluent strings.")
 check(bundledFiles.includes("locale/zh-CN/jadense-in-zotero.ftl"), "XPI is missing zh-CN Fluent strings.")
+for (const locale of ['en-US', 'zh-CN']) {
+  const menuResource = zip.file(`locale/${locale}/jadense-item-management.ftl`)
+  check(Boolean(menuResource) && (await menuResource.async('string')).includes('jadense-in-zotero-menu-inspect-items ='),
+    `XPI is missing the ${locale} item management menu label.`)
+  const toolsResource = zip.file(`locale/${locale}/jadense-item-management-tools.ftl`)
+  check(Boolean(toolsResource) && (await toolsResource.async('string')).includes('jadense-in-zotero-menu-inspect-collections ='),
+    `XPI is missing the ${locale} collection item management label.`)
+}
 check(bundledFiles.includes("_locales/en/messages.json"), "XPI is missing English manifest strings.")
 check(bundledFiles.includes("_locales/zh/messages.json"), "XPI is missing Chinese manifest strings.")
 check(bundledFiles.includes("icons/jadense-16.svg"), "XPI is missing item pane header icon.")
@@ -148,6 +156,27 @@ if (managerEntry) {
       `Manager ${fileName} reference must include its bundled content hash (${revision}).`)
   }
 }
+
+for (const [page, extraStyles] of [
+  ['item-management', ['item-management.css', 'item-management-attachments.css']],
+  ['pdf-bookmarks', ['pdf-bookmarks.css']],
+]) {
+  const entry = zip.file(`content/${page}.xhtml`)
+  check(Boolean(entry), `XPI is missing the ${page} window.`)
+  if (!entry) continue
+  const html = await entry.async('string')
+  const references = ['manager.css', 'ui.css', 'status.css', ...extraStyles].map(name => ['href', name])
+  references.push(['src', `${page}.js`])
+  for (const [attribute, name] of references) {
+    const resource = zip.file('content/' + name)
+    check(Boolean(resource), `XPI is missing ${page} resource ${name}.`)
+    if (resource) {
+      const revision = sha256(await resource.async('nodebuffer')).slice(0, 12)
+      check(html.includes(`${attribute}="${name}?v=${revision}"`), `${page} ${name} reference must include its bundled content hash.`)
+    }
+  }
+}
+check(!bundledFiles.some(name => /^(?:ref|docs|test|profile|jadense-item-management)\//.test(name)), 'Research sources, fixtures and profile receipts must stay outside the XPI.')
 
 // 外层 CSS 的版本不会传给 @import；原生偏好的共享样式也必须显式版本化。
 const preferencesCss = zip.file('content/preferences.css'), settingsCss = zip.file('content/settings.css')

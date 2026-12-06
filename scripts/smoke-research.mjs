@@ -6,6 +6,13 @@ import { verifyEngineStorage } from './smoke-engine-storage.mjs'
 import { verifySidebarRecovery } from './smoke-sidebar-recovery.mjs'
 import { verifySidebarUI } from './smoke-sidebar-ui.mjs'
 import { verifyClassification } from './smoke-classification.mjs'
+import { verifyItemManagement } from './smoke-item-management.mjs'
+import { verifyItemManagementTranslator } from './smoke-item-management-translator.mjs'
+import { verifyItemManagementScope } from './smoke-item-management-scope.mjs'
+import { verifyItemManagementAttachments } from './smoke-item-management-attachments.mjs'
+import { verifyItemManagementExports } from './smoke-item-management-exports.mjs'
+import { verifyItemManagementFollowup } from './smoke-item-management-followup.mjs'
+import { verifyPDFBookmarks } from './smoke-pdf-bookmarks.mjs'
 import { verifyDiagnostics } from './smoke-diagnostics.mjs'
 import { verifyLiteratureWorkspace, verifyAnalysisRestart } from './smoke-literature-workspace.mjs'
 import { verifyReaderChat } from "./smoke-reader-chat.mjs"
@@ -649,6 +656,29 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     // uiReadyPromise 早于文库 item cache 载入，先等待，避免合成条目与首次扫描相互竞争。
     await stage("waiting-for-library")
     await Zotero.Libraries.get(Zotero.Libraries.userLibraryID).waitForDataLoad("item")
+    if (config.itemManagementOnly) {
+      if (config.expectedZoteroVersion) assert(Zotero.version === config.expectedZoteroVersion, 'Expected Zotero ' + config.expectedZoteroVersion + ', opened ' + Zotero.version)
+      report.zotero = Zotero.version
+      const scenario = { Zotero, config, assert, stage, waitFor, report }
+      if (config.itemManagementExportsOnly) {
+        await stage('item-management-exports')
+        await verifyItemManagementExports(scenario)
+      }
+      else if (config.itemManagementAttachmentsOnly) await verifyItemManagementAttachments(scenario)
+      else if (config.itemManagementScopeOnly) await verifyItemManagementScope(scenario)
+      else if (config.itemManagementMetadataOnly) await verifyItemManagementFollowup(scenario)
+      else if (config.pdfBookmarksOnly) await verifyPDFBookmarks(scenario)
+      else await verifyItemManagement({ ...scenario, verifyTranslator: verifyItemManagementTranslator })
+      if (config.itemManagementFollowups && !config.itemManagementExportsOnly) {
+        await verifyItemManagementScope(scenario)
+        await verifyItemManagementFollowup(scenario)
+        await verifyItemManagementAttachments(scenario)
+        await stage('item-management-exports')
+        await verifyItemManagementExports(scenario)
+        await verifyPDFBookmarks(scenario)
+      }
+      report.state = 'passed'; report.stage = 'complete'; await persist(); return
+    }
     Zotero.Prefs.set("extensions.jadenseInZotero.baseUrl", config.origin)
     // 合成连续操作不应被可选 Star 邀请抢焦点；邀请状态机由独立测试覆盖。
     Zotero.Prefs.set("extensions.jadenseInZotero.starInvitation", JSON.stringify({ uses: 0, lastPrompt: Date.now(), outcome: "later" }), true)
@@ -3246,7 +3276,7 @@ async function writeCompanion(extensionsDir, config) {
       id: COMPANION_ID,
       // Zotero 的 manifest 校验要求 update_url；隔离 profile 已关闭自动更新。
       update_url: "https://example.invalid/research-smoke-updates.json",
-      strict_min_version: "9.0",
+      strict_min_version: config.itemManagementOnly ? "8.0" : "9.0",
       strict_max_version: "10.0.*",
     } },
   }))
@@ -3256,6 +3286,13 @@ async function writeCompanion(extensionsDir, config) {
     verifySidebarRecovery.toString(),
     seedBrowserAccountFixture.toString(),
     verifyClassification.toString(),
+    verifyItemManagement.toString(),
+    verifyItemManagementTranslator.toString(),
+    verifyItemManagementScope.toString(),
+    verifyItemManagementFollowup.toString(),
+    verifyItemManagementAttachments.toString(),
+    verifyItemManagementExports.toString(),
+    verifyPDFBookmarks.toString(),
     verifyDiagnostics.toString(),
     verifyReaderChat.toString(),
     verifySidebarUI.toString(),
@@ -3379,6 +3416,26 @@ async function main() {
     const longPdfPath = path.join(smokeRoot, 'synthetic-long.pdf')
     if (argv.includes('--long-pdf-only')) await writeFile(longPdfPath, longPdfFixture())
     await copyFile(upgradeFrom ? path.resolve(upgradeFrom) : artifact, path.join(extensionsDir, `${pluginID}.xpi`))
+    const itemManagementFollowups = argv.includes('--item-management-followups')
+    const itemManagementAttachmentsOnly = argv.includes('--item-management-attachments-only')
+    const itemManagementExportsOnly = argv.includes('--item-management-exports-only')
+    const itemManagementScopeOnly = argv.includes('--item-management-scope-only')
+    const itemManagementMetadataOnly = argv.includes('--item-management-metadata-only')
+    const pdfBookmarksOnly = argv.includes('--pdf-bookmarks-only')
+    const itemManagementOnly = argv.includes('--item-management-only') || itemManagementFollowups || itemManagementAttachmentsOnly ||
+      itemManagementExportsOnly || itemManagementScopeOnly || itemManagementMetadataOnly || pdfBookmarksOnly
+    const itemManagementCompanions = []
+    if (itemManagementOnly) for (const [index, arg] of argv.entries()) {
+      if (arg !== '--item-management-addon') continue
+      const source = path.resolve(argv[index + 1])
+      const zip = await JSZip.loadAsync(await readFile(source))
+      const id = JSON.parse(await zip.file('manifest.json').async('string')).applications?.zotero?.id
+      if (typeof id !== 'string' || !/^[\w.@{}+-]+$/.test(id) || [pluginID, COMPANION_ID, '.', '..'].includes(id)) {
+        throw new Error('Invalid isolated item-management add-on ID')
+      }
+      await copyFile(source, path.join(extensionsDir, `${id}.xpi`))
+      itemManagementCompanions.push(id)
+    }
     const upgradeXpi = upgradeFrom ? path.join(smokeRoot, "upgrade.xpi") : undefined
     if (upgradeXpi) await copyFile(artifact, upgradeXpi)
     const wordFixture = new JSZip().file('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Synthetic Word evidence</w:t></w:r></w:p></w:body></w:document>')
@@ -3406,6 +3463,9 @@ async function main() {
       translationFilesOnly: argv.includes('--translation-files-only'), pdfTranslationOnly: argv.includes('--pdf-translation-only'), pdfStatusOnly: argv.includes('--pdf-status-only'), pdfAI: argv.includes('--pdf-ai'), pdfPartial: argv.includes('--pdf-partial'), pdfViewerFixture: argValue(argv, '--pdf-viewer-fixture') ? path.resolve(argValue(argv, '--pdf-viewer-fixture')) : undefined, pdfEngineArchive: argValue(argv, '--pdf-engine-archive') ? path.resolve(argValue(argv, '--pdf-engine-archive')) : undefined, pdfEngineSettingsCheck: argv.includes('--pdf-engine-settings-check'), pdfEngineOnly: argv.includes('--pdf-engine-only'), pdfEngineSetupOnly: argv.includes('--pdf-engine-setup-only'),
       sidebarRecoveryOnly: argv.includes('--sidebar-recovery-only'), sidebarHostCollapseOnly: argv.includes('--sidebar-host-collapse-only'), sidebarUIOnly: argv.includes('--sidebar-ui-only'),
       classificationOnly: argv.includes('--classification-only'),
+      itemManagementOnly, itemManagementFollowups, itemManagementAttachmentsOnly, itemManagementExportsOnly, itemManagementScopeOnly, itemManagementMetadataOnly, pdfBookmarksOnly,
+      itemManagementCompanions, itemManagementExtended: argv.includes('--item-management-extended'),
+      expectedZoteroVersion: argValue(argv, '--expected-zotero-version'),
       jadenseModeOnly: argv.includes('--jadense-mode-only'),
       chatFilesOnly: argv.includes('--chat-files-only'), cloudOCROnly: argv.includes('--cloud-ocr-only'), settingsSimplificationOnly: argv.includes('--settings-simplification-only'), featureSettingsOnly: argv.includes('--settings-simplification-only') || argv.includes('--feature-settings-only') || argv.includes('--analysis-annotation-settings-only'), analysisAnnotationSettingsOnly: argv.includes('--analysis-annotation-settings-only'), engineStorageOnly: argv.includes('--engine-storage-only'), engineStorageParent: argValue(argv, '--engine-storage-parent'),
       analysisRuntimeOnly: argv.includes('--analysis-runtime-only'), diagnosticsOnly: argv.includes('--diagnostics-only'), selectionOnly: argv.includes('--selection-only'), modelToastOnly: argv.includes('--model-toast-only'), literatureOnly: argv.includes('--literature-only'), ocrOnly: argv.includes('--ocr-only'), chatSidebarOnly: argv.includes("--chat-sidebar-only"), shellOnly: argv.includes("--shell-only"), titlebarOnly: argv.includes("--titlebar-only"), screenshots: argv.includes("--screenshots"), screenshotDir: smokeRoot, appearanceLanguage, documentsOnly: argv.includes("--documents-only"), analysisOnly: argv.includes("--analysis-only"), sidebarOnly: argv.includes("--sidebar-only"), documentRestart: argv.includes("--document-restart"), glassProbe: argv.includes("--glass-probe"),
@@ -3415,6 +3475,13 @@ async function main() {
       'user_pref("extensions.autoDisableScopes", 0);',
       'user_pref("extensions.enabledScopes", 15);',
       'user_pref("extensions.update.enabled", false);',
+      ...(itemManagementOnly ? [
+        'user_pref("extensions.zotero.automaticScraperUpdates", false);',
+        'user_pref("app.update.disabledForTesting", true);',
+      ] : []),
+      // Seed explicit before-values without Linter rewriting them during fixture creation.
+      ...(itemManagementCompanions.some(id => id.startsWith('zotero-format-metadata@'))
+        ? ['user_pref("extensions.zotero.formatmetadata.lint.onAdded", false);'] : []),
       'user_pref("intl.locale.requested", "zh-CN");',
       ...(argValue(argv, "--display-scale") === "1.5" ? ['user_pref("layout.css.devPixelsPerPx", "1.5");'] : []),
       'user_pref("extensions.jadenseInZotero.displayLanguage", ' + JSON.stringify(appearanceLanguage || "zh-CN") + ');',
@@ -3560,7 +3627,7 @@ async function main() {
       if (stub.requests.some(request => !['model-catalog', 'account-profile', 'points-status'].includes(request.kind))) throw new Error('Sidebar recovery dispatched a business request')
       report.checks.push('no-generation-or-upload-request')
     }
-    const verifyFullResearchRequests = !companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")
+    const verifyFullResearchRequests = !companionConfig.itemManagementOnly && !companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")
     if (verifyFullResearchRequests && (stub.requests.filter((request) => request.kind === "upload-metadata").length !== 2
       || stub.requests.filter((request) => request.kind === "upload-pdf").length !== 1)) {
       throw new Error("Expected two metadata uploads and exactly one multipart PDF; missing or disabled PDFs must not dispatch files")
@@ -3582,7 +3649,7 @@ async function main() {
     }
     if (stub.requests.some((request) => request.kind === "points-check-in")) throw new Error("Plugin UI must never dispatch a direct check-in POST")
     report.checks.push("no-plugin-check-in-post")
-    if (!companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
+    if (!companionConfig.itemManagementOnly && !companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
     await writeFile(reportPath, JSON.stringify(report, null, 2))
     await writeFile(path.join(smokeRoot, "request-summary.json"), JSON.stringify(stub.requests, null, 2))
     passed = true

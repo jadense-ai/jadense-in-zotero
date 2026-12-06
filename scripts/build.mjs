@@ -40,7 +40,8 @@ await mkdir(releasePaths.versionDir, { recursive: true })
 const staticResources = {
   content: [
     'analysis.css', 'auto.svg', 'chat.css', 'chat-history.css', 'chat-history.xhtml', 'classification.css', 'classification.xhtml', 'icons/logo-padded.png',
-    'manager.css', 'manager.xhtml', 'onboarding.css', 'onboarding-preview.css', 'pdf-outline-loader.mjs', 'pdf-translation-window.xhtml', 'preferences.css',
+    'item-management.css', 'item-management-attachments.css', 'item-management.xhtml', 'manager.css', 'manager.xhtml', 'onboarding.css', 'onboarding-preview.css',
+    'pdf-bookmarks.css', 'pdf-bookmarks.xhtml', 'pdf-outline-loader.mjs', 'pdf-translation-window.xhtml', 'preferences.css',
     'preferences.xhtml', 'reader-workspace.css', 'settings.css', 'status.css', 'toast.css',
     'theme.css', 'translation-interface.css', 'ui.css',
   ],
@@ -57,7 +58,7 @@ const staticResources = {
     'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1',
     'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'LICENSE',
   ],
-  locale: ['en-US/jadense-in-zotero.ftl', 'zh-CN/jadense-in-zotero.ftl'],
+  locale: ['en-US', 'zh-CN'].flatMap(locale => ['jadense-in-zotero.ftl', 'jadense-item-management.ftl', 'jadense-item-management-tools.ftl'].map(file => `${locale}/${file}`)),
   _locales: ['en/messages.json', 'zh/messages.json'],
   icons: ['jadense-16.svg', 'jadense-20.svg', 'jadense-logo.svg'],
 }
@@ -146,7 +147,12 @@ const preferencesCssPath = path.join(buildDir, 'content/preferences.css')
 await writeFile(preferencesCssPath, (await readFile(preferencesCssPath, 'utf8'))
   .replace('"settings.css"', `"settings.css?v=${settingsRevision}"`)
   .replace('"ui.css"', `"ui.css?v=${uiRevision}"`))
-for (const [pageName, styles] of [['classification', ['manager.css', 'ui.css', 'classification.css']], ['chat-history', ['manager.css', 'chat-history.css']]]) {
+for (const [pageName, styles] of [
+  ['classification', ['manager.css', 'ui.css', 'classification.css']],
+  ['chat-history', ['manager.css', 'chat-history.css']],
+  ['item-management', ['manager.css', 'ui.css', 'status.css', 'item-management.css', 'item-management-attachments.css']],
+  ['pdf-bookmarks', ['manager.css', 'ui.css', 'status.css', 'pdf-bookmarks.css']],
+]) {
   await build({
     entryPoints: [path.join(projectRoot, `src/zotero/${pageName}-page.ts`)],
     outfile: path.join(buildDir, `content/${pageName}.js`),

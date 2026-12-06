@@ -1,6 +1,8 @@
 export const JADENSE_CHROME_PACKAGE = "jadense-in-zotero"
 export const JADENSE_CHROME_CONTENT_ROOT = `chrome://${JADENSE_CHROME_PACKAGE}/content/`
 export const JADENSE_FTL_FILE = "jadense-in-zotero.ftl"
+export const ITEM_MANAGEMENT_FTL_FILE = 'jadense-item-management.ftl'
+export const ITEM_MANAGEMENT_TOOLS_FTL_FILE = 'jadense-item-management-tools.ftl'
 
 export type JadenseMainWindow = Window & typeof globalThis & {
   MozXULElement?: {
@@ -53,6 +55,9 @@ export function ensureJadenseLocalization(win: JadenseMainWindow | null | undefi
   const insertFTLIfNeeded = mozXULElement?.insertFTLIfNeeded
   if (typeof insertFTLIfNeeded !== "function") return false
   insertFTLIfNeeded.call(mozXULElement, JADENSE_FTL_FILE)
+  // A new resource ID also loads the item command in windows kept open during an XPI upgrade.
+  insertFTLIfNeeded.call(mozXULElement, ITEM_MANAGEMENT_FTL_FILE)
+  insertFTLIfNeeded.call(mozXULElement, ITEM_MANAGEMENT_TOOLS_FTL_FILE)
   return true
 }
 

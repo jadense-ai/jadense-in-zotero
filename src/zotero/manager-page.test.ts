@@ -337,7 +337,7 @@ describe("reader document conversation lifecycle", () => {
 
   it("routes only new figure conversations through automatic literature and PDF association", () => {
     const manager = readFileSync(new URL("./manager-page.ts", import.meta.url), "utf8")
-    const drain = manager.match(/async function drainReaderActions[\s\S]*?\n}\s*\nfunction syncFolderSelection/)?.[0] ?? ""
+    const drain = manager.match(/async function drainReaderActions[\s\S]*?\n}\s*\n(?:async )?function syncFolderSelection/)?.[0] ?? ""
     expect(drain).toContain('action.conversationTarget === "current"')
     expect(drain).toContain('collectChatSources(zotero, { mode: "files", itemIDs: [action.itemID] })')
     expect(drain).toContain("appendReaderFigureToCurrentChatSession")

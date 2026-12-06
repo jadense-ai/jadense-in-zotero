@@ -3,6 +3,7 @@ import { getUiLocale } from "./ui-preferences"
 import { chromeContentUrl } from "./chrome-registration"
 import type {
   ZoteroLike,
+  ZoteroMenuItem,
   ZoteroMenuRegistration,
 } from "./runtime"
 
@@ -18,12 +19,29 @@ export type MenuCallbacks = {
   exportDiagnostics?: () => void
   classifySelectedItems?: () => void
   canClassifySelectedItems?: () => boolean
+  inspectItems?: Pick<ZoteroMenuItem, "onShowing" | "onCommand">
+  inspectCollections?: Pick<ZoteroMenuItem, "onShowing" | "onCommand">
 }
 
 export function buildJadenseMenuRegistrations(
   pluginID: string,
   callbacks: MenuCallbacks,
+  useObjectL10nArgs = false,
 ): ZoteroMenuRegistration[] {
+  const args = { language: getUiLocale() }
+  const l10nArgs = useObjectL10nArgs ? args : JSON.stringify(args)
+  const inspectItems: ZoteroMenuItem | undefined = callbacks.inspectItems && {
+    menuType: "menuitem",
+    l10nArgs,
+    l10nID: "jadense-in-zotero-menu-inspect-items",
+    ...callbacks.inspectItems,
+  }
+  const inspectCollections: ZoteroMenuItem | undefined = callbacks.inspectCollections && {
+    menuType: 'menuitem',
+    l10nArgs,
+    l10nID: 'jadense-in-zotero-menu-inspect-collections',
+    ...callbacks.inspectCollections,
+  }
   return [
     ...(callbacks.classifySelectedItems ? [{
       menuID: 'jadense-in-zotero-classification-menu',
@@ -31,12 +49,18 @@ export function buildJadenseMenuRegistrations(
       target: 'main/library/item',
       menus: [{
         menuType: 'menuitem' as const,
-        l10nArgs: JSON.stringify({ language: getUiLocale() }),
+        l10nArgs,
         l10nID: 'jadense-in-zotero-menu-classify',
         icon: chromeContentUrl('icons/logo-padded.png'),
         onCommand: callbacks.classifySelectedItems,
         onShowing: (_event: Event, context: { setEnabled?: (enabled: boolean) => void }) => context.setEnabled?.(callbacks.canClassifySelectedItems?.() ?? true),
       }],
+    }] : []),
+    ...(inspectItems ? [{
+      menuID: "jadense-in-zotero-item-management-menu",
+      pluginID,
+      target: "main/library/item",
+      menus: [{ ...inspectItems, icon: chromeContentUrl("icons/logo-padded.png") }],
     }] : []),
     {
       menuID: JADENSE_TOOLS_MENU_ID,
@@ -45,44 +69,46 @@ export function buildJadenseMenuRegistrations(
       menus: [
         {
           menuType: "submenu",
-          l10nArgs: JSON.stringify({ language: getUiLocale() }),
+          l10nArgs,
           l10nID: "jadense-in-zotero-menu-main",
           menus: [
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-open-manager",
               onCommand: callbacks.openManager,
             },
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-configure",
               onCommand: callbacks.configureConnection,
             },
+            ...(inspectItems ? [inspectItems] : []),
+            ...(inspectCollections ? [inspectCollections] : []),
             ...(callbacks.exportDiagnostics ? [{
               menuType: "menuitem" as const,
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-export-diagnostics",
               onCommand: callbacks.exportDiagnostics,
             }] : []),
             { menuType: "separator" },
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-export-collection",
               onCommand: callbacks.exportSelectedCollection,
             },
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-export-items",
               onCommand: callbacks.exportSelectedItems,
             },
             { menuType: "separator" },
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-disconnect",
               onCommand: callbacks.disconnect,
             },
@@ -97,19 +123,20 @@ export function buildJadenseMenuRegistrations(
       menus: [
         {
           menuType: "submenu",
-          l10nArgs: JSON.stringify({ language: getUiLocale() }),
+          l10nArgs,
           l10nID: "jadense-in-zotero-menu-main",
           menus: [
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-open-manager",
               onCommand: callbacks.openManager,
             },
+            ...(inspectCollections ? [inspectCollections] : []),
             { menuType: "separator" },
             {
               menuType: "menuitem",
-              l10nArgs: JSON.stringify({ language: getUiLocale() }),
+              l10nArgs,
               l10nID: "jadense-in-zotero-menu-export-collection",
               onCommand: callbacks.exportSelectedCollection,
             },
@@ -131,7 +158,9 @@ export function registerNativeMenus(
 ) {
   if (!zotero.MenuManager?.registerMenu) return []
   const registeredIDs: string[] = []
-  for (const registration of buildJadenseMenuRegistrations(pluginID, callbacks)) {
+  // Zotero 8 requires an object. Zotero 9 and later accept the serialized Fluent arguments.
+  const useObjectL10nArgs = /^8(?:\.|$)/u.test(zotero.version ?? "")
+  for (const registration of buildJadenseMenuRegistrations(pluginID, callbacks, useObjectL10nArgs)) {
     const registeredID = zotero.MenuManager.registerMenu(registration)
     if (registeredID === false) continue
     registeredIDs.push(typeof registeredID === "string" && registeredID.length > 0
