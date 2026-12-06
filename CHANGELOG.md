@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 0.8.2 — 2026-12-07
+
+- 新增「检查文献条目」：从 Zotero 选区或收藏夹检查字段问题，按 DOI、Crossref、DataCite、DOAJ 和 Zotero 转换器查询候选，预览后应用所选字段，并可按批次撤销。
+- 条目管理支持同库疑重、独立 PDF 与本地附件匹配、Zotero 导出转换器、持续导出，以及空引文键预览、写入和撤销。联网检索仅在确认后发送书目信息。
+- 阅读器 Jadense 菜单新增「PDF 大纲」：可编辑标题、目标页码、层级和顺序，保存带大纲的副本或写回原 PDF，并从本机备份恢复。
+- 工作台、阅读器与原生设置改用统一的 `jadense-settings.sqlite` 配置库，BYOK 密钥、订阅、攻玉账号和云 OCR 凭据改由 Zotero 密码管理器保存；首次升级自动迁移已有配置。文献解析的 BYOK 请求继续使用用户配置的输出上限，而非仅用于输入规划的估算值。
+
+- Check literature items from a Zotero selection or collection, review local findings and DOI / Crossref / DataCite / DOAJ / Zotero translator candidates, apply selected fields, and undo changes in batches.
+- Find possible duplicates, match standalone PDFs or a local folder to attachments, export with Zotero translators including recurring exports, and preview, write, or undo empty citation keys. Online lookup sends bibliographic data only after confirmation.
+- Edit PDF bookmarks from the reader's Jadense menu, including titles, destination pages, hierarchy, and order. Save a copy, replace the source PDF, or restore the local backup.
+- Store shared workbench, reader, and native-settings preferences in `jadense-settings.sqlite`. BYOK keys and account, subscription, and cloud OCR credentials now use Zotero's password manager, with automatic migration on upgrade. BYOK paper analysis requests again honor the configured output limit instead of the input-planning estimate.
+
 ## 0.8.1 — 2026-12-05
 
 - ChatGPT 订阅接入可查看 Codex 已用比例、重置时间和可用积分，支持手动刷新。

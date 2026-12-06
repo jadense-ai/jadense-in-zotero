@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1.xpi"><strong>下载 v0.8.1 插件 (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2.xpi"><strong>下载 v0.8.2 插件 (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
   <a href="docs/quick-start.md">快速入门</a> ·
   <a href="docs/installation.md">安装指南</a> ·
   <a href="docs/usage-guide.md">完整图文手册</a> ·
@@ -73,7 +73,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 1. **多模式阅读与翻译**
    - **[划词浮窗翻译](docs/usage-guide.md#selection-translation)**：支持 32 种语言互译，保留公式渲染并解释关键术语，按文献记忆语言方向；可选开启本机选文公式 OCR 增强。
-   - **[PDF 大纲翻译](docs/usage-guide.md#outline-translation)**：自动或手动翻译 Zotero 原生 PDF 目录大纲，支持手动编辑译文与切回原文。
+   - **[PDF 大纲翻译与编辑](docs/usage-guide.md#outline-translation)**：自动或手动翻译 Zotero 原生 PDF 目录大纲，支持手动编辑译文与切回原文；阅读器 Jadense 菜单还可编辑标题、页码、层级和顺序，保存副本或写回原 PDF。
    - **[简阅模式](docs/usage-guide.md#simple-reading-069)**：左侧保留可批注的原版 PDF，右侧展示提取后的流式正文 HTML，支持按需译文、字号缩放与断点补译。
    - **[PDF 原版面对照翻译](docs/usage-guide.md#pdf-translation-060)**：保留双栏版式、插图与公式，支持并排/整页/多屏对照、同步滚动、精简或完整模式、断点补译、中文译文局部重新排版，以及导出译文 PDF / 双语对照 PDF。
    - 内置 **Bing、Google、Microsoft Edge、Google GTX、MyMemory 与本机 LibreTranslate** 共 [6 种免密钥翻译接口](docs/usage-guide.md#update-0618)，也可接入 AI 模型翻译。
@@ -89,6 +89,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
    - **[参考文献核验与导入](docs/usage-guide.md#references)**：从解析结果提取文末引文，通过 Zotero 与 Crossref 核对 DOI，支持编辑重验与按 DOI 去重导入元数据。
    - **[扫描件 OCR](docs/local-ocr.md)**：普通可选中文字的 PDF 无需 OCR；扫描件可按需启用本机离线 OCR，或配置第三方云端 OCR（硅基流动、MinerU、智谱 GLM-OCR、阿里百炼、OpenAI 兼容接口）。
    - **[AI 文献智能分类](docs/usage-guide.md#unreleased-050)**：右键选中文献生成候选目录推荐预览，确认后再应用，支持一键撤销。
+   - **[文献条目检查与整理](docs/usage-guide.md#item-management)**：检查选区和收藏夹的字段问题，查询 DOI 与书目候选，预览后补全字段并按批撤销；还可检查疑重、匹配附件、使用导出转换器、维护引文键和持续导出。
 
 4. **发现前沿（13 个公开学术源）**
    - **[前沿追踪](docs/usage-guide.md#literature-radar)**：按研究关键词和检索模式（并集/交集）手动或每日定时扫描 **arXiv、PubMed、Crossref、OpenAlex、Europe PMC、HAL、DataCite、INSPIRE、NASA NTRS、PLOS、DOAJ、bioRxiv、medRxiv**。
@@ -138,6 +139,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 | **发现前沿（离线演示）** | 仅安装 `.xpi` | 免费，无需任何密钥或网络 |
 | **免密钥翻译**（划词 / 大纲 / 简阅） | 安装 `.xpi`，并在「设置 → 功能配置」将**翻译方式**从默认的 `AI 生成` 切为 **`翻译接口`** | 免费，无需 API Key（本机 LibreTranslate 需先在 `127.0.0.1:5000` 启动） |
 | **AI 论文问答 / 文献解析 / AI 翻译 / 图表解读** | 配置 **BYOK**，或连接 ChatGPT 订阅、攻玉账号 | 模型用量按所选服务的规则计算。图表解读需选择支持图像输入的模型 |
+| **文献条目检查 / 疑重 / 附件匹配 / 引文键** | 无需账号或模型；联网元数据查询需确认 | 本地检查不写入；联网查询只发送已确认的 DOI、题名等信息，写入与撤销由 Zotero 原生字段完成 |
 | **PDF 原版面对照翻译** | 在上述翻译渠道（免密钥接口或 AI 模型）之外，额外准备 **PDF 版面解析引擎** | 引擎本地免费运行；AI 翻译费用按所选模型计费 |
 | **扫描版 PDF 识别（OCR）** | 准备**本机 OCR 引擎**，或在「OCR配置」填入第三方云 OCR（硅基流动 / MinerU / 智谱 GLM-OCR / 阿里百炼等）密钥 | 本机 OCR 免费离线运行；云 OCR 按第三方平台规则计费 |
 | **AI 文献分类** | 在「设置 → 功能配置 → 常规设置」选择 AI 对话的默认文本模型 | 模型用量按所选服务的规则计算 |
@@ -147,7 +149,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 ### 3. 接入方式与数据去向
 
-所有设置、聊天记录、截图附件、翻译历史和解析笔记均保存在本机 Zotero profile 目录中；API Key 与令牌也存于本机配置，**切勿将整个 Zotero profile 文件夹打包分享给他人**。
+所有设置、聊天记录、截图附件、翻译历史和解析笔记均保存在本机 Zotero profile 目录中。设置写入 `jadense-settings.sqlite`，API Key 与令牌由 Zotero 密码管理器保存。**切勿将整个 Zotero profile 文件夹打包分享给他人。**
 
 | 场景 / 模式 | 数据发送目标 | 说明 |
 | --- | --- | --- |
@@ -176,10 +178,10 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 | 获取方式 | 适用人群 | 说明 |
 | --- | --- | --- |
-| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v0.8.1 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
-| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v0.8.1 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) |
-| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v0.8.1/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v0.8.2 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
+| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v0.8.2 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) |
+| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v0.8.2/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
 
 > **下载注意**：Zotero 插件文件后缀必须为 **`.xpi`**。请勿将 GitHub 发布页底部的 `Source code (zip)` 或最外层离线 `.zip` 直接拖入 Zotero 安装。使用离线套装时，**只解压最外层套装**，里面的两个引擎 `.zip` 保持压缩状态供设置页导入。
 
@@ -188,7 +190,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 ### 2. 安装 `.xpi` 并确认入口
 
 1. 打开 Zotero 桌面端，点击顶部菜单 **工具 → 插件**（Tools → Plugins）。
-2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v0.8.1.xpi` 并按提示重启 Zotero。
+2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v0.8.2.xpi` 并按提示重启 Zotero。
 3. 点击 **工具 → Jadense → 打开攻玉工作台**，或点击 PDF 阅读器工具栏中的插件图标。首次打开工作台时会显示入门教学。也可从 **帮助 → 入门教学** 重新打开。
 
 <a id="local-engines"></a>
@@ -299,12 +301,11 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 <!-- release-summary:start -->
 ## 最近版本
 
+- [v0.8.2](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) — 新增文献条目检查与整理、附件匹配、导出和引文键维护，以及 PDF 大纲编辑与备份恢复。设置和凭据改用统一配置库与 Zotero 密码管理器，并修复 BYOK 解析输出上限。
 - [v0.8.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) — 订阅接入可查看 Codex 额度。订阅模型目录补齐专属模型，手动刷新失败时保留本机列表。
 - [v0.8.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.0) — 新增 ChatGPT 订阅接入和交互式功能演示。文献分类与发现前沿改用可选文本模型，划词翻译浮窗可以钉住。
 - [v0.7.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) — 新增本地对话历史管理、快捷指令管理和 PDF 大纲翻译。
 - [v0.6.24](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24) — 工作台与阅读器共享对话快捷指令，文献解析可按模型容量分块或抽样。旧手工令牌用户升级后需重新授权。
-- [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) — 重做入门教学，接入原生 Auto，并支持使用本地缓存重新排版中文 PDF 译文。
-
 [完整版本历史](CHANGELOG.md)
 <!-- release-summary:end -->
 
@@ -320,12 +321,12 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 ### 如何从旧版本升级？
 
-- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v0.8.1` 的 `.xpi` 并重启。已有 BYOK 密钥、本地引擎、笔记与翻译历史会保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
+- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v0.8.2` 的 `.xpi` 并重启。已有设置、BYOK 密钥、本地引擎、笔记与翻译历史会自动迁移并保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
 - **极早期版本（如 `0.3.2`，插件 ID `jadense-in-zotero@jadense.com`）**：新旧插件 ID 不同，Zotero 不会自动覆盖。**先在插件管理器禁用或移除旧版，再安装新版 `.xpi`**，切勿同时启用两者，也不要删除 Zotero profile 目录。
 
 ### 支持范围与客观限制
 
-- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v0.8.1 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1)
+- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v0.8.2 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2)
 - **使用限制**：扫描版 PDF 需启用 OCR 后才可用于解析、翻译或参考文献提取；PDF 对照翻译中的扫描页保留原文。AI 输出受原文提取质量与模型能力限制，关键数据、公式与结论请对照原 PDF 核实后再引用。单条聊天消息每次最多新附 1 张图片。打开历史记录查看旧对话或旧译文不会重发计费请求。
 
 ### 高频问答速览

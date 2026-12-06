@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1.xpi"><strong>Download v0.8.1 Plugin (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1-windows-x64-offline.zip">Windows x64 Complete Offline ZIP</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2.xpi"><strong>Download v0.8.2 Plugin (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2-windows-x64-offline.zip">Windows x64 Complete Offline ZIP</a> ·
   <a href="docs/pdf-engine.en.md">PDF Engine Guide</a> ·
   <a href="docs/usage-guide.md">Illustrated Guide (中文)</a> ·
   <a href="docs/faq.md">FAQ (中文)</a>
@@ -72,7 +72,7 @@ Jadense in Zotero is an open-source research plugin for **Zotero Desktop (8.0–
 
 1. **Multi-mode reading and translation**
    - **[Selection popup translation](docs/usage-guide.md#selection-translation)**: Translates across 32 languages with math rendering and terminology notes, remembers language pairs per paper, and supports optional local formula OCR.
-   - **[PDF outline translation](docs/usage-guide.md#outline-translation)**: Translates Zotero's native PDF outline automatically on import or on demand, with inline heading editing and toggle back to original titles.
+   - **[PDF outline translation and editing](docs/usage-guide.md#outline-translation)**: Translates Zotero's native PDF outline automatically on import or on demand, with inline heading editing and a toggle back to original titles. The reader's Jadense menu can also edit titles, destination pages, hierarchy, and order, then save a copy or replace the source PDF.
    - **[Reading mode](docs/usage-guide.md#simple-reading-069)**: Keeps the native, annotatable PDF on the left while displaying extracted reflowable HTML on the right, with on-demand translation, independent text scaling, and resume support.
    - **[Parallel / bilingual PDF translation](docs/usage-guide.md#pdf-translation-060)**: Preserves two-column layouts, figures, and equations; supports side-by-side, full-width, and multi-monitor views, synchronized scrolling, Concise or Full scope, partial resume, local Chinese reflow, and translated / bilingual PDF export.
    - Includes [6 built-in keyless machine translators](docs/usage-guide.md#update-0618) (**Bing, Google, Microsoft Edge, Google GTX, MyMemory, and local LibreTranslate**) alongside AI models.
@@ -88,6 +88,7 @@ Jadense in Zotero is an open-source research plugin for **Zotero Desktop (8.0–
    - **[Reference verification and import](docs/usage-guide.md#references)**: Extracts bibliography entries, verifies DOIs through Zotero lookup and Crossref, supports manual editing and re-verification, and imports deduplicated metadata.
    - **[Scanned-PDF OCR](docs/local-ocr.md)**: Normal digital PDFs need no OCR. For scanned documents, install optional local offline OCR or connect third-party cloud OCR (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible endpoints).
    - **[AI paper classification](docs/usage-guide.md#unreleased-050)**: Previews recommended Zotero collections for selected items before applying, with one-click undo.
+   - **[Literature item checks and organization](docs/usage-guide.md#item-management)**: Checks selections and collections for metadata issues, looks up DOI and bibliographic candidates, previews field changes, applies them with batch undo, and adds duplicate checks, attachment matching, export translators, citation-key maintenance, and recurring exports.
 
 4. **Discover frontiers (13 public scholarly sources)**
    - **[Frontier Radar](docs/usage-guide.md#literature-radar)**: Manually or daily scans **arXiv, PubMed, Crossref, OpenAlex, Europe PMC, HAL, DataCite, INSPIRE, NASA NTRS, PLOS, DOAJ, bioRxiv, and medRxiv** using any-keyword or all-keyword matching.
@@ -137,6 +138,7 @@ You do not need to install every component upfront. Confirm your base environmen
 | **Discover frontiers (offline demo)** | Install `.xpi` only | Free; no key or network needed |
 | **Keyless translation** (Selection / Outline / Reading mode) | Install `.xpi`, then switch **Translation method** from the default `AI generation` to **`Translation service`** under **Settings → Feature settings** | Free; no API key required (local LibreTranslate requires a keyless instance at `127.0.0.1:5000`) |
 | **AI paper chat / analysis / AI translation / figure Q&A** | Configure **BYOK**, connect a ChatGPT subscription, or authorize a Jadense account | Usage follows the rules of the selected service. Figure Q&A requires a vision-capable model |
+| **Item checks / duplicates / attachment matching / citation keys** | No account or model required; confirm online metadata lookup | Local checks do not write to Zotero. Online lookup sends only confirmed DOI and bibliographic details. Writes, recurring exports, and undo use native Zotero features |
 | **Layout-preserved parallel PDF translation** | One of the translation services above **plus** the **PDF layout engine** | Local engine is free; AI translation costs depend on your model |
 | **Scanned-PDF OCR** | Install the **Local OCR engine**, or configure a third-party cloud OCR endpoint (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible) | Local OCR runs offline for free; cloud OCR is billed by its provider |
 | **AI paper classification** | Choose a default text model for AI Chat under **Settings → Feature settings → General settings** | Usage follows the rules of the selected service |
@@ -146,9 +148,9 @@ You do not need to install every component upfront. Confirm your base environmen
 
 ### 3. Connection modes and data flow
 
-Settings, chat history, screenshots, translations, analysis notes, API keys, and tokens are stored locally in your Zotero profile directory. **Never share your raw Zotero profile folder publicly.**
+Settings, chat history, screenshots, translations, analysis notes, API keys, and tokens are stored locally in your Zotero profile directory. Settings use `jadense-settings.sqlite`; API keys and tokens use Zotero's password manager. **Never share your raw Zotero profile folder publicly.**
 
-In development builds, plugin settings use `jadense-settings.sqlite` and credentials use Zotero's password manager. Fully quit Zotero before backing up the whole profile. Older plugin builds read the preferences retained before migration. Keep the database if you plan to upgrade again. [Profile backup and migration guide (中文)](docs/quick-start.md#升级迁移与本地数据备份)
+Plugin settings use `jadense-settings.sqlite` and credentials use Zotero's password manager. Fully quit Zotero before backing up the whole profile. Older plugin builds read the preferences retained before migration. Keep the database if you plan to upgrade again. [Profile backup and migration guide (中文)](docs/quick-start.md#升级迁移与本地数据备份)
 
 | Action / mode | Where data goes | Notes |
 | --- | --- | --- |
@@ -177,10 +179,10 @@ For illustrated installation steps and troubleshooting, see [docs/installation.m
 
 | Channel | Best for | Details |
 | --- | --- | --- |
-| **Standard plugin `.xpi`** | All platforms (Windows / macOS / Linux) starting with translation & AI Q&A | Download [v0.8.1 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1.xpi); add OCR or PDF layout engine later if needed |
-| **Windows x64 complete offline `.zip`** | Windows 64-bit (Intel/AMD) users needing parallel PDF / local OCR, or on restricted networks | Download [v0.8.1 offline `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1-windows-x64-offline.zip): bundles matching `.xpi`, PDF engine ZIP, local OCR ZIP, and an illustrated [PDF guide (Chinese)](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **Built-in update check & mirrors** | Existing users or regions where GitHub is slow | Open **Help → Check for updates** inside the workbench for GitHub, Baidu Netdisk, and Quark Drive links; checksums live on [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) |
-| **Build from source** | Developers or independent build verification | With Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build` (outputs to `release/zotero/v0.8.1/`); see [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **Standard plugin `.xpi`** | All platforms (Windows / macOS / Linux) starting with translation & AI Q&A | Download [v0.8.2 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2.xpi); add OCR or PDF layout engine later if needed |
+| **Windows x64 complete offline `.zip`** | Windows 64-bit (Intel/AMD) users needing parallel PDF / local OCR, or on restricted networks | Download [v0.8.2 offline `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2-windows-x64-offline.zip): bundles matching `.xpi`, PDF engine ZIP, local OCR ZIP, and an illustrated [PDF guide (Chinese)](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **Built-in update check & mirrors** | Existing users or regions where GitHub is slow | Open **Help → Check for updates** inside the workbench for GitHub, Baidu Netdisk, and Quark Drive links; checksums live on [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) |
+| **Build from source** | Developers or independent build verification | With Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build` (outputs to `release/zotero/v0.8.2/`); see [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
 
 > **Packaging note**: Zotero plugins always end in **`.xpi`**. Do not try to install GitHub's `Source code (zip)` or the outer offline `.zip` directly in Zotero. When using the offline suite, **extract only the outer `.zip`** and leave the two inner engine `.zip` files compressed for import inside Settings.
 
@@ -189,7 +191,7 @@ For illustrated installation steps and troubleshooting, see [docs/installation.m
 ### 2. Install the `.xpi` and open the workbench
 
 1. In Zotero Desktop, open **Tools → Plugins**.
-2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v0.8.1.xpi`, and restart Zotero if prompted.
+2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v0.8.2.xpi`, and restart Zotero if prompted.
 3. Open **Tools → Jadense → Open Jadense Workspace** or click the plugin icon in the PDF reader toolbar. The interactive tutorial appears the first time you open the workbench. Reopen it anytime via **Help → Interactive tutorial**.
 
 <a id="local-engines"></a>
@@ -300,12 +302,11 @@ Open **Settings → General** (synced with Zotero's native plugin preferences):
 <!-- release-summary:start -->
 ## Recent releases
 
+- [v0.8.2](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) — Check and organize literature items, match attachments, export with Zotero translators, maintain citation keys, and edit PDF bookmarks with backup and restore. Settings and credentials use a shared store and Zotero's password manager, and BYOK analysis output limits are fixed.
 - [v0.8.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) — Check your Codex allowance in subscription settings. The catalog includes subscription-only models and keeps the local list if a manual refresh fails.
 - [v0.8.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.0) — Connect a ChatGPT subscription, try interactive feature previews, choose text models for paper classification and Frontier Radar, and pin the selection translation panel.
 - [v0.7.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.7.0) — Adds local conversation management, a quick command manager, and PDF outline translation.
 - [v0.6.24](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.24) — The workbench and reader share chat quick commands. Paper analysis supports model-aware chunking and optional sampling. Manual-token users need to reconnect in their browser.
-- [v0.6.23](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.6.23) — A new getting-started guide, native Auto model selection, and local reflow for Chinese PDF translations.
-
 [Full version history](CHANGELOG.md)
 <!-- release-summary:end -->
 
@@ -321,12 +322,12 @@ For detailed troubleshooting on HTTP error codes (401 / 403 / 404 / 429), scanne
 
 ### Upgrading from an older version
 
-- If your plugin ID is `jadense-in-zotero@jadense.cn`, install the `v0.8.1` `.xpi` in the same Zotero profile and restart. Existing BYOK keys, local engines, notes, and translations carry over. Upgrading from a version before v0.7.0 imports remaining chats into the local SQLite database. [Migration and backup details](docs/usage-guide.md#update-070)
+- If your plugin ID is `jadense-in-zotero@jadense.cn`, install the `v0.8.2` `.xpi` in the same Zotero profile and restart. Existing settings, BYOK keys, local engines, notes, and translations are migrated and retained. Upgrading from a version before v0.7.0 imports remaining chats into the local SQLite database. [Migration and backup details](docs/usage-guide.md#update-070)
 - **Very early `.com` releases (such as `0.3.2`, ID `jadense-in-zotero@jadense.com`)**: Zotero will not overwrite a different plugin ID automatically. **Disable or remove the old plugin first, then install the new `.xpi`**—never enable both at once, and do not delete your Zotero profile folder.
 
 ### Compatibility and practical limits
 
-- The declared compatibility range is **Zotero Desktop 8.0–10.0.\***. [v0.8.1 release notes](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1)
+- The declared compatibility range is **Zotero Desktop 8.0–10.0.\***. [v0.8.2 release notes](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2)
 - **Practical limits**: Scanned PDFs require OCR before analysis, translation, or reference extraction can read text; scanned pages in parallel PDF translation remain in their original form. Always verify critical numbers, formulas, and claims against the source PDF before citing them. Each chat message supports one newly attached image. Viewing saved chat or translation history never resends billable requests.
 
 ### Quick FAQ

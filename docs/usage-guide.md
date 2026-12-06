@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [Zotero 入门](zotero-guide.md) · [常见问题](faq.md)
 
-本手册按使用流程整理 **Jadense in Zotero v0.8.1** 的完整配置与操作方法；各版本历史变动请查看 [CHANGELOG.md](../CHANGELOG.md)。
+本手册按使用流程整理 **Jadense in Zotero v0.8.2** 的完整配置与操作方法；各版本历史变动请查看 [CHANGELOG.md](../CHANGELOG.md)。
 
 > 配图说明：部分截图沿用历史版本与合成示例数据，仅用于标示界面位置；图中的示例 URL、模型 ID 与模拟译文并非推荐配置，实际请替换为真实服务信息。
 
@@ -35,6 +35,7 @@
   - [5.2 参考文献核验与去重导入](#references)
   - [5.3 AI 文献智能分类](#unreleased-050)
   - [5.4 发现前沿（13 个公开学术源与离线演示）](#literature-radar)
+  - [5.5 文献条目检查与整理](#item-management)
 - [6. 个性化设置、文献上传与错误诊断](#preferences)
   - [6.1 语言、主题、字号与快捷键](#appearance)
   - [6.2 单向上传到攻玉](#upload)
@@ -50,7 +51,7 @@
 
 ### 1.1 下载与安装 `.xpi`
 
-1. 前往 [v0.8.1 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) 下载 `jadense-in-zotero-v0.8.1.xpi`（请勿下载底部的 `Source code` 压缩包）。
+1. 前往 [v0.8.2 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) 下载 `jadense-in-zotero-v0.8.2.xpi`（请勿下载底部的 `Source code` 压缩包）。
 2. 打开 Zotero 桌面端 **工具 → 插件**，点击右上角齿轮图标选择 **从文件安装插件…**，选中 `.xpi` 文件并按提示重启。
 3. 完整环境核对、更新与卸载步骤见 [安装指南](installation.md)；旧 `.com` 插件 ID 升级注意事项见 [README 升级说明](../README.md#upgrade)。
 
@@ -61,9 +62,9 @@
 
 Windows x64 完整离线套装包含同版本 `.xpi`、PDF 版面解析引擎 ZIP、本机 OCR 引擎 ZIP 及图文版 [PDF 详细安装指南](<jadense-in-zotero 离线安装详细流程.pdf>)。可在联网电脑下载后拷贝至目标电脑离线安装两种引擎，无需预装系统 Python / uv 或管理员权限；建议预留约 **6 GiB** 磁盘空间。
 
-1. 下载 [v0.8.1 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.1/jadense-in-zotero-v0.8.1-windows-x64-offline.zip)，**仅解压最外层 ZIP** 到本地文件夹。
+1. 下载 [v0.8.2 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.2/jadense-in-zotero-v0.8.2-windows-x64-offline.zip)，**仅解压最外层 ZIP** 到本地文件夹。
 2. 保留目录中的两个引擎 ZIP（`jadense-pdf-engine-*.zip` 与 `jadense-ocr-engine-*.zip`）原样，**不要再次解压**，也不要跨版本混用。
-3. 在 Zotero **工具 → 插件 → 齿轮 → 从文件安装插件…** 安装解压目录中的 `jadense-in-zotero-v0.8.1.xpi` 并重启 Zotero。
+3. 在 Zotero **工具 → 插件 → 齿轮 → 从文件安装插件…** 安装解压目录中的 `jadense-in-zotero-v0.8.2.xpi` 并重启 Zotero。
 4. 打开工作台 **设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包**，选择 `jadense-pdf-engine-*.zip`，等待自动检测通过并显示 **PDF 翻译引擎已就绪**。
 5. 切到 **设置 → 外置依赖配置 → OCR配置 → 本机 OCR → 导入离线包**，选择 `jadense-ocr-engine-*.zip`，等待校验通过并显示 **已就绪**。（两项引擎相互独立，可按需只装其一；选文公式增强所用的额外 `CodeFormulaV2` 模型仍需首次联网下载。）
 
@@ -76,7 +77,7 @@ Windows x64 完整离线套装包含同版本 `.xpi`、PDF 版面解析引擎 ZI
 - **写入被拦截或安全软件阻断**：打开 **Windows 安全中心 → 病毒和威胁防护 → 保护历史记录** 查看拦截对象。若「受控文件夹访问」拦截了 Zotero、PowerShell 或引擎 Python，可在 **勒索软件防护 → 允许应用通过受控文件夹访问** 添加对应程序后重试导入。
 - **缺少 Microsoft Visual C++ 运行库或路径过深**：确认系统已安装 x64 运行库；缺失时从 [Microsoft 官方地址](https://aka.ms/vs/17/release/vc_redist.x64.exe) 下载并在有权限的情况下安装（仅补装系统运行库可能需要管理员权限）。若运行库已存在但自定义 Zotero profile 路径极深导致 DLL 加载失败，请先用较短路径的隔离 profile 复测，再按 Zotero 官方流程迁移 profile。
 
-**English summary (Windows x64 offline ZIP & troubleshooting):** Extract only the outer `jadense-in-zotero-v0.8.1-windows-x64-offline.zip`, install the included `.xpi` via **Tools → Plugins → gear icon → Install Plugin From File…**, restart Zotero, and import `jadense-pdf-engine-*.zip` and `jadense-ocr-engine-*.zip` separately (still compressed) under **Settings → External dependencies**. No system Python/uv or admin rights are required. If PowerShell or profile writes are blocked, check `Get-ExecutionPolicy -List`, Windows Event Viewer (`AppLocker` / `CodeIntegrity`), and **Windows Security → Protection history** (Controlled folder access). If a missing VC++ runtime or deep-path DLL error occurs, verify or install the [official Microsoft x64 VC++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and retry on a shorter profile path if needed.
+**English summary (Windows x64 offline ZIP & troubleshooting):** Extract only the outer `jadense-in-zotero-v0.8.2-windows-x64-offline.zip`, install the included `.xpi` via **Tools → Plugins → gear icon → Install Plugin From File…**, restart Zotero, and import `jadense-pdf-engine-*.zip` and `jadense-ocr-engine-*.zip` separately (still compressed) under **Settings → External dependencies**. No system Python/uv or admin rights are required. If PowerShell or profile writes are blocked, check `Get-ExecutionPolicy -List`, Windows Event Viewer (`AppLocker` / `CodeIntegrity`), and **Windows Security → Protection history** (Controlled folder access). If a missing VC++ runtime or deep-path DLL error occurs, verify or install the [official Microsoft x64 VC++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and retry on a shorter profile path if needed.
 
 <a id="open-workbench"></a>
 <a id="release-062"></a>
@@ -353,6 +354,16 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 ![发现前沿首页与发现历史](images/guide-discovery-0611.png)
 ![发现结果文献卡片](images/guide-discovery-0612.png)
 ![兴趣档案检索模式帮助](images/guide-search-modes-0612.png)
+
+<a id="item-management"></a>
+
+### 5.5 文献条目检查与整理
+
+1. 在 Zotero 文献列表选中条目，右键选择 **检查文献条目…**；也可从 **工具 → Jadense** 打开同一入口。收藏夹范围可从 **工具 → Jadense** 选择，并在窗口中决定是否包括子收藏夹。
+2. 窗口先做本地检查，列出缺字段、DOI 格式、语言代码等问题及可补空建议，不会自动修改条目。点击 **查找元数据** 后，先核对将发送的 DOI 或题名、作者与年份，再选择 DOI Foundation、Crossref、DataCite、DOAJ 或已安装的 Zotero 搜索转换器。
+3. 选择高可信候选或需要人工核对的候选，在 **字段建议** 中逐项勾选；覆盖已有值必须手动选择。确认 **应用所选** 后逐条写入 Zotero。已写入的字段可在 **批次回执** 中核对，并在原值未被其他操作改动时按批次撤销。
+4. **附件** 可将独立 PDF 或本地文件夹中的 PDF 按文件名、首页证据与所选文献匹配，复制附件时保留原文件；**检查疑重** 定位同库候选并打开 Zotero 原生重复条目视图；**导出** 使用 Zotero 导出转换器，也可配置每天或文献变动时的持续导出。
+5. **引文键** 可读取并复制原生值，也可预览、写入和按批撤销空引文键。已安装 Better BibTeX 时由其管理引文键，Jadense 不重复写入。条目检查规则位于工作台 **设置 → 功能配置 → 文献整理**。
 
 ---
 

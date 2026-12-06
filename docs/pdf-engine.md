@@ -16,9 +16,9 @@ Windows x64 正式版可自动下载预构建引擎包；网络不可用时按�
 
 ## 2. 手动下载与离线导入（Windows x64 推荐）
 
-自动下载较慢或受限时，前往 [v0.8.1 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载 `jadense-in-zotero-v0.8.1-windows-x64-offline.zip`，复制到目标电脑并**仅解压最外层 ZIP**。
+自动下载较慢或受限时，前往 [v0.8.2 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载 `jadense-in-zotero-v0.8.2-windows-x64-offline.zip`，复制到目标电脑并**仅解压最外层 ZIP**。
 
-1. 从解压目录安装其中的 `jadense-in-zotero-v0.8.1.xpi`，重启 Zotero。
+1. 从解压目录安装其中的 `jadense-in-zotero-v0.8.2.xpi`，重启 Zotero。
 2. 打开 **设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包**，选择解压目录中的 `jadense-pdf-engine-*.zip`，**不要解压这个引擎 ZIP**。
 3. 等待显示 **PDF 翻译引擎已就绪**。导入或修复会保留 `tasks/` 中已有成果与原 PDF。
 

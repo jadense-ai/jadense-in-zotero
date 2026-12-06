@@ -4,7 +4,7 @@
 
 完成 [安装指南](installation.md) 后，按本页步骤可在几分钟内跑通首次翻译、论文提问与对话管理。如尚未熟悉 Zotero 本身，可先阅读 [Zotero 入门指南](zotero-guide.md)。
 
-> 提示：本文部分配图沿用历史版本演示数据，按钮名称与路径以当前 **v0.8.1** 界面为准。
+> 提示：本文部分配图沿用历史版本演示数据，按钮名称与路径以当前 **v0.8.2** 界面为准。
 
 ## 1. 先了解核心能力与阅读模式
 
@@ -89,7 +89,7 @@ Jadense in Zotero 嵌入 Zotero 桌面端阅读器与独立工作台，围绕一
 
 所有记录保存在本机 Zotero profile 配置目录中（不会自动跨设备同步，也不代表在线 AI 离线运行）：
 - **升级导入**：首次升级至 `v0.7.0` 时，插件会将旧配置中仍保留的对话、消息与附件引用导入本地 SQLite 数据库，旧偏好保留为升级快照，后续读写均在本地数据库中进行。
-- **插件配置库（开发版）**：首次启动时将已有的外观、快捷键、功能参数和连接配置导入 `jadense-settings.sqlite`。工作台、阅读器与 Zotero 原生设置共用该文件。BYOK、订阅、攻玉账号和云 OCR 的密钥与令牌由 Zotero 的密码管理器保存。
+- **插件配置库**：首次启动时将已有的外观、快捷键、功能参数和连接配置导入 `jadense-settings.sqlite`。工作台、阅读器与 Zotero 原生设置共用该文件。BYOK、订阅、攻玉账号和云 OCR 的密钥与令牌由 Zotero 的密码管理器保存。
 - **升级前备份建议**：先等待正在生成的回复结束，**完全退出 Zotero**，再复制整个用户配置目录。保留 `prefs.js`、`jadense-settings.sqlite`（如有）、`jadense-chat-history.sqlite`、同目录 `jadense-chat-*` 文件与子目录，以及密码管理器文件 `logins.json`、`key4.db`（如有）。查找被旧版裁掉的历史时，用备份副本和独立 profile 核对。
 - **降级到使用旧配置方式的版本**：旧版读取 `prefs.js` 中当时保留的设置。迁移后的改动留在 `jadense-settings.sqlite`，降级后可能需要重新填写已迁入密码管理器的 BYOK 密钥或重新授权。保留配置数据库，以便再升级时继续使用。
 - **默认 profile 路径**：Windows 可在资源管理器地址栏输入 `%APPDATA%\Zotero\Zotero\Profiles`；macOS 与 Linux 路径见 [Zotero 配置目录说明](https://www.zotero.org/support/kb/profile_directory)。
