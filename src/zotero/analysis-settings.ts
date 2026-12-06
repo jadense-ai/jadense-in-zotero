@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 文献解析的可选偏好，由工作台和 Zotero 原生设置共用。 */
 import { normalizeAnnotationSuggestion } from '@/chat/paper-analysis'
 import { createJdxSelect } from './custom-select'
@@ -19,19 +20,19 @@ export function normalizeAnalysisMode(value: unknown): AnalysisMode {
 
 /** 读取当前文献解析方式；不可读时回退默认智能分块解析。 */
 export function readAnalysisMode(host: ZoteroLike): AnalysisMode {
-  try { return normalizeAnalysisMode(host.Prefs?.get(ANALYSIS_MODE_PREF, true)) } catch { return 'chunked' }
+  try { return normalizeAnalysisMode(settingsPrefs(host)?.get(ANALYSIS_MODE_PREF, true)) } catch { return 'chunked' }
 }
 
 /** 保存文献解析方式；仅对后续新解析任务生效。 */
 export function saveAnalysisMode(host: ZoteroLike, mode: AnalysisMode) {
-  if (!host.Prefs?.set) throw new Error('Preferences unavailable')
-  host.Prefs.set(ANALYSIS_MODE_PREF, normalizeAnalysisMode(mode), true)
+  if (!settingsPrefs(host)?.set) throw new Error('Preferences unavailable')
+  return settingsPrefs(host)?.set(ANALYSIS_MODE_PREF, normalizeAnalysisMode(mode), true)
 }
 
 /** 未配置或损坏时默认 30 条；用户明确清空为空字符串时按文献内容自动选择。 */
 export function readAnalysisAnnotationSuggestion(host: ZoteroLike): number | undefined {
   try {
-    const raw = host.Prefs?.get(ANALYSIS_ANNOTATION_SUGGESTION_PREF, true)
+    const raw = settingsPrefs(host)?.get(ANALYSIS_ANNOTATION_SUGGESTION_PREF, true)
     if (raw === undefined || raw === null) return DEFAULT_ANALYSIS_ANNOTATION_SUGGESTION
     if (typeof raw === 'string' && !raw.trim()) return undefined
     return normalizeAnnotationSuggestion(raw) ?? DEFAULT_ANALYSIS_ANNOTATION_SUGGESTION
@@ -42,7 +43,7 @@ export function readAnalysisAnnotationSuggestion(host: ZoteroLike): number | und
 
 /** 只有用户明确开启时才随文献解析自动提取参考文献。 */
 export function readAnalysisReferencesEnabled(host: ZoteroLike): boolean {
-  try { return host.Prefs?.get(ANALYSIS_REFERENCES_PREF, true) === true } catch { return false }
+  try { return settingsPrefs(host)?.get(ANALYSIS_REFERENCES_PREF, true) === true } catch { return false }
 }
 
 /** Manager 与原生设置共用输入、可访问名称及跨窗口同步；保存失败仅反馈在本控件。 */
@@ -72,9 +73,9 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
     { value: 'sampled', label: uiText('抽样截断', 'Sampling truncation') },
   ]
   const syncMode = () => modeSelect.setOptions(modeOptions, readAnalysisMode(host))
-  modeSelect.onChange(value => {
+  modeSelect.onChange(async value => {
     try {
-      saveAnalysisMode(host, normalizeAnalysisMode(value))
+      await saveAnalysisMode(host, normalizeAnalysisMode(value))
       modeStatus.textContent = uiText('已保存，下次新解析生效。', 'Saved for new analysis tasks.')
     } catch {
       modeStatus.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Retry.')
@@ -82,7 +83,7 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
     syncMode()
   })
   let modeObserver: unknown
-  try { modeObserver = host.Prefs?.registerObserver?.(ANALYSIS_MODE_PREF, syncMode, true) } catch { /* 单窗口设置仍可用。 */ }
+  try { modeObserver = settingsPrefs(host)?.registerObserver?.(ANALYSIS_MODE_PREF, syncMode, true) } catch { /* 单窗口设置仍可用。 */ }
   syncMode()
 
   const row = element(doc, 'div', 'jdx-feature-model-row')
@@ -117,21 +118,21 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
   root.append(referenceRow)
 
   function bindPreference(key: string, field: HTMLInputElement, feedback: HTMLElement, sync: () => void, value: () => string | boolean, savedMessage: string) {
-    const change = () => {
+    const change = async () => {
       try {
-        if (!host.Prefs?.set) throw new Error('Preferences unavailable')
-        host.Prefs.set(key, value(), true)
+        if (!settingsPrefs(host)?.set) throw new Error('Preferences unavailable')
+        await settingsPrefs(host)?.set(key, value(), true)
         feedback.textContent = savedMessage
       } catch { feedback.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Retry.') }
       sync()
     }
     field.addEventListener('change', change)
     let observer: unknown
-    try { observer = host.Prefs?.registerObserver?.(key, sync, true) } catch { /* 单窗口设置仍可用。 */ }
+    try { observer = settingsPrefs(host)?.registerObserver?.(key, sync, true) } catch { /* 单窗口设置仍可用。 */ }
     sync()
     return () => {
       field.removeEventListener('change', change)
-      try { if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer) } catch { /* 关闭宿主时容忍清理失败。 */ }
+      try { if (observer !== undefined) settingsPrefs(host)?.unregisterObserver?.(observer) } catch { /* 关闭宿主时容忍清理失败。 */ }
     }
   }
   const stopSuggestion = bindPreference(ANALYSIS_ANNOTATION_SUGGESTION_PREF, input, status,
@@ -145,7 +146,7 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
   const stopReferences = bindPreference(ANALYSIS_REFERENCES_PREF, checkbox, referenceStatus,
     () => { checkbox.checked = readAnalysisReferencesEnabled(host) }, () => checkbox.checked, uiText('已保存。', 'Saved.'))
   return () => {
-    try { if (modeObserver !== undefined) host.Prefs?.unregisterObserver?.(modeObserver) } catch { /* 关闭宿主时容忍清理失败。 */ }
+    try { if (modeObserver !== undefined) settingsPrefs(host)?.unregisterObserver?.(modeObserver) } catch { /* 关闭宿主时容忍清理失败。 */ }
     modeSelect.destroy()
     stopSuggestion()
     stopReferences()

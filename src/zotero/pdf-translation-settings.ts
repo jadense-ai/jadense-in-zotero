@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 对照翻译偏好与外置版面引擎分别挂载；浏览设置不下载引擎或启动翻译。 */
 import type { ZoteroLike } from './runtime'
 import { PDF_ENGINE, checkPDFEngine, pdfPlatform, pdfRuntimeRoot, preparePDFEngine, type PDFEngineProgress } from './pdf-translation-runtime'
@@ -133,15 +134,15 @@ export function wirePDFTranslationSettings(host: ZoteroLike, root: HTMLElement |
   dependencyRow.append(make('h3', uiText('外置依赖', 'External dependencies')), actions)
   body.append(row, linkedRow, dependencyRow); root.append(body)
   const key = 'extensions.jadenseInZotero.pdfLinkedScroll'
-  const sync = () => { select.setOptions((['concise', 'full'] as const).map(value => ({ value, label: pdfModeLabel(value) })), readPDFTranslationMode(host)); linked.checked = host.Prefs?.get(key, true) !== false }
-  const save = (work: () => void) => { try { work(); status.textContent = '' } catch { status.textContent = uiText('设置保存失败，请重试。', 'Could not save settings. Please retry.') } sync() }
+  const sync = () => { select.setOptions((['concise', 'full'] as const).map(value => ({ value, label: pdfModeLabel(value) })), readPDFTranslationMode(host)); linked.checked = settingsPrefs(host)?.get(key, true) !== false }
+  const save = async (work: () => void | Promise<void>) => { try { await work(); status.textContent = '' } catch { status.textContent = uiText('设置保存失败，请重试。', 'Could not save settings. Please retry.') } sync() }
   select.onChange(value => save(() => savePDFTranslationMode(host, value as PDFTranslationMode)))
-  linked.addEventListener('change', () => save(() => host.Prefs?.set(key, linked.checked, true)))
+  linked.addEventListener('change', () => save(() => settingsPrefs(host)?.set(key, linked.checked, true)))
   const observers: unknown[] = []
   for (const pref of [key, 'extensions.jadenseInZotero.pdfTranslationMode']) {
-    try { const id = host.Prefs?.registerObserver?.(pref, sync, true); if (id !== undefined) observers.push(id) } catch { /* 跨窗同步不可用不阻断设置。 */ }
+    try { const id = settingsPrefs(host)?.registerObserver?.(pref, sync, true); if (id !== undefined) observers.push(id) } catch { /* 跨窗同步不可用不阻断设置。 */ }
   }
   const stopSpeed = wireTranslationSpeedSettings(host, body)
   sync()
-  return () => { stopSpeed(); select.destroy(); observers.forEach(id => host.Prefs?.unregisterObserver?.(id)); body.remove() }
+  return () => { stopSpeed(); select.destroy(); observers.forEach(id => settingsPrefs(host)?.unregisterObserver?.(id)); body.remove() }
 }

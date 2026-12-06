@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 原生条目面板使用启动语言；主题只覆盖插件自有正文，不覆盖 Zotero 标题与侧栏。 */
 import { getUiLocale, observeTheme, uiText } from "./ui-preferences"
 import { element } from "./ui/controls"
@@ -283,9 +284,9 @@ export function renderSyncPanel(input: {
   }
   refresh()
   const stopTheme = observeTheme(zotero, root)
-  const prefs = zotero.Prefs
+  const prefs = settingsPrefs(zotero)
   const observerIDs: unknown[] = []
-  if (prefs?.registerObserver && prefs.unregisterObserver) {
+  if (prefs) {
     for (const key of SYNC_PANEL_PREF_KEYS) {
       try { observerIDs.push(prefs.registerObserver(key, refresh)) } catch { /* 旧宿主回到文库时更新。 */ }
     }

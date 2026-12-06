@@ -1,3 +1,5 @@
+import { afterSettingsWrite, trySettingsWrite } from "./settings-save"
+import { settingsPrefs } from "./settings-store"
 /** 选文译文的独立阅读字号：复用浮窗外观菜单，仅缩放译文，偏好故障不影响阅读或翻译。 */
 import { uiText, type UiPreferenceHost } from './ui-preferences'
 
@@ -33,26 +35,25 @@ export function selectionTranslationAppearance(host: UiPreferenceHost, doc: Docu
     result.style.fontSize = `${next}%`
   }
   const refresh = () => {
-    try { apply(normalizeSize(host.Prefs?.get(FONT_PREF, true))) } catch { apply(current) }
+    try { apply(normalizeSize(settingsPrefs(host)?.get(FONT_PREF, true))) } catch { apply(current) }
   }
   const change = (next: unknown) => {
     const normalized = normalizeSize(next)
-    let saved = false
-    try {
-      if (host.Prefs?.set) { host.Prefs.set(FONT_PREF, String(normalized), true); saved = true }
-    } catch { /* 本次字号仍立即生效；可选偏好保存不阻断译文、复制或后续请求。 */ }
     apply(normalized)
-    status.hidden = saved
-    status.textContent = saved ? '' : uiText('字号未能保存，当前窗口仍已生效。', 'Could not save text size. It still applies in this window.')
+    const prefs = settingsPrefs(host)
+    afterSettingsWrite(prefs?.writable(FONT_PREF) ? trySettingsWrite(() => prefs.set(FONT_PREF, String(normalized), true)) : false, saved => {
+      status.hidden = saved
+      status.textContent = saved ? '' : uiText('字号未能保存，当前窗口仍已生效。', 'Could not save text size. It still applies in this window.')
+    })
   }
   size.addEventListener('input', () => change(size.value))
   size.addEventListener('change', () => change(size.value))
   reset.addEventListener('click', () => change(100))
   refresh()
   let observer: unknown
-  try { observer = host.Prefs?.registerObserver?.(FONT_PREF, refresh, true) } catch { /* 缺少监听不影响当前窗口。 */ }
+  try { observer = settingsPrefs(host)?.registerObserver?.(FONT_PREF, refresh, true) } catch { /* 缺少监听不影响当前窗口。 */ }
   return { element, remove: () => {
-    try { if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer) } catch { /* 已销毁宿主不阻断清理。 */ }
+    try { if (observer !== undefined) settingsPrefs(host)?.unregisterObserver?.(observer) } catch { /* 已销毁宿主不阻断清理。 */ }
     observer = undefined; element.remove()
   } }
 }

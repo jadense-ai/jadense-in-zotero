@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { translationSpeedText } from './translation-speed-settings'
 import { openDocumentSettings } from './document-notices'
 import { createJdxSelect } from "./ui/select"
@@ -62,7 +63,7 @@ const CSS = `${READER_UI_THEME_CSS}
 /** 阅读偏好保存正文基准尺寸，渲染时叠加全局百分比；非法可选值回退默认。 */
 export function translationReadingAppearance(host: ZoteroLike) {
   const number = (key: string, fallback: number, min: number, max: number) => {
-    try { const value = Number(host.Prefs?.get(key, true)); return Number.isFinite(value) && value >= min && value <= max ? value : fallback } catch { return fallback }
+    try { const value = Number(settingsPrefs(host)?.get(key, true)); return Number.isFinite(value) && value >= min && value <= max ? value : fallback } catch { return fallback }
   }
   return { fontSize: number(FONT, 14, 12, 24), lineHeight: number(LINE, 1.8, 1.4, 2.2) }
 }
@@ -155,11 +156,11 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
     fontSelect.setValue(String(value.fontSize)); lineSelect.setValue(String(value.lineHeight)); restore(anchor)
   }
   for (const [select, key] of [[fontSelect, FONT], [lineSelect, LINE]] as const) select.onChange(value => {
-    try { host.Prefs?.set?.(key, value, true) } catch { /* 展示偏好保存失败不阻断阅读。 */ }
+    try { void Promise.resolve(settingsPrefs(host)?.set(key, value, true)).catch(() => {}) } catch { /* 展示偏好保存失败不阻断阅读。 */ }
     const anchor = capture(); root.style.setProperty(key === FONT ? "--jdx-reading-font" : "--jdx-reading-line", key === FONT ? `${value}px` : value); restore(anchor)
   })
   const observers: unknown[] = []
-  for (const key of [FONT, LINE]) try { const id = host.Prefs?.registerObserver?.(key, applyAppearance, true); if (id !== undefined) observers.push(id) } catch { /* 当前窗口仍可调整。 */ }
+  for (const key of [FONT, LINE]) try { const id = settingsPrefs(host)?.registerObserver?.(key, applyAppearance, true); if (id !== undefined) observers.push(id) } catch { /* 当前窗口仍可调整。 */ }
   const notice = (message: string, error = false) => { if (!error) { feedback(message); return }; lastNotice = message; state.textContent = message; state.title = message; state.dataset.error = String(error) }
   const copyAll = action(doc, uiText("复制全文", "Copy all"), () => {
     closeMenus(); void jobs.copy(taskID).then(async text => { if (!await copyTextToClipboard(host, text)) throw new Error(uiText("复制失败", "Copy failed")); notice(uiText("已复制", "Copied")) }).catch(error => notice(String(error), true))
@@ -314,7 +315,7 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
     if (disposed) return
     disposed = true; feedbackToast?.close(); clearInterval(speedTimer); stop()
     try { savePosition() } catch { /* 窗口已销毁时保留最后一次正常滚动锚点。 */ }
-    for (const id of observers) host.Prefs?.unregisterObserver?.(id)
+    for (const id of observers) settingsPrefs(host)?.unregisterObserver?.(id)
     stopTheme(); resize?.disconnect()
     if (saveTimer !== undefined) win?.clearTimeout(saveTimer)
     doc.removeEventListener("pointerdown", outside); root.removeEventListener("keydown", onKey)

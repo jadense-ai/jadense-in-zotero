@@ -37,6 +37,23 @@ function memoryDisk() {
   const paths = { profileDir: 'profile', join: (...parts: string[]) => parts.join('/') }
   return { io, platform: { IOUtils: io, PathUtils: paths }, read: () => disk }
 }
+it('keeps versioned plugin and Zotero preference frames distinct without exposing their URLs', async () => {
+  const disk = memoryDisk(), store = new Diagnostics(disk.platform)
+  await store.ready
+  store.record('preferences', 'subscription_settings_mount', Object.assign(new TypeError('PRIVATE details'), {
+    stack: 'af@jar:file:///PRIVATE/extension.xpi!/content/preferences.js?v=0.8.1-build:220:2688\n' +
+      '_initImportedNodesPostInsert@chrome://zotero/content/preferences/preferences.js:622:13',
+  }))
+  await store.flush()
+  const restored = new Diagnostics(disk.platform)
+  await restored.ready
+  expect(restored.list()[0].firstError).toMatchObject({
+    stage: 'subscription_settings_mount',
+    stack: 'preferences.js:220:2688\nzotero-preferences.js:622:13',
+  })
+  expect(restored.export()).not.toMatch(/PRIVATE|jar:file|chrome:\/\/|\?v=/)
+  store.dispose(); restored.dispose()
+})
 it('preserves ReferenceError without inventing errors on normal events across persistence', async () => {
   const disk = memoryDisk(), store = new Diagnostics(disk.platform); await store.ready
   const success = store.start({ feature: 'account' })

@@ -1,5 +1,6 @@
 /** 两个本机引擎的 profile 级位置与搬迁边界；旧目录在验证和偏好切换前始终保持可用。 */
 import type { ZoteroLike } from './runtime'
+import { settingsPrefs, settingsStorageStatus } from './settings-store'
 import { uiText } from './ui-preferences'
 
 export type EngineStorageKind = 'pdf' | 'ocr'
@@ -19,7 +20,29 @@ type StorageIO = {
   writeUTF8(path: string, value: string, options?: { tmpPath: string }): Promise<unknown>
 }
 type StoragePlatform = { IOUtils: StorageIO; PathUtils: { profileDir: string; join(...parts: string[]): string; normalize(path: string): string; parent(path: string): string; filename(path: string): string } }
-type StorageHost = ZoteroLike & { __jadenseStorageMoving?: Set<EngineStorageKind>; __jadenseStorageUnsettled?: Set<EngineStorageKind> }
+type StorageHost = ZoteroLike & {
+  __jadenseStorageMoving?: Set<EngineStorageKind>
+  __jadenseStorageUnsettled?: Set<EngineStorageKind>
+  __jadenseEngineStorageRuntime?: {
+    cleanup: typeof cleanupLegacyUVCacheOwned
+    relocate: typeof changeEngineStorageOwned
+    recover: typeof retryEngineStorageCleanupOwned
+  }
+}
+
+export function startEngineStorageRuntime(host: ZoteroLike) {
+  const shared = host as StorageHost
+  shared.__jadenseStorageMoving = new Set()
+  shared.__jadenseStorageUnsettled = new Set()
+  shared.__jadenseEngineStorageRuntime = { cleanup: cleanupLegacyUVCacheOwned, relocate: changeEngineStorageOwned, recover: retryEngineStorageCleanupOwned }
+}
+
+export function stopEngineStorageRuntime(host: ZoteroLike) {
+  const shared = host as StorageHost
+  delete shared.__jadenseStorageMoving
+  delete shared.__jadenseStorageUnsettled
+  delete shared.__jadenseEngineStorageRuntime
+}
 const platform = () => globalThis as unknown as StoragePlatform
 const prefKey = (kind: EngineStorageKind) => `extensions.jadenseInZotero.${kind === 'pdf' ? 'pdfEngineStorage' : 'ocrEngineStorage'}`
 export const engineStoragePrefKey = prefKey
@@ -37,7 +60,7 @@ const childRoot = (parent: string, kind: EngineStorageKind) => platform().PathUt
 const journalPath = (kind: EngineStorageKind) => platform().PathUtils.join(platform().PathUtils.profileDir, `jadense-${kind}-storage-migration.json`)
 
 function saved(host: ZoteroLike, kind: EngineStorageKind): StoragePreference | undefined {
-  const raw = host.Prefs?.get(prefKey(kind), true)
+  const raw = settingsPrefs(host)?.get(prefKey(kind), true)
   if (!raw) return
   try {
     const value = JSON.parse(String(raw)) as StoragePreference
@@ -55,7 +78,17 @@ export function previewEngineStorageRoot(host: ZoteroLike, kind: EngineStorageKi
   return childRoot(input.trim() ? canonical(input) : platform().PathUtils.profileDir, kind)
 }
 export function storageIsMoving(host: ZoteroLike, kind: EngineStorageKind) { return (host as StorageHost).__jadenseStorageMoving?.has(kind) === true }
+function engineStorageAvailable(host: ZoteroLike) {
+  const status = settingsStorageStatus(host)
+  return status === 'ready' || status === 'uninitialized'
+}
+
+function assertEngineConfigurationReady(host: ZoteroLike) {
+  if (!engineStorageAvailable(host)) throw new Error(uiText('暂时无法访问引擎存储设置，请恢复配置库后重试。', 'Engine storage settings are unavailable. Restore settings storage and try again.'))
+}
+
 export function assertStorageIdle(host: ZoteroLike, kind: EngineStorageKind) {
+  assertEngineConfigurationReady(host)
   if (storageIsMoving(host, kind)) throw new Error(uiText('正在迁移引擎存储位置，请完成后重试。', 'Engine storage is moving. Retry when it finishes.'))
   if ((host as StorageHost).__jadenseStorageUnsettled?.has(kind)) throw new Error(uiText('磁盘操作仍未结束，请等待或重启 Zotero 后重试。', 'A disk operation has not finished. Wait or restart Zotero before retrying.'))
 }
@@ -167,21 +200,30 @@ export type ChangeStorageResult = { root: string; moved: boolean; oldRoot?: stri
 
 /** 每个阶段保持旧偏好到目标通过校验；仅删除本次记录的受管树。 */
 export async function changeEngineStorage(host: ZoteroLike, kind: EngineStorageKind, input: string, options: ChangeStorageOptions = {}): Promise<ChangeStorageResult> {
-  if (!host.Prefs) throw new Error(uiText('无法保存引擎存储位置。', 'Cannot save engine storage location.'))
+  const relocate = (host as StorageHost).__jadenseEngineStorageRuntime?.relocate ?? changeEngineStorageOwned
+  return relocate(host, kind, input, options)
+}
+
+async function changeEngineStorageOwned(host: ZoteroLike, kind: EngineStorageKind, input: string, options: ChangeStorageOptions): Promise<ChangeStorageResult> {
+  // 先读出窗口传入的选项，窗口关闭后清理和磁盘超时处理仍由启动层继续执行。
+  const { signal: callerSignal, progress, busy, stopIdle, validate, committed: onCommitted } = options
+  assertEngineConfigurationReady(host)
+  const prefs = settingsPrefs(host)
+  if (!prefs) throw new Error(uiText('无法保存引擎存储位置。', 'Cannot save engine storage location.'))
   const moving = (host as StorageHost).__jadenseStorageMoving ??= new Set<EngineStorageKind>()
   if (moving.has(kind)) throw new Error(uiText('此引擎已有迁移正在进行。', 'A storage move is already running for this engine.'))
   const unsettled = (host as StorageHost).__jadenseStorageUnsettled ??= new Set<EngineStorageKind>()
   if (unsettled.has(kind)) throw new Error(uiText('上一轮磁盘操作仍未结束，请重启 Zotero 后清理暂存文件。', 'A previous disk operation has not finished. Restart Zotero, then clean up the staged files.'))
-  const occupied = options.busy?.()
+  const occupied = busy?.()
   if (occupied) throw new Error(occupied)
   const { IOUtils: io, PathUtils: paths } = platform(), parent = input.trim() ? canonical(input) : paths.profileDir
   const from = engineStorageRoot(host, kind), to = childRoot(parent, kind)
   if (comparable(from) === comparable(to)) return { root: from, moved: false }
   if (overlaps(from, to) || overlaps(to, engineStorageRoot(host, kind === 'pdf' ? 'ocr' : 'pdf'))) throw new Error(uiText('目标目录与现有引擎目录重叠，请选择其他文件夹。', 'Destination overlaps an engine directory. Choose another folder.'))
   const controller = new AbortController(), externalAbort = () => controller.abort()
-  options.signal?.addEventListener('abort', externalAbort, { once: true })
-  if (options.signal?.aborted) controller.abort()
-  const signal = controller.signal, progress = options.progress
+  callerSignal?.addEventListener('abort', externalAbort, { once: true })
+  if (callerSignal?.aborted) controller.abort()
+  const signal = controller.signal
   /** IOUtils 无法中途取消单个 OS 调用；超时后不再提交或清理，待调用结束或重启后再处理暂存目录。 */
   const bounded = async <T>(work: Promise<T>, milliseconds = 5 * 60000): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined, settled = false
@@ -212,7 +254,7 @@ export async function changeEngineStorage(host: ZoteroLike, kind: EngineStorageK
       try { actual = await bounded(io.readUTF8(paths.join(from, markerName)), 30000) } catch { /* 外置目录不可用。 */ }
       if (actual !== sourcePreference.marker) throw new Error(uiText(`当前存储位置不可用：${from}`, `Current storage location is unavailable: ${from}`))
     }
-    if (options.stopIdle) await bounded(options.stopIdle(), 35000)
+    if (stopIdle) await bounded(stopIdle(), 35000)
     cancelled(signal)
     await bounded(io.makeDirectory(parent, { ignoreExisting: true }), 30000)
     await bounded(io.makeDirectory(paths.parent(to), { ignoreExisting: true }), 30000)
@@ -242,19 +284,20 @@ export async function changeEngineStorage(host: ZoteroLike, kind: EngineStorageK
       cancelled(signal)
       await bounded(io.move(stage, to, { noOverwrite: true }))
       cancelled(signal)
-      if (options.validate) { progress?.('check'); await bounded(options.validate(to, signal), 35 * 60000) }
+      if (validate) { progress?.('check'); await bounded(validate(to, signal), 35 * 60000) }
     } else {
       await bounded(io.makeDirectory(to, { ignoreExisting: false }))
       await bounded(io.writeUTF8(paths.join(to, migrationMarkerName), marker))
     }
     cancelled(signal)
     await bounded(io.writeUTF8(paths.join(to, markerName), marker))
+    cancelled(signal)
     progress?.('commit')
-    if (comparable(parent) === comparable(paths.profileDir)) host.Prefs?.clear(prefKey(kind), true)
-    else host.Prefs?.set(prefKey(kind), JSON.stringify({ version: 1, parent, marker } satisfies StoragePreference), true)
+    if (comparable(parent) === comparable(paths.profileDir)) await prefs.clear(prefKey(kind), true)
+    else await prefs.set(prefKey(kind), JSON.stringify({ version: 1, parent, marker } satisfies StoragePreference), true)
     committed = true
     try {
-      await options.committed?.(to)
+      await onCommitted?.(to)
       await bounded(journal(kind, { ...record, phase: 'commit' }), 30000)
       progress?.('cleanup')
       if (sourceExists) {
@@ -276,11 +319,20 @@ export async function changeEngineStorage(host: ZoteroLike, kind: EngineStorageK
       await journal(kind, null).catch(() => {})
     }
     throw error
-  } finally { moving.delete(kind); options.signal?.removeEventListener('abort', externalAbort) }
+  } finally {
+    moving.delete(kind)
+    try { callerSignal?.removeEventListener('abort', externalAbort) } catch { /* 设置窗口关闭时事件源随之销毁。 */ }
+  }
 }
 
 /** 仅重试清理已提交迁移记录的旧受管目录。 */
 export async function retryEngineStorageCleanup(host: ZoteroLike, kind: EngineStorageKind, busy?: () => string | undefined) {
+  const recover = (host as StorageHost).__jadenseEngineStorageRuntime?.recover ?? retryEngineStorageCleanupOwned
+  return recover(host, kind, busy)
+}
+
+async function retryEngineStorageCleanupOwned(host: ZoteroLike, kind: EngineStorageKind, busy?: () => string | undefined) {
+  assertEngineConfigurationReady(host)
   assertStorageIdle(host, kind)
   const occupied = busy?.()
   if (occupied) throw new Error(occupied)
@@ -325,7 +377,16 @@ export async function retryEngineStorageCleanup(host: ZoteroLike, kind: EngineSt
 
 /** 旧版 Windows 两套安装器共用此可重建缓存；只在两个引擎均空闲时短暂封锁新任务后清理。 */
 export async function cleanupLegacyUVCache(host: ZoteroLike, idle: () => boolean) {
+  const cleanup = (host as StorageHost).__jadenseEngineStorageRuntime?.cleanup ?? cleanupLegacyUVCacheOwned
+  return cleanup(host, idle)
+}
+
+async function cleanupLegacyUVCacheOwned(host: ZoteroLike, isIdle: () => boolean) {
+  if (!engineStorageAvailable(host)) return false
   const shared = host as StorageHost, moving = shared.__jadenseStorageMoving ??= new Set<EngineStorageKind>()
+  const idle = () => {
+    try { return isIdle() } catch { return false } // 窗口关闭后不能从该窗口确认引擎空闲。
+  }
   if (moving.size || !idle()) return false
   const processPlatform = globalThis as unknown as { ChromeUtils?: { importESModule(url: string): { Subprocess: { getEnvironment(): Record<string, string> } } } }
   const environment = processPlatform.ChromeUtils?.importESModule('resource://gre/modules/Subprocess.sys.mjs').Subprocess.getEnvironment()

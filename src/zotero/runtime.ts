@@ -1,3 +1,4 @@
+import { settingsPrefs, settingsStorageStatus } from "./settings-store"
 import { initializeFeatureModelSelections } from './ai-settings'
 import { ACCOUNT_TOKEN_PREF, accountDataOwner, readAccountCredential, type AccountIdentity } from './account-credential'
 import { uiText } from "./ui-preferences"
@@ -106,9 +107,11 @@ type SyncMappingState = {
 }
 
 export type ZoteroLike = {
+  version?: string
   locale?: string
   __jadenseInZoteroUiLocale?: "zh-CN" | "en-US"
   __jadenseFavoriteFoldersRefresh?: { baseUrl: string; token: string; request: Promise<FavoriteFoldersRefreshResult> }
+  __jadenseFavoriteFoldersRuntime?: ReturnType<typeof createFavoriteFoldersRuntime>
   __jadenseModelCatalogCache?: { identity: string; catalog?: JadenseChatModelCatalog; fetchedAt?: number; failedAt?: number; pending?: Promise<void> }
   __jadenseAiModelCatalogs?: { identity: string; catalog: JadenseChatModelCatalog }
   __jadenseTemporaryAccountCache?: {
@@ -201,7 +204,7 @@ export type ZoteroMenuItem = {
   icon?: string
   menuType: "menuitem" | "separator" | "submenu"
   l10nID?: string
-  l10nArgs?: string
+  l10nArgs?: string | Record<string, string | number>
   onShowing?: (event: Event, context: ZoteroMenuContext) => void
   onCommand?: (event: Event, context: ZoteroMenuContext) => void
   menus?: ZoteroMenuItem[]
@@ -210,6 +213,11 @@ export type ZoteroMenuItem = {
 export type ZoteroMenuContext = {
   setEnabled?: (enabled: boolean) => void
   setVisible?: (visible: boolean) => void
+  items?: readonly unknown[]
+  window?: Window
+  menuElem?: Element
+  collectionTreeRows?: readonly unknown[]
+  collectionTreeRow?: unknown
 }
 
 export type ZoteroMenuRegistration = {
@@ -275,9 +283,12 @@ const ACCOUNT_DATA_KEYS = [PREF_DEFAULT_FOLDER_ID, PREF_SYNC_MAPPINGS, PREF_COLL
 const SCOPED_ACCOUNT_PREF = 'jadense-account-data:v1:'
 
 function preferenceValue(zotero: ZoteroLike, key: string) {
-  const raw = zotero.Prefs?.get(key)
+  const raw = settingsPrefs(zotero)?.get(key)
   if (!ACCOUNT_DATA_KEYS.includes(key)) return raw
-  const owner = accountDataOwner(zotero)
+  return scopedAccountValue(raw, accountDataOwner(zotero))
+}
+
+function scopedAccountValue(raw: unknown, owner: string | undefined) {
   if (typeof raw !== 'string' || !raw.startsWith(SCOPED_ACCOUNT_PREF)) return owner ? undefined : raw
   try {
     const [savedOwner, value] = JSON.parse(raw.slice(SCOPED_ACCOUNT_PREF.length))
@@ -288,7 +299,7 @@ function preferenceValue(zotero: ZoteroLike, key: string) {
 /** 复用原键及其观察者；带归属的值只有原账号可见，包括切换凭据触发同步观察者的时刻。 */
 function setAccountPreference(zotero: ZoteroLike, key: string, value: string | boolean) {
   const owner = accountDataOwner(zotero)
-  zotero.Prefs?.set(key, owner ? SCOPED_ACCOUNT_PREF + JSON.stringify([owner, value]) : value)
+  return settingsPrefs(zotero)?.set(key, owner ? SCOPED_ACCOUNT_PREF + JSON.stringify([owner, value]) : value)
 }
 
 /** 供同域同步子模块复用账号隔离首选项读写，避免重复维护归属封装格式。 */
@@ -296,9 +307,35 @@ export function readScopedAccountPreference(zotero: ZoteroLike, key: string): un
   return preferenceValue(zotero, key)
 }
 
-/** 写入账号隔离首选项；复用统一归属格式并触发原生观察者。 */
-export function writeScopedAccountPreference(zotero: ZoteroLike, key: string, value: string | boolean) {
-  setAccountPreference(zotero, key, value)
+/** 依据同一账号的最新值修改；SQLite 在提交时同时核对账号与服务地址。 */
+export function updateScopedAccountPreference<T>(
+  zotero: ZoteroLike,
+  key: string,
+  update: (raw: unknown) => { value?: string | boolean; result: T },
+): T | Promise<T> {
+  const prefs = settingsPrefs(zotero)
+  if (!prefs) throw new Error(uiText('无法读取本机设置。', 'Local settings are unavailable.'))
+  const owner = accountDataOwner(zotero)
+  const connection = readConnection(zotero)
+  const guards = [PREF_TOKEN, PREF_BASE_URL].map(key => ({ key, value: prefs.get(key) }))
+  const apply = (): T | Promise<T> => {
+    const current = readConnection(zotero)
+    if (accountDataOwner(zotero) !== owner || current.token !== connection.token || current.baseUrl !== connection.baseUrl
+      || guards.some(({ key, value }) => prefs.get(key) !== value)) {
+      throw new Error(uiText('账号连接已更改，请重试。', 'The connected account changed. Try again.'))
+    }
+    const raw = prefs.get(key)
+    const { value, result } = update(scopedAccountValue(raw, owner))
+    if (value === undefined) return result
+    if (!prefs.writable(key)) throw new Error(uiText('无法保存本机设置，请重试。', 'Could not save local settings. Try again.'))
+    const scoped = owner ? SCOPED_ACCOUNT_PREF + JSON.stringify([owner, value]) : value
+    const write = prefs.compareAndSet(key, raw, scoped, false, guards)
+    return write ? Promise.resolve(write).then(() => result, error => {
+      if (error?.message === 'SETTINGS_VALUE_CHANGED') return apply()
+      throw error
+    }) : result
+  }
+  return apply()
 }
 
 function prefString(zotero: ZoteroLike, key: string) {
@@ -327,8 +364,17 @@ function emptySyncMappings(): SyncMappingState {
   return { version: SYNC_MAPPING_VERSION, items: {}, folders: {}, pushes: {} }
 }
 
+const syncMappingSources = new WeakMap<SyncMappingState, string>()
+
 function readSyncMappings(zotero: ZoteroLike): SyncMappingState {
   const rawValue = prefString(zotero, PREF_SYNC_MAPPINGS)
+  const state = decodeSyncMappings(rawValue)
+  syncMappingSources.set(state, rawValue)
+  return state
+}
+
+function decodeSyncMappings(rawValue: unknown): SyncMappingState {
+  if (typeof rawValue !== 'string') return emptySyncMappings()
   if (!rawValue) return emptySyncMappings()
 
   try {
@@ -347,8 +393,20 @@ function readSyncMappings(zotero: ZoteroLike): SyncMappingState {
   }
 }
 
-function saveSyncMappings(zotero: ZoteroLike, state: SyncMappingState) {
-  try { setAccountPreference(zotero, PREF_SYNC_MAPPINGS, JSON.stringify(state)) } catch { /* 本机映射不是服务端导入的准入条件。 */ }
+async function saveSyncMappings(zotero: ZoteroLike, state: SyncMappingState) {
+  const previous = decodeSyncMappings(syncMappingSources.get(state))
+  const delta = <T>(current: Record<string, T>, original: Record<string, T>) => Object.fromEntries(
+    Object.entries(current).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key])),
+  )
+  const items = delta(state.items, previous.items)
+  const folders = delta(state.folders, previous.folders)
+  const pushes = delta(state.pushes, previous.pushes)
+  try {
+    await updateScopedAccountPreference(zotero, PREF_SYNC_MAPPINGS, raw => {
+      const current = decodeSyncMappings(raw)
+      return { value: JSON.stringify({ ...current, items: { ...current.items, ...items }, folders: { ...current.folders, ...folders }, pushes: { ...current.pushes, ...pushes } }), result: undefined }
+    })
+  } catch { /* 本机映射不是服务端导入的准入条件。 */ }
 }
 
 function nonEmptyText(value: unknown) {
@@ -375,6 +433,10 @@ function sourceIdentityKey(source: unknown, id: unknown) {
 }
 
 function assertClient(zotero: ZoteroLike) {
+  const storage = settingsStorageStatus(zotero)
+  if (storage !== 'ready' && storage !== 'uninitialized') {
+    throw new Error(uiText('配置库暂时不可用，请在设置中重试。', 'Settings storage is unavailable. Retry in settings.'))
+  }
   const { baseUrl, token } = readConnection(zotero)
   if (!token) throw new Error(uiText("请先在「连接攻玉」中连接账号。", "Connect your account in Connect Jadense first."))
   const win = zotero.getMainWindow?.()
@@ -1154,7 +1216,7 @@ async function importEntriesWithPdf(
       // 逐项发布映射；关窗/取消不能丢失先前完成条目的结果。
       const state=readSyncMappings(zotero)
       savePushMapping(state,{folderId,entry,importItem:item,metadataResult:results[results.length-1]!,pdfStatus:pdf})
-      try { saveSyncMappings(zotero,state) } catch { /* 上传已完成，本机投影写入不回滚服务端。 */ }
+      try { await saveSyncMappings(zotero,state) } catch { /* 上传已完成，本机投影写入不回滚服务端。 */ }
       completed += 1
       notifyUploadProgress(onProgress, { completed, total, currentTitle: entry.snapshot.title })
     }
@@ -1212,9 +1274,8 @@ function summarizeCollectionUpload(items: ZoteroCollectionUploadItemResult[]) {
 export function readConnection(zotero: ZoteroLike): JadenseConnection {
   const storedBaseUrl = prefString(zotero, PREF_BASE_URL)
   const baseUrl = storedBaseUrl ? migrateBaseUrl(storedBaseUrl) : DEFAULT_BASE_URL
-  if (storedBaseUrl && baseUrl !== storedBaseUrl) {
-    zotero.Prefs?.set(PREF_BASE_URL, baseUrl)
-  }
+  const prefs = settingsPrefs(zotero)
+  if (storedBaseUrl && baseUrl !== storedBaseUrl && !prefs?.managed(PREF_BASE_URL)) prefs?.set(PREF_BASE_URL, baseUrl)
   return {
     baseUrl,
     token: readAccountCredential(zotero, baseUrl)?.token ?? '',
@@ -1223,32 +1284,34 @@ export function readConnection(zotero: ZoteroLike): JadenseConnection {
 }
 
 export function initializeAccountConnection(zotero: ZoteroLike) {
+  const initialize = () => initializeFeatureModelSelections(zotero, true)
   try {
-    if (!prefString(zotero, AI_INITIAL_MODEL_PREF_KEY)) zotero.Prefs?.set(AI_INITIAL_MODEL_PREF_KEY, JSON.stringify({ route: 'jadense' }))
-    initializeFeatureModelSelections(zotero)
+    const pending = settingsPrefs(zotero)?.update(AI_INITIAL_MODEL_PREF_KEY, value => value || JSON.stringify({ route: 'jadense' }))
+    if (pending) return pending.then(initialize).then(() => undefined, () => undefined)
+    const migrated = initialize()
+    if (migrated instanceof Promise) return migrated.then(() => undefined, () => undefined)
   } catch { /* 可选模型初始化失败不改变账号连接。 */ }
 }
 
 export function saveDefaultFolderId(zotero: ZoteroLike, folderId: string) {
   if (folderId.trim()) {
-    setAccountPreference(zotero, PREF_DEFAULT_FOLDER_ID, folderId.trim())
-  } else {
-    zotero.Prefs?.clear(PREF_DEFAULT_FOLDER_ID)
+    return setAccountPreference(zotero, PREF_DEFAULT_FOLDER_ID, folderId.trim())
   }
+  return settingsPrefs(zotero)?.clear(PREF_DEFAULT_FOLDER_ID)
 }
 
 export function clearConnection(zotero: ZoteroLike) {
-  zotero.Prefs?.clear(PREF_TOKEN)
-  zotero.Prefs?.clear(PREF_BASE_URL)
-  clearAccountData(zotero)
+  const cleared = settingsPrefs(zotero)?.setMany([PREF_TOKEN, PREF_BASE_URL, ...ACCOUNT_DATA_KEYS].map(key => ({ key, value: undefined })))
+  if (cleared) return cleared.then(() => { new PdfUploadAttempts(zotero).clear() })
+  new PdfUploadAttempts(zotero).clear()
 }
 
-/** 默认目录、映射和待上传身份只属于上一账号；本机文献及 BYOK 设置独立保留。 */
+/** 默认目录、映射和待上传身份只属于上一账号。 */
 export function clearAccountData(zotero: ZoteroLike, onlyStale = false) {
+  const keys = ACCOUNT_DATA_KEYS.filter(key => !onlyStale || preferenceValue(zotero, key) === undefined)
+  const cleared = settingsPrefs(zotero)?.setMany(keys.map(key => ({ key, value: undefined })))
+  if (cleared) return cleared.then(() => { new PdfUploadAttempts(zotero).clear() })
   new PdfUploadAttempts(zotero).clear()
-  for (const key of ACCOUNT_DATA_KEYS) {
-    if (!onlyStale || preferenceValue(zotero, key) === undefined) zotero.Prefs?.clear(key)
-  }
 }
 
 function uploadOwner(connection: Pick<JadenseConnection, 'baseUrl' | 'token'>, identity?: AccountIdentity) {
@@ -1271,18 +1334,19 @@ export function readCollectionUploadIncludePdfDefault(zotero: ZoteroLike) {
 }
 
 export function saveCollectionUploadIncludePdfDefault(zotero: ZoteroLike, includePdf: boolean) {
-  setAccountPreference(zotero, PREF_COLLECTION_UPLOAD_INCLUDE_PDF, includePdf)
+  return setAccountPreference(zotero, PREF_COLLECTION_UPLOAD_INCLUDE_PDF, includePdf)
 }
 
 export async function listFavoriteFoldersForConnection(
   input: Pick<JadenseConnection, "baseUrl" | "token">,
   fetchImpl?: typeof fetch,
+  signal?: AbortSignal,
 ) {
   const baseUrl = normalizeBaseUrl(input.baseUrl)
   const token = input.token.trim()
   if (!baseUrl) throw new Error(uiText("请填写攻玉 Webapp 地址。", "Enter the Jadense web app URL."))
   if (!token) throw new Error(uiText("请先连接攻玉账号再加载收藏夹。", "Connect your Jadense account before loading folders."))
-  return new JadenseApiClient({ baseUrl, token, fetchImpl }).listFavoriteFolders()
+  return new JadenseApiClient({ baseUrl, token, fetchImpl }).listFavoriteFolders(signal)
 }
 
 export function favoriteFolderOptionLabel(folder: Pick<FavoriteFolderOption, "name" | "isDefault" | "itemCount">) {
@@ -1348,7 +1412,7 @@ export function readFavoriteFoldersCache(zotero: ZoteroLike): FavoriteFoldersCac
 }
 
 function writeFavoriteFoldersCache(zotero: ZoteroLike, cache: FavoriteFoldersCache) {
-  setAccountPreference(zotero, PREF_FAVORITE_FOLDERS_CACHE, JSON.stringify(cache))
+  return setAccountPreference(zotero, PREF_FAVORITE_FOLDERS_CACHE, JSON.stringify(cache))
 }
 
 function toFavoriteFolderOption(folder: JadenseFavoriteFolder): FavoriteFolderOption {
@@ -1401,6 +1465,35 @@ export function refreshFavoriteFoldersCache(
   zotero: ZoteroLike,
   fetchImpl?: typeof fetch,
 ): Promise<FavoriteFoldersRefreshResult> {
+  return zotero.__jadenseFavoriteFoldersRuntime?.refresh(fetchImpl) ?? refreshFavoriteFoldersCacheOwned(zotero, fetchImpl)
+}
+
+function createFavoriteFoldersRuntime(host: ZoteroLike) {
+  const shutdown = new AbortController()
+  return {
+    refresh(fetchImpl?: typeof fetch) {
+      const window = host.getMainWindow?.()
+      return refreshFavoriteFoldersCacheOwned(host, fetchImpl ?? window?.fetch?.bind(window), shutdown.signal)
+    },
+    async stop() {
+      shutdown.abort()
+      await getFavoriteFoldersRefresh(host)?.request
+    },
+  }
+}
+
+export function startFavoriteFoldersRuntime(host: ZoteroLike) {
+  setFavoriteFoldersRefresh(host, undefined)
+  host.__jadenseFavoriteFoldersRuntime = createFavoriteFoldersRuntime(host)
+}
+
+export async function stopFavoriteFoldersRuntime(host: ZoteroLike) {
+  const runtime = host.__jadenseFavoriteFoldersRuntime
+  try { await runtime?.stop() }
+  finally { if (host.__jadenseFavoriteFoldersRuntime === runtime) delete host.__jadenseFavoriteFoldersRuntime }
+}
+
+function refreshFavoriteFoldersCacheOwned(zotero: ZoteroLike, fetchImpl?: typeof fetch, signal?: AbortSignal): Promise<FavoriteFoldersRefreshResult> {
   const connection = readConnection(zotero)
   const previous = getFavoriteFoldersRefresh(zotero)
   if (previous && previous.baseUrl === connection.baseUrl && previous.token === connection.token) return previous.request
@@ -1415,25 +1508,28 @@ export function refreshFavoriteFoldersCache(
     })
   }
 
-  const request = (async (): Promise<FavoriteFoldersRefreshResult> => {
+  const request = Promise.resolve().then(async (): Promise<FavoriteFoldersRefreshResult> => {
     try {
       const result = await listFavoriteFoldersForConnection({
         baseUrl: connection.baseUrl,
         token: connection.token,
-      }, fetchImpl)
+      }, fetchImpl, signal)
       const current = readConnection(zotero)
-      if (current.token !== connection.token || current.baseUrl !== connection.baseUrl) throw new Error(uiText('账号连接已更改。', 'The connected account changed.'))
+      if (signal?.aborted || getFavoriteFoldersRefresh(zotero)?.request !== request
+        || current.token !== connection.token || current.baseUrl !== connection.baseUrl) throw new Error(uiText('账号连接已更改。', 'The connected account changed.'))
       const folders = result.folders.map(toFavoriteFolderOption)
       const selectedFolderId = resolveSelectedFavoriteFolderId({
         folders,
-        requestedFolderId: connection.defaultFolderId,
+        requestedFolderId: current.defaultFolderId,
         defaultFolderId: result.defaultFolderId,
       })
       const fetchedAt = new Date().toISOString()
-      writeFavoriteFoldersCache(zotero, { fetchedAt, defaultFolderId: result.defaultFolderId, folders })
+      await writeFavoriteFoldersCache(zotero, { fetchedAt, defaultFolderId: result.defaultFolderId, folders })
       // 服务端默认收藏夹/列表第一个会在用户从未选择时自动落盘,保证上传流程始终有可用 folderId。
-      if (selectedFolderId && selectedFolderId !== connection.defaultFolderId) {
-        setAccountPreference(zotero, PREF_DEFAULT_FOLDER_ID, selectedFolderId)
+      const latest = readConnection(zotero)
+      if (!signal?.aborted && getFavoriteFoldersRefresh(zotero)?.request === request && latest.baseUrl === current.baseUrl
+        && latest.token === current.token && latest.defaultFolderId === current.defaultFolderId && selectedFolderId && selectedFolderId !== latest.defaultFolderId) {
+        await setAccountPreference(zotero, PREF_DEFAULT_FOLDER_ID, selectedFolderId)
       }
       return {
         ok: true,
@@ -1455,7 +1551,7 @@ export function refreshFavoriteFoldersCache(
         message: error instanceof Error ? error.message : uiText("收藏夹加载失败。", "Could not load favorite folders."),
       }
     }
-  })().finally(() => {
+  }).finally(() => {
     if (getFavoriteFoldersRefresh(zotero)?.request === request) setFavoriteFoldersRefresh(zotero, undefined)
   })
   setFavoriteFoldersRefresh(zotero, { baseUrl: connection.baseUrl, token: connection.token, request })
@@ -1506,7 +1602,7 @@ export async function pushSelectedItemsToJadense(
       pdf,
     })
   }
-  saveSyncMappings(zotero, mappingState)
+  await saveSyncMappings(zotero, mappingState)
   return {
     ...result,
     ...summarizeCollectionUpload(itemResults),
@@ -1605,7 +1701,7 @@ export async function pushSelectedCollectionToJadense(
     })
   }
 
-  saveSyncMappings(zotero, mappingState)
+  await saveSyncMappings(zotero, mappingState)
   const allItems = [...localSkippedItems, ...items]
   return {
     collectionName: collected.collectionName,
@@ -1671,7 +1767,7 @@ export async function pullFavoriteFolderToZotero(zotero: ZoteroLike) {
   }
 
   client.checkAccount()
-  if (mappingChanged) saveSyncMappings(zotero, mappingState)
+  if (mappingChanged) await saveSyncMappings(zotero, mappingState)
   return {
     importedCount,
     skippedCount,

@@ -133,6 +133,7 @@ export function mountSubscriptionSettings(
   root: HTMLElement | null,
   host: ZoteroLike | null,
   options: SubscriptionSettingsOptions,
+  rollback: (stop: () => void) => void = () => {},
 ): () => void {
   if (!root) return () => {}
   const doc = root.ownerDocument
@@ -645,12 +646,17 @@ export function mountSubscriptionSettings(
     }
   })
 
-  disconnectButton.addEventListener("click", () => {
+  disconnectButton.addEventListener("click", async () => {
     if (!host) return
     const returnFocus = doc.activeElement === disconnectButton
     options.onBeforeDisconnect?.()
     testController?.abort()
-    disconnectSubscription(host, provider)
+    try { await disconnectSubscription(host, provider) }
+    catch {
+      if (!disposed) setBanner(authStatus, uiText("无法保存订阅断开状态，请重试。", "Could not save the subscription disconnect. Try again."), "error")
+      return
+    }
+    if (disposed) return
     setBanner(authStatus, uiText("已断开 GPT 订阅。", "GPT subscription disconnected."), "success")
     setBanner(modelsStatus, "", "idle")
     render()
@@ -659,6 +665,15 @@ export function mountSubscriptionSettings(
   })
 
   const stops: Array<() => void> = []
+  const stop = () => {
+    disposed = true
+    testController?.abort()
+    for (const unsubscribe of stops) {
+      try { unsubscribe() } catch { /* 清理单个监听失败不影响其余资源。 */ }
+    }
+    root.replaceChildren()
+  }
+  rollback(stop)
   if (host) {
     stops.push(observeSubscriptionState(host, () => {
       render()
@@ -667,15 +682,6 @@ export function mountSubscriptionSettings(
     stops.push(subscribeSubscriptionAuth(host, render))
     stops.push(subscribeSubscriptionUsage(host, render))
   }
-
   render()
-
-  return () => {
-    disposed = true
-    testController?.abort()
-    for (const stop of stops) {
-      try { stop() } catch { /* 清理单个监听失败不影响其余资源。 */ }
-    }
-    root.replaceChildren()
-  }
+  return stop
 }

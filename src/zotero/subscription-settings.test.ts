@@ -287,7 +287,7 @@ describe("Subscription model selector, budget, and Settings UI", () => {
     expect(usagePanel.hidden).toBe(true)
     expect(modelsSection.hidden).toBe(true)
     expect(root.querySelector<HTMLButtonElement>("#jadense-manager-sub-authorize")?.dataset.authState).toBe("disconnected")
-    expect(document.activeElement).toBe(authorizeBtn)
+    await vi.waitFor(() => expect(document.activeElement).toBe(authorizeBtn))
 
     destroy()
     root.remove()

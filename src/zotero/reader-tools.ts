@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { createJadenseBrandIcon as brandIcon } from './jadense-brand'
 import { requestStageLabel, type RequestProgress, type RequestProgressListener } from '@/chat/request-feedback'
 import { lifecycleTrace } from './lifecycle-diagnostics'
@@ -9,6 +10,8 @@ import { ocrEngine } from './cloud-ocr-config'
 import { readPDFTextPage, snapshotPDFChars, type TextLayerPDF } from './pdf-document'
 import { openAnalysisSidebar } from './reader-sidebar'
 import { markDiagnosticAbort } from "./diagnostics"
+import { closePdfBookmarkEditors, openPdfBookmarksEditor } from './reader-pdf-bookmarks'
+import { createActionIcon } from './ui/controls'
 import { silentlyCheckForUpdates } from './update-notification'
 import { enhanceSelection } from './selection-ocr'
 import type { OCRSelectionRegion } from './local-ocr'
@@ -88,6 +91,7 @@ type ReaderPdfView = {
 }
 type ReaderInstance = {
   itemID: number
+  type?: string
   _initPromise?: Promise<unknown>
   _internalReader?: {
     _lastViewPrimary?: boolean
@@ -1259,7 +1263,7 @@ export function registerReaderTools(
     for (const entry of documents.values()) entry.refreshSettings()
   }
   let settingsObserver: unknown
-  try { settingsObserver = zotero.Prefs?.registerObserver?.(SELECTION_PREF, refreshSettings, true) } catch { /* 无观察器时仍在每次调用读取偏好。 */ }
+  try { settingsObserver = settingsPrefs(zotero)?.registerObserver?.(SELECTION_PREF, refreshSettings, true) } catch { /* 无观察器时仍在每次调用读取偏好。 */ }
   // 每个 reader document 共享一份 CSS 和就地提示，避免选区弹出层反复创建样式。
   const documentTools = (doc: Document) => {
     const existing = documents.get(doc)
@@ -1339,7 +1343,7 @@ export function registerReaderTools(
     const interaction = makeTranslationWindowInteractive(translationPanel, translationHeader, {
       read: () => readSelectionPreferences(zotero),
       save: (geometry, moved) => {
-        saveSelectionPreferences(zotero, { geometry, ...(moved ? { placement: 'remember' as const } : {}) })
+        void Promise.resolve(saveSelectionPreferences(zotero, { geometry, ...(moved ? { placement: 'remember' as const } : {}) })).catch(() => {})
         if (moved) placement.value = 'remember'
       },
     })
@@ -1348,7 +1352,7 @@ export function registerReaderTools(
     for (const [value, label] of [['remember', uiText('记住窗口位置', 'Remember position')], ['selection', uiText('跟随选中文本', 'Near selection')]]) {
       const option = doc.createElement('option'); option.value = value; option.textContent = label; placement.append(option)
     }
-    placement.addEventListener('change', () => { saveSelectionPreferences(zotero, { placement: placement.value === 'selection' ? 'selection' : 'remember' }); interaction.clamp() })
+    placement.addEventListener('change', () => { void Promise.resolve(saveSelectionPreferences(zotero, { placement: placement.value === 'selection' ? 'selection' : 'remember' })).catch(() => {}); interaction.clamp() })
     const placementLabel = doc.createElement('label')
     placementLabel.textContent = uiText('浮窗位置', 'Panel position')
     placementLabel.append(placement)
@@ -1360,7 +1364,7 @@ export function registerReaderTools(
       translationPin.title = pinned ? uiText("取消钉住浮窗", "Unpin translation panel") : pinLabel
     }
     translationPin.addEventListener("click", () => {
-      saveSelectionPreferences(zotero, { pinned: !readSelectionPreferences(zotero).pinned })
+      void Promise.resolve(saveSelectionPreferences(zotero, { pinned: !readSelectionPreferences(zotero).pinned })).catch(() => {})
       syncSettings()
     })
     syncSettings()
@@ -1679,11 +1683,12 @@ export function registerReaderTools(
   }
   const cleanup = () => {
     active = false
+    closePdfBookmarkEditors(zotero as unknown as ZoteroLike)
     stopPDFTranslationReaders()
     stopSimpleReadingReaders()
     stopSimpleReadingJobs(zotero as unknown as ZoteroLike)
     stopPDFTranslationJobs(zotero as unknown as ZoteroLike)
-    try { if (settingsObserver !== undefined) zotero.Prefs?.unregisterObserver?.(settingsObserver) } catch { /* 清理其他资源。 */ }
+    try { if (settingsObserver !== undefined) settingsPrefs(zotero)?.unregisterObserver?.(settingsObserver) } catch { /* 清理其他资源。 */ }
     for (const [type, handler] of handlers) {
       try { zotero.Reader?.unregisterEventListener?.(type, handler) } catch { /* 继续清理其他监听。 */ }
     }
@@ -1858,6 +1863,30 @@ export function registerReaderTools(
             .catch(error => feedback.show(anchor, error instanceof Error ? error.message : String(error)))
         })
         actionList.append(button)
+        if (event.reader.type === 'pdf') {
+          const bookmarks = event.doc.createElement('button')
+          const caption = event.doc.createElement('span')
+          const label = uiText('PDF 大纲', 'PDF bookmarks')
+          bookmarks.type = 'button'
+          bookmarks.dataset.jadensePdfBookmarks = ''
+          bookmarks.title = label
+          bookmarks.setAttribute('aria-label', label)
+          bookmarks.setAttribute('aria-haspopup', 'dialog')
+          caption.className = 'jadense-reader-label'
+          caption.textContent = label
+          bookmarks.append(createActionIcon(event.doc, 'bookmark'), caption)
+          bookmarks.addEventListener('click', () => {
+            if (!active) return
+            toolbarMenus.get(group)?.close()
+            try {
+              if (openPdfBookmarksEditor(zotero as unknown as ZoteroLike, event.reader.itemID, event.doc.defaultView?.top)) return
+            } catch { /* Use the Reader's inline feedback. */ }
+            const anchor = group.getAttribute('data-compact') === 'true'
+              ? group.querySelector<HTMLButtonElement>('.jadense-reader-actions-toggle') || bookmarks : bookmarks
+            feedback.show(anchor, uiText('无法打开 PDF 大纲窗口。', 'The PDF bookmarks window could not be opened.'))
+          })
+          actionList.append(bookmarks)
+        }
       }
       nodes.add(group)
       event.append(group)

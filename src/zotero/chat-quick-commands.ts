@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /**
  * AI 对话快捷指令存储层：工作台与阅读器侧边栏共享同一份指令库，
  * 展开/收起状态按界面独立持久化，偏好不可用时降级为内置示例且不阻断对话。
@@ -53,17 +54,18 @@ function prefKeyForExpanded(surface: ChatQuickCommandSurface): string {
 
 function readPref(host: ZoteroLike | null | undefined, key: string): unknown {
   try {
-    return host?.Prefs?.get(key, true)
+    return settingsPrefs(host)?.get(key, true)
   } catch {
     return undefined
   }
 }
 
-function writePref(host: ZoteroLike | null | undefined, key: string, value: string | boolean): boolean {
-  if (!host?.Prefs?.set) return false
+function writePref(host: ZoteroLike | null | undefined, key: string, value: string | boolean): boolean | Promise<boolean> {
+  const prefs = settingsPrefs(host)
+  if (!prefs?.writable(key)) return false
   try {
-    host.Prefs.set(key, value, true)
-    return true
+    const write = prefs.set(key, value, true)
+    return write ? Promise.resolve(write).then(() => true, () => false) : true
   } catch {
     return false
   }
@@ -178,12 +180,31 @@ export function readChatQuickCommands(host: ZoteroLike | null | undefined): Chat
   return stored ?? defaultChatQuickCommands()
 }
 
-function persistCommands(host: ZoteroLike | null | undefined, commands: ChatQuickCommand[]): boolean {
-  const payload: StoredQuickCommandsPayload = {
-    version: STORE_VERSION,
-    commands: commands.slice(0, MAX_QUICK_COMMANDS),
+function changeCommands(
+  host: ZoteroLike | null | undefined,
+  change: (commands: ChatQuickCommand[]) => ChatQuickCommandMutationResult,
+  error: string,
+): ChatQuickCommandMutationResult | Promise<ChatQuickCommandMutationResult> {
+  const key = CHAT_QUICK_COMMANDS_PREF_KEY
+  const prefs = settingsPrefs(host)
+  const failed = (): ChatQuickCommandMutationResult => ({ ok: false, commands: readChatQuickCommands(host), error })
+  const apply = (): ChatQuickCommandMutationResult | Promise<ChatQuickCommandMutationResult> => {
+    try {
+      const raw = prefs?.get(key, true)
+      const current = parseStoredCommands(raw) ?? defaultChatQuickCommands()
+      const result = change(current)
+      if (!result.ok || result.commands === current) return result
+      if (!prefs?.writable(key)) return failed()
+      const payload: StoredQuickCommandsPayload = { version: STORE_VERSION, commands: result.commands }
+      const write = prefs.compareAndSet(key, raw, JSON.stringify(payload), true)
+      return write ? Promise.resolve(write).then(() => result, reason => {
+        // 同时打开的另一视图刚提交时，重新基于最新列表应用本次动作。
+        if (reason?.message === 'SETTINGS_VALUE_CHANGED') return apply()
+        return failed()
+      }) : result
+    } catch { return failed() }
   }
-  return writePref(host, CHAT_QUICK_COMMANDS_PREF_KEY, JSON.stringify(payload))
+  return apply()
 }
 
 /** 新建或更新快捷指令并立即写入共享偏好。 */
@@ -191,33 +212,27 @@ export function saveChatQuickCommand(
   host: ZoteroLike | null | undefined,
   draft: ChatQuickCommandDraft,
   now = new Date().toISOString(),
-): ChatQuickCommandMutationResult {
-  const current = readChatQuickCommands(host)
+): ChatQuickCommandMutationResult | Promise<ChatQuickCommandMutationResult> {
   const name = normalizeText(draft.name, MAX_QUICK_COMMAND_NAME_LENGTH)
   const content = normalizeText(draft.content, MAX_QUICK_COMMAND_CONTENT_LENGTH)
   if (!name) {
-    return { ok: false, commands: current, error: uiText("请填写快捷指令名称。", "Enter a name for the quick command.") }
+    return { ok: false, commands: readChatQuickCommands(host), error: uiText("请填写快捷指令名称。", "Enter a name for the quick command.") }
   }
   if (!content) {
-    return { ok: false, commands: current, error: uiText("请填写快捷指令内容。", "Enter the prompt content for the quick command.") }
+    return { ok: false, commands: readChatQuickCommands(host), error: uiText("请填写快捷指令内容。", "Enter the prompt content for the quick command.") }
   }
 
   const targetId = draft.id?.trim() || ""
-  const existingIndex = targetId ? current.findIndex(item => item.id === targetId) : -1
-  let next: ChatQuickCommand[]
-  let savedCommand: ChatQuickCommand
-
-  if (existingIndex >= 0) {
-    const previous = current[existingIndex]
-    savedCommand = {
-      ...previous,
-      name,
-      content,
-      updatedAt: now,
+  const freshId = targetId || createCommandId()
+  return changeCommands(host, current => {
+    const existingIndex = current.findIndex(item => item.id === targetId)
+    if (existingIndex >= 0) {
+      const command = { ...current[existingIndex], name, content, updatedAt: now }
+      const commands = [...current]
+      commands[existingIndex] = command
+      return { ok: true, commands, command }
     }
-    next = [...current]
-    next[existingIndex] = savedCommand
-  } else {
+    if (targetId) return { ok: false, commands: current, error: uiText("要编辑的快捷指令已被删除。", "The quick command you were editing was deleted.") }
     if (current.length >= MAX_QUICK_COMMANDS) {
       return {
         ok: false,
@@ -225,24 +240,9 @@ export function saveChatQuickCommand(
         error: uiText(`最多可保存 ${MAX_QUICK_COMMANDS} 条快捷指令。`, `You can save up to ${MAX_QUICK_COMMANDS} quick commands.`),
       }
     }
-    savedCommand = {
-      id: createCommandId(),
-      name,
-      content,
-      createdAt: now,
-      updatedAt: now,
-    }
-    next = [...current, savedCommand]
-  }
-
-  if (!persistCommands(host, next)) {
-    return {
-      ok: false,
-      commands: current,
-      error: uiText("暂时无法保存快捷指令，请重试。", "Could not save quick commands. Please try again."),
-    }
-  }
-  return { ok: true, commands: next, command: savedCommand }
+    const command = { id: freshId, name, content, createdAt: now, updatedAt: now }
+    return { ok: true, commands: [...current, command], command }
+  }, uiText("暂时无法保存快捷指令，请重试。", "Could not save quick commands. Please try again."))
 }
 
 export function moveChatQuickCommand(
@@ -250,40 +250,33 @@ export function moveChatQuickCommand(
   commandId: string,
   targetId: string,
   placement: "before" | "after",
-): ChatQuickCommandMutationResult {
-  const current = readChatQuickCommands(host)
-  const sourceIndex = current.findIndex(command => command.id === commandId)
-  const targetIndex = current.findIndex(command => command.id === targetId)
-  if (sourceIndex < 0 || targetIndex < 0) {
-    return {
-      ok: false,
-      commands: current,
-      error: uiText("快捷指令列表已更新，请重新排序。", "The quick command list changed. Try moving the command again."),
+): ChatQuickCommandMutationResult | Promise<ChatQuickCommandMutationResult> {
+  return changeCommands(host, current => {
+    const sourceIndex = current.findIndex(command => command.id === commandId)
+    const targetIndex = current.findIndex(command => command.id === targetId)
+    if (sourceIndex < 0 || targetIndex < 0) {
+      return {
+        ok: false,
+        commands: current,
+        error: uiText("快捷指令列表已更新，请重新排序。", "The quick command list changed. Try moving the command again."),
+      }
     }
-  }
+    const command = current[sourceIndex]
+    const insertionIndex = targetIndex + (placement === "after" ? 1 : 0) - (sourceIndex < targetIndex ? 1 : 0)
+    if (sourceIndex === targetIndex || sourceIndex === insertionIndex) return { ok: true, commands: current, command }
 
-  const command = current[sourceIndex]
-  const insertionIndex = targetIndex + (placement === "after" ? 1 : 0) - (sourceIndex < targetIndex ? 1 : 0)
-  if (sourceIndex === targetIndex || sourceIndex === insertionIndex) return { ok: true, commands: current, command }
-
-  const next = [...current]
-  next.splice(sourceIndex, 1)
-  next.splice(insertionIndex, 0, command)
-  if (!persistCommands(host, next)) {
-    return {
-      ok: false,
-      commands: current,
-      error: uiText("暂时无法保存指令顺序，请重试。", "Could not save the command order. Please try again."),
-    }
-  }
-  return { ok: true, commands: next, command }
+    const commands = [...current]
+    commands.splice(sourceIndex, 1)
+    commands.splice(insertionIndex, 0, command)
+    return { ok: true, commands, command }
+  }, uiText("暂时无法保存指令顺序，请重试。", "Could not save the command order. Please try again."))
 }
 
 /** 删除单条快捷指令；即使删空也保留空集合，避免重载后恢复示例。 */
 export function deleteChatQuickCommand(
   host: ZoteroLike | null | undefined,
   id: string,
-): ChatQuickCommandMutationResult {
+) {
   return deleteCommands(host, [id], uiText("暂时无法删除快捷指令，请重试。", "Could not delete the quick command. Please try again."))
 }
 
@@ -291,7 +284,7 @@ export function deleteChatQuickCommand(
 export function deleteChatQuickCommands(
   host: ZoteroLike | null | undefined,
   ids: Iterable<string>,
-): ChatQuickCommandMutationResult {
+) {
   return deleteCommands(host, ids, uiText("暂时无法删除所选快捷指令，请重试。", "Could not delete the selected commands. Please try again."))
 }
 
@@ -299,28 +292,18 @@ function deleteCommands(
   host: ZoteroLike | null | undefined,
   ids: Iterable<string>,
   error: string,
-): ChatQuickCommandMutationResult {
+) {
   const selected = new Set(ids)
-  const current = readChatQuickCommands(host)
-  const next = current.filter(item => !selected.has(item.id))
-  if (next.length === current.length) return { ok: true, commands: current }
-  if (!persistCommands(host, next)) {
-    return { ok: false, commands: current, error }
-  }
-  return { ok: true, commands: next }
+  return changeCommands(host, current => {
+    const next = current.filter(item => !selected.has(item.id))
+    return { ok: true, commands: next.length === current.length ? current : next }
+  }, error)
 }
 
 /** 恢复内置示例指令并写入偏好，同步到所有已打开的对话界面。 */
-export function restoreDefaultChatQuickCommands(host: ZoteroLike | null | undefined): ChatQuickCommandMutationResult {
-  const defaults = defaultChatQuickCommands()
-  if (!persistCommands(host, defaults)) {
-    return {
-      ok: false,
-      commands: readChatQuickCommands(host),
-      error: uiText("暂时无法恢复示例指令，请重试。", "Could not restore example commands. Please try again."),
-    }
-  }
-  return { ok: true, commands: defaults }
+export function restoreDefaultChatQuickCommands(host: ZoteroLike | null | undefined) {
+  return changeCommands(host, () => ({ ok: true, commands: defaultChatQuickCommands() }),
+    uiText("暂时无法恢复示例指令，请重试。", "Could not restore example commands. Please try again."))
 }
 
 export function readChatQuickCommandsExpanded(
@@ -334,7 +317,7 @@ export function saveChatQuickCommandsExpanded(
   host: ZoteroLike | null | undefined,
   surface: ChatQuickCommandSurface,
   expanded: boolean,
-): boolean {
+) {
   return writePref(host, prefKeyForExpanded(surface), expanded)
 }
 
@@ -359,8 +342,8 @@ function observeQuickCommandPrefs(
   keys: string[],
   onChange: () => void,
 ): () => void {
-  const prefs = host?.Prefs
-  if (!prefs?.registerObserver || !prefs.unregisterObserver) return () => {}
+  const prefs = settingsPrefs(host)
+  if (!prefs) return () => {}
   const observers: unknown[] = []
   for (const key of keys) {
     try {

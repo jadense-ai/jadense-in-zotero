@@ -26,6 +26,7 @@ export type SubscriptionUsageSnapshot = {
 type UsageConnection = { epoch: number; pointer: string; account?: SubscriptionAccountInfo }
 type UsageRefresh = { connection: UsageConnection; promise: Promise<SubscriptionUsageSnapshot> }
 type UsageHost = ZoteroLike & {
+  __jadenseSubscriptionUsageRuntime?: ReturnType<typeof createSubscriptionUsageRuntime>
   __jadenseSubscriptionUsageRequests?: Partial<Record<SubscriptionProviderId, UsageRefresh>>
   __jadenseSubscriptionUsageListeners?: Set<() => void>
 }
@@ -76,6 +77,16 @@ export function refreshSubscriptionUsage(
   provider: SubscriptionProviderId,
   options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<SubscriptionUsageSnapshot> {
+  const runtime = (host as UsageHost).__jadenseSubscriptionUsageRuntime
+  if (runtime) return runtime.refresh(provider, options.signal, options.fetchImpl)
+  return refreshSubscriptionUsageOwned(host, provider, options)
+}
+
+function refreshSubscriptionUsageOwned(
+  host: ZoteroLike,
+  provider: SubscriptionProviderId,
+  options: { fetchImpl?: typeof fetch; signal?: AbortSignal },
+): Promise<SubscriptionUsageSnapshot> {
   const typed = host as UsageHost
   let connection = readConnection(host, provider)
   if (!connection.pointer) return Promise.resolve({ refreshing: false })
@@ -106,21 +117,19 @@ export function refreshSubscriptionUsage(
         usage = await query(true)
       }
       if (!usage || !isCurrent()) return
-      const state = readSubscriptionProviderState(host, provider)
-      writeSubscriptionProviderState(host, provider, {
+      await writeSubscriptionProviderState(host, provider, state => isCurrent() ? ({
         ...state,
         usage: { credentialPointer: connection.pointer, account: connection.account, data: usage, updatedAt: new Date().toISOString() },
-      })
+      }) : state)
     } catch (error) {
       if (!isCurrent()) return
       const failure: SubscriptionUsageFailure = error instanceof SubscriptionUsageError ? error.failure : { kind: "general" }
       const previous = readSubscriptionUsage(host, provider)
-      const state = readSubscriptionProviderState(host, provider)
       try {
-        writeSubscriptionProviderState(host, provider, {
+        await writeSubscriptionProviderState(host, provider, state => isCurrent() ? ({
           ...state,
           usage: { credentialPointer: connection.pointer, account: connection.account, data: previous.usage, updatedAt: previous.updatedAt, error: failure },
-        })
+        }) : state)
       } catch {
         return failure
       }
@@ -138,4 +147,32 @@ export function refreshSubscriptionUsage(
   requests[provider] = request
   emitUsageListeners(typed)
   return promise
+}
+
+function createSubscriptionUsageRuntime(host: ZoteroLike) {
+  const shutdown = new AbortController()
+  return {
+    refresh: (provider: SubscriptionProviderId, caller?: AbortSignal, fetchImpl?: typeof fetch) => refreshSubscriptionUsageOwned(host, provider, {
+      signal: caller ? AbortSignal.any([shutdown.signal, caller]) : shutdown.signal,
+      fetchImpl,
+    }),
+    stop: () => shutdown.abort(),
+  }
+}
+
+export function startSubscriptionUsageRuntime(host: ZoteroLike) {
+  const shared = host as UsageHost
+  shared.__jadenseSubscriptionUsageRequests = {}
+  shared.__jadenseSubscriptionUsageListeners = new Set()
+  shared.__jadenseSubscriptionUsageRuntime = createSubscriptionUsageRuntime(host)
+}
+
+export async function stopSubscriptionUsageRuntime(host: ZoteroLike) {
+  const shared = host as UsageHost
+  const pending = Object.values(shared.__jadenseSubscriptionUsageRequests ?? {}).map(request => request.promise)
+  shared.__jadenseSubscriptionUsageRuntime?.stop()
+  await Promise.allSettled(pending)
+  delete shared.__jadenseSubscriptionUsageRequests
+  delete shared.__jadenseSubscriptionUsageListeners
+  delete shared.__jadenseSubscriptionUsageRuntime
 }

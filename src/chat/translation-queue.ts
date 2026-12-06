@@ -1,3 +1,4 @@
+import { settingsPrefs } from "../zotero/settings-store"
 /** 翻译服务共享串行节奏；只排队，不自动重试已派发的请求。 */
 import { markDiagnosticAbort } from '@/zotero/diagnostics'
 import { uiText } from '@/zotero/ui-preferences'
@@ -42,18 +43,23 @@ export function translationServiceKey(address: string) {
 }
 export function translationSpeed(host: object, address: string): TranslationSpeed {
   let saved: Partial<TranslationSpeed> = {}
-  try { saved = JSON.parse(String((host as SpeedHost).Prefs?.get(TRANSLATION_SPEED_PREF, true) ?? '{}'))[translationServiceKey(address)] ?? {} } catch { /* 可选设置损坏回默认值。 */ }
+  try { saved = JSON.parse(String(settingsPrefs(host as SpeedHost)?.get(TRANSLATION_SPEED_PREF, true) ?? '{}'))[translationServiceKey(address)] ?? {} } catch { /* 可选设置损坏回默认值。 */ }
   const valid = (value: unknown, fallback: number) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback
   return { concurrency: Math.min(8, valid(saved.concurrency, 2)), rpm: valid(saved.rpm, 20), batchTokens: valid(saved.batchTokens, 1600) }
 }
 export function saveTranslationSpeed(host: object, address: string, speed: TranslationSpeed) {
-  let values: Record<string, unknown> = {}
-  try { const parsed = JSON.parse(String((host as SpeedHost).Prefs?.get(TRANSLATION_SPEED_PREF, true) ?? '{}')); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) values = parsed } catch { /* 只替换损坏的可选配置。 */ }
-  values[translationServiceKey(address)] = speed
-  const prefs = (host as SpeedHost).Prefs
-  if (!prefs?.set) throw new Error('Translation settings are unavailable')
-  prefs.set(TRANSLATION_SPEED_PREF, JSON.stringify(values), true)
-  translationScheduler(host).refresh()
+  const prefs = settingsPrefs(host as SpeedHost)
+  if (!prefs?.writable(TRANSLATION_SPEED_PREF)) throw new Error('Translation settings are unavailable')
+  const key = translationServiceKey(address)
+  const updated = prefs.update(TRANSLATION_SPEED_PREF, raw => {
+    let values: Record<string, unknown> = {}
+    try { const parsed = JSON.parse(String(raw ?? '{}')); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) values = parsed } catch { /* 只替换损坏的可选配置。 */ }
+    values[key] = speed
+    return JSON.stringify(values)
+  }, true)
+  const refresh = () => translationScheduler(host).refresh()
+  if (updated) return updated.then(refresh)
+  refresh()
 }
 type Waiter = { task: string; signal?: AbortSignal; start(): void; cancel(): void }
 type ServiceState = {

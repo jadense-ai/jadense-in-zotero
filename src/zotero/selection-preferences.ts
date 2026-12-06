@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 选文交互偏好：仅保存展示配置与用户几何，不保存选文或自动触发状态。 */
 import type { UiPreferenceHost } from './ui-preferences'
 
@@ -9,8 +10,13 @@ export type SelectionPreferences = {
   geometry?: { left: number; top: number; width: number; height: number }
 }
 export function readSelectionPreferences(host: UiPreferenceHost): SelectionPreferences {
+  try { return parseSelectionPreferences(settingsPrefs(host)?.get(SELECTION_PREF, true)) }
+  catch { return parseSelectionPreferences(undefined) }
+}
+
+function parseSelectionPreferences(raw: unknown): SelectionPreferences {
   let value: Partial<SelectionPreferences> = {}
-  try { value = JSON.parse(String(host.Prefs?.get(SELECTION_PREF, true) || '{}')) || {} } catch { /* 损坏偏好回到默认。 */ }
+  try { value = JSON.parse(String(raw || '{}')) || {} } catch { /* 损坏偏好回到默认。 */ }
   const geometry = value.geometry
   return {
     placement: value.placement === 'selection' ? 'selection' : 'remember',
@@ -21,5 +27,6 @@ export function readSelectionPreferences(host: UiPreferenceHost): SelectionPrefe
   }
 }
 export function saveSelectionPreferences(host: UiPreferenceHost, patch: Partial<SelectionPreferences>) {
-  try { host.Prefs?.set?.(SELECTION_PREF, JSON.stringify({ ...readSelectionPreferences(host), ...patch }), true) } catch { /* 展示偏好保存失败不阻断当前操作。 */ }
+  try { return settingsPrefs(host)?.update(SELECTION_PREF, raw => JSON.stringify({ ...parseSelectionPreferences(raw), ...patch }), true) }
+  catch { /* A legacy preference can be unavailable while the reader is still usable. */ }
 }

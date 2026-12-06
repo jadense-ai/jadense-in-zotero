@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /**
  * 订阅凭据安全存储与公开目录状态：
  * - OAuth 访问/刷新令牌仅保存在 Zotero Gecko 登录管理器（Services.logins），绝不写入明文偏好。
@@ -67,8 +68,13 @@ type Platform = {
   ChromeUtils?: { importESModule(path: string): Record<string, unknown> }
   Services?: { logins?: LoginManager }
 }
-type SubscriptionHost = ZoteroLike & {
-  __jadenseSubscriptionCredentials?: Partial<Record<SubscriptionProviderId, { pointer: string; credential: SubscriptionStoredCredential }>>
+// 密码管理器是跨窗口来源，本地缓存随各调用方释放。
+const credentials = new WeakMap<ZoteroLike, Map<SubscriptionProviderId, { pointer: string; credential: SubscriptionStoredCredential }>>()
+
+function credentialCache(host: ZoteroLike) {
+  let cache = credentials.get(host)
+  if (!cache) { cache = new Map(); credentials.set(host, cache) }
+  return cache
 }
 
 export function subscriptionCredentialPrefKey(provider: SubscriptionProviderId): string {
@@ -92,7 +98,7 @@ function loginPlatform(host: ZoteroLike) {
 
 function readGlobalPrefString(host: ZoteroLike, key: string): string {
   try {
-    const value = host.Prefs?.get(key, true)
+    const value = settingsPrefs(host)?.get(key, true)
     return typeof value === "string" ? value.trim() : ""
   } catch {
     return ""
@@ -115,7 +121,7 @@ function loginFor(manager: LoginManager, pointer: string): Login | undefined {
 }
 
 function restoreSubscriptionCredential(
-  host: SubscriptionHost,
+  host: ZoteroLike,
   provider: SubscriptionProviderId,
   pointer: string,
 ): SubscriptionStoredCredential | undefined {
@@ -127,8 +133,7 @@ function restoreSubscriptionCredential(
     if (!parsed || parsed.version !== 1 || parsed.provider !== provider || typeof parsed.accessToken !== "string" || !parsed.accessToken.trim()) {
       return undefined
     }
-    const cache = host.__jadenseSubscriptionCredentials ??= {}
-    cache[provider] = { pointer, credential: parsed }
+    credentialCache(host).set(provider, { pointer, credential: parsed })
     return parsed
   } catch {
     // 密码管理器锁定或服务未就绪时保留指针，解锁后重读。
@@ -141,22 +146,15 @@ export function readSubscriptionCredential(
   provider: SubscriptionProviderId,
 ): SubscriptionStoredCredential | undefined {
   const pointer = subscriptionCredentialPointer(host, provider)
-  if (!pointer) return undefined
-  const typed = host as SubscriptionHost
-  const cached = typed.__jadenseSubscriptionCredentials?.[provider]
+  if (!pointer) { credentials.get(host)?.delete(provider); return undefined }
+  const cached = credentials.get(host)?.get(provider)
   if (cached?.pointer === pointer) return cached.credential
-  return restoreSubscriptionCredential(typed, provider, pointer)
+  return restoreSubscriptionCredential(host, provider, pointer)
 }
 
-export function forgetSubscriptionCredential(host: ZoteroLike, provider: SubscriptionProviderId, pointer?: string) {
-  const typed = host as SubscriptionHost
-  const target = pointer ?? subscriptionCredentialPointer(host, provider)
-  if (typed.__jadenseSubscriptionCredentials?.[provider]?.pointer === target || !pointer) {
-    if (typed.__jadenseSubscriptionCredentials) delete typed.__jadenseSubscriptionCredentials[provider]
-  }
-  if (!pointer) {
-    try { host.Prefs?.clear(subscriptionCredentialPrefKey(provider), true) } catch { /* 清理失败不影响内存回收。 */ }
-  }
+function removeSubscriptionLogin(host: ZoteroLike, provider: SubscriptionProviderId, target: string) {
+  const cache = credentials.get(host)
+  if (cache?.get(provider)?.pointer === target) cache.delete(provider)
   if (!isSubscriptionCredentialPointer(target, provider)) return
   try {
     const manager = loginPlatform(host).manager
@@ -165,6 +163,19 @@ export function forgetSubscriptionCredential(host: ZoteroLike, provider: Subscri
   } catch {
     // 旧指针已移除，无法再通过插件读取旧登录记录。
   }
+}
+
+export async function forgetSubscriptionCredential(host: ZoteroLike, provider: SubscriptionProviderId) {
+  const prefs = settingsPrefs(host)
+  if (!prefs) return
+  const target = subscriptionCredentialPointer(host, provider)
+  const { providers } = readSubscriptionStateStore(host)
+  delete providers[provider]
+  await prefs.setMany([
+    { key: subscriptionCredentialPrefKey(provider), value: undefined, global: true },
+    { key: SUBSCRIPTION_STATE_PREF_KEY, value: JSON.stringify({ version: 1, providers }), global: true },
+  ])
+  removeSubscriptionLogin(host, provider, target)
 }
 
 /** 原子写入并回读校验新订阅凭据，再替换旧指针；写失败不会覆盖已生效的旧登录。 */
@@ -177,7 +188,8 @@ export async function persistSubscriptionCredential(
 ): Promise<SubscriptionStoredCredential> {
   const { chrome, manager } = loginPlatform(host)
   const cryptoApi = host.getMainWindow?.()?.crypto ?? globalThis.crypto
-  if (!manager || !chrome || !host.Prefs) {
+  const prefs = settingsPrefs(host)
+  if (!manager || !chrome || !prefs) {
     throw new Error(uiText("无法访问 Zotero 密码管理器，请解锁后重试。", "Unlock the Zotero password manager and try again."))
   }
   const previous = expectedPointer ?? subscriptionCredentialPointer(host, provider)
@@ -196,29 +208,32 @@ export async function persistSubscriptionCredential(
   const login = new nsLoginInfo()
   login.init(LOGIN_ORIGIN, null, LOGIN_REALM, pointer, serialized, "", "")
   await manager.addLoginAsync(login)
-  const typed = host as SubscriptionHost
-  const cache = typed.__jadenseSubscriptionCredentials ??= {}
-  const previousCache = cache[provider]
+  const cache = credentialCache(host)
+  const previousCache = cache.get(provider)
   try {
     if (loginFor(manager, pointer)?.password !== serialized) {
       throw new Error(uiText("未能验证保存的订阅凭据。", "Could not verify the saved subscription credential."))
     }
-    if ((stillCurrent && !stillCurrent()) || subscriptionCredentialPointer(host, provider) !== previous) {
-      throw new Error(uiText("订阅连接操作已被替换。", "The subscription connection changed."))
-    }
-    // Pref observers can read the credential synchronously when its pointer changes.
-    cache[provider] = { pointer, credential }
-    host.Prefs.set(subscriptionCredentialPrefKey(provider), pointer, true)
+    await prefs.update(subscriptionCredentialPrefKey(provider), current => {
+      const saved = typeof current === "string" && isSubscriptionCredentialPointer(current, provider) ? current : ""
+      if (stillCurrent && !stillCurrent() || saved !== previous) {
+        throw new Error(uiText("订阅连接操作已被替换。", "The subscription connection changed."))
+      }
+      // 偏好提交后立即读取新账号的窗口可在安全存储校验后同步拿到新凭据。
+      cache.set(provider, { pointer, credential })
+      return pointer
+    }, true)
   } catch (error) {
     if (subscriptionCredentialPointer(host, provider) !== pointer) {
-      if (cache[provider]?.pointer === pointer) cache[provider] = previousCache
+      if (cache.get(provider)?.pointer === pointer) {
+        if (previousCache) cache.set(provider, previousCache)
+        else cache.delete(provider)
+      }
       try { manager.removeLogin(login) } catch { /* 清理回滚失败不遮盖主错误。 */ }
     }
     throw error
   }
-  if (previous && previous !== pointer) {
-    try { forgetSubscriptionCredential(host, provider, previous) } catch { /* 旧指针已失效。 */ }
-  }
+  if (previous && previous !== pointer) removeSubscriptionLogin(host, provider, previous)
   return credential
 }
 
@@ -353,9 +368,8 @@ function normalizeUsageRecord(provider: SubscriptionProviderId, value: unknown):
   return { credentialPointer, account, data, updatedAt, error }
 }
 
-export function readSubscriptionStateStore(host: ZoteroLike): SubscriptionStateStore {
-  const raw = readGlobalPrefString(host, SUBSCRIPTION_STATE_PREF_KEY)
-  if (!raw) return { version: 1, providers: {} }
+function parseSubscriptionStateStore(host: ZoteroLike, raw: unknown): SubscriptionStateStore {
+  if (typeof raw !== "string" || !raw) return { version: 1, providers: {} }
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown> | null
     if (!parsed || typeof parsed !== "object" || !parsed.providers || typeof parsed.providers !== "object") {
@@ -365,14 +379,17 @@ export function readSubscriptionStateStore(host: ZoteroLike): SubscriptionStateS
     for (const [key, value] of Object.entries(parsed.providers as Record<string, unknown>)) {
       if (!isSubscriptionProviderId(key)) continue
       const state = normalizeProviderState(key, value)
-      const cached = (host as SubscriptionHost).__jadenseSubscriptionCredentials?.[key]
-      const account = cached && cached.pointer === subscriptionCredentialPointer(host, key) ? cached.credential.account : undefined
+      const account = readSubscriptionCredential(host, key)?.account
       providers[key] = subscriptionAccountChanged(state.account, account) ? { provider: key, models: [] } : state
     }
     return { version: 1, providers }
   } catch {
     return { version: 1, providers: {} }
   }
+}
+
+export function readSubscriptionStateStore(host: ZoteroLike): SubscriptionStateStore {
+  return parseSubscriptionStateStore(host, readGlobalPrefString(host, SUBSCRIPTION_STATE_PREF_KEY))
 }
 
 export function readSubscriptionProviderState(host: ZoteroLike, provider: SubscriptionProviderId): SubscriptionProviderState {
@@ -382,22 +399,23 @@ export function readSubscriptionProviderState(host: ZoteroLike, provider: Subscr
 export function writeSubscriptionProviderState(
   host: ZoteroLike,
   provider: SubscriptionProviderId,
-  state: SubscriptionProviderState | null,
-): SubscriptionStateStore {
-  const store = readSubscriptionStateStore(host)
-  const nextProviders = { ...store.providers }
-  if (state) nextProviders[provider] = normalizeProviderState(provider, state)
-  else delete nextProviders[provider]
-  const next: SubscriptionStateStore = { version: 1, providers: nextProviders }
-  host.Prefs?.set(SUBSCRIPTION_STATE_PREF_KEY, JSON.stringify(next), true)
-  return next
+  update: SubscriptionProviderState | ((previous: SubscriptionProviderState) => SubscriptionProviderState),
+) {
+  return settingsPrefs(host)?.update(SUBSCRIPTION_STATE_PREF_KEY, raw => {
+    const { providers } = parseSubscriptionStateStore(host, raw)
+    const previous = providers[provider] ?? { provider, models: [] }
+    const state = typeof update === "function" ? update(previous) : update
+    if (state === previous) return raw
+    providers[provider] = normalizeProviderState(provider, state)
+    return JSON.stringify({ version: 1, providers } satisfies SubscriptionStateStore)
+  }, true)
 }
 
 export function observeSubscriptionState(host: ZoteroLike, changed: () => void): () => void {
   const observers: unknown[] = []
   for (const key of allSubscriptionPrefKeys()) {
     try {
-      const id = host.Prefs?.registerObserver?.(key, changed, true)
+      const id = settingsPrefs(host)?.registerObserver?.(key, changed, true)
       if (id !== undefined) observers.push(id)
     } catch {
       // 可选跨窗监听不可阻断界面渲染。
@@ -405,7 +423,7 @@ export function observeSubscriptionState(host: ZoteroLike, changed: () => void):
   }
   return () => {
     for (const id of observers) {
-      try { host.Prefs?.unregisterObserver?.(id) } catch { /* 继续清理其余监听。 */ }
+      try { settingsPrefs(host)?.unregisterObserver?.(id) } catch { /* 继续清理其余监听。 */ }
     }
   }
 }

@@ -190,7 +190,12 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
       context: { pluginID: 'jadense-in-zotero@jadense.cn', rootURI: '' }, section: needsConnection ? 'settings-connection' : needsSubscription ? 'settings-subscription' : 'settings-features', focusChatModel: !needsConnection && !needsSubscription })
     if (!opened) error(uiText('暂时无法打开设置，请从工作台进入设置。', 'Settings could not open. Open Settings from the workbench.'))
   }
-  models.onChange(value => { const selected = featureModelSelectionFromKey(value); if (selected) saveFeatureModelSelection(host, featureFollowsChat(host, runtime.feature(sessionID)) ? 'chat' : image ? 'chat' : runtime.feature(sessionID), selected, catalog); update() })
+  models.onChange(async value => {
+    const selected = featureModelSelectionFromKey(value)
+    try { if (selected) await saveFeatureModelSelection(host, featureFollowsChat(host, runtime.feature(sessionID)) || image ? 'chat' : runtime.feature(sessionID), selected, catalog) }
+    catch { /* Restore the committed model selection. */ }
+    finally { update() }
+  })
   async function newSession(quote?: SelectionQuote) {
     if (sessionID) select('')
     newConversationDraft = true

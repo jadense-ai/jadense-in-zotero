@@ -2,7 +2,7 @@
  * 订阅 AI 文本生成客户端：通过 OAuth 订阅凭据直连上游订阅接口（初期支持 ChatGPT Codex Responses SSE）。
  * 自动携带账号隔离头、按上游白名单构造载荷，并在 401 时执行单次令牌刷新重试。
  */
-import { traceRequest, diagnosticFetch } from "@/zotero/diagnostics"
+import { traceRequest, diagnosticFetch, type RequestDiagnostic } from "@/zotero/diagnostics"
 import { uiText } from "@/zotero/ui-preferences"
 import { ByokResponseError, consumeByokStream } from "./byok-chat"
 import { redactChatImageDataUrls, type ChatImageInput } from "./image-input"
@@ -39,6 +39,7 @@ export type SubscriptionSendInput = TemporaryChatSendInput & {
 }
 
 type JsonObject = Record<string, unknown>
+const DIAGNOSTIC_THINKING_EFFORTS = new Set(["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"])
 
 function object(value: unknown): JsonObject | null {
   return value && typeof value === "object" ? value as JsonObject : null
@@ -58,7 +59,7 @@ function redactedError(message: string, token: string, fallback: string) {
   return new Error(safe)
 }
 
-async function subscriptionResponseError(response: Response, token: string) {
+async function subscriptionResponseError(response: Response, token: string, diagnostic?: RequestDiagnostic) {
   let message = ""
   let detail: unknown
   try {
@@ -67,6 +68,8 @@ async function subscriptionResponseError(response: Response, token: string) {
   } catch {
     // 忽略非 JSON 正文，避免泄露上游原始调试信息。
   }
+  const providerError = object(detail)?.error
+  diagnostic?.identify({ rejectedParameter: object(providerError ?? detail)?.param })
   const fallback = response.status === 401
     ? uiText("GPT 订阅授权已失效，请在「设置 → 订阅接入」中重新登录。", "Your GPT subscription authorization expired. Sign in again in Settings → Subscriptions.")
     : response.status === 403
@@ -80,7 +83,7 @@ async function subscriptionResponseError(response: Response, token: string) {
       redactedError(message, token, fallback).message,
       response.headers.get("Retry-After"),
     ),
-    requestIssue(object(detail)?.error ?? detail, {
+    requestIssue(providerError ?? detail, {
       code: "SUBSCRIPTION_HTTP_ERROR",
       stage: "http",
       requestId: response.headers.get("x-request-id") ?? undefined,
@@ -224,10 +227,14 @@ export class SubscriptionChatClient {
       input.signal?.throwIfAborted()
       const outbound = buildOpenAiCodexRequest(this.config, auth, messages, input.images, input.responseFormat, mode)
       try {
+        const body = JSON.stringify(outbound.body)
+        const effort = this.config.thinkingEffort ?? "auto"
+        if (DIAGNOSTIC_THINKING_EFFORTS.has(effort)) input.diagnostic?.identify({ requestedThinkingEffort: effort })
+        input.diagnostic?.event("request_payload", { requestCharacters: body.length })
         response = await diagnosticFetch(input.diagnostic, this.fetchImpl, OPENAI_CODEX_RESPONSES_URL, {
           method: "POST",
           headers: outbound.headers,
-          body: JSON.stringify(outbound.body),
+          body,
           credentials: "omit",
           signal: input.signal,
         })
@@ -253,7 +260,7 @@ export class SubscriptionChatClient {
     }
 
     if (!response.ok) {
-      throw await subscriptionResponseError(response, auth.accessToken)
+      throw await subscriptionResponseError(response, auth.accessToken, input.diagnostic)
     }
 
     return consumeByokStream(

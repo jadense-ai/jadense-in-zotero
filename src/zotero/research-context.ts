@@ -147,6 +147,14 @@ async function attachmentSource(zotero: ResearchZotero, item: LocalItem, include
   if (!reference) return null
   const parent = await parentItem(zotero, item)
   const parentSource = parent ? metadataSource(parent) : null
+  let modificationTime: number | undefined
+  try {
+    const value = item.attachmentModificationTime
+    const resolved = value && typeof value === 'object' && 'then' in value ? await value : value
+    if (typeof resolved === 'number' && Number.isFinite(resolved)) modificationTime = resolved
+  } catch {
+    // 文件版本不可用时仍允许读取；每次工具调用仍会复核附件身份。
+  }
   const source: ChatSource = {
     ...reference,
     id: "",
@@ -154,6 +162,7 @@ async function attachmentSource(zotero: ResearchZotero, item: LocalItem, include
     citation: parentSource?.citation || reference.citation,
     text: "",
     ...(contentType(item) ? { contentType: contentType(item) } : {}),
+    ...(modificationTime !== undefined ? { modificationTime } : {}),
     ...(parentSource ? { parentItem: {
       itemID: parentSource.itemID,
       libraryID: parentSource.libraryID,

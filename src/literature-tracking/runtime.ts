@@ -1,3 +1,4 @@
+import { settingsPrefs } from "../zotero/settings-store"
 /** 宿主级追踪执行器：窗口仅订阅；单任务、冻结配置、稳定请求身份和本机日调度。 */
 import { makeDemo, playDemo } from './demo'
 import { readConnection, type ZoteroLike } from '@/zotero/runtime'
@@ -150,7 +151,7 @@ export class TrackingRuntime {
     if (this.timer) return
     const changed = () => { if (this.connection && this.connection !== this.connectionKey()) this.stop(); this.emit() }
     for (const key of [RADAR_MODEL_PREF,'extensions.jadenseInZotero.byokConfig','extensions.jadenseInZotero.token','extensions.jadenseInZotero.baseUrl']) {
-      const id = this.host.Prefs?.registerObserver?.(key, changed)
+      const id = settingsPrefs(this.host)?.registerObserver?.(key, changed)
       if (id !== undefined) this.observers.push(id)
     }
     this.timer = setInterval(() => { changed(); void this.tick() }, 30000)
@@ -168,7 +169,7 @@ export class TrackingRuntime {
     if (due(profile, this.store.state.schedule.day, this.dependencies.now()) && profile.keywords.length) await this.start('automatic')
   }
   stop() { this.controller?.abort() }
-  dispose() { this.stopped = true; this.stop(); clearInterval(this.timer); for (const id of this.observers) this.host.Prefs?.unregisterObserver?.(id); this.listeners.clear() }
+  dispose() { this.stopped = true; this.stop(); clearInterval(this.timer); for (const id of this.observers) settingsPrefs(this.host)?.unregisterObserver?.(id); this.listeners.clear() }
   private check(signal: AbortSignal) {
     if (this.stopped || this.connection !== this.connectionKey()) this.controller?.abort()
     signal.throwIfAborted()

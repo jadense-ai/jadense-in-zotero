@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { selectSettingsGroup, wireSettingsNavigation } from './settings-navigation'
 /** 两个设置宿主共用用途控件；仅显式开启全文增强时检查引擎，状态摘要不发请求。 */
 import type { ZoteroLike } from './runtime'
@@ -18,10 +19,11 @@ import { createJdxSelect } from './custom-select'
 import { CHAT_DOCUMENT_MODE_PREF_KEY, readChatDocumentMode, saveChatDocumentMode } from './chat-document-policy'
 import { bindChatQuickCommandSettings } from './chat-quick-commands-ui'
 import { observeOutlineTranslationMode, OUTLINE_TRANSLATION_MODE_PREF, readOutlineTranslationMode } from './outline-translation-mode'
+import { mountItemManagementSettings } from './item-management/settings-ui'
 
 export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, ocrRoot: HTMLElement, show: (ocr: boolean) => void) {
   if (!host) return () => {}
-  migrateTranslationConfiguration(host)
+  void migrateTranslationConfiguration(host)
   const doc = root.ownerDocument
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
     const node = doc.createElementNS('http://www.w3.org/1999/xhtml', tag) as HTMLElementTagNameMap[K]
@@ -34,6 +36,7 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
     wirePDFTranslationSettings(host, root.querySelector('[data-translation-scope="document"]'), () => { show(true); selectSettingsGroup(ocrRoot, 'layout'); ocrRoot.querySelector<HTMLElement>('[data-pdf-engine-settings]')?.scrollIntoView?.({ block: 'start' }); ocrRoot.querySelector<HTMLElement>('[data-pdf-engine-settings] button')?.focus() }),
     wireAnalysisSettings(host, root.querySelector('[data-feature-group="analysis"]')),
     wireReferenceAISetting(host, root.querySelector('[data-feature-group="analysis"]')),
+    mountItemManagementSettings(host, root.querySelector('[data-item-management-settings]')),
     mountClassificationSettings(root.querySelector<HTMLElement>('[data-classification-settings-host]'), () => {
       selectSettingsGroup(root, 'chat')
       const model = root.querySelector<HTMLElement>('[id$="feature-chat-model"] .jdx-select-trigger')
@@ -58,10 +61,10 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
       { value: 'manual', label: uiText('手动', 'Manual') },
     ]
     const sync = () => select.setOptions(options, readOutlineTranslationMode(host))
-    select.onChange(value => {
+    select.onChange(async value => {
       try {
-        if (!host.Prefs?.set) throw new Error('Preferences unavailable')
-        host.Prefs.set(OUTLINE_TRANSLATION_MODE_PREF, value === 'manual' ? 'manual' : 'automatic', true)
+        if (!settingsPrefs(host)?.set) throw new Error('Preferences unavailable')
+        await settingsPrefs(host)?.set(OUTLINE_TRANSLATION_MODE_PREF, value === 'manual' ? 'manual' : 'automatic', true)
         status.textContent = ''
       } catch { status.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Try again.') }
       sync()
@@ -90,15 +93,15 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
       { value: 'summarize', label: uiText('分批概括全文', 'Summarize the full text in batches') },
     ]
     const sync = () => select.setOptions(options, readChatDocumentMode(host))
-    select.onChange(value => {
-      try { saveChatDocumentMode(host, value === 'summarize' ? 'summarize' : 'truncate'); status.textContent = uiText('已保存，下次发送生效。', 'Saved for the next request.') }
+    select.onChange(async value => {
+      try { await saveChatDocumentMode(host, value === 'summarize' ? 'summarize' : 'truncate'); status.textContent = uiText('已保存，下次发送生效。', 'Saved for the next request.') }
       catch { status.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Retry.') }
       sync()
     })
     sync()
     let observer: unknown
-    try { observer = host.Prefs?.registerObserver?.(CHAT_DOCUMENT_MODE_PREF_KEY, sync, true) } catch { /* 设置页仍可手动保存。 */ }
-    stops.push(() => { if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer); select.destroy(); row.remove() })
+    try { observer = settingsPrefs(host)?.registerObserver?.(CHAT_DOCUMENT_MODE_PREF_KEY, sync, true) } catch { /* 设置页仍可手动保存。 */ }
+    stops.push(() => { if (observer !== undefined) settingsPrefs(host)?.unregisterObserver?.(observer); select.destroy(); row.remove() })
   }
   const sections = [
     { section: root.querySelector<HTMLElement>('[data-analysis-ocr-host]')!, key: ANALYSIS_OCR_PREF, name: 'analysis', read: analysisOCREnabled,
@@ -133,8 +136,8 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
         if (requested) await checkOCREngine(host)
         if (disposed || current !== generation) return
         if (engine !== ocrEngine(host)) { status.textContent = uiText('引擎已变更，请重新开启。', 'The engine changed. Enable again.'); return }
-        if (!host.Prefs?.set) throw new Error('Preferences unavailable')
-        host.Prefs.set(config.key, requested, true)
+        if (!settingsPrefs(host)?.set) throw new Error('Preferences unavailable')
+        await settingsPrefs(host)?.set(config.key, requested, true)
         status.textContent = requested ? uiText('已开启，下次提取生效。', 'Enabled for the next extraction.') : ''
       } catch { if (!disposed) status.textContent = uiText('未能开启或保存，请在 OCR 配置检查引擎后重试。', 'Could not enable or save. Check OCR configuration and retry.') }
       finally { if (!disposed && current === generation) { enabled.disabled = false; syncEnabled() } }
@@ -162,7 +165,7 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
   }
   const observers: unknown[] = []
   for (const key of [DOCUMENT_OCR_PREF, MARKDOWN_OCR_PREF, ANALYSIS_OCR_PREF, OCR_ENGINE_PREF, OCR_READY_PREF]) {
-    try { const id = host.Prefs?.registerObserver?.(key, () => { syncControls.forEach(sync => sync(key)); syncSummary() }, true); if (id !== undefined) observers.push(id) } catch { /* 可选同步不得阻断设置。 */ }
+    try { const id = settingsPrefs(host)?.registerObserver?.(key, () => { syncControls.forEach(sync => sync(key)); syncSummary() }, true); if (id !== undefined) observers.push(id) } catch { /* 可选同步不得阻断设置。 */ }
   }
   const Observer = doc.defaultView?.MutationObserver
   const observer = Observer ? new Observer(syncSummary) : null
@@ -202,7 +205,7 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
   syncControls.forEach(sync => sync()); syncSummary()
   return () => {
     disposed = true; observer?.disconnect()
-    for (const id of observers) host.Prefs?.unregisterObserver?.(id)
+    for (const id of observers) settingsPrefs(host)?.unregisterObserver?.(id)
     stops.forEach(stop => stop())
   }
 }

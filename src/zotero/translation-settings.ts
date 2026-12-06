@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 文章翻译偏好只写当前 Zotero profile；通过本地条目身份归属到父文献，同篇 PDF 共用偏好。 */
 import { DEFAULT_TRANSLATION_LANGUAGES, normalizeTranslationLanguages, type TranslationLanguages } from "@/chat/translation-languages"
 
@@ -55,7 +56,7 @@ export async function readArticleTranslationLanguages(
 ): Promise<TranslationLanguages> {
   try {
     const key = await articlePreferenceKey(zotero, itemID)
-    const raw = key ? zotero.Prefs?.get(key, true) : undefined
+    const raw = key ? settingsPrefs(zotero)?.get(key, true) : undefined
     return normalizeTranslationLanguages(typeof raw === "string" ? JSON.parse(raw) : raw, fallback)
   } catch {
     return normalizeTranslationLanguages(undefined, fallback)
@@ -70,8 +71,9 @@ export async function writeArticleTranslationLanguages(
 ): Promise<boolean> {
   try {
     const key = await articlePreferenceKey(zotero, itemID)
-    if (!key || !zotero.Prefs?.set) return false
-    zotero.Prefs.set(key, JSON.stringify(normalizeTranslationLanguages(languages)), true)
+    const prefs = settingsPrefs(zotero)
+    if (!key || !prefs?.writable(key)) return false
+    await prefs.set(key, JSON.stringify(normalizeTranslationLanguages(languages)), true)
     return true
   } catch {
     return false

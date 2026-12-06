@@ -4,6 +4,7 @@ import type { ZoteroLike } from './runtime'
 import { checkCancelled, validateDocument, type DocumentHost, type PdfTextDocument, type PdfRect } from './pdf-document'
 import { uiText } from './ui-preferences'
 import { assertStorageIdle, engineStorageRoot, ensureEngineStorageAvailable } from './engine-storage'
+import { settingsPrefs } from './settings-store'
 
 type Process = { pid?: number; stdin: { write(value: string): Promise<unknown>; close(): Promise<unknown> }; stdout: { readString(): Promise<string | null> }; wait(): Promise<{ exitCode: number }>; kill(): void }
 type Platform = {
@@ -11,7 +12,7 @@ type Platform = {
   PathUtils: { profileDir: string; join(...parts: string[]): string; normalize(path: string): string; parent(path: string): string }
   ChromeUtils: { importESModule(uri: string): { Subprocess: { getEnvironment(): Record<string, string>; pathSearch(name: string): Promise<string>; call(options: { command: string; arguments: string[]; stderr: string; environment?: Record<string, string> }): Promise<Process> } } }
 }
-type SharedHost = ZoteroLike & { __jadenseOCRVerifiedRoot?: string; __jadenseOCR?: Promise<{ url: string; token: string; process: Process }>; __jadenseOCRInstall?: Promise<string>; __jadenseOCRModels?: Promise<void>; __jadenseOCRCheck?: Promise<OCREnvironment>; __jadenseOCRRemove?: Promise<void>; __jadenseOCRUsers?: number; __jadenseOCRProgress?: OCRProgress; __jadenseOCRProgressObservers?: Set<(value: OCRProgress) => void>; __jadenseOCRSettingsOperations?: Set<AbortController> }
+type SharedHost = ZoteroLike & { __jadenseOCRRuntime?: ReturnType<typeof createOCRRuntime>; __jadenseOCRVerifiedRoot?: string; __jadenseOCR?: Promise<{ url: string; token: string; process: Process }>; __jadenseOCRInstall?: Promise<string>; __jadenseOCRModels?: Promise<void>; __jadenseOCRCheck?: Promise<OCREnvironment>; __jadenseOCRRemove?: Promise<void>; __jadenseOCRUsers?: number; __jadenseOCRProgress?: OCRProgress; __jadenseOCRProgressObservers?: Set<(value: OCRProgress) => void>; __jadenseOCRSettingsOperations?: Set<AbortController> }
 const resource = 'chrome://jadense-in-zotero/content/ocr/'
 const platform = () => globalThis as unknown as Platform
 const windows = (host: ZoteroLike) => (host.getMainWindow?.()?.navigator?.platform ?? globalThis.navigator?.platform ?? '').toLowerCase().startsWith('win')
@@ -86,19 +87,21 @@ function reportOCRProgress(host: ZoteroLike, value: OCRProgress) {
 /** 只在实际失败或用户显式检查时撤销成功凭据，不扫描权重或按时间过期。 */
 function invalidateOCR(host: ZoteroLike) {
   delete (host as SharedHost).__jadenseOCRVerifiedRoot
-  try { host.Prefs?.set?.(OCR_READY_PREF, '', true) } catch { /* 可选缓存。 */ }
+  try { void Promise.resolve(settingsPrefs(host)?.set(OCR_READY_PREF, '', true)).catch(() => {}) } catch { /* 可选缓存。 */ }
 }
-function saveOCRReady(host: ZoteroLike, value: OCREnvironment) {
+async function saveOCRReady(host: ZoteroLike, value: OCREnvironment) {
   if (value.ready && value.modelsReady) {
     const shared = host as SharedHost
-    shared.__jadenseOCRVerifiedRoot = engineStorageRoot(host, 'ocr')
-    try { host.Prefs?.set?.(OCR_READY_PREF, JSON.stringify({ root: engineStorageRoot(host, 'ocr'), value }), true) } catch { /* 可选缓存。 */ }
+    const root = engineStorageRoot(host, 'ocr')
+    shared.__jadenseOCRVerifiedRoot = root
+    try { await settingsPrefs(host)?.set(OCR_READY_PREF, JSON.stringify({ root, value }), true) }
+    catch { if (shared.__jadenseOCRVerifiedRoot === root) delete shared.__jadenseOCRVerifiedRoot }
   }
   return value
 }
 export function cachedOCR(host: ZoteroLike): OCREnvironment | undefined {
   try {
-    const saved = JSON.parse(String(host.Prefs?.get(OCR_READY_PREF, true) || 'null'))
+    const saved = JSON.parse(String(settingsPrefs(host)?.get(OCR_READY_PREF, true) || 'null'))
     const root = engineStorageRoot(host, 'ocr')
     if ((host as SharedHost).__jadenseOCRVerifiedRoot === root && saved?.root === root && saved.value?.ready === true && saved.value.modelsReady === true) return saved.value
   } catch { /* 没有缓存时继续检测。 */ }
@@ -107,7 +110,7 @@ export function cachedOCR(host: ZoteroLike): OCREnvironment | undefined {
 export async function localOCRReadiness(host: ZoteroLike): Promise<boolean | null> {
   await ensureEngineStorageAvailable(host, 'ocr')
   if (cachedOCR(host)) return true
-  if (host.Prefs?.get(OCR_READY_PREF, true) === 'removed' || isLocalOCRPreparing(host)) return false
+  if (settingsPrefs(host)?.get(OCR_READY_PREF, true) === 'removed' || isLocalOCRPreparing(host)) return false
   try {
     const { IOUtils: io, PathUtils: paths } = platform()
     const root = engineStorageRoot(host, 'ocr')
@@ -142,7 +145,7 @@ export async function stopIdleOCRForStorage(host: ZoteroLike) {
   } finally { clearTimeout(timer) }
 }
 export function rebindOCRReady(host: ZoteroLike, previous?: OCREnvironment) {
-  if (previous?.ready && previous.modelsReady) saveOCRReady(host, previous)
+  if (previous?.ready && previous.modelsReady) return saveOCRReady(host, previous).then(() => {})
 }
 export async function movedOCRNeedsHealthCheck(host: ZoteroLike) {
   const { IOUtils: io, PathUtils: paths } = platform(), root = engineStorageRoot(host, 'ocr')
@@ -157,7 +160,64 @@ export function registerOCRSettingsOperation(host: ZoteroLike, controller: Abort
   return () => { operations.delete(controller) }
 }
 export function cancelOCRSettingsOperations(host: ZoteroLike) {
-  for (const controller of (host as SharedHost).__jadenseOCRSettingsOperations ?? []) controller.abort()
+  const shared = host as SharedHost
+  shared.__jadenseOCRRuntime?.cancel()
+  for (const controller of shared.__jadenseOCRSettingsOperations ?? []) {
+    try { controller.abort() } catch { /* 窗口沙箱可能已经关闭。 */ }
+  }
+}
+
+/** 在插件启动层创建任务及其取消控制器，设置窗口只等待任务结果。 */
+function createOCRRuntime(host: ZoteroLike) {
+  const controllers = new Set<AbortController>()
+  const setupControllers = new Set<AbortController>()
+  const active = new Set<Promise<unknown>>()
+  const run = <T>(work: (signal: AbortSignal) => Promise<T>, settingsOperation = true) => {
+    const controller = new AbortController()
+    controllers.add(controller)
+    if (settingsOperation) setupControllers.add(controller)
+    const pending = work(controller.signal).finally(() => {
+      controllers.delete(controller)
+      setupControllers.delete(controller)
+      active.delete(pending)
+    })
+    active.add(pending)
+    return pending
+  }
+  return {
+    check: (force: boolean) => run(signal => checkLocalOCROwned(host, force, signal)),
+    prepare: () => run(signal => prepareLocalOCRModelsOwned(host, () => {}, signal)),
+    install: (repair: boolean, archive?: string) => run(signal => installLocalOCROwned(host, () => {}, repair, archive, signal)),
+    remove: (removeModels: boolean) => run(() => removeLocalOCROwned(host, removeModels)),
+    service: (allowInstall: boolean) => run(signal => serviceOwned(host, () => {}, allowInstall, signal), false),
+    cancel: () => { for (const controller of setupControllers) controller.abort() },
+    async stop() {
+      for (const controller of controllers) controller.abort()
+      stopLocalOCR(host)
+      await Promise.allSettled(active)
+    },
+  }
+}
+
+export function startOCRRuntime(host: ZoteroLike) {
+  const shared = host as SharedHost
+  const { Components } = globalThis as { Components?: { utils?: { isDeadWrapper?: (value: object) => boolean } } }
+  for (const key of ['__jadenseOCR', '__jadenseOCRCheck', '__jadenseOCRInstall', '__jadenseOCRModels', '__jadenseOCRRemove', '__jadenseOCRProgress'] as const) {
+    const value = shared[key]
+    if (value && Components?.utils?.isDeadWrapper?.(value)) delete shared[key]
+  }
+  shared.__jadenseOCRProgressObservers = new Set()
+  shared.__jadenseOCRSettingsOperations = new Set()
+  shared.__jadenseOCRRuntime = createOCRRuntime(host)
+}
+
+export async function stopOCRRuntime(host: ZoteroLike) {
+  const shared = host as SharedHost
+  await shared.__jadenseOCRRuntime?.stop()
+  delete shared.__jadenseOCRRuntime
+  delete shared.__jadenseOCRProgressObservers
+  delete shared.__jadenseOCRSettingsOperations
+  delete shared.__jadenseOCRProgress
 }
 
 function requireOCRNotRemoving(host: ZoteroLike) {
@@ -174,6 +234,10 @@ async function usingOCR<T>(host: ZoteroLike, action: () => Promise<T>): Promise<
 
 /** 删除固定的插件私有依赖路径；不删除 PDF/成果缓存、日志或用户安装的工具。 */
 export async function removeLocalOCR(host: ZoteroLike, removeModels = false): Promise<void> {
+  return (host as SharedHost).__jadenseOCRRuntime?.remove(removeModels) ?? removeLocalOCROwned(host, removeModels)
+}
+
+async function removeLocalOCROwned(host: ZoteroLike, removeModels: boolean): Promise<void> {
   assertStorageIdle(host, 'ocr')
   const shared = host as SharedHost
   if (shared.__jadenseOCRRemove) return shared.__jadenseOCRRemove
@@ -199,9 +263,9 @@ export async function removeLocalOCR(host: ZoteroLike, removeModels = false): Pr
     } finally { clearTimeout(timer) }
     delete shared.__jadenseOCR
     // 缓存撤销失败时不开始删除，避免其他窗口仍把旧环境当作可用。
-    host.Prefs?.set?.(OCR_READY_PREF, '', true)
+    await settingsPrefs(host)?.set(OCR_READY_PREF, '', true)
     for (const target of targets) await io.remove(target, { recursive: true, ignoreAbsent: true })
-    host.Prefs?.set?.(OCR_READY_PREF, 'removed', true)
+    await settingsPrefs(host)?.set(OCR_READY_PREF, 'removed', true)
     reportOCRProgress(host, { stage: 'removed' })
   })
   try { await shared.__jadenseOCRRemove } finally { delete shared.__jadenseOCRRemove }
@@ -277,7 +341,7 @@ export const OCR_MODEL_SOURCE_PREF = 'extensions.jadenseInZotero.ocrModelSource'
 export const OCR_SELECTION_PREF = 'extensions.jadenseInZotero.ocrSelection'
 /** 默认关闭；损坏或未知配置不能让普通选文依赖 OCR。 */
 export function readSelectionOCR(host: ZoteroLike): boolean {
-  try { return host.Prefs?.get(OCR_SELECTION_PREF, true) === true } catch { return false }
+  try { return settingsPrefs(host)?.get(OCR_SELECTION_PREF, true) === true } catch { return false }
 }
 
 export type OCRSelectionRegion = { pageIndex: number; rects: number[][] }
@@ -318,7 +382,7 @@ async function readOCRSelectionContent(host: ZoteroLike, itemID: number, regions
 /** 未知偏好沿用宿主环境；镜像必须由用户明确选择。 */
 export function readOCRModelSource(host: ZoteroLike): 'default' | 'hf-mirror' | 'modelscope' {
   try {
-    const value = host.Prefs?.get(OCR_MODEL_SOURCE_PREF, true)
+    const value = settingsPrefs(host)?.get(OCR_MODEL_SOURCE_PREF, true)
     return value === 'hf-mirror' || value === 'modelscope' ? value : 'default'
   } catch { return 'default' }
 }
@@ -379,11 +443,19 @@ export type OCREnvironment = { uvPath: string; uvVersion: string; uvSource: stri
 
 /** 仅返回 OCR 相关环境状态，不读取其他 Python 项目。 */
 export async function checkLocalOCR(host: ZoteroLike, force = false, signal?: AbortSignal): Promise<OCREnvironment> {
+  const runtime = (host as SharedHost).__jadenseOCRRuntime
+  if (!runtime) return checkLocalOCROwned(host, force, signal)
+  checkCancelled(signal)
+  const pending = runtime.check(force)
+  return signal ? waitForOCR(pending, signal) : pending
+}
+
+async function checkLocalOCROwned(host: ZoteroLike, force: boolean, signal?: AbortSignal): Promise<OCREnvironment> {
   checkCancelled(signal)
   await ensureEngineStorageAvailable(host, 'ocr')
   const shared = host as SharedHost
   if (shared.__jadenseOCRRemove) await shared.__jadenseOCRRemove
-  if (!force && host.Prefs?.get(OCR_READY_PREF, true) === 'removed') return { ready: false, modelsReady: false, removed: true, uvPath: '', uvVersion: '', uvSource: '', logPath: platform().PathUtils.join(engineStorageRoot(host, 'ocr'), 'install.log') }
+  if (!force && settingsPrefs(host)?.get(OCR_READY_PREF, true) === 'removed') return { ready: false, modelsReady: false, removed: true, uvPath: '', uvVersion: '', uvSource: '', logPath: platform().PathUtils.join(engineStorageRoot(host, 'ocr'), 'install.log') }
   if (shared.__jadenseOCRCheck) return signal ? waitForOCR(shared.__jadenseOCRCheck, signal) : shared.__jadenseOCRCheck
   if (force) invalidateOCR(host)
   if (!force && !shared.__jadenseOCRModels && !shared.__jadenseOCRInstall) {
@@ -473,6 +545,14 @@ export async function validateMovedOCREngine(host: ZoteroLike, root: string, sig
 }
 
 export async function prepareLocalOCRModels(host: ZoteroLike, progress: (text: string) => void = () => {}, signal?: AbortSignal) {
+  const runtime = (host as SharedHost).__jadenseOCRRuntime
+  if (!runtime) return prepareLocalOCRModelsOwned(host, progress, signal)
+  checkCancelled(signal)
+  const pending = runtime.prepare()
+  return signal ? waitForOCR(pending, signal) : pending
+}
+
+async function prepareLocalOCRModelsOwned(host: ZoteroLike, progress: (text: string) => void, signal?: AbortSignal) {
   requireOCRNotRemoving(host)
   const shared = host as SharedHost
   if (shared.__jadenseOCRModels) return signal ? waitForOCR(shared.__jadenseOCRModels, signal) : shared.__jadenseOCRModels
@@ -485,7 +565,7 @@ export async function prepareLocalOCRModels(host: ZoteroLike, progress: (text: s
     progress(uiText('1 / 2 · 正在准备识别组件…', '1 / 2 · Preparing recognition components…'))
     const installed = await ocrRuntime(host, engineStorageRoot(host, 'ocr'))
     const existed = windows(host) && await platform().IOUtils.exists(installed.python)
-    const root = await installLocalOCR(host, progress, false, undefined, signal)
+    const root = await installLocalOCROwned(host, progress, false, undefined, signal)
     if (existed) {
       // A moved or formerly ready runtime can acquire a native DLL failure without losing its models.
       const probe = await runInstaller(host, root, false, undefined, true)
@@ -501,7 +581,7 @@ export async function prepareLocalOCRModels(host: ZoteroLike, progress: (text: s
     progress(uiText('2 / 2 · 正在准备模型并自动验证，首次使用可能需要几分钟…', '2 / 2 · Preparing models and verifying automatically; first use may take several minutes…'))
     if (!await checkModels(host, root, true, progress, signal)) throw new OCRNotReadyError(uiText('OCR 模型准备或识别检查失败，请检查下载源后重试。', 'OCR model preparation or recognition verification failed. Check the download source and retry.'))
     checkCancelled(signal)
-    saveOCRReady(host, { ready: true, modelsReady: true, uvPath: '', uvVersion: '', uvSource: '', logPath: platform().PathUtils.join(root, 'install.log') })
+    await saveOCRReady(host, { ready: true, modelsReady: true, uvPath: '', uvVersion: '', uvSource: '', logPath: platform().PathUtils.join(root, 'install.log') })
     // 选文公式属于可选增强，首次使用时按需加载，不能阻断全文 OCR 配置。
   })
   try { await shared.__jadenseOCRModels } finally { delete shared.__jadenseOCRModels }
@@ -519,12 +599,20 @@ export async function ensureLocalOCR(host: ZoteroLike) {
 
 /** 失败不留 ready 标记，下次仍可重试；手动配置与全文任务共享并发安装。 */
 export async function installLocalOCR(host: ZoteroLike, progress: (text: string) => void = () => {}, repair = false, archive?: string, signal?: AbortSignal) {
+  const runtime = (host as SharedHost).__jadenseOCRRuntime
+  if (!runtime) return installLocalOCROwned(host, progress, repair, archive, signal)
+  checkCancelled(signal)
+  const pending = runtime.install(repair, archive)
+  return signal ? waitForOCR(pending, signal) : pending
+}
+
+async function installLocalOCROwned(host: ZoteroLike, progress: (text: string) => void, repair: boolean, archive?: string, signal?: AbortSignal) {
   checkCancelled(signal)
   requireOCRNotRemoving(host)
   const shared = host as SharedHost
   if ((archive || repair) && (shared.__jadenseOCRInstall || shared.__jadenseOCRModels || shared.__jadenseOCRCheck || shared.__jadenseOCRUsers)) throw new Error(uiText('OCR 正忙，请完成后再导入或修复。', 'OCR is busy. Import or repair after it finishes.'))
   if (shared.__jadenseOCRInstall) return signal ? waitForOCR(shared.__jadenseOCRInstall, signal) : shared.__jadenseOCRInstall
-  if (repair || host.Prefs?.get(OCR_READY_PREF, true) === 'removed') invalidateOCR(host)
+  if (repair || settingsPrefs(host)?.get(OCR_READY_PREF, true) === 'removed') invalidateOCR(host)
   shared.__jadenseOCRInstall = traceOCR(host, 'installation', async () => {
     const { IOUtils: io, PathUtils: paths } = platform()
     const root = await prepareOCR(host, signal)
@@ -560,12 +648,17 @@ export async function installLocalOCR(host: ZoteroLike, progress: (text: string)
 }
 
 async function service(host: ZoteroLike, progress: (text: string) => void, allowInstall = true) {
+  return (host as SharedHost).__jadenseOCRRuntime?.service(allowInstall) ?? serviceOwned(host, progress, allowInstall)
+}
+
+async function serviceOwned(host: ZoteroLike, progress: (text: string) => void, allowInstall: boolean, serviceSignal?: AbortSignal) {
   requireOCRNotRemoving(host)
   const shared = host as SharedHost
   if (!shared.__jadenseOCR) {
   const starting: Promise<{ url: string; token: string; process: Process }> = traceOCR(host, 'service_start', async () => {
     if (!allowInstall) await ensureLocalOCR(host)
-    const root = allowInstall ? await installLocalOCR(host, progress) : await prepareOCR(host)
+    const root = allowInstall ? await installLocalOCROwned(host, progress, false, undefined, serviceSignal) : await prepareOCR(host, serviceSignal)
+    checkCancelled(serviceSignal)
     const runtime = await ocrRuntime(host, root)
     const { PathUtils: paths, ChromeUtils } = platform()
     const { Subprocess } = ChromeUtils.importESModule('resource://gre/modules/Subprocess.sys.mjs')
@@ -598,7 +691,7 @@ async function service(host: ZoteroLike, progress: (text: string) => void, allow
         return local
       }
     }
-    }, 60000, 'OCR_SERVICE_TIMEOUT').catch(error => { try { process?.kill() } catch { /* 已退出。 */ } throw error })
+    }, 60000, 'OCR_SERVICE_TIMEOUT', serviceSignal).catch(error => { try { process?.kill() } catch { /* 已退出。 */ } throw error })
   }).catch(error => { invalidateOCR(host); if (shared.__jadenseOCR === starting) delete shared.__jadenseOCR; throw error })
   shared.__jadenseOCR = starting
   }

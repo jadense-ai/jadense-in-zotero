@@ -1,3 +1,5 @@
+import { settingsPrefs } from "./settings-store"
+import { afterSettingsWrite, trySettingsWrite } from "./settings-save"
 import { createJdxSelect } from "./custom-select"
 
 /** 插件展示偏好的唯一入口：跨 bundle 共享启动语言，主题只作用于调用方拥有的 UI 容器。 */
@@ -39,7 +41,7 @@ function normalizeFontScale(value: unknown): number {
   const number = typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : NaN
   return Number.isFinite(number) ? Math.min(200, Math.max(80, Math.round(number))) : 100
 }
-export function saveFontScale(zotero: UiPreferenceHost | null, value: unknown): boolean {
+export function saveFontScale(zotero: UiPreferenceHost | null, value: unknown) {
   return save(zotero, FONT_SCALE_PREF, String(normalizeFontScale(value)))
 }
 export function readTranslationStyle(zotero: UiPreferenceHost | null) { return preference(zotero, TRANSLATION_STYLE_PREF) === "glass" ? "glass" : "default" }
@@ -50,13 +52,13 @@ function normalizeTranslationOpacity(value: unknown): number {
   return Number.isFinite(number) ? Math.min(100, Math.max(0, Math.round(number))) : 80
 }
 export function readTranslationOpacity(zotero: UiPreferenceHost | null): number { return normalizeTranslationOpacity(preference(zotero, TRANSLATION_OPACITY_PREF)) }
-export function saveTranslationOpacity(zotero: UiPreferenceHost | null, value: unknown): boolean { return save(zotero, TRANSLATION_OPACITY_PREF, String(normalizeTranslationOpacity(value))) }
+export function saveTranslationOpacity(zotero: UiPreferenceHost | null, value: unknown) { return save(zotero, TRANSLATION_OPACITY_PREF, String(normalizeTranslationOpacity(value))) }
 const LEGACY_THEME_PREF = "extensions.jadenseInZotero.managerThemeDark"
 const HOST_THEME_PREF = "browser.theme.toolbar-theme"
 let activeLocale: UiLocale = "zh-CN"
 
 function preference(zotero: UiPreferenceHost | null, key: string, global = true) {
-  try { return zotero?.Prefs?.get(key, global) } catch { return undefined }
+  try { return settingsPrefs(zotero)?.get(key, global) } catch { return undefined }
 }
 
 /** 无效展示偏好回退默认，不阻断连接、模型选择或任务执行。 */
@@ -81,13 +83,13 @@ export function initializeUiLocale(zotero: UiPreferenceHost | null): UiLocale {
 export function getUiLocale(): UiLocale { return activeLocale }
 export function uiText(zh: string, en: string): string { return activeLocale === "zh-CN" ? zh : en }
 
-function save(zotero: UiPreferenceHost | null, key: string, value: string): boolean {
-  if (!zotero?.Prefs?.set) return false
-  try { zotero.Prefs.set(key, value, true); return true } catch { return false }
+function save(zotero: UiPreferenceHost | null, key: string, value: string) {
+  const prefs = settingsPrefs(zotero)
+  return prefs ? trySettingsWrite(() => prefs.set(key, value, true)) : false
 }
 
 /** 仅保存下次启动语言，不更新当前会话快照。 */
-export function saveDisplayLanguage(zotero: UiPreferenceHost | null, value: unknown): boolean {
+export function saveDisplayLanguage(zotero: UiPreferenceHost | null, value: unknown) {
   return save(zotero, DISPLAY_LANGUAGE_PREF, value === "zh-CN" || value === "en-US" ? value : "system")
 }
 
@@ -95,8 +97,8 @@ export function saveDisplayLanguage(zotero: UiPreferenceHost | null, value: unkn
 export function observeDisplayLanguage(zotero: UiPreferenceHost | null, onChange: (value: DisplayLanguage) => void): () => void {
   const update = () => onChange(readDisplayLanguage(zotero))
   update()
-  const prefs = zotero?.Prefs
-  if (!prefs?.registerObserver || !prefs.unregisterObserver) return () => undefined
+  const prefs = settingsPrefs(zotero)
+  if (!prefs) return () => undefined
   try {
     const id = prefs.registerObserver(DISPLAY_LANGUAGE_PREF, update, true)
     let stopped = false
@@ -119,7 +121,7 @@ export function readTheme(zotero: UiPreferenceHost | null): UiTheme {
   return "system"
 }
 
-export function saveTheme(zotero: UiPreferenceHost | null, value: unknown): boolean {
+export function saveTheme(zotero: UiPreferenceHost | null, value: unknown) {
   return save(zotero, THEME_PREF, value === "light" || value === "dark" ? value : "system")
 }
 
@@ -147,8 +149,8 @@ export function observeTheme(zotero: UiPreferenceHost | null, root: HTMLElement,
     onChange?.(dark)
   }
   const ids: unknown[] = []
-  const prefs = zotero?.Prefs
-  if (prefs?.registerObserver && prefs.unregisterObserver) {
+  const prefs = settingsPrefs(zotero)
+  if (prefs) {
     for (const key of [THEME_PREF, HOST_THEME_PREF, FONT_SIZE_PREF, FONT_SCALE_PREF, TRANSLATION_STYLE_PREF, TRANSLATION_OPACITY_PREF]) {
       try { ids.push(prefs.registerObserver(key, update, true)) } catch { /* 可选监听不影响当前主题。 */ }
     }
@@ -188,7 +190,7 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
   size.type = "range"; size.min = "80"; size.max = "200"; size.step = "1"; size.value = String(readFontScale(host))
   size.setAttribute("data-jdx-font-size", "")
   size.setAttribute("aria-label", uiText("界面字号", "Interface font size"))
-  const update = (value: unknown) => { savedStatus(saveFontScale(host, value)); sync() }
+  const update = (value: unknown) => afterSettingsWrite(saveFontScale(host, value), saved => { savedStatus(saved); sync() })
   size.id = "jdx-reading-font-scale"
   fontOutput.setAttribute("for", size.id)
   const reset = element("button")
@@ -202,7 +204,7 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
   styleHost.id = "jdx-reading-translation-style"; styleHost.setAttribute("data-jdx-translation-style", "")
   const select = createJdxSelect(styleHost, { ariaLabel: uiText("翻译浮窗样式", "Translation window style") })
   select.setOptions([{ value: "default", label: uiText("默认", "Default") }, { value: "glass", label: uiText("毛玻璃", "Frosted glass") }], readTranslationStyle(host))
-  select.onChange(value => { savedStatus(saveTranslationStyle(host, value)); sync() })
+  select.onChange(value => afterSettingsWrite(saveTranslationStyle(host, value), saved => { savedStatus(saved); sync() }))
   row(uiText("翻译浮窗样式", "Translation window style"), uiText("选文与全文翻译共用；毛玻璃可模糊背后的页面。", "Shared by selection and full-text translation. Frosted glass blurs the page behind it."), styleHost)
   const opacityControls = element("div"), opacityOutput = element("output")
   opacityControls.className = "jdx-reading-opacity-controls"
@@ -222,14 +224,14 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
   sync()
   const observers: unknown[] = []
   for (const key of [FONT_SIZE_PREF, FONT_SCALE_PREF, TRANSLATION_STYLE_PREF, TRANSLATION_OPACITY_PREF]) {
-    try { observers.push(host?.Prefs?.registerObserver?.(key, sync, true)) } catch { /* 首次渲染仍有效。 */ }
+    try { observers.push(settingsPrefs(host)?.registerObserver?.(key, sync, true)) } catch { /* 首次渲染仍有效。 */ }
   }
   let stopped = false
   return () => {
     if (stopped) return
     stopped = true
     for (const id of observers) if (id !== undefined) {
-      try { host?.Prefs?.unregisterObserver?.(id) } catch { /* 窗口卸载后无需保留可选展示监听。 */ }
+      try { settingsPrefs(host)?.unregisterObserver?.(id) } catch { /* 窗口卸载后无需保留可选展示监听。 */ }
     }
     root.remove()
   }
@@ -250,9 +252,10 @@ export function translationOpacityControl(host: UiPreferenceHost | null, doc: Do
   range.setAttribute("aria-label", uiText("浮窗背景透明度", "Window background transparency"))
   syncTranslationOpacityControl(host, range)
   range.addEventListener("input", () => {
-    const saved = saveTranslationOpacity(host, 100 - Number(range.value))
-    onSave?.(saved)
-    syncTranslationOpacityControl(host, range)
+    afterSettingsWrite(saveTranslationOpacity(host, 100 - Number(range.value)), saved => {
+      onSave?.(saved)
+      syncTranslationOpacityControl(host, range)
+    })
   })
   return range
 }
@@ -266,6 +269,6 @@ export function translationStyleControl(host: UiPreferenceHost | null, doc: Docu
     option.value = value; option.textContent = text; select.append(option)
   }
   select.value = readTranslationStyle(host)
-  select.addEventListener("change", () => { saveTranslationStyle(host, select.value); select.value = readTranslationStyle(host) })
+  select.addEventListener("change", () => afterSettingsWrite(saveTranslationStyle(host, select.value), () => { select.value = readTranslationStyle(host) }))
   return select
 }

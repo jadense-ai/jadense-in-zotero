@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { readTranslationInterface, TRANSLATION_INTERFACE_PREFS } from './translation-interface'
 import { machineServices } from '@/chat/machine-services'
 /** Manager、原生偏好与 Reader 共用的上下文预算编辑；配置不触发翻译。 */
@@ -16,7 +17,10 @@ export function wireReadingBudgetSettings(host: ZoteroLike, root: HTMLElement, m
     title.textContent = mode === 'pdf' ? uiText('对照翻译上下文', 'PDF translation context') : uiText('简阅翻译上下文', 'Reading translation context')
     input.type = 'number'; input.min = '1'; input.step = '1'; input.dataset.readingBudget = mode; input.style.cssText = 'display:block;width:100%;box-sizing:border-box;min-width:0'
     help.style.cssText = 'white-space:normal;font-size:12px;line-height:1.6'; label.append(title, input); row.append(label, help); container.append(row)
-    input.addEventListener('change', () => { saveReadingTranslationBudget(host, mode, input.value ? Number(input.value) : undefined); sync() })
+    input.addEventListener('change', async () => {
+      try { await saveReadingTranslationBudget(host, mode, input.value ? Number(input.value) : undefined); sync() }
+      catch { sync(); help.textContent = uiText('预算设置未能保存，请重试。', 'Could not save the budget. Retry.') }
+    })
     inputs.set(mode, { input, help })
   }
   const summary = element(doc, 'div', 'jdx-reading-model-summary'), summaryLabel = element(doc, 'span', 'jdx-reading-budget-label'), summaryValue = element(doc, 'strong', 'jdx-reading-model-value'), summaryHint = element(doc, 'span', 'jdx-reading-model-hint')
@@ -41,8 +45,8 @@ export function wireReadingBudgetSettings(host: ZoteroLike, root: HTMLElement, m
   const stopModels = observeAiModelSettings(host, refresh)
   refresh(); container.addEventListener('focusin', refresh)
   let serviceObserver: unknown
-  try { serviceObserver = host.Prefs?.registerObserver?.(TRANSLATION_INTERFACE_PREFS.document, sync, true) } catch { /* Optional observer. */ }
+  try { serviceObserver = settingsPrefs(host)?.registerObserver?.(TRANSLATION_INTERFACE_PREFS.document, sync, true) } catch { /* Optional observer. */ }
   let observer: unknown
-  try { observer = host.Prefs?.registerObserver?.(READING_BUDGET_PREF, sync, true) } catch { /* 单窗口编辑仍然生效。 */ }
-  return () => { disposed = true; stopModels(); if (serviceObserver !== undefined) host.Prefs?.unregisterObserver?.(serviceObserver); if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer); container.remove() }
+  try { observer = settingsPrefs(host)?.registerObserver?.(READING_BUDGET_PREF, sync, true) } catch { /* 单窗口编辑仍然生效。 */ }
+  return () => { disposed = true; stopModels(); if (serviceObserver !== undefined) settingsPrefs(host)?.unregisterObserver?.(serviceObserver); if (observer !== undefined) settingsPrefs(host)?.unregisterObserver?.(observer); container.remove() }
 }

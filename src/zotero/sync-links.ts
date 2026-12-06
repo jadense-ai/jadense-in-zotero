@@ -7,7 +7,7 @@
 import {
   PREF_COLLECTION_SYNC_LINKS,
   readScopedAccountPreference,
-  writeScopedAccountPreference,
+  updateScopedAccountPreference,
   type FavoriteFolderOption,
   type ZoteroLike,
 } from "./runtime"
@@ -388,13 +388,12 @@ function sanitizeSyncLink(raw: unknown): CollectionSyncLink | null {
   }
 }
 
-function writeCollectionSyncLinks(zotero: ZoteroLike, links: CollectionSyncLink[]) {
-  writeScopedAccountPreference(zotero, PREF_COLLECTION_SYNC_LINKS, JSON.stringify({ version: 1, links }))
-}
-
 /** 读取当前账号下的收藏夹绑定列表；忽略未知附加字段，损坏数据安全回退为空数组。 */
 export function readCollectionSyncLinks(zotero: ZoteroLike): CollectionSyncLink[] {
-  const raw = readScopedAccountPreference(zotero, PREF_COLLECTION_SYNC_LINKS)
+  return parseCollectionSyncLinks(readScopedAccountPreference(zotero, PREF_COLLECTION_SYNC_LINKS))
+}
+
+function parseCollectionSyncLinks(raw: unknown): CollectionSyncLink[] {
   if (typeof raw !== "string" || !raw.trim()) return []
   try {
     const parsed = JSON.parse(raw) as unknown
@@ -418,34 +417,29 @@ export function readCollectionSyncLinks(zotero: ZoteroLike): CollectionSyncLink[
   }
 }
 
+function changeCollectionSyncLinks<T>(zotero: ZoteroLike, change: (links: CollectionSyncLink[]) => { links?: CollectionSyncLink[]; result: T }) {
+  return updateScopedAccountPreference(zotero, PREF_COLLECTION_SYNC_LINKS, raw => {
+    const { links, result } = change(parseCollectionSyncLinks(raw))
+    return { value: links ? JSON.stringify({ version: 1, links }) : undefined, result }
+  })
+}
+
 /**
  * 新建或更新一条 Zotero 分类 → 攻玉收藏夹绑定。
  * 同一 Zotero 分类（libraryID + collectionKey）原位更新；允许多个 Zotero 分类指向同一攻玉收藏夹。
  */
-export function upsertCollectionSyncLink(zotero: ZoteroLike, draft: CollectionSyncLinkDraft): CollectionSyncLink {
+export function upsertCollectionSyncLink(zotero: ZoteroLike, draft: CollectionSyncLinkDraft) {
   const zoteroCollectionKey = draft.zoteroCollectionKey.trim()
   const jadenseFolderId = draft.jadenseFolderId.trim()
   if (!zoteroCollectionKey) throw new Error(uiText("请选择来源 Zotero 分类。", "Choose a source Zotero collection."))
   if (!jadenseFolderId) throw new Error(uiText("请选择目标攻玉收藏夹。", "Choose a destination Jadense folder."))
 
-  const existingLinks = readCollectionSyncLinks(zotero)
   const targetStorageKey = zoteroCollectionStorageKey(draft.zoteroLibraryID, zoteroCollectionKey)
-  const byId = draft.id ? existingLinks.find(link => link.id === draft.id) : undefined
-  const bySource = existingLinks.find(link =>
-    zoteroCollectionStorageKey(link.zoteroLibraryID, link.zoteroCollectionKey) === targetStorageKey,
-  )
-  const matched = byId ?? bySource
   const now = new Date().toISOString()
-  const sameEndpoints = Boolean(
-    matched
-    && zoteroCollectionStorageKey(matched.zoteroLibraryID, matched.zoteroCollectionKey) === targetStorageKey
-    && matched.jadenseFolderId === jadenseFolderId,
-  )
-
   const jadenseFolderName = draft.jadenseFolderName.trim() || jadenseFolderId
   const jadenseFolderPath = draft.jadenseFolderPath?.trim()
-  const next: CollectionSyncLink = {
-    id: matched?.id ?? createLinkId(),
+  const draftId = draft.id
+  const payload = {
     zoteroLibraryID: draft.zoteroLibraryID,
     zoteroLibraryName: draft.zoteroLibraryName.trim() || uiText("我的文库", "My Library"),
     zoteroCollectionKey,
@@ -456,33 +450,37 @@ export function upsertCollectionSyncLink(zotero: ZoteroLike, draft: CollectionSy
     jadenseFolderName,
     ...(jadenseFolderPath ? { jadenseFolderPath } : {}),
     includePdf: Boolean(draft.includePdf),
-    createdAt: matched?.createdAt ?? now,
     updatedAt: now,
-    ...(sameEndpoints && matched?.lastSync ? { lastSync: matched.lastSync } : {}),
   }
-
-  // 若编辑原条目时改选了另一条已有绑定的源分类，移除冲突旧记录以保持源分类唯一。
-  const nextLinks = existingLinks.filter(link =>
-    link.id !== next.id
-    && zoteroCollectionStorageKey(link.zoteroLibraryID, link.zoteroCollectionKey) !== targetStorageKey,
-  )
-  const originalIndex = matched ? existingLinks.findIndex(link => link.id === matched.id) : -1
-  if (originalIndex >= 0 && originalIndex <= nextLinks.length) {
+  return changeCollectionSyncLinks(zotero, existingLinks => {
+    const byId = draftId ? existingLinks.find(link => link.id === draftId) : undefined
+    if (draftId && !byId) throw new Error(uiText("正在编辑的绑定已删除。", "The binding you were editing was removed."))
+    const matched = byId ?? existingLinks.find(link =>
+      zoteroCollectionStorageKey(link.zoteroLibraryID, link.zoteroCollectionKey) === targetStorageKey,
+    )
+    const sameEndpoints = matched && matched.jadenseFolderId === jadenseFolderId
+      && zoteroCollectionStorageKey(matched.zoteroLibraryID, matched.zoteroCollectionKey) === targetStorageKey
+    const next: CollectionSyncLink = {
+      ...payload,
+      id: matched?.id ?? createLinkId(),
+      createdAt: matched?.createdAt ?? now,
+      ...(sameEndpoints && matched.lastSync ? { lastSync: matched.lastSync } : {}),
+    }
+    // 编辑时改选了有绑定的源分类，移除冲突旧记录以保持源分类唯一。
+    const nextLinks = existingLinks.filter(link => link.id !== next.id
+      && zoteroCollectionStorageKey(link.zoteroLibraryID, link.zoteroCollectionKey) !== targetStorageKey)
+    const originalIndex = matched ? existingLinks.findIndex(link => link.id === matched.id) : nextLinks.length
     nextLinks.splice(originalIndex, 0, next)
-  } else {
-    nextLinks.push(next)
-  }
-  writeCollectionSyncLinks(zotero, nextLinks)
-  return next
+    return { links: nextLinks, result: next }
+  })
 }
 
 /** 按绑定 ID 解除连接；不触碰任何本地 Zotero 分类或攻玉端已导入文献。 */
-export function deleteCollectionSyncLink(zotero: ZoteroLike, id: string): boolean {
-  const existing = readCollectionSyncLinks(zotero)
-  const remaining = existing.filter(link => link.id !== id)
-  if (remaining.length === existing.length) return false
-  writeCollectionSyncLinks(zotero, remaining)
-  return true
+export function deleteCollectionSyncLink(zotero: ZoteroLike, id: string) {
+  return changeCollectionSyncLinks(zotero, existing => {
+    const remaining = existing.filter(link => link.id !== id)
+    return remaining.length === existing.length ? { result: false } : { links: remaining, result: true }
+  })
 }
 
 /** 记录最近一次同步结果，并顺带更新已解析的源分类/目标收藏夹显示名称。 */
@@ -496,24 +494,28 @@ export function recordCollectionSyncLinkSync(
     jadenseFolderName?: string
     jadenseFolderPath?: string
   },
-): CollectionSyncLink | null {
-  const existing = readCollectionSyncLinks(zotero)
-  const index = existing.findIndex(link => link.id === id)
-  if (index < 0) return null
-  const current = existing[index]!
-  const updated: CollectionSyncLink = {
-    ...current,
+  expectedLink?: Pick<CollectionSyncLink, "zoteroLibraryID" | "zoteroCollectionKey" | "jadenseFolderId">,
+) {
+  const names = {
     ...(refreshedNames?.zoteroCollectionName?.trim() ? { zoteroCollectionName: refreshedNames.zoteroCollectionName.trim() } : {}),
     ...(refreshedNames?.zoteroCollectionPath?.trim() ? { zoteroCollectionPath: refreshedNames.zoteroCollectionPath.trim() } : {}),
     ...(refreshedNames?.jadenseFolderName?.trim() ? { jadenseFolderName: refreshedNames.jadenseFolderName.trim() } : {}),
     ...(refreshedNames?.jadenseFolderPath?.trim() ? { jadenseFolderPath: refreshedNames.jadenseFolderPath.trim() } : {}),
-    updatedAt: summary.syncedAt,
-    lastSync: summary,
   }
-  const next = existing.slice()
-  next[index] = updated
-  writeCollectionSyncLinks(zotero, next)
-  return updated
+  const expectedSource = expectedLink && zoteroCollectionStorageKey(expectedLink.zoteroLibraryID, expectedLink.zoteroCollectionKey)
+  const expectedDestination = expectedLink?.jadenseFolderId
+  const lastSync = { ...summary }
+  return changeCollectionSyncLinks<CollectionSyncLink | null>(zotero, existing => {
+    const index = existing.findIndex(link => link.id === id)
+    const current = existing[index]
+    if (!current || expectedSource && (expectedSource !== zoteroCollectionStorageKey(current.zoteroLibraryID, current.zoteroCollectionKey)
+      || expectedDestination !== current.jadenseFolderId)) return { result: null }
+    if (current.lastSync && current.lastSync.syncedAt > lastSync.syncedAt) return { result: current }
+    const updated = { ...current, ...names, updatedAt: lastSync.syncedAt, lastSync }
+    const links = existing.slice()
+    links[index] = updated
+    return { links, result: updated }
+  })
 }
 
 /**

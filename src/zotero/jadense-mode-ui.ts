@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 工作台连接设置中的模式开关。授权完成后才启用，临时反馈限时清理。 */
 import { createJadenseBrandIcon } from './jadense-brand'
 import type { ZoteroLike } from './runtime'
@@ -49,24 +50,30 @@ export function wireJadenseMode(host: ZoteroLike, root: HTMLElement, openConnect
       if (!catalog.ocr?.authorized) throw new Error(uiText('当前账号连接未获使用攻玉 OCR 的授权，请在「连接攻玉」中重新授权。', 'Your connection lacks access to Jadense OCR. Reauthorize it in Connect Jadense.'))
       const ready = await localOCRReadiness(host)
       if (disposed || current !== revision || !pending) return
-      saveJadenseMode(host, true, ready); pending = false
+      await saveJadenseMode(host, true, ready); pending = false
       showStatus(ready === null ? 'notice' : 'success', ready === null ? uiText('已开启；本机状态未确认，保留原 OCR 引擎。', 'Enabled; local readiness unknown, OCR selection retained.') : uiText('已开启', 'Enabled'))
     } catch (error) {
       if (!disposed && current === revision) { showStatus('error', error instanceof Error ? error.message : uiText('请先连接攻玉。', 'Connect Jadense first.')); openConnection() }
     } finally { checking = false; if (!disposed) { update(); if (retryAfterCheck) { retryAfterCheck = false; void enable() } } }
   }
-  button.addEventListener('click', () => {
+  button.addEventListener('click', async () => {
     clearStatus()
-    if (modeEnabled(host)) { revision++; pending = false; saveJadenseMode(host, false); showStatus('success', uiText('已关闭，新任务使用原配置。', 'Disabled; new tasks use your original settings.')); update(); return }
+    if (modeEnabled(host)) {
+      revision++; pending = false
+      try { await saveJadenseMode(host, false); showStatus('success', uiText('已关闭，新任务使用原配置。', 'Disabled; new tasks use your original settings.')) }
+      catch { showStatus('error', uiText('设置保存失败，请重试。', 'Could not save settings. Retry.')) }
+      update(); return
+    }
     if (pending) { revision++; pending = false; showStatus('notice', uiText('已取消开启。', 'Activation canceled.')); update(); return }
-    if (host.Prefs?.get(MODE_CONSENT_PREF, true) !== true) {
+    if (settingsPrefs(host)?.get(MODE_CONSENT_PREF, true) !== true) {
       const accepted = doc.defaultView?.confirm(uiText('本机 OCR 未就绪时，攻玉模式可使用 OCR 识别服务。你仍可在 OCR 设置中选择引擎。\n\n是否开启攻玉模式？', 'Jadense mode provides OCR when local OCR is unavailable. You can choose an engine in OCR settings.\n\nEnable Jadense mode?'))
       if (!accepted) return
-      host.Prefs?.set(MODE_CONSENT_PREF, true, true)
+      try { await settingsPrefs(host)?.set(MODE_CONSENT_PREF, true, true) }
+      catch { showStatus('error', uiText('设置保存失败，请重试。', 'Could not save settings. Retry.')); return }
     }
     status.textContent = ''; pending = true; revision++; update(); void enable()
   })
   // token 使用 Zotero 默认命名空间；不能误用 global=true。
-  const tokenObserver = host.Prefs?.registerObserver?.('extensions.jadenseInZotero.token', () => { if (pending) { revision++; if (checking) retryAfterCheck = true; else void enable() } })
-  return () => { disposed = true; revision++; pending = false; clearStatus(); doc.removeEventListener('pointerdown', dismissOutside); doc.removeEventListener('keydown', dismissEscape); stopMode(); if (tokenObserver !== undefined) host.Prefs?.unregisterObserver?.(tokenObserver); wrap.remove() }
+  const tokenObserver = settingsPrefs(host)?.registerObserver?.('extensions.jadenseInZotero.token', () => { if (pending) { revision++; if (checking) retryAfterCheck = true; else void enable() } })
+  return () => { disposed = true; revision++; pending = false; clearStatus(); doc.removeEventListener('pointerdown', dismissOutside); doc.removeEventListener('keydown', dismissEscape); stopMode(); if (tokenObserver !== undefined) settingsPrefs(host)?.unregisterObserver?.(tokenObserver); wrap.remove() }
 }

@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 简阅正文的独立显示比例：主栏菜单与多屏窗口共用，偏好不参与翻译任务身份。 */
 import type { ZoteroLike } from './runtime'
 import { action, element } from './ui/controls'
@@ -12,7 +13,7 @@ function normalizeScale(value: unknown) {
 }
 
 export function readSimpleReadingFontScale(host: ZoteroLike) {
-  try { return normalizeScale(host.Prefs?.get(SIMPLE_READING_FONT_SCALE_PREF, true)) } catch { return 100 }
+  try { return normalizeScale(settingsPrefs(host)?.get(SIMPLE_READING_FONT_SCALE_PREF, true)) } catch { return 100 }
 }
 
 export const SIMPLE_READING_APPEARANCE_CSS = `
@@ -38,11 +39,11 @@ export function createSimpleReadingAppearance(host: ZoteroLike, changed: () => v
   }
   const save = (next: number) => {
     update(next)
-    try { host.Prefs?.set?.(SIMPLE_READING_FONT_SCALE_PREF, String(value), true) } catch { /* 当前窗口的排版调整仍然生效。 */ }
+    try { void Promise.resolve(settingsPrefs(host)?.set(SIMPLE_READING_FONT_SCALE_PREF, String(value), true)).catch(() => {}) } catch { /* 当前窗口的排版调整仍然生效。 */ }
   }
   let observer: unknown
-  if (host.Prefs?.registerObserver && host.Prefs.unregisterObserver) {
-    try { observer = host.Prefs.registerObserver(SIMPLE_READING_FONT_SCALE_PREF, () => update(readSimpleReadingFontScale(host)), true) } catch { /* 无监听的宿主仍支持当前阅读窗口。 */ }
+  if (settingsPrefs(host)?.registerObserver && settingsPrefs(host)?.unregisterObserver) {
+    try { observer = settingsPrefs(host)?.registerObserver(SIMPLE_READING_FONT_SCALE_PREF, () => update(readSimpleReadingFontScale(host)), true) } catch { /* 无监听的宿主仍支持当前阅读窗口。 */ }
   }
   return {
     scale: () => value / 100,
@@ -67,7 +68,7 @@ export function createSimpleReadingAppearance(host: ZoteroLike, changed: () => v
     },
     remove() {
       views.clear()
-      if (observer !== undefined) try { host.Prefs?.unregisterObserver?.(observer) } catch { /* 关闭阅读器不依赖偏好服务。 */ }
+      if (observer !== undefined) try { settingsPrefs(host)?.unregisterObserver?.(observer) } catch { /* 关闭阅读器不依赖偏好服务。 */ }
     },
   }
 }

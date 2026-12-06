@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { requestIssue, canRepairExecution, executionResult, RequestProgressTracker, type RequestProgress, type RequestProgressListener } from '@/chat/request-feedback'
 /** PDF 翻译任务：来源指纹 -> 串行排版 -> 原子产物；与重排文本全文翻译分开存储。 */
 import { requestHash } from '@/chat/temporary-request-store'
@@ -140,7 +141,7 @@ export class PDFTranslationJobs {
       ...allSubscriptionPrefKeys().map((prefKey) => [prefKey, true] as const),
     ] as const) {
       try {
-        const observer = host.Prefs?.registerObserver?.(key, () => {
+        const observer = settingsPrefs(host)?.registerObserver?.(key, () => {
           this.credentialRevision++
           this.checkCredentials()
         }, global)
@@ -399,7 +400,7 @@ export class PDFTranslationJobs {
   stop() {
     this.stopped = true
     for (const observer of this.credentialObservers) {
-      try { this.host.Prefs?.unregisterObserver?.(observer) } catch { /* 宿主退出时通知已卸载。 */ }
+      try { settingsPrefs(this.host)?.unregisterObserver?.(observer) } catch { /* 宿主退出时通知已卸载。 */ }
     }
     this.credentialObservers = []
     for (const timer of this.recoveryTimers.values()) clearTimeout(timer)

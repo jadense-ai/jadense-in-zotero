@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { lifecycleTrace } from './lifecycle-diagnostics'
 import type { SelectionQuote } from './chat-runtime'
 import type { AnalysisDetailTab } from "./analysis-workspace"
@@ -58,10 +59,10 @@ export function sidebarReader(host: ZoteroLike, body: HTMLElement): Reader | und
 
 function width(host: ZoteroLike, doc: Document) {
   let saved = 480
-  try { const value = Number(host.Prefs?.get(WIDTH, true)); if (value >= 280 && value <= 900) saved = value } catch { /* 首次默认宽度。 */ }
+  try { const value = Number(settingsPrefs(host)?.get(WIDTH, true)); if (value >= 280 && value <= 900) saved = value } catch { /* 首次默认宽度。 */ }
   return Math.min(Math.max(320, saved), Math.max(0, (doc.defaultView?.innerWidth || 1100) - 160))
 }
-function saveWidth(host: ZoteroLike, value: number) { if (value < 280 || value > 900) return; try { host.Prefs?.set?.(WIDTH, Math.round(value), true) } catch { /* 宽度不是运行依赖。 */ } }
+function saveWidth(host: ZoteroLike, value: number) { if (value < 280 || value > 900) return; try { void Promise.resolve(settingsPrefs(host)?.set(WIDTH, Math.round(value), true)).catch(() => {}) } catch { /* 宽度不是运行依赖。 */ } }
 
 /** 停靠只移动插件自己的根节点，不重建正文或移动 PDF browser。 */
 function dockFrame(root: HTMLElement, target: HTMLElement, host: ZoteroLike) {

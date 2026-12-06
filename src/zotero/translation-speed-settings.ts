@@ -41,10 +41,10 @@ export function wireTranslationSpeedSettings(host: ZoteroLike, root: HTMLElement
         })
         const actions = make('div'), save = make('button'), reset = make('button'), feedback = make('p')
         actions.className = 'jdx-manager-actions'; save.type = reset.type = 'button'; save.textContent = uiText('保存', 'Save'); reset.textContent = uiText('恢复默认', 'Restore defaults'); feedback.setAttribute('role', 'status')
-        const apply = (defaults: boolean) => {
+        const apply = async (defaults: boolean) => {
           const [concurrency, rpm] = inputs.map(input => Number(input.value))
           if (!defaults && (![concurrency, rpm].every(value => Number.isSafeInteger(value) && value > 0) || concurrency > 8)) { feedback.textContent = uiText('请输入正整数，并发数为 1–8。原设置保留。', 'Enter positive integers; concurrency must be 1–8. Previous settings retained.'); return }
-          try { saveTranslationSpeed(host, address, defaults ? { ...DEFAULT_TRANSLATION_SPEED } : { ...translationSpeed(host, address), concurrency, rpm }); inputs.forEach((input, index) => { input.value = String(translationSpeed(host, address)[fields[index][0]]); input.dataset.savedSpeed = input.value }); feedback.textContent = uiText('已保存', 'Saved') }
+          try { await saveTranslationSpeed(host, address, defaults ? { ...DEFAULT_TRANSLATION_SPEED } : { ...translationSpeed(host, address), concurrency, rpm }); inputs.forEach((input, index) => { input.value = String(translationSpeed(host, address)[fields[index][0]]); input.dataset.savedSpeed = input.value }); feedback.textContent = uiText('已保存', 'Saved') }
           catch { feedback.textContent = uiText('未能保存，原设置保留。', 'Could not save. Previous settings retained.') }
         }
         save.addEventListener('click', () => apply(false)); reset.addEventListener('click', () => apply(true))

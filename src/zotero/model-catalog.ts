@@ -5,6 +5,7 @@ import { readConnection, type ZoteroLike } from './runtime'
 import { readSubscriptionProviderState } from './subscription-credential'
 
 type Cache = NonNullable<ZoteroLike['__jadenseModelCatalogCache']>
+type CatalogHost = ZoteroLike & { __jadenseModelCatalogRuntime?: ReturnType<typeof createModelCatalogRuntime> }
 const MODEL_CATALOG_SUCCESS_TTL_MS = 60_000
 const MODEL_CATALOG_FAILURE_COOLDOWN_MS = 10_000
 const MODEL_CATALOG_TIMEOUT_MS = 5_000
@@ -18,6 +19,12 @@ function setCache(host: ZoteroLike, cache: Cache) {
 
 /** UI 已校验连接代次后可发布同一目录，预算无需重复请求。 */
 export function rememberModelCatalog(host: ZoteroLike, catalog: JadenseChatModelCatalog) {
+  const runtime = (host as CatalogHost).__jadenseModelCatalogRuntime
+  if (runtime) runtime.remember(JSON.stringify(catalog))
+  else rememberModelCatalogOwned(host, catalog)
+}
+
+function rememberModelCatalogOwned(host: ZoteroLike, catalog: JadenseChatModelCatalog) {
   rememberAiModelCapabilities(host, catalog)
   setCache(host, { identity: identity(host), catalog, fetchedAt: Date.now() })
 }
@@ -41,6 +48,12 @@ export function hasFreshModelCatalog(host: ZoteroLike) {
 
 /** 失败只影响元数据显示，绝不把目录健康作为发送条件。 */
 export async function refreshModelCatalog(host: ZoteroLike, feature: AiFeature, fetchImpl?: typeof fetch) {
+  const runtime = (host as CatalogHost).__jadenseModelCatalogRuntime
+  if (runtime) return runtime.refresh(feature, fetchImpl)
+  return refreshModelCatalogOwned(host, feature, fetchImpl)
+}
+
+async function refreshModelCatalogOwned(host: ZoteroLike, feature: AiFeature, fetchImpl?: typeof fetch) {
   const modelState = featureModelState(host, feature)
   if (modelState.route !== 'jadense') return
   const connection = readConnection(host)
@@ -71,6 +84,29 @@ export async function refreshModelCatalog(host: ZoteroLike, feature: AiFeature, 
     finally { clearTimeout(timer); current.pending = undefined }
   })()
   return current.pending
+}
+
+function createModelCatalogRuntime(host: ZoteroLike) {
+  return {
+    remember: (catalog: string) => rememberModelCatalogOwned(host, JSON.parse(catalog) as JadenseChatModelCatalog),
+    refresh: (feature: AiFeature, fetchImpl?: typeof fetch) => refreshModelCatalogOwned(host, feature, fetchImpl),
+  }
+}
+
+export function startModelCatalogRuntime(host: ZoteroLike) {
+  // 热更新后旧窗口曾发布的目录可能来自已销毁的沙箱。
+  delete host.__jadenseModelCatalogCache
+  delete host.__jadenseAiModelCatalogs
+  ;(host as CatalogHost).__jadenseModelCatalogRuntime = createModelCatalogRuntime(host)
+}
+
+export async function stopModelCatalogRuntime(host: ZoteroLike) {
+  const pending = host.__jadenseModelCatalogCache?.pending
+  await pending?.catch(() => {})
+  delete (host as CatalogHost).__jadenseModelCatalogRuntime
+  delete host.__jadenseModelCatalogCache
+  delete host.__jadenseAiModelCatalogs
+  caches.delete(host)
 }
 
 export function featureModelMetadata(host: ZoteroLike, feature: AiFeature) {

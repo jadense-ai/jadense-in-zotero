@@ -11,7 +11,15 @@ type OutlineWindow = Window & typeof globalThis & {
   __jadenseLoadOutlinePDF?: LoadPDF
 }
 type FilePlatform = { IOUtils?: { read(path: string): Promise<Uint8Array> } }
+type LocalPDF = Awaited<ReturnType<PDFModule['getDocument']>['promise']> & {
+  getOutline2?(): Promise<unknown>
+}
 type RawOutline = { title?: unknown; items?: unknown }
+export type PDFOutlineEntry = {
+  title: string
+  pageIndex?: number
+  items: PDFOutlineEntry[]
+}
 
 const NATIVE_PDF = 'resource://zotero/reader/pdf/'
 const bridges = new WeakMap<Document, Promise<LoadPDF>>()
@@ -71,7 +79,8 @@ function outlineTitles(raw: unknown): OutlineTitle[] {
   return result
 }
 
-async function extractOutline(win: OutlineWindow, pdfjs: PDFModule, native: boolean, bytes: Uint8Array, signal: AbortSignal): Promise<OutlineTitle[]> {
+async function withLocalPDF<T>(win: OutlineWindow, pdfjs: PDFModule, native: boolean, bytes: Uint8Array, signal: AbortSignal,
+  inspect: (pdf: LocalPDF, native: boolean) => Promise<T>): Promise<T> {
   signal.throwIfAborted()
   const winRealm = win.wrappedJSObject ?? win
   const workerBase = native ? `${NATIVE_PDF}build/` : chromeContentUrl('pdfjs/')
@@ -79,7 +88,7 @@ async function extractOutline(win: OutlineWindow, pdfjs: PDFModule, native: bool
   const port = new winRealm.Worker(`${workerBase}pdf.worker.mjs`, { type: 'module' })
   const interrupted = interruption()
   const abort = () => interrupted.reject(signal.reason)
-  const unavailable = () => interrupted.reject(new Error('PDF outline worker unavailable'))
+  const unavailable = () => interrupted.reject(new Error('Local PDF worker unavailable'))
   signal.addEventListener('abort', abort, { once: true })
   win.addEventListener('unload', unavailable, { once: true })
   port.addEventListener('error', unavailable, { once: true })
@@ -97,17 +106,8 @@ async function extractOutline(win: OutlineWindow, pdfjs: PDFModule, native: bool
       standardFontDataUrl: `${dataBase}standard_fonts/`,
       ...(native ? { wasmUrl: `${dataBase}wasm/` } : {}),
     })
-    const pdf = await Promise.race([task.promise, interrupted.promise]) as Awaited<typeof task.promise> & {
-      getOutline2?(): Promise<unknown>
-    }
-    // Zotero desktop's parser also recognizes section headings in PDFs without bookmarks.
-    if (native && pdf.getOutline2) {
-      const outline = await Promise.race([pdf.getOutline2(), interrupted.promise])
-      if (Array.isArray(outline)) return outlineTitles(outline)
-    }
-    const titles = outlineTitles(await Promise.race([pdf.getOutline(), interrupted.promise]))
-    // Match the desktop reader's handling of a single bookmark wrapping the outline.
-    return titles.length === 1 && titles[0].items.length > 1 ? titles[0].items : titles
+    const pdf = await Promise.race([task.promise, interrupted.promise]) as LocalPDF
+    return await Promise.race([inspect(pdf, native), interrupted.promise])
   } finally {
     try {
       if (task) await Promise.race([task.destroy(), interrupted.promise])
@@ -122,8 +122,8 @@ async function extractOutline(win: OutlineWindow, pdfjs: PDFModule, native: bool
   }
 }
 
-/** Reads the local attachment without opening any Zotero reader. */
-export async function readPDFOutline(host: ZoteroLike, path: string, signal: AbortSignal): Promise<OutlineTitle[]> {
+/** Reads a local PDF in a worker without opening a Zotero reader. */
+export async function inspectLocalPDF<T>(host: ZoteroLike, path: string, signal: AbortSignal, inspect: (pdf: LocalPDF, native: boolean) => Promise<T>): Promise<T> {
   signal.throwIfAborted()
   const win = host.getMainWindow?.() as OutlineWindow | null | undefined
   const io = (globalThis as FilePlatform).IOUtils ?? (win as FilePlatform | undefined)?.IOUtils
@@ -132,11 +132,93 @@ export async function readPDFOutline(host: ZoteroLike, path: string, signal: Abo
   const bytes = await untilAbort(io.read(path), signal)
   try {
     const pdfjs = await untilAbort(loader(true), signal)
-    return await extractOutline(win, pdfjs, true, bytes, signal)
+    return await withLocalPDF(win, pdfjs, true, bytes, signal, inspect)
   } catch (error) {
     signal.throwIfAborted()
     if (win.closed || (error as { name?: string } | null)?.name === 'PasswordException') throw error
     const pdfjs = await untilAbort(loader(false), signal)
-    return extractOutline(win, pdfjs, false, bytes, signal)
+    return withLocalPDF(win, pdfjs, false, bytes, signal, inspect)
+  }
+}
+
+/** Parse in-memory bytes from a chat upload without writing a path or opening a Reader. */
+export async function inspectPDFData<T>(host: ZoteroLike, bytes: Uint8Array, signal: AbortSignal, inspect: (pdf: LocalPDF, native: boolean) => Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  const win = host.getMainWindow?.() as OutlineWindow | null | undefined
+  if (!win || win.closed) throw new Error('PDF parser unavailable')
+  const loader = await untilAbort(outlineLoader(win), signal)
+  const copy = new Uint8Array(bytes)
+  try {
+    const pdfjs = await untilAbort(loader(true), signal)
+    return await withLocalPDF(win, pdfjs, true, copy, signal, inspect)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (win.closed || (error as { name?: string } | null)?.name === 'PasswordException') throw error
+    const pdfjs = await untilAbort(loader(false), signal)
+    return withLocalPDF(win, pdfjs, false, copy, signal, inspect)
+  }
+}
+
+export async function readPDFOutline(host: ZoteroLike, path: string, signal: AbortSignal): Promise<OutlineTitle[]> {
+  return inspectLocalPDF(host, path, signal, async (pdf, native) => {
+    // Zotero desktop's parser also recognizes section headings in PDFs without bookmarks.
+    if (native && pdf.getOutline2) {
+      const outline = await pdf.getOutline2()
+      if (Array.isArray(outline)) return outlineTitles(outline)
+    }
+    const titles = outlineTitles(await pdf.getOutline())
+    // Match the desktop reader's handling of a single bookmark wrapping the outline.
+    return titles.length === 1 && titles[0].items.length > 1 ? titles[0].items : titles
+  })
+}
+
+async function resolveOutlinePage(pdf: LocalPDF, destination: unknown): Promise<number | undefined> {
+  let value = destination
+  try {
+    if (typeof value === 'string') value = await pdf.getDestination(value)
+    if (!Array.isArray(value) || !value.length) return undefined
+    const reference = value[0]
+    if (typeof reference === 'number' && Number.isSafeInteger(reference) && reference >= 0) return reference
+    if (typeof reference !== 'object' || reference === null) return undefined
+    const index = await pdf.getPageIndex(reference)
+    return Number.isSafeInteger(index) && index >= 0 ? index : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Outline titles and physical destinations only; URLs and file paths remain local and unused. */
+export async function readPDFOutlineWithPages(pdf: LocalPDF): Promise<PDFOutlineEntry[]> {
+  let raw: unknown = null
+  try { raw = await pdf.getOutline() } catch { /* Native parser may expose only getOutline2. */ }
+  if (!Array.isArray(raw)) {
+    try { raw = await pdf.getOutline2?.() } catch { return [] }
+  }
+  if (!Array.isArray(raw)) return []
+
+  const read = async (rows: unknown[], depth: number): Promise<PDFOutlineEntry[]> => {
+    const result: PDFOutlineEntry[] = []
+    for (const candidate of rows.slice(0, 120)) {
+      if (!candidate || typeof candidate !== 'object' || result.length >= 120) continue
+      const row = candidate as RawOutline & { dest?: unknown }
+      if (typeof row.title !== 'string' || !row.title.trim()) continue
+      const pageIndex = await resolveOutlinePage(pdf, row.dest)
+      const items = depth < 7 && Array.isArray(row.items) ? await read(row.items, depth + 1) : []
+      result.push({ title: row.title.trim().slice(0, 240), ...(pageIndex !== undefined ? { pageIndex } : {}), items })
+    }
+    return result
+  }
+  const outline = await read(raw, 0)
+  return outline.length === 1 && outline[0].items.length > 1 ? outline[0].items : outline
+}
+
+export async function readPDFPageLabels(pdf: LocalPDF): Promise<string[]> {
+  try {
+    const labels = await pdf.getPageLabels?.()
+    return Array.isArray(labels)
+      ? labels.map((value, index) => typeof value === 'string' && value.trim() ? value.trim().slice(0, 80) : String(index + 1))
+      : []
+  } catch {
+    return []
   }
 }

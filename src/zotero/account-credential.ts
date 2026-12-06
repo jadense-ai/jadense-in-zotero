@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 账号请求仅使用浏览器授权保存在 Gecko 登录管理器中的凭据。旧偏好只标记需要重新授权。 */
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
@@ -22,7 +23,14 @@ type Login = { username: string; password: string; init(origin: string, form: nu
 type Manager = { findLogins(origin: string, form: null, realm: string): Login[]; addLoginAsync(login: Login): Promise<unknown>; removeLogin(login: Login): void }
 export type GeckoModules = { importESModule(path: string): Record<string, unknown> }
 type Platform = { ChromeUtils?: GeckoModules; Services?: { logins?: Manager } }
-type Host = ZoteroLike & { __jadenseAccountCredential?: { pointer: string; credential: AccountCredential } }
+type CredentialEntry = { pointer: string; credential: AccountCredential }
+type Host = ZoteroLike & { __jadenseAccountCredential?: CredentialEntry | string }
+
+function cachedCredential(host: Host): CredentialEntry | undefined {
+  const cache = host.__jadenseAccountCredential
+  if (typeof cache !== "string") return cache
+  try { return JSON.parse(cache) as CredentialEntry } catch { return undefined }
+}
 
 export function geckoModules(host: ZoteroLike) {
   return (globalThis as Platform).ChromeUtils ?? (host.getMainWindow?.() as Platform | undefined)?.ChromeUtils
@@ -36,11 +44,11 @@ function loginPlatform(host: ZoteroLike) {
 }
 
 export function credentialPointer(host: ZoteroLike) {
-  const value = host.Prefs?.get(ACCOUNT_TOKEN_PREF)
+  const value = settingsPrefs(host)?.get(ACCOUNT_TOKEN_PREF)
   const saved = typeof value === 'string' ? value.trim() : ''
   if (!saved || saved === NEEDS_AUTHORIZATION || isCredentialPointer(saved)) return saved
   // 清除旧偏好中的明文。即使宿主暂时不能写偏好，也只返回迁移标记。
-  try { host.Prefs?.set(ACCOUNT_TOKEN_PREF, NEEDS_AUTHORIZATION) } catch { /* 允许稍后再迁移。 */ }
+  try { const prefs = settingsPrefs(host); if (!prefs?.managed(ACCOUNT_TOKEN_PREF)) prefs?.set(ACCOUNT_TOKEN_PREF, NEEDS_AUTHORIZATION) } catch { /* 允许稍后再迁移。 */ }
   return NEEDS_AUTHORIZATION
 }
 
@@ -58,7 +66,7 @@ function restoreCredential(host: Host, pointer: string) {
     if (!login) return undefined
     const value = JSON.parse(login.password) as AccountCredential
     if (value?.mode !== 'browser' || !value.token || !value.baseUrl) return undefined
-    host.__jadenseAccountCredential = { pointer, credential: value }
+    host.__jadenseAccountCredential = JSON.stringify({ pointer, credential: value })
     return value
   } catch { return undefined } // 主密码锁定、服务未就绪时保留指针，恢复后重读。
 }
@@ -66,7 +74,7 @@ function restoreCredential(host: Host, pointer: string) {
 export function readAccountCredential(host: Host, baseUrl: string): AccountCredential | undefined {
   const pointer = credentialPointer(host)
   if (!isBrowserCredentialPointer(pointer)) return undefined
-  const cached = host.__jadenseAccountCredential
+  const cached = cachedCredential(host)
   const value = cached?.pointer === pointer ? cached.credential : restoreCredential(host, pointer)
   return value?.mode === 'browser' && value.baseUrl === baseUrl ? value : undefined
 }
@@ -75,13 +83,13 @@ export function readAccountCredential(host: Host, baseUrl: string): AccountCrede
 export function accountDataOwner(host: Host) {
   const pointer = credentialPointer(host)
   if (!isBrowserCredentialPointer(pointer)) return undefined
-  const cached = host.__jadenseAccountCredential
+  const cached = cachedCredential(host)
   const credential = cached?.pointer === pointer ? cached.credential : restoreCredential(host, pointer)
   return credential ? credential.dataOwner : 'unavailable:' + pointer
 }
 
 export function forgetStoredCredential(host: Host, pointer: string) {
-  if (host.__jadenseAccountCredential?.pointer === pointer) delete host.__jadenseAccountCredential
+  if (cachedCredential(host)?.pointer === pointer) delete host.__jadenseAccountCredential
   if (!isCredentialPointer(pointer)) return
   const manager = loginPlatform(host).manager
   const login = manager && loginFor(manager, pointer)
@@ -92,7 +100,8 @@ export function forgetStoredCredential(host: Host, pointer: string) {
 export async function persistCredential(host: Host, credential: AccountCredential, expected: string, stillCurrent: () => boolean) {
   const { chrome, manager } = loginPlatform(host)
   const Crypto = host.getMainWindow?.()?.crypto ?? globalThis.crypto
-  if (!manager || !chrome || !host.Prefs) throw new Error(uiText('无法访问 Zotero 密码管理器，请解锁后重试。', 'Unlock the Zotero password manager and try again.'))
+  const prefs = settingsPrefs(host)
+  if (!manager || !chrome || !prefs?.writable(ACCOUNT_TOKEN_PREF)) throw new Error(uiText('无法访问 Zotero 密码管理器，请解锁后重试。', 'Unlock the Zotero password manager and try again.'))
   const pointer = POINTER + credential.mode + ':' + Crypto.randomUUID()
   const { nsLoginInfo } = chrome.importESModule('resource://gre/modules/LoginInfo.sys.mjs') as { nsLoginInfo: new () => Login }
   const login = new nsLoginInfo()
@@ -101,9 +110,10 @@ export async function persistCredential(host: Host, credential: AccountCredentia
   await manager.addLoginAsync(login)
   try {
     if (loginFor(manager, pointer)?.password !== serialized) throw new Error(uiText('未能验证保存的账号凭据。', 'Could not verify the saved account credential.'))
+    const stored = prefs.get(ACCOUNT_TOKEN_PREF)
     if (!stillCurrent() || credentialPointer(host) !== expected) throw new Error(uiText('连接操作已被替换。', 'The connection changed.'))
-    host.Prefs.set(ACCOUNT_TOKEN_PREF, pointer)
-    host.__jadenseAccountCredential = { pointer, credential }
+    await prefs.compareAndSet(ACCOUNT_TOKEN_PREF, stored, pointer)
+    host.__jadenseAccountCredential = JSON.stringify({ pointer, credential })
   } catch (error) {
     if (credentialPointer(host) !== pointer) manager.removeLogin(login)
     throw error

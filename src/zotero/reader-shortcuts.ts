@@ -1,3 +1,5 @@
+import { trySettingsWrite } from "./settings-save"
+import { settingsPrefs } from "./settings-store"
 /** 阅读器快捷键契约：设置页录制并保存组合键，PDF 截图与翻译入口在每次按键时读取。 */
 export type ReaderShortcutAction = "capture" | "translate"
 
@@ -43,22 +45,19 @@ function canonicalShortcut(value: unknown): string | null {
 /** 缺失、损坏或不可读的可选首选项使用默认值；空字符串明确表示停用。 */
 export function readReaderShortcut(zotero: ShortcutHost | null | undefined, action: ReaderShortcutAction): string {
   try {
-    return canonicalShortcut(zotero?.Prefs?.get(preferenceKey(action))) ?? READER_SHORTCUT_DEFAULTS[action]
+    return canonicalShortcut(settingsPrefs(zotero)?.get(preferenceKey(action))) ?? READER_SHORTCUT_DEFAULTS[action]
   } catch {
     return READER_SHORTCUT_DEFAULTS[action]
   }
 }
 
 /** 保存失败仅返回给设置页，不影响现有 Reader 工具或 AI 配置。 */
-export function saveReaderShortcut(zotero: ShortcutHost | null | undefined, action: ReaderShortcutAction, shortcut: string): boolean {
+export function saveReaderShortcut(zotero: ShortcutHost | null | undefined, action: ReaderShortcutAction, shortcut: string) {
   const value = canonicalShortcut(shortcut)
-  if (value === null || !zotero?.Prefs?.set) return false
-  try {
-    zotero.Prefs.set(preferenceKey(action), value)
-    return true
-  } catch {
-    return false
-  }
+  const prefs = settingsPrefs(zotero)
+  const key = preferenceKey(action)
+  if (value === null || !prefs?.writable(key)) return false
+  return trySettingsWrite(() => prefs.set(key, value))
 }
 
 function eventPlatform(event?: KeyboardEvent): string {

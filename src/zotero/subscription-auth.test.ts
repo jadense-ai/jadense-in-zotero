@@ -240,7 +240,7 @@ describe("Zotero GPT subscription authentication and auto model discovery", () =
     expect(readSubscriptionProviderState(f.host, "openai").models).toHaveLength(2)
 
     // Disconnecting removes LoginManager entry and clears synced models.
-    disconnectSubscription(f.host, "openai")
+    await disconnectSubscription(f.host, "openai")
     expect(f.rows.size).toBe(0)
     expect(readSubscriptionStatus(f.host, "openai").state).toBe("disconnected")
     expect(readSubscriptionProviderState(f.host, "openai").models).toEqual([])

@@ -5,6 +5,7 @@ import { ANALYSIS_REFERENCES_PREF } from './analysis-settings'
 import { collectSourceForItem } from './research-context'
 import type { runIndependentPaperAnalysis } from './paper-analysis-runner'
 import { AnalysisTaskStore, newAnalysisTask, type AnalysisTask } from './analysis-task-store'
+import { getUiLocale, initializeUiLocale } from './ui-preferences'
 function options() {
   const tasks = new Map<string, AnalysisTask>()
   return { store: { list: async () => [...tasks.values()], save: async (task: AnalysisTask) => { tasks.set(task.id, structuredClone(task)); return true } },
@@ -102,6 +103,33 @@ it('does not dispatch a replacement if abandoning the old task cannot be persist
   expect(old.status).toBe('needs_action')
   expect(runtime.get(42)).toMatchObject({ error: true, retrying: false })
   await runtime.dispose()
+})
+
+it.each([
+  ['zh-CN', '模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，选择「重新解析」。'],
+  ['en-US', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then select Reanalyze.'],
+] as const)('shows analysis-specific feedback for a rejected request in %s', async (locale, message) => {
+  const previousLocale = getUiLocale()
+  initializeUiLocale({ locale })
+  const persistent = options()
+  const run = vi.fn<typeof runIndependentPaperAnalysis>().mockRejectedValue(
+    Object.assign(new Error('Synthetic upstream response'), { code: 'invalid_value', status: 400 }),
+  )
+  const runtime = new AnalysisRuntime({}, run, persistent)
+  let restored: AnalysisRuntime | undefined
+  try {
+    await runtime.start(42)
+    expect(run).toHaveBeenCalledOnce()
+    expect(runtime.get(42)).toMatchObject({ error: true, retrying: false, message })
+    restored = new AnalysisRuntime({}, run, persistent)
+    await restored.restore()
+    expect(restored.get(42)).toMatchObject({ error: true, retrying: false, message })
+    expect(run).toHaveBeenCalledOnce()
+  } finally {
+    await runtime.dispose()
+    await restored?.dispose()
+    initializeUiLocale({ locale: previousLocale })
+  }
 })
 
 it('clears the old retry timer when reanalyzing a waiting task', async () => {

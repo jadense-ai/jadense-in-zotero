@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 全文提取策略：传统文字层默认可用，OCR 只由设置启用，失败不阻断传统提取。 */
 import type { ZoteroLike } from './runtime'
 import { checkCancelled, readTextDocument, type DocumentHost } from './pdf-document'
@@ -10,8 +11,8 @@ export const MARKDOWN_OCR_PREF = 'extensions.jadenseInZotero.markdownOCR'
 export const ANALYSIS_OCR_PREF = 'extensions.jadenseInZotero.analysisOCR'
 /** 旧总开关仅作未配置用途的兼容默认值；新设置互不覆盖，也不在读取时写偏好。 */
 function scopedOCREnabled(host: ZoteroLike, key: string) {
-  const value = host.Prefs?.get(key, true)
-  return typeof value === 'boolean' ? value : host.Prefs?.get(DOCUMENT_OCR_PREF, true) === true
+  const value = settingsPrefs(host)?.get(key, true)
+  return typeof value === 'boolean' ? value : settingsPrefs(host)?.get(DOCUMENT_OCR_PREF, true) === true
 }
 export function documentOCREnabled(host: ZoteroLike) { return scopedOCREnabled(host, MARKDOWN_OCR_PREF) }
 export function analysisOCREnabled(host: ZoteroLike) { return scopedOCREnabled(host, ANALYSIS_OCR_PREF) }

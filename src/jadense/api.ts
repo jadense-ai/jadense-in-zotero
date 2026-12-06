@@ -457,9 +457,10 @@ export class JadenseApiClient {
     ))
   }
 
-  listFavoriteFolders() {
+  listFavoriteFolders(signal?: AbortSignal) {
     return this.requestJson<{ defaultFolderId: string | null; folders: JadenseFavoriteFolder[] }>(
       "/api/extension/favorite/folders",
+      signal && { signal },
     )
   }
 

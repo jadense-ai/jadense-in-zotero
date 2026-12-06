@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
+import { Diagnostics, diagnostics, stopDiagnostics } from "@/zotero/diagnostics"
 import { OPENAI_CODEX_DEFAULT_INSTRUCTIONS, OPENAI_CODEX_RESPONSES_URL } from "./openai-subscription"
 import { ReliableSubscriptionChatClient } from "./reliable-subscription-chat"
 import { buildOpenAiCodexRequest, SubscriptionChatClient } from "./subscription-chat"
@@ -153,6 +154,47 @@ describe("SubscriptionChatClient & ReliableSubscriptionChatClient", () => {
     await expect(
       failing.send({ clientRequestId: "req-3", conversationId: "conv-3", messages: [{ id: "m-1", role: "user", text: "Hi" }] }),
     ).rejects.toThrow("Bad token [REDACTED]")
+  })
+
+  it.each([
+    { thinkingEffort: "high", param: "reasoning.effort", expectedEffort: "high", expectedParam: "reasoning.effort" },
+    { thinkingEffort: undefined, param: "input[0].content[1].text", expectedEffort: "auto", expectedParam: "input.content.text" },
+    { thinkingEffort: "PRIVATE-EFFORT", param: "PRIVATE-UNKNOWN-FIELD", expectedEffort: undefined, expectedParam: undefined },
+  ])("records bounded subscription failure metadata for $param", async ({ thinkingEffort, param, expectedEffort, expectedParam }) => {
+    const host = { __jadenseDiagnostics: new Diagnostics({}) }
+    const store = diagnostics(host)!
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({
+      error: { code: "invalid_value", param, message: "PRIVATE-PROVIDER-MESSAGE PRIVATE-PDF-PASSAGE PRIVATE-ACCESS-TOKEN" },
+    }, { status: 400 }))
+    const client = new SubscriptionChatClient({
+      config: { provider: "openai", model: "gpt-6.2-sol", thinkingEffort },
+      resolveAuth: async () => ({ accessToken: "PRIVATE-ACCESS-TOKEN" }),
+      fetchImpl,
+    })
+    try {
+      await expect(client.send({
+        clientRequestId: "req-invalid-value",
+        conversationId: "conv-invalid-value",
+        clientFeature: "analysis",
+        messages: [{ id: "msg-invalid-value", role: "user", text: "PRIVATE-PDF-PASSAGE" }],
+      })).rejects.toMatchObject({ status: 400, code: "invalid_value" })
+      expect(fetchImpl).toHaveBeenCalledTimes(1)
+      const body = String(fetchImpl.mock.calls[0][1]?.body)
+      expect(JSON.parse(body).reasoning?.effort).toBe(thinkingEffort)
+      const exported = store.export()
+      const [record] = JSON.parse(exported).records
+      expect(record).toMatchObject({
+        category: "error",
+        context: { feature: "analysis", provider: "subscription", model: "gpt-6.2-sol" },
+        firstError: { status: 400, code: "invalid_value" },
+      })
+      expect(record.context.requestedThinkingEffort).toBe(expectedEffort)
+      expect(record.context.rejectedParameter).toBe(expectedParam)
+      expect(record.events).toContainEqual(expect.objectContaining({ stage: "request_payload", requestCharacters: body.length }))
+      expect(exported).not.toContain("PRIVATE-")
+    } finally {
+      stopDiagnostics(host)
+    }
   })
 
   it("reuses completed local execution receipts even after OAuth access token rotates", async () => {

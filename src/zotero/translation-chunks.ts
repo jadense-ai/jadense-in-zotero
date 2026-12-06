@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 连续全文容量切片：版面块只提供来源映射，不决定请求数；公式占位符不可拆。 */
 import type { PdfTextDocument, PdfParagraph } from './pdf-document'
 import type { TranslationPage } from './document-store'
@@ -12,7 +13,7 @@ export const tokenCost = textTokenCost
 
 export function translationCapacity(host: ZoteroLike) {
   let local: { contextWindow?: number } = {}
-  try { local = JSON.parse(String(host.Prefs?.get(TRANSLATION_CAPACITY_PREF, true) ?? '{}')) ?? {} } catch { /* 可选容量降级。 */ }
+  try { local = JSON.parse(String(settingsPrefs(host)?.get(TRANSLATION_CAPACITY_PREF, true) ?? '{}')) ?? {} } catch { /* 可选容量降级。 */ }
   return translationModelBudget(host, local.contextWindow)
 }
 

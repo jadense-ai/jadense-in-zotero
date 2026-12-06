@@ -2,10 +2,11 @@
 import { metadataMatches, normalizeDoi, normalizedTitle, type ReferenceEntry, type ReferenceMetadata } from "@/chat/reference-list"
 import { checkCancelled } from "./pdf-document"
 import { uiText } from "./ui-preferences"
+import { searchNativeDOI, type DOITranslationHost } from "./doi-search"
+import { crossrefCore, crossrefRows } from "@/item-management/providers/records"
 
 type NativeItem = { id: number; key: string; libraryID: number; deleted?: boolean; getField?(key: string): unknown; setField(key: string, value: string): void; setCreators(value: unknown[]): void; setCollections?(ids: number[]): void; saveTx(): Promise<unknown> }
-export type ReferenceHost = {
-  Translate?: { Search: new () => { setIdentifier(value: { DOI: string }): void; getTranslators(): Promise<unknown[]>; setTranslator(value: unknown[]): void; translate(options: { libraryID: false; saveAttachments: false }): Promise<unknown[]> } }
+export type ReferenceHost = DOITranslationHost & {
   Libraries?: { get(id: number): { editable?: boolean } | undefined; getAll?(): Array<{ libraryID: number; name: string; editable?: boolean }> }
   Collections?: { get(id: number): { libraryID: number } | undefined; getByLibrary?(id: number, recursive?: boolean): Array<{ id: number; name: string }> }
   Search?: new () => { libraryID: number; addCondition(field: string, operator: string, value: string): void; search(): Promise<number[]> }
@@ -29,20 +30,10 @@ export function nativeMetadata(value: unknown): ReferenceMetadata | null {
 /** 公开元数据只选取书目字段；单个损坏候选不影响同批其他结果。 */
 function crossrefMetadata(value: unknown): ReferenceMetadata | null {
   if (!value || typeof value !== "object") return null
-  const row = value as Record<string, unknown>
-  const first = (value: unknown) => Array.isArray(value) ? text(value[0]) : text(value)
-  const date = [row.published, row["published-print"], row["published-online"], row.issued]
-    .map(value => (value as { "date-parts"?: unknown[][] } | null)?.["date-parts"]?.[0]?.[0]).find(value => typeof value === "number")
-  const types: Record<string, string> = { book: "book", "book-chapter": "bookSection", "proceedings-article": "conferencePaper", dissertation: "thesis", report: "report", "posted-content": "preprint" }
-  return nativeMetadata({ title: first(row.title), DOI: row.DOI, date: date ? String(date) : "", url: row.URL,
-    publicationTitle: first(row["container-title"]), itemType: types[text(row.type)] || "journalArticle",
-    creators: Array.isArray(row.author) ? row.author.filter(a => a && typeof a === "object").map(a => ({ lastName: a.family || a.name, firstName: a.given })) : [] })
-}
-
-async function timeout<T>(promise: Promise<T>, milliseconds = 20000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try { return await Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error("Metadata lookup timed out")), milliseconds) })]) }
-  finally { clearTimeout(timer) }
+  const { row, title, authors, itemType, dates, publication } = crossrefCore(value)
+  const date = dates.map(parts => parts[0]).find(part => typeof part === "number")
+  return nativeMetadata({ title, DOI: row.DOI, date: date ? String(date) : "", url: row.URL,
+    publicationTitle: publication, itemType: itemType || "journalArticle", creators: authors })
 }
 
 export class ReferenceVerifier {
@@ -51,10 +42,7 @@ export class ReferenceVerifier {
   private async lookup(doi: string) {
     if (this.cache.has(doi)) return this.cache.get(doi)!
     if (!this.host.Translate?.Search) throw new Error(uiText("Zotero DOI 转换器不可用", "Zotero DOI translators unavailable"))
-    const search = new this.host.Translate.Search()
-    search.setIdentifier({ DOI: doi })
-    search.setTranslator(await timeout(search.getTranslators()))
-    const result = (await timeout(search.translate({ libraryID: false, saveAttachments: false }))).map(nativeMetadata).filter((row): row is ReferenceMetadata => Boolean(row?.doi === doi))
+    const result = (await searchNativeDOI(this.host, doi)).map(nativeMetadata).filter((row): row is ReferenceMetadata => Boolean(row?.doi === doi))
     if (result.length) this.cache.set(doi, result)
     return result
   }
@@ -68,9 +56,7 @@ export class ReferenceVerifier {
       checkCancelled(signal)
       const response = await this.fetchImpl(`https://api.crossref.org/works${path}`, { signal: controller.signal, credentials: "omit", redirect: "error" })
       if (!response.ok) throw new Error(response.status === 429 ? uiText("查询限流，请稍后统一重新核验", "Rate limited; verify again later") : `Crossref HTTP ${response.status}`)
-      const data = await response.json() as { message?: unknown }
-      const items = (data?.message as { items?: unknown } | undefined)?.items
-      const result = (Array.isArray(items) ? items : [data?.message]).map(crossrefMetadata).filter((row): row is ReferenceMetadata => Boolean(row))
+      const result = crossrefRows(await response.json()).map(crossrefMetadata).filter((row): row is ReferenceMetadata => Boolean(row))
       if (result.length) this.cache.set(key, result)
       return result
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort) }

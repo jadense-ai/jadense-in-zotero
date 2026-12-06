@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 版面与 OCR 共用的存储位置表单；各引擎的忙碌与健康检查仍由各自运行时负责。 */
 import type { ZoteroLike } from './runtime'
 import { changeEngineStorage, cleanupLegacyUVCache, engineStorageParent, engineStoragePrefKey, engineStorageRoot, previewEngineStorageRoot, retryEngineStorageCleanup, storageRecovery, type ChangeStorageOptions, type EngineStorageKind, type StorageProgress } from './engine-storage'
@@ -103,8 +104,8 @@ export function wireEngineStorageSettings(host: ZoteroLike, parent: HTMLElement,
     else feedback(uiText('上次迁移中断；请先清理暂存文件，再重新保存。', 'A previous move was interrupted. Clean up staged files before trying again.'), 'error')
   }).catch(error => feedback(error instanceof Error ? error.message : String(error), 'error'))
   let observer: unknown
-  try { observer = host.Prefs?.registerObserver?.(engineStoragePrefKey(kind), () => { dirty = false; render() }, true) } catch { /* 跨窗口刷新为可选展示。 */ }
+  try { observer = settingsPrefs(host)?.registerObserver?.(engineStoragePrefKey(kind), () => { dirty = false; render() }, true) } catch { /* 跨窗口刷新为可选展示。 */ }
   render()
   cleanLegacyCache()
-  return () => { disposed = true; controller?.abort(); if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer); row.remove() }
+  return () => { disposed = true; controller?.abort(); if (observer !== undefined) settingsPrefs(host)?.unregisterObserver?.(observer); row.remove() }
 }

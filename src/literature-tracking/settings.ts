@@ -1,3 +1,4 @@
+import { settingsPrefs } from "../zotero/settings-store"
 import { createModelSelect } from '@/zotero/ui/model-select'
 /** 雷达独立文本模型偏好与设置。 */
 import type { ZoteroLike } from '@/zotero/runtime'
@@ -39,27 +40,27 @@ function parseSelection(value: unknown): RadarModelSelection | undefined {
 }
 
 export function readRadarModel(host: ZoteroLike, legacy: JadenseChatSelection = { kind: 'default' }): RadarModelSelection {
-  try { return parseSelection(JSON.parse(String(host.Prefs?.get(RADAR_MODEL_PREF) ?? 'null'))) ?? { route: 'jadense', selection: legacy } }
+  try { return parseSelection(JSON.parse(String(settingsPrefs(host)?.get(RADAR_MODEL_PREF) ?? 'null'))) ?? { route: 'jadense', selection: legacy } }
   catch { return { route: 'jadense', selection: legacy } }
 }
 
 /** 独立偏好优先于旧档案，已保存的独立偏好只在使用旧路由时改写。 */
 export function initializeRadarModel(host: ZoteroLike, legacy: JadenseChatSelection) {
   try {
-    const raw = host.Prefs?.get(RADAR_MODEL_PREF)
+    const raw = settingsPrefs(host)?.get(RADAR_MODEL_PREF)
     if (raw === undefined) {
-      saveRadarModel(host, { route: 'jadense', selection: legacy })
+      void Promise.resolve(saveRadarModel(host, { route: 'jadense', selection: legacy })).catch(() => {})
       return
     }
     const saved = JSON.parse(String(raw)) as { route?: unknown; selection?: unknown } | null
     if (saved?.route === 'jadense' && isLegacyRadarRoute(saved.selection)) {
-      saveRadarModel(host, { route: 'jadense', selection: { kind: 'auto' } })
+      void Promise.resolve(saveRadarModel(host, { route: 'jadense', selection: { kind: 'auto' } })).catch(() => {})
     }
   } catch { /* 偏好写入失败时仍可在读取时识别旧路由。 */ }
 }
 
 export function saveRadarModel(host: ZoteroLike, value: RadarModelSelection) {
-  host.Prefs?.set(RADAR_MODEL_PREF, JSON.stringify(value))
+  return settingsPrefs(host)?.set(RADAR_MODEL_PREF, JSON.stringify(value))
 }
 
 export function radarModelKey(value: RadarModelSelection) {
@@ -124,13 +125,13 @@ export function mountRadarSettings(doc: Document, host: ZoteroLike, legacy: Jade
     const options = buildFeatureModelSelectOptions(host,catalog,selection as FeatureModelSelection)
     options.unshift({value:'default',label:t('攻玉默认模型','Jadense default model'),group:t('攻玉模型','Jadense models')})
     select.setOptions(options,radarModelKey(selection))
-    configureModelThinking(select, host, catalog, () => readRadarModel(host, legacy), value => {
-      saveRadarModel(host, value.route === 'jadense' ? { route: 'jadense', selection: value.selection ?? { kind: 'default' } } : value)
+    configureModelThinking(select, host, catalog, () => readRadarModel(host, legacy), async value => {
+      await saveRadarModel(host, value.route === 'jadense' ? { route: 'jadense', selection: value.selection ?? { kind: 'default' } } : value)
       render()
     })
     modelStatus.textContent = radarModelIssue(host,selection) || (selection.route === 'jadense' && selection.selection.kind !== 'default' && catalogUpdatedAt ? jadenseChatModelSelectionIssue(catalog, selection.selection) : '')
   }
-  select.onChange(value => { try { saveRadarModel(host,radarModelFromKey(value));render() } catch { modelStatus.textContent=t('模型选择保存失败。','Could not save the model choice.') } })
+  select.onChange(async value => { try { await saveRadarModel(host,radarModelFromKey(value));render() } catch { modelStatus.textContent=t('模型选择保存失败。','Could not save the model choice.') } })
   const loadCatalog=()=>{
     const connection=readConnection(host), identity=`${connection.baseUrl}\n${connection.token}`
     if ((catalogLoading && identity===catalogIdentity) || (identity===catalogIdentity && !shouldRefreshModelCatalog(catalogUpdatedAt))) return
@@ -148,8 +149,8 @@ export function mountRadarSettings(doc: Document, host: ZoteroLike, legacy: Jade
     ['extensions.jadenseInZotero.baseUrl', false],
     ...allSubscriptionPrefKeys().map((prefKey) => [prefKey, true] as const),
   ]
-  const observers = watchedKeys.map(([key, global]) => host.Prefs?.registerObserver?.(key, key.endsWith('.token') || key.endsWith('.baseUrl') ? loadCatalog : render, global))
+  const observers = watchedKeys.map(([key, global]) => settingsPrefs(host)?.registerObserver?.(key, key.endsWith('.token') || key.endsWith('.baseUrl') ? loadCatalog : render, global))
   loadCatalog()
   render()
-  return () => {disposed=true;catalogRevision++;for(const id of observers)if(id!==undefined)host.Prefs?.unregisterObserver?.(id);select.destroy();section.remove()}
+  return () => {disposed=true;catalogRevision++;for(const id of observers)if(id!==undefined)settingsPrefs(host)?.unregisterObserver?.(id);select.destroy();section.remove()}
 }

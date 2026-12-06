@@ -1,8 +1,10 @@
 /** 引擎目录迁移回归：只在目标完整可用后切换偏好，失败时保留源数据。 */
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ZoteroLike } from './runtime'
 import { changeEngineStorage, engineStorageRoot, ensureEngineStorageAvailable, retryEngineStorageCleanup, storageRecovery } from './engine-storage'
+import { initializeSettingsStore, stopSettingsStore } from './settings-store'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
@@ -94,6 +96,37 @@ it('keeps source and preference on validation failure', async () => {
   expect(engineStorageRoot(host, 'ocr')).toBe('/profile/jadense-ocr/v1')
   expect(files.has('/profile/jadense-ocr/v1/runtime/python.exe')).toBe(true)
   expect(files.has('/other/jadense-ocr/v1/runtime/python.exe')).toBe(false)
+})
+
+it('retains the source directory when the SQLite location commit fails', async () => {
+  const { host, put, files } = fixture()
+  Object.assign(host.Prefs!, { rootBranch: { getChildList: () => [] } })
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+  const sqlite = new DatabaseSync(':memory:')
+  let fail = false
+  const status = await initializeSettingsStore(host, { open: async () => ({
+    async execute(sql, bindings) {
+      if (fail && bindings?.name === 'extensions.jadenseInZotero.ocrEngineStorage') throw new Error('synthetic database write failure')
+      const statement = sqlite.prepare(sql)
+      const rows = bindings ? statement.all(bindings) : statement.all()
+      return rows.map((row: Record<string, unknown>) => ({ getResultByName: (name: string) => row[name] }))
+    },
+    async executeTransaction(work) {
+      sqlite.exec('BEGIN IMMEDIATE')
+      try { const result = await work(); sqlite.exec('COMMIT'); return result }
+      catch (error) { sqlite.exec('ROLLBACK'); throw error }
+    },
+    async close() { sqlite.close() },
+  }) })
+  try {
+    expect(status).toBe('ready')
+    put('/profile/jadense-ocr/v1/runtime/python.exe', 'synthetic engine')
+    fail = true
+    await expect(changeEngineStorage(host, 'ocr', '/other')).rejects.toThrow('SETTINGS_WRITE_FAILED')
+    expect(engineStorageRoot(host, 'ocr')).toBe('/profile/jadense-ocr/v1')
+    expect(files.has('/profile/jadense-ocr/v1/runtime/python.exe')).toBe(true)
+    await expect(ensureEngineStorageAvailable(host, 'ocr')).rejects.toThrow('配置库')
+  } finally { await stopSettingsStore(host) }
 })
 
 it('refuses occupied or overlapping storage without changing files', async () => {

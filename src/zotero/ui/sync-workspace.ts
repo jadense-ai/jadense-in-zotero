@@ -54,8 +54,8 @@ export type SyncWorkspaceSnapshot = {
 export type SyncWorkspaceActions = {
   onOpenConnection: () => void
   onOpenJadenseFavorites: (folderId?: string) => void
-  onSaveLink: (draft: CollectionSyncLinkDraft) => void
-  onDeleteLink: (linkId: string) => void
+  onSaveLink: (draft: CollectionSyncLinkDraft) => void | boolean | Promise<boolean>
+  onDeleteLink: (linkId: string) => void | boolean | Promise<boolean>
   onSyncLink: (linkId: string) => void
   onSyncAll: () => void
   onStopSync: () => void
@@ -1355,16 +1355,32 @@ export function createSyncWorkspaceController(
         : existingLink?.jadenseFolderPath,
       includePdf: Boolean(editorIncludePdf?.checked),
     }
-    actions.onSaveLink(draft)
-    closeEditor(true)
+    const editing = editorMode
+    const saved = actions.onSaveLink(draft)
+    if (typeof saved === "object") {
+      if (editorSaveBtn) editorSaveBtn.disabled = true
+      void saved.then(ok => {
+        if (editorMode !== editing) return
+        if (ok) closeEditor(true)
+        else updateEditorNoticeAndButtons()
+      }, () => { if (editorMode === editing) updateEditorNoticeAndButtons() })
+    } else if (saved !== false) closeEditor(true)
   })
 
   editorDeleteBtn?.addEventListener("click", () => {
     if (editorMode?.kind !== "edit") return
-    const targetId = editorMode.linkId
-    closeEditor(false)
-    actions.onDeleteLink(targetId)
-    addLinkBtn?.focus()
+    const editing = editorMode
+    const removed = actions.onDeleteLink(editing.linkId)
+    const finish = (ok: boolean | void) => {
+      if (editorMode !== editing) return
+      if (ok === false) { updateEditorNoticeAndButtons(); return }
+      closeEditor(false)
+      addLinkBtn?.focus()
+    }
+    if (typeof removed === "object") {
+      if (editorDeleteBtn) editorDeleteBtn.disabled = true
+      void removed.then(finish, () => finish(false))
+    } else finish(removed)
   })
 
   linkList?.addEventListener("click", (event) => {

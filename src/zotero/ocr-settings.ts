@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { wireSettingsNavigation } from './settings-navigation'
 /** OCR 共用设置：自动读取本机状态，一个入口完成依赖和模型准备。 */
 import type { ZoteroLike } from './runtime'
@@ -11,7 +12,7 @@ import { wireEngineStorageSettings } from './engine-storage-settings'
 import { appendOnboardingEngineHelp } from './onboarding-engine-help'
 
 /** 卸载只停止 UI 更新，不取消其他窗口共享的准备任务。 */
-export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | null) {
+export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | null, rollback: (stop: () => void) => void = () => {}) {
   if (!host || !root) return () => {}
   const doc = root.ownerDocument
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
@@ -24,6 +25,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   const layout = make('section'); layout.className = 'jdx-settings-task'; layout.dataset.externalDependency = 'layout'
   root.append(headingPage, layout)
   const stopEngine = wirePDFEngineSettings(host, layout)
+  rollback(stopEngine)
   const title = make('h3', uiText('OCR配置', 'OCR configuration'))
   const note = make('p', uiText('将 PDF 中的文字、表格和版面转为可用内容，供全文 Markdown、文献解析和参考文献提取使用。可选择本机或云端服务。', 'Extract text, tables and layout for Markdown, literature analysis and references using a local or cloud engine.'))
   const storageRoot = make('div')
@@ -47,11 +49,13 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   repair.title = uiText('重新同步依赖并验证模型，保留已下载模型。', 'Synchronize dependencies and verify models, retaining downloaded models.')
   announcement.append(state, status, stage); actions.append(install, check, repair, offline, stop); panel.append(announcement, progressBar, metrics, elapsed, actions); overview.append(heading, panel)
   const offlineHelp = appendOnboardingEngineHelp(doc, host, overview); offlineHelp.element.hidden = true
+  rollback(offlineHelp.dispose)
 
   const source = make('section'); source.className = 'jdx-ocr-section'
   const sourceTitle = make('h4', uiText('模型下载源', 'Model download source'))
   const sourceRoot = make('div'); sourceRoot.dataset.ocrSetting = 'model-source'
   const sourceSelect = createJdxSelect(sourceRoot, { ariaLabel: sourceTitle.textContent || '', popupWidth: 300 })
+  rollback(() => sourceSelect.destroy())
   const sourceHelp = make('p', uiText('模型是本机识别所需的文件。默认使用 Hugging Face；连接困难时可改用魔搭或 HF-Mirror。已有模型继续复用，更换下载源不会重新安装。文字识别模型使用 RapidOCR 官方魔搭源。', 'Models are files required for local recognition. Use ModelScope or HF-Mirror if Hugging Face is unavailable. Changing the source reuses existing models without reinstalling. Text recognition models use RapidOCR’s official ModelScope source.'))
   const sourceStatus = make('p'); sourceStatus.className = 'jdx-manager-inline-status jdx-pref-status'; sourceStatus.setAttribute('role', 'status'); sourceStatus.setAttribute('aria-atomic', 'true')
   source.append(sourceTitle, sourceRoot, sourceHelp, sourceStatus)
@@ -93,6 +97,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     validate: async (target, signal) => { if (await movedOCRNeedsHealthCheck(host)) migrationReady = await validateMovedOCREngine(host, target, signal) },
     committed: () => rebindOCRReady(host, migrationReady),
   })
+  rollback(stopStorage)
   // 单一状态出口：替换旧语义，保留可发现的手动兜底，不抑制进度播报。
   const showState = (kind: string, title: string, description: string) => {
     state.dataset.ocrState = kind; panel.dataset.state = kind
@@ -139,14 +144,15 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     }
   }
   let unobserve = () => {}
+  let detachCheck = () => {}
   const syncSource = () => sourceSelect.setOptions([
     { value: 'default', label: uiText('默认（Hugging Face / 系统配置）', 'Default (Hugging Face / system setting)') },
     { value: 'hf-mirror', label: uiText('HF-Mirror（第三方镜像）', 'HF-Mirror (third-party mirror)') },
     { value: 'modelscope', label: uiText('魔搭 ModelScope（中国国内）', 'ModelScope (China)') },
   ], readOCRModelSource(host))
-  sourceSelect.onChange(value => {
+  sourceSelect.onChange(async value => {
     try {
-      host.Prefs?.set?.(OCR_MODEL_SOURCE_PREF, value === 'hf-mirror' || value === 'modelscope' ? value : 'default', true)
+      await settingsPrefs(host)?.set(OCR_MODEL_SOURCE_PREF, value === 'hf-mirror' || value === 'modelscope' ? value : 'default', true)
       sourceStatus.textContent = uiText('下载源已保存，将用于接下来缺失文件的下载；已就绪模型可继续使用。', 'Source saved for future missing files; ready models remain usable.')
       sourceStatus.dataset.kind = 'success'
     } catch { sourceStatus.textContent = uiText('下载源保存失败，请重试。', 'Could not save download source. Please retry.'); sourceStatus.dataset.kind = 'error' }
@@ -154,7 +160,9 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   })
   syncSource()
   let observer: unknown
-  try { observer = host.Prefs?.registerObserver?.(OCR_MODEL_SOURCE_PREF, syncSource, true) } catch { /* 可选跨窗同步不阻断设置。 */ }
+  try { observer = settingsPrefs(host)?.registerObserver?.(OCR_MODEL_SOURCE_PREF, syncSource, true) } catch { /* 可选跨窗同步不阻断设置。 */ }
+  const stopSourceObserver = () => { if (observer !== undefined) settingsPrefs(host)?.unregisterObserver(observer) }
+  rollback(stopSourceObserver)
   const render = (value: OCREnvironment) => {
     const ready = value.ready && value.modelsReady
     if (ready) offlineHelp.element.hidden = true
@@ -179,6 +187,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     let restartPending = false
     let currentStage = 'environment', outcome: 'success' | 'error' | 'cancelled' = 'success'
     const controller = new AbortController(), unregister = registerOCRSettingsOperation(host, controller)
+    detachCheck = () => { controller.abort(); unregister() }
     busy = true; retryRead = false; install.disabled = true; check.disabled = true; repair.disabled = true; offline.disabled = true; sourceSelect.setDisabled(true)
     stop.hidden = false; stop.disabled = false
     remove.disabled = true; confirmRemove.disabled = true; cancelRemove.disabled = true; removeModels.disabled = true; confirmation.hidden = true; remove.hidden = false
@@ -226,6 +235,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
       clearInterval(timer)
       unobserve()
       unregister()
+      detachCheck = () => {}
       busy = false
       if (!disposed) stop.hidden = true
       if (!disposed) { install.disabled = false; check.disabled = false; repair.disabled = false; offline.disabled = false; sourceSelect.setDisabled(false) }
@@ -285,11 +295,15 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   // 回到窗口时重新投影，多个窗口共用进行中的读取；不定时轮询或自动下载。
   const refresh = () => { if (!overview.hidden && !busy && !disposed && confirmation.hidden) void run() }
   doc.defaultView?.addEventListener('focus', refresh)
+  const stopRefresh = () => { disposed = true; detachCheck(); unobserve(); doc.defaultView?.removeEventListener('focus', refresh) }
+  rollback(stopRefresh)
   const stopCloud = wireCloudOCRSettings(host, cloudRoot, engine => {
     for (const node of [storageRoot, overview, source, tip, details]) node.hidden = engine !== 'local'
     if (engine === 'local') refresh()
   })
+  rollback(stopCloud)
   const stopNavigation = wireSettingsNavigation(root, '[data-external-dependency]', 'ocr')
   return () => {
-    stopNavigation(); stopEngine(); stopStorage(); offlineHelp.dispose(); layout.remove(); headingPage.remove(); disposed = true; stopCloud(); unobserve(); doc.defaultView?.removeEventListener('focus', refresh); if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer); sourceSelect.destroy(); body.remove() }
+    stopRefresh(); stopNavigation(); stopEngine(); stopStorage(); offlineHelp.dispose(); layout.remove(); headingPage.remove(); stopCloud(); stopSourceObserver(); sourceSelect.destroy(); body.remove()
+  }
 }

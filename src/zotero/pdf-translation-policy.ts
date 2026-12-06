@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** PDF 翻译范围及成果投影；设置、任务和阅读器共用，不依赖 Provider。 */
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
@@ -6,8 +7,8 @@ export type PDFTranslationMode = 'concise' | 'full'
 export type PDFCoverage = { total: number; translated: number; failed: number; preserved: number; failedPages: number[] }
 export type PDFArtifact = { revision: string; pages: number; skipped: number[]; coverage?: PDFCoverage }
 const modeKey = 'extensions.jadenseInZotero.pdfTranslationMode'
-export function readPDFTranslationMode(host: ZoteroLike): PDFTranslationMode { return host.Prefs?.get(modeKey, true) === 'full' ? 'full' : 'concise' }
-export function savePDFTranslationMode(host: ZoteroLike, value: PDFTranslationMode) { host.Prefs?.set(modeKey, value, true) }
+export function readPDFTranslationMode(host: ZoteroLike): PDFTranslationMode { return settingsPrefs(host)?.get(modeKey, true) === 'full' ? 'full' : 'concise' }
+export function savePDFTranslationMode(host: ZoteroLike, value: PDFTranslationMode) { return settingsPrefs(host)?.set(modeKey, value, true) }
 export function pdfModeLabel(mode: PDFTranslationMode) { return mode === 'full' ? uiText('完整翻译', 'Full translation') : uiText('精简翻译', 'Concise translation') }
 
 /** 可选统计损坏只丢弃统计，不影响有效文件读取。 */

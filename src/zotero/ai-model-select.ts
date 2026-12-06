@@ -1,7 +1,7 @@
 /** 功能模型选择器的共同展示：合并攻玉目录与本地 BYOK，供 Manager 和原生设置使用。 */
 import type { JadenseChatModelCatalog, JadenseChatModelOption, JadenseChatSelection } from "@/jadense/api"
 import { formatSubscriptionPlanLabel, SUBSCRIPTION_PROVIDERS, subscriptionProviderDescriptor } from "@/chat/openai-subscription"
-import { jadenseChatSelectionKey, normalizeJadenseChatSelection, readByokSettings, byokModelThinkingEfforts, featureModelSelectionKey, effectiveFeatureModelSelection, featureFollowsChat, saveFeatureModelSelection, type AiFeature, type FeatureModelSelection } from "./ai-settings"
+import { jadenseChatSelectionKey, normalizeJadenseChatSelection, readByokMetadata, byokModelThinkingEfforts, featureModelSelectionKey, effectiveFeatureModelSelection, featureFollowsChat, saveFeatureModelSelection, type AiFeature, type FeatureModelSelection } from "./ai-settings"
 import type { ZoteroLike } from "./runtime"
 import { readSubscriptionProviderState, readSubscriptionStateStore, subscriptionCredentialPointer } from "./subscription-credential"
 import type { JdxSelect, JdxSelectOption } from "./custom-select"
@@ -42,18 +42,17 @@ export function modelThinkingLabel(value: string, english = getUiLocale() === "e
 
 /** 为已有选择器接入功能偏好；自动跟随时写对话设置，独立功能互不覆盖。 */
 export function configureFeatureModelThinking(select: JdxSelect, zotero: ZoteroLike, feature: AiFeature, catalog: JadenseChatModelCatalog) {
-  configureModelThinking(select, zotero, catalog, () => effectiveFeatureModelSelection(zotero, feature), selection => {
-    saveFeatureModelSelection(zotero, featureFollowsChat(zotero, feature) ? "chat" : feature, selection, catalog)
-  })
+  configureModelThinking(select, zotero, catalog, () => effectiveFeatureModelSelection(zotero, feature), (selection, expectedKey) =>
+    saveFeatureModelSelection(zotero, featureFollowsChat(zotero, feature) ? "chat" : feature, selection, catalog, expectedKey))
 }
 
 /** 私有功能也复用展示和手势，偏好所有权仍由各自宿主保留。 */
-export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, catalog: JadenseChatModelCatalog, read: () => FeatureModelSelection, save: (selection: FeatureModelSelection) => void) {
+export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, catalog: JadenseChatModelCatalog, read: () => FeatureModelSelection, save: (selection: FeatureModelSelection, expectedKey: string) => unknown) {
   const selection = read()
   const selected = selection.route === "jadense" ? selection.selection : undefined
   const option = catalog.options.find(option => selected?.kind === "model" && option.kind === "model" && option.modelId === selected.modelId)
   const efforts = option?.reasoningConfig?.reasoningEfforts ?? []
-  const byokModel = selection.route === "byok" ? readByokSettings(zotero).models.find(model => model.id === selection.modelId) : undefined
+  const byokModel = selection.route === "byok" ? readByokMetadata(zotero).models.find(model => model.id === selection.modelId) : undefined
   const byokEfforts = byokModelThinkingEfforts(byokModel)
   const staleByokEffort = selection.route === "byok" && Boolean(selection.thinkingEffort && !byokEfforts.includes(selection.thinkingEffort))
   const subModel = selection.route === "subscription"
@@ -91,18 +90,24 @@ export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, ca
       : selected?.kind === 'auto' ? uiText('使用所选模型的默认值', 'Model default') : !efforts.length ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
   select.setModelControl({ selectionKey: featureModelSelectionKey(selection), levels, value, label, notice,
     ...((selection.route === "byok" && byokModel || selection.route === "subscription" && subModel || selected?.kind === "model" && option && !option.locked) && levels.length ? { onCommit: (thinkingEffort: string) => {
+      const refresh = () => configureModelThinking(select, zotero, catalog, read, save)
+      const failed = () => {
+        show({ document: select.element.ownerDocument, themeRoot: select.element, type: "error", message: uiText("思考档位保存失败，请重试。", "Could not save thinking effort. Retry.") })
+        refresh()
+      }
       try {
         // 目录刷新/跨窗换模型之后，旧手势不能覆盖新选择。
-        const current = read()
-        if (featureModelSelectionKey(current) !== featureModelSelectionKey(selection)) return
-        if (selection.route === "byok") save({ route: "byok", modelId: selection.modelId, ...(thinkingEffort !== "auto" ? { thinkingEffort } : {}) })
-        else if (selection.route === "subscription") save({ route: "subscription", provider: selection.provider, modelId: selection.modelId, ...(thinkingEffort !== "auto" ? { thinkingEffort } : {}) })
-        else if (selected?.kind === "model") save({ route: "jadense", selection: { ...selected, thinkingEffort } })
-        configureModelThinking(select, zotero, catalog, read, save)
-      } catch {
-        show({ document: select.element.ownerDocument, themeRoot: select.element, type: "error", message: uiText("思考档位保存失败，请重试。", "Could not save thinking effort. Retry.") })
-        configureModelThinking(select, zotero, catalog, read, save)
-      }
+        const expectedKey = featureModelSelectionKey(selection)
+        if (featureModelSelectionKey(read()) !== expectedKey) return
+        const effort = thinkingEffort !== "auto" ? { thinkingEffort } : {}
+        const next = selection.route === "byok" ? { route: "byok" as const, modelId: selection.modelId, ...effort }
+          : selection.route === "subscription" ? { route: "subscription" as const, provider: selection.provider, modelId: selection.modelId, ...effort }
+            : selected?.kind === "model" ? { route: "jadense" as const, selection: { ...selected, thinkingEffort } } : undefined
+        if (!next) return
+        const saved = save(next, expectedKey)
+        if (saved instanceof Promise) void saved.then(refresh, failed)
+        else refresh()
+      } catch { failed() }
     } } : {}),
   })
 }
@@ -235,7 +240,7 @@ export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: Jade
       }
     }))
   }
-  const settings = readByokSettings(zotero)
+  const settings = readByokMetadata(zotero)
   options.push(...settings.models.map(model => ({
     value: `byok:${model.id}`,
     ...modelLogo(model.model),

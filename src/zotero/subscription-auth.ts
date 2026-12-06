@@ -29,6 +29,7 @@ import {
   writeSubscriptionProviderState,
 } from "./subscription-credential"
 import { openSubscriptionCallback } from "./subscription-loopback"
+import { settingsPrefs } from "./settings-store"
 import { uiText } from "./ui-preferences"
 
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000
@@ -49,6 +50,7 @@ type ModelRefreshSlot = {
 
 type SubscriptionHost = ZoteroLike & {
   launchURL?: (url: string) => void
+  __jadenseSubscriptionAuthRuntime?: ReturnType<typeof createSubscriptionAuthRuntime>
   __jadenseSubscriptionAuth?: Partial<Record<SubscriptionProviderId, PendingAuthSession>>
   __jadenseSubscriptionRefresh?: Partial<Record<SubscriptionProviderId, Promise<SubscriptionAuthToken>>>
   __jadenseSubscriptionModelsRefresh?: Partial<Record<SubscriptionProviderId, ModelRefreshSlot>>
@@ -157,18 +159,19 @@ export function readSubscriptionStatus(host: ZoteroLike, provider: SubscriptionP
 }
 
 /** 仅在新 profile 未配置攻玉、BYOK 或初始模型时，把首个订阅模型设为默认，不覆盖已有用户选择。 */
-function recordInitialSubscriptionModelIfNeeded(host: ZoteroLike, provider: SubscriptionProviderId, models: SubscriptionModel[]) {
+async function recordInitialSubscriptionModelIfNeeded(host: ZoteroLike, provider: SubscriptionProviderId, models: SubscriptionModel[]) {
   if (!models.length) return
   try {
-    const existingInitial = host.Prefs?.get(AI_INITIAL_MODEL_PREF_KEY)
+    const prefs = settingsPrefs(host)
+    const existingInitial = prefs?.get(AI_INITIAL_MODEL_PREF_KEY)
     if (typeof existingInitial === "string" && existingInitial.trim()) return
     if (readConnection(host).token) return
-    const rawByok = host.Prefs?.get("extensions.jadenseInZotero.byokConfig")
+    const rawByok = prefs?.get("extensions.jadenseInZotero.byokConfig")
     if (typeof rawByok === "string" && rawByok.trim()) {
       const parsed = JSON.parse(rawByok) as { models?: unknown[] } | null
       if (Array.isArray(parsed?.models) && parsed.models.length > 0) return
     }
-    host.Prefs?.set(AI_INITIAL_MODEL_PREF_KEY, JSON.stringify({
+    await prefs?.set(AI_INITIAL_MODEL_PREF_KEY, JSON.stringify({
       route: "subscription",
       provider,
       modelId: models[0].id,
@@ -183,6 +186,16 @@ export async function ensureSubscriptionAccessToken(
   host: ZoteroLike,
   provider: SubscriptionProviderId,
   options: { forceRefresh?: boolean; fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<SubscriptionAuthToken> {
+  const runtime = (host as SubscriptionHost).__jadenseSubscriptionAuthRuntime
+  if (runtime) return runtime.ensure(provider, options.forceRefresh, options.signal, options.fetchImpl)
+  return ensureSubscriptionAccessTokenOwned(host, provider, options)
+}
+
+async function ensureSubscriptionAccessTokenOwned(
+  host: ZoteroLike,
+  provider: SubscriptionProviderId,
+  options: { forceRefresh?: boolean; fetchImpl?: typeof fetch; signal?: AbortSignal },
 ): Promise<SubscriptionAuthToken> {
   const typed = host as SubscriptionHost
   const pointer = subscriptionCredentialPointer(host, provider)
@@ -242,13 +255,13 @@ export async function ensureSubscriptionAccessToken(
       }
       const accountChanged = subscriptionAccountChanged(credential.account, next.account)
       if (accountChanged) bumpConnectionEpoch(typed, provider)
-      const stored = accountChanged ? { provider, models: [] } : readSubscriptionProviderState(host, provider)
-      writeSubscriptionProviderState(host, provider, {
-        ...stored,
+      const committedEpoch = subscriptionConnectionEpoch(host, provider)
+      await writeSubscriptionProviderState(host, provider, previous => subscriptionConnectionEpoch(host, provider) !== committedEpoch ? previous : ({
+        ...(accountChanged ? { provider, models: [] } : previous),
         account: next.account,
         tokenExpiresAt: next.expiresAt,
         authExpired: false,
-      })
+      }))
       if (accountChanged) throw connectionChangedError()
       return {
         accessToken: next.accessToken,
@@ -256,11 +269,9 @@ export async function ensureSubscriptionAccessToken(
       }
     } catch (error) {
       if (error instanceof SubscriptionAuthError && error.permanent && isCurrent()) {
-        const stored = readSubscriptionProviderState(host, provider)
-        writeSubscriptionProviderState(host, provider, {
-          ...stored,
-          authExpired: true,
-        })
+        try {
+          await writeSubscriptionProviderState(host, provider, previous => isCurrent() ? { ...previous, authExpired: true } : previous)
+        } catch { /* 不覆盖原始授权失败。 */ }
       }
       throw error
     }
@@ -278,6 +289,16 @@ export async function refreshSubscriptionModels(
   host: ZoteroLike,
   provider: SubscriptionProviderId,
   options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<SubscriptionModel[]> {
+  const runtime = (host as SubscriptionHost).__jadenseSubscriptionAuthRuntime
+  if (runtime) return runtime.models(provider, options.signal, options.fetchImpl)
+  return refreshSubscriptionModelsOwned(host, provider, options)
+}
+
+async function refreshSubscriptionModelsOwned(
+  host: ZoteroLike,
+  provider: SubscriptionProviderId,
+  options: { fetchImpl?: typeof fetch; signal?: AbortSignal },
 ): Promise<SubscriptionModel[]> {
   const typed = host as SubscriptionHost
   const slots = typed.__jadenseSubscriptionModelsRefresh ??= {}
@@ -301,7 +322,7 @@ export async function refreshSubscriptionModels(
     try {
       const authOptions = { fetchImpl: web, signal: options.signal }
       const resolveAuth = async (forceRefresh = false) => {
-        const auth = await ensureSubscriptionAccessToken(host, provider, { ...authOptions, forceRefresh })
+        const auth = await ensureSubscriptionAccessTokenOwned(host, provider, { ...authOptions, forceRefresh })
         checkConnection()
         return auth
       }
@@ -316,9 +337,8 @@ export async function refreshSubscriptionModels(
         models = await fetchOpenAiSubscriptionModels({ ...renewed, ...authOptions })
       }
       checkConnection()
-      const previous = readSubscriptionProviderState(host, provider)
       const credential = readSubscriptionCredential(host, provider)
-      writeSubscriptionProviderState(host, provider, {
+      await writeSubscriptionProviderState(host, provider, previous => !options.signal?.aborted && isCurrent() ? ({
         ...previous,
         account: credential?.account ?? previous.account,
         tokenExpiresAt: credential?.expiresAt ?? previous.tokenExpiresAt,
@@ -326,16 +346,17 @@ export async function refreshSubscriptionModels(
         models,
         modelsUpdatedAt: new Date().toISOString(),
         modelsError: undefined,
-      })
-      recordInitialSubscriptionModelIfNeeded(host, provider, models)
+      }) : previous)
+      checkConnection()
+      await recordInitialSubscriptionModelIfNeeded(host, provider, models)
       return models
     } catch (error) {
       if (!options.signal?.aborted && isCurrent()) {
-        const previous = readSubscriptionProviderState(host, provider)
-        writeSubscriptionProviderState(host, provider, {
-          ...previous,
-          modelsError: subscriptionModelFailure(error),
-        })
+        try {
+          await writeSubscriptionProviderState(host, provider, previous => isCurrent()
+            ? { ...previous, modelsError: subscriptionModelFailure(error) }
+            : previous)
+        } catch { /* 不覆盖原始模型同步失败。 */ }
       }
       throw error
     }
@@ -413,20 +434,21 @@ async function runAuthorizeFlow(
 
     const existing = readSubscriptionProviderState(host, provider)
     const cached = isSameSubscriptionAccount(existing.account, bundle.account) ? existing : { models: [] }
-    writeSubscriptionProviderState(host, provider, {
-      ...cached,
+    const committedEpoch = subscriptionConnectionEpoch(host, provider)
+    await writeSubscriptionProviderState(host, provider, previous => !signal.aborted && subscriptionConnectionEpoch(host, provider) === committedEpoch ? ({
+      ...(isSameSubscriptionAccount(previous.account, bundle.account) ? previous : { models: [] }),
       provider,
       account: bundle.account,
       connectedAt: new Date().toISOString(),
       tokenExpiresAt: bundle.expiresAt,
       authExpired: false,
-    })
+    }) : previous)
 
     let models = cached.models
     let modelsError: string | undefined
     if (!models.length) {
       try {
-        models = await refreshSubscriptionModels(host, provider, { fetchImpl: web, signal })
+        models = await refreshSubscriptionModelsOwned(host, provider, { fetchImpl: web, signal })
       } catch (error) {
         signal.throwIfAborted()
         modelsError = formatSubscriptionModelFailure(subscriptionModelFailure(error))
@@ -449,6 +471,16 @@ export function authorizeSubscription(
   host: ZoteroLike,
   provider: SubscriptionProviderId,
   options: { fetchImpl?: typeof fetch } = {},
+): Promise<SubscriptionAuthorizeResult> {
+  const runtime = (host as SubscriptionHost).__jadenseSubscriptionAuthRuntime
+  if (runtime) return runtime.authorize(provider, options.fetchImpl)
+  return authorizeSubscriptionOwned(host, provider, options)
+}
+
+function authorizeSubscriptionOwned(
+  host: ZoteroLike,
+  provider: SubscriptionProviderId,
+  options: { fetchImpl?: typeof fetch },
 ): Promise<SubscriptionAuthorizeResult> {
   const typed = host as SubscriptionHost
   const sessions = typed.__jadenseSubscriptionAuth ??= {}
@@ -526,14 +558,61 @@ export function cancelAllSubscriptionAuthorizations(host: ZoteroLike) {
 }
 
 export function disconnectSubscription(host: ZoteroLike, provider: SubscriptionProviderId) {
+  const runtime = (host as SubscriptionHost).__jadenseSubscriptionAuthRuntime
+  if (runtime) return runtime.disconnect(provider)
+  disconnectSubscriptionOwned(host, provider)
+}
+
+async function disconnectSubscriptionOwned(host: ZoteroLike, provider: SubscriptionProviderId) {
   cancelSubscriptionAuthorization(host, provider)
   const typed = host as SubscriptionHost
   bumpConnectionEpoch(typed, provider)
   if (typed.__jadenseSubscriptionRefresh) delete typed.__jadenseSubscriptionRefresh[provider]
   if (typed.__jadenseSubscriptionModelsRefresh) delete typed.__jadenseSubscriptionModelsRefresh[provider]
-  forgetSubscriptionCredential(host, provider)
-  writeSubscriptionProviderState(host, provider, null)
+  await forgetSubscriptionCredential(host, provider)
   emitAuthListeners(typed)
+}
+
+function createSubscriptionAuthRuntime(host: ZoteroLike) {
+  const shutdown = new AbortController()
+  const signal = (caller?: AbortSignal) => caller ? AbortSignal.any([shutdown.signal, caller]) : shutdown.signal
+  return {
+    ensure: (provider: SubscriptionProviderId, forceRefresh?: boolean, caller?: AbortSignal, fetchImpl?: typeof fetch) =>
+      ensureSubscriptionAccessTokenOwned(host, provider, { forceRefresh, signal: signal(caller), fetchImpl }),
+    models: (provider: SubscriptionProviderId, caller?: AbortSignal, fetchImpl?: typeof fetch) =>
+      refreshSubscriptionModelsOwned(host, provider, { signal: signal(caller), fetchImpl }),
+    authorize: (provider: SubscriptionProviderId, fetchImpl?: typeof fetch) => authorizeSubscriptionOwned(host, provider, { fetchImpl }),
+    disconnect: (provider: SubscriptionProviderId) => disconnectSubscriptionOwned(host, provider),
+    stop: () => shutdown.abort(),
+  }
+}
+
+export function startSubscriptionAuthRuntime(host: ZoteroLike) {
+  const shared = host as SubscriptionHost
+  shared.__jadenseSubscriptionAuth = {}
+  shared.__jadenseSubscriptionRefresh = {}
+  shared.__jadenseSubscriptionModelsRefresh = {}
+  shared.__jadenseSubscriptionAuthListeners = new Set()
+  shared.__jadenseSubscriptionEpoch = {}
+  shared.__jadenseSubscriptionAuthRuntime = createSubscriptionAuthRuntime(host)
+}
+
+export async function stopSubscriptionAuthRuntime(host: ZoteroLike) {
+  const shared = host as SubscriptionHost
+  const pending = [
+    ...Object.values(shared.__jadenseSubscriptionAuth ?? {}).map(session => session.promise),
+    ...Object.values(shared.__jadenseSubscriptionRefresh ?? {}),
+    ...Object.values(shared.__jadenseSubscriptionModelsRefresh ?? {}).map(slot => slot.pending),
+  ]
+  cancelAllSubscriptionAuthorizations(host)
+  shared.__jadenseSubscriptionAuthRuntime?.stop()
+  await Promise.allSettled(pending)
+  delete shared.__jadenseSubscriptionAuth
+  delete shared.__jadenseSubscriptionRefresh
+  delete shared.__jadenseSubscriptionModelsRefresh
+  delete shared.__jadenseSubscriptionAuthListeners
+  delete shared.__jadenseSubscriptionEpoch
+  delete shared.__jadenseSubscriptionAuthRuntime
 }
 
 /** 发送一次短探针请求验证订阅模型实际连通性；不写入对话历史。 */

@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 解析任务归插件所有：持久检查点驱动恢复，视图仅订阅；关闭窗口不终止任务。 */
 import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
 import { requestHash } from '@/chat/temporary-request-store'
@@ -44,7 +45,10 @@ function issueMessage(issue: ReturnType<typeof requestIssue>) {
   if (issue.code === 'CONFIG_CHANGED') return uiText('请恢复本任务原账号与模型配置后继续，已完成内容保留。', 'Restore this task’s account and model settings to continue. Completed work is retained.')
   if (issue.code === 'ANALYSIS_SOURCE_CHANGED') return uiText('原 PDF 已更改或不可用；已保存解析仍可阅读。', 'The source PDF changed or is unavailable. Saved analysis remains readable.')
   if (issue.code === 'ANALYSIS_PERMISSION') return uiText('当前文库不可编辑；恢复权限后可继续补写批注。', 'The library is not editable. Restore permission to continue saving annotations.')
-  if (issue.status) return requestIssueSummary(issue)
+  if (issue.status === 400 && issue.code === 'invalid_value') {
+    return uiText('模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，选择「重新解析」。', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then select Reanalyze.')
+  }
+  if (issue.status) return requestIssueSummary(issue, uiText('文献解析请求失败', 'Analysis request failed'))
   return uiText('解析尚未完成，已保留进度；可继续任务或检查设置。', 'Analysis is unfinished and progress is retained. Continue the task or check settings.') + (issue.code ? ` (${issue.code})` : '')
 }
 /** 完成回调与冷启动共用状态投影；阅读范围等可选提示不改变执行状态。 */
@@ -112,7 +116,7 @@ export class AnalysisRuntime {
     for (const key of ['extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys(), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, FEATURE_MODEL_PREF_KEYS.analysis, AI_MODEL_SETTINGS_PREF_KEY]) {
       try {
         const isGlobal = key === AI_MODEL_SETTINGS_PREF_KEY || allSubscriptionPrefKeys().includes(key)
-        const id = host.Prefs?.registerObserver?.(key, () => {
+        const id = settingsPrefs(host)?.registerObserver?.(key, () => {
           if (key === AI_MODEL_SETTINGS_PREF_KEY) {
             let current = ''
             try { current = JSON.stringify(paperAnalysisModelState(host).selection) } catch { return }
@@ -360,7 +364,7 @@ export class AnalysisRuntime {
     for (const timer of this.timers.values()) clearTimeout(timer)
     this.timers.clear()
     for (const id of this.controllers.keys()) this.stop(id, 'shutdown')
-    for (const id of this.observers) this.host.Prefs?.unregisterObserver?.(id)
+    for (const id of this.observers) settingsPrefs(this.host)?.unregisterObserver?.(id)
     this.stopHistorySubscription?.()
     this.listeners.clear()
     await Promise.allSettled([...this.active.values(), ...this.cancellations.values()])

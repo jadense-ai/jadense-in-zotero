@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { lifecycleTrace } from './lifecycle-diagnostics'
 import { markDiagnosticAbort } from "./diagnostics"
 /** 插件生命周期的本地 Chat：固定会话发送、共享生成锁；界面关闭只取消订阅。 */
@@ -111,7 +112,7 @@ export class ChatRuntime {
     void this.history.ready().then(() => this.changed(), () => this.changed())
     for (const key of [AI_MODEL_SETTINGS_PREF_KEY, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS), 'extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys()]) {
       try {
-        const observer = host.Prefs?.registerObserver?.(key, () => {
+        const observer = settingsPrefs(host)?.registerObserver?.(key, () => {
           if (key === AI_MODEL_SETTINGS_PREF_KEY && this.busy && this.activeModelSelection !== JSON.stringify(featureModelState(host, this.activeFeature).selection)) this.stop('model_changed')
           if (key !== AI_MODEL_SETTINGS_PREF_KEY && (!Object.values(FEATURE_MODEL_PREF_KEYS).includes(key) || key === FEATURE_MODEL_PREF_KEYS[this.activeFeature])) this.stop(`preference:${key}`)
           this.changed()
@@ -300,7 +301,7 @@ export class ChatRuntime {
     this.disposed = true
     this.stop("plugin_shutdown")
     this.stopHistory()
-    for (const observer of this.observers) { try { this.host.Prefs?.unregisterObserver?.(observer) } catch { /* 继续释放其他监听。 */ } }
+    for (const observer of this.observers) { try { settingsPrefs(this.host)?.unregisterObserver(observer) } catch { /* 继续释放其他监听。 */ } }
     this.listeners.clear()
     this.figures.clear()
     await this.sending

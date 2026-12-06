@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 本地功能成功计数与 GitHub Star 邀请；不读取身份、凭证或访问服务端。 */
 import type { ZoteroLike } from './runtime'
 import { shouldShowManagerQuickStart } from './manager-quick-start'
@@ -11,8 +12,8 @@ type State = { uses: number; lastPrompt: number; outcome: 'unknown' | 'later' | 
 /** 仅选取本模块字段；偏好损坏或不可用时不打扰用户。 */
 export function readStarInvitation(host: ZoteroLike): State | null {
   try {
-    if (!host.Prefs) return null
-    const raw = host.Prefs.get(STAR_INVITATION_PREF, true)
+    if (!settingsPrefs(host)) return null
+    const raw = settingsPrefs(host)?.get(STAR_INVITATION_PREF, true)
     const value = raw ? JSON.parse(String(raw)) : {}
     return {
       uses: Number.isSafeInteger(value.uses) && value.uses >= 0 ? value.uses : 0,
@@ -30,8 +31,8 @@ export function starInvitationDue(state: State | null, now = Date.now()) {
 
 function save(host: ZoteroLike, state: State) {
   try {
-    if (!host.Prefs) return false
-    host.Prefs.set(STAR_INVITATION_PREF, JSON.stringify(state), true)
+    if (!settingsPrefs(host)) return false
+    void Promise.resolve(settingsPrefs(host)?.set(STAR_INVITATION_PREF, JSON.stringify(state), true)).catch(() => {})
     return true
   } catch { return false }
 }
@@ -130,11 +131,11 @@ export function wireStarInvitation(document: Document, host: ZoteroLike | null) 
   const win = document.defaultView
   const check = () => { win?.setTimeout(() => showStarInvitation(document, host), 0) }
   let observer: unknown
-  try { observer = host.Prefs?.registerObserver?.(STAR_INVITATION_PREF, check, true) } catch { /* 仍可在聚焦时检查。 */ }
+  try { observer = settingsPrefs(host)?.registerObserver?.(STAR_INVITATION_PREF, check, true) } catch { /* 仍可在聚焦时检查。 */ }
   win?.addEventListener('focus', check)
   win?.addEventListener('unload', () => {
     win.removeEventListener('focus', check)
-    try { if (observer !== undefined) host.Prefs?.unregisterObserver?.(observer) } catch { /* 关闭无需阻塞。 */ }
+    try { if (observer !== undefined) settingsPrefs(host)?.unregisterObserver?.(observer) } catch { /* 关闭无需阻塞。 */ }
   }, { once: true })
   check()
 }

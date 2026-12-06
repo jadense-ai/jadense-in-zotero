@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 /** 工作台与原生功能配置共用选文设置，沿用 Reader 已有偏好和跨窗口同步。 */
 import type { ZoteroLike } from './runtime'
 import { createJdxSelect } from './custom-select'
@@ -21,8 +22,8 @@ export function wireSelectionSettings(host: ZoteroLike | null, root: HTMLElement
     { value: 'translate', label: uiText('自动翻译', 'Translate automatically') },
     { value: 'quote', label: uiText('自动引用到新对话', 'Quote in a new chat') },
   ], readSelectionPreferences(host).behavior)
-  behavior.onChange(value => {
-    saveSelectionPreferences(host, { behavior: value === 'translate' || value === 'quote' ? value : 'wait' })
+  behavior.onChange(async value => {
+    try { await saveSelectionPreferences(host, { behavior: value === 'translate' || value === 'quote' ? value : 'wait' }) } catch { /* 报告后恢复已提交状态。 */ }
     syncBehavior()
     status.textContent = readSelectionPreferences(host).behavior === value ? '' : uiText('设置保存失败，请重试。', 'Could not save settings. Retry.')
   })
@@ -35,8 +36,8 @@ export function wireSelectionSettings(host: ZoteroLike | null, root: HTMLElement
   help.className = 'jdx-manager-settings-note jdx-pref-card-note'
   const status = make('p'); status.setAttribute('role', 'status')
   const syncSelection = () => { selection.checked = readSelectionOCR(host) }
-  selection.addEventListener('change', () => {
-    try { host.Prefs?.set?.(OCR_SELECTION_PREF, selection.checked, true); status.textContent = '' }
+  selection.addEventListener('change', async () => {
+    try { await settingsPrefs(host)?.set(OCR_SELECTION_PREF, selection.checked, true); status.textContent = '' }
     catch { status.textContent = uiText('选文 OCR 设置保存失败，请重试。', 'Could not save selection OCR setting. Please retry.') }
     syncSelection()
   })
@@ -52,7 +53,7 @@ export function wireSelectionSettings(host: ZoteroLike | null, root: HTMLElement
   syncBehavior(); syncSelection()
   const observers: unknown[] = []
   for (const [key, sync] of [[SELECTION_PREF, syncBehavior], [OCR_SELECTION_PREF, syncSelection]] as const) {
-    try { const observer = host.Prefs?.registerObserver?.(key, sync, true); if (observer !== undefined) observers.push(observer) } catch { /* 可选跨窗同步不阻断设置。 */ }
+    try { const observer = settingsPrefs(host)?.registerObserver?.(key, sync, true); if (observer !== undefined) observers.push(observer) } catch { /* 可选跨窗同步不阻断设置。 */ }
   }
-  return () => { observers.forEach(observer => host.Prefs?.unregisterObserver?.(observer)); behavior.destroy(); body.remove() }
+  return () => { observers.forEach(observer => settingsPrefs(host)?.unregisterObserver?.(observer)); behavior.destroy(); body.remove() }
 }

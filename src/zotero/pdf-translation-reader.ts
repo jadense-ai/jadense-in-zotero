@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { readPDFTranslationMode, pdfModeLabel, type PDFTranslationMode } from './pdf-translation-policy'
 import { wireReadingBudgetSettings } from './translation-budget-settings'
 /** 原生 PDF 旁的译文视图；保持原 Reader 实例，退出恢复宿主布局与批注交互。 */
@@ -144,7 +145,7 @@ ${READER_UI_THEME_CSS}
   let statusPopoverClosers: Array<() => void> = []
   let pendingWindow: Window | undefined
   let preparation = new AbortController()
-  let linked = host.Prefs?.get('extensions.jadenseInZotero.pdfLinkedScroll', true) !== false
+  let linked = settingsPrefs(host)?.get('extensions.jadenseInZotero.pdfLinkedScroll', true) !== false
   let activeSide: 'native' | 'translation' = 'native'
   let manualZoom = false
   const cleanups: (() => void)[] = []
@@ -230,7 +231,7 @@ ${READER_UI_THEME_CSS}
   multiScreen.title = uiText('在独立窗口阅读译文，可拖到另一块屏幕。', 'Read the translated PDF in a separate window that can be moved to another screen.')
   const link = button(uiText('同步滚动', 'Sync scroll'), () => {
     linked = !linked; link.setAttribute('aria-pressed', String(linked))
-    host.Prefs?.set('extensions.jadenseInZotero.pdfLinkedScroll', linked, true)
+    try { void Promise.resolve(settingsPrefs(host)?.set('extensions.jadenseInZotero.pdfLinkedScroll', linked, true)).catch(() => {}) } catch { /* 当前窗口仍可调整阅读。 */ }
     if (linked && api) { if (activeSide === 'translation') setNative(api.state()); else api.set(nativeState()) }
   }, 'sync')
   link.setAttribute('aria-pressed', String(linked)); link.title = uiText('开启后，两侧按页码和页内高度同步；关闭后可独立阅读。', 'Link page and relative vertical position, or scroll each PDF independently.')

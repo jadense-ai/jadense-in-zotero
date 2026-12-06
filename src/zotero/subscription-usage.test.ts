@@ -133,7 +133,7 @@ describe("Codex subscription usage", () => {
     expect(current.usage?.limits[0].windows[0].usedPercent).toBe(36)
     expect(readSubscriptionUsage(host, "openai")).toEqual(current)
 
-    disconnectSubscription(host, "openai")
+    await disconnectSubscription(host, "openai")
     expect(readSubscriptionUsage(host, "openai")).toEqual({ refreshing: false })
     expect(readSubscriptionProviderState(host, "openai").usage).toBeUndefined()
   })

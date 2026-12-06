@@ -31,6 +31,8 @@ export type ChatSource = {
   pageIndex?: number
   pageLabel?: string
   contentType?: string
+  /** 关联时的本地附件版本；只用于读取前复核，不参与远程调度。 */
+  modificationTime?: number
   warning?: string
   parentItem?: ChatSourceParentItem
   document?: { id: string; version: 1; totalPages: number; readablePages: number; complete: boolean }
@@ -107,6 +109,7 @@ export function normalizeChatSources(value: unknown): ChatSource[] {
       ...(nonNegativeInteger(row.pageIndex) ? { pageIndex: row.pageIndex } : {}),
       ...(limitedText(row.pageLabel, 80) ? { pageLabel: limitedText(row.pageLabel, 80) } : {}),
       ...(limitedText(row.contentType, 120) ? { contentType: limitedText(row.contentType, 120) } : {}),
+      ...(typeof row.modificationTime === 'number' && Number.isFinite(row.modificationTime) ? { modificationTime: row.modificationTime } : {}),
       ...(limitedText(row.warning, MAX_WARNING_LENGTH) ? { warning: limitedText(row.warning, MAX_WARNING_LENGTH) } : {}),
     }
     const parentItem = source.kind !== "item" ? normalizeParentItem(row.parentItem, source.libraryID) : undefined

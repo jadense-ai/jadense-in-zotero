@@ -38,6 +38,44 @@ it.each(['global', 'module', 'window'])('stores keys through Gecko %s and retrie
   expect(await saveCloudOCRConfig({ Prefs, getMainWindow }, config())).toBe(true)
   expect((await cloudOCRConfig({ Prefs, getMainWindow }, 'custom')).key).toBe('synthetic-key')
 })
+it('keeps the prior stored cloud key if committing its replacement fails', async () => {
+  class Login {
+    httpRealm = ''
+    username = ''
+    password = ''
+    init(_origin: string, _form: unknown, httpRealm: string, username: string, password: string) {
+      Object.assign(this, { httpRealm, username, password })
+    }
+  }
+  const logins = new Map<string, Login>()
+  const Services = { logins: {
+    findLogins: (_origin: string, _form: unknown, realm: string) => [...logins.values()].filter(login => login.httpRealm === realm),
+    addLoginAsync: async (login: Login) => { logins.set(login.username, login) },
+    removeLogin: (login: Login) => { logins.delete(login.username) },
+  } }
+  vi.stubGlobal('Services', Services)
+  vi.stubGlobal('ChromeUtils', { importESModule: () => ({ nsLoginInfo: Login }) })
+  const prefs = new Map<string, unknown>()
+  let rejectWrite = false
+  const Prefs = {
+    get: (key: string) => prefs.get(key),
+    set: (key: string, value: unknown) => {
+      if (rejectWrite) throw new Error('simulated disk failure')
+      prefs.set(key, value)
+    },
+  }
+  expect(await saveCloudOCRConfig({ Prefs }, config())).toBe(true)
+  expect(logins.size).toBe(1)
+  rejectWrite = true
+  await expect(saveCloudOCRConfig({ Prefs }, { ...config(), key: 'synthetic-replacement' })).rejects.toThrow()
+  expect(logins.size).toBe(1)
+  expect((await cloudOCRConfig({ Prefs }, 'custom')).key).toBe('synthetic-key')
+  rejectWrite = false
+  expect(await saveCloudOCRConfig({ Prefs }, { ...config(), key: 'synthetic-replacement' })).toBe(true)
+  expect(logins.size).toBe(1)
+  expect((await cloudOCRConfig({ Prefs }, 'custom')).key).toBe('synthetic-replacement')
+  expect(JSON.stringify([...prefs.values()])).not.toContain('synthetic-replacement')
+})
 it.each(['custom', 'siliconflow', 'aliyun', 'glm'] as const)('uses the %s wire contract and ignores additive fields', async engine => {
   const transport = io(response(engine === 'glm' ? { md_results: '# heading', additive: true } : engine === 'aliyun' ? { output: { choices: [{ message: { content: [{ text: '# heading' }] } }] } } : { choices: [{ message: { content: '# heading' }, finish_reason: 'stop' }], extra: true }))
   expect((await recognizeImage(config(engine), 'data:image/png;base64,AA==', transport)).blocks[0].text).toBe('# heading')

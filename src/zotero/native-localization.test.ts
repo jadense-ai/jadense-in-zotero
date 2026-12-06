@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 
 import { buildJadenseMenuRegistrations, type MenuCallbacks } from "./native-menus"
+import { ITEM_MANAGEMENT_FTL_FILE, ITEM_MANAGEMENT_TOOLS_FTL_FILE, JADENSE_FTL_FILE } from './chrome-registration'
 import type { ZoteroLike, ZoteroMenuItem } from "./runtime"
 import { registerSyncPanel } from "./sync-panel"
 
@@ -19,6 +20,8 @@ function callbacks(): MenuCallbacks {
     exportSelectedItems: vi.fn(),
     exportSelectedCollection: vi.fn(),
     disconnect: vi.fn(),
+    inspectItems: { onCommand: vi.fn() },
+    inspectCollections: { onCommand: vi.fn() },
   }
 }
 
@@ -52,10 +55,9 @@ describe("native Zotero localization contract", () => {
     ])
 
     for (const locale of LOCALES) {
-      const source = readFileSync(
-        new URL(`../../locale/${locale}/jadense-in-zotero.ftl`, import.meta.url),
-        "utf8",
-      )
+      const source = [JADENSE_FTL_FILE, ITEM_MANAGEMENT_FTL_FILE, ITEM_MANAGEMENT_TOOLS_FTL_FILE]
+        .map(file => readFileSync(new URL(`../../locale/${locale}/${file}`, import.meta.url), 'utf8'))
+        .join('\n')
       for (const id of expectedIds) {
         expect(source, `${locale} is missing ${id}`).toMatch(new RegExp(`^${id}\\s*=`, "m"))
       }

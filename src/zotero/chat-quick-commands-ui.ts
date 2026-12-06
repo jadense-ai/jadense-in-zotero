@@ -385,27 +385,38 @@ function bindQuickCommands(
   function applyBulkDelete() {
     const ids = pendingBulkDelete
     if (!ids) return
+    handlePreferenceChange(() => deleteChatQuickCommands(host, ids), result => {
+      const count = commands.filter(command => ids.has(command.id)).length
+      commands = result.commands
+      if (result.ok) {
+        pendingBulkDelete = null
+        setStatus(uiText(
+          `已删除 ${count} 条快捷指令。`,
+          count === 1 ? "Deleted 1 quick command." : `Deleted ${count} quick commands.`,
+        ), "success")
+      } else {
+        setStatus(result.error ?? "", "error")
+      }
+      render()
+      if (pendingBulkDelete) confirmBulk.focus()
+      else (commands.length ? selectAll : newButton).focus()
+    })
+  }
+
+  function handlePreferenceChange<T>(change: () => T | Promise<T>, done: (result: T) => void) {
+    if (disposed || ignorePrefSync) return
     ignorePrefSync = true
-    let result: ReturnType<typeof deleteChatQuickCommands>
-    try {
-      result = deleteChatQuickCommands(host, ids)
-    } finally {
+    const finish = (result: T) => {
       ignorePrefSync = false
+      if (disposed) return
+      saveButton.disabled = false
+      done(result)
     }
-    const count = commands.filter(command => ids.has(command.id)).length
-    commands = result.commands
-    if (result.ok) {
-      pendingBulkDelete = null
-      setStatus(uiText(
-        `已删除 ${count} 条快捷指令。`,
-        count === 1 ? "Deleted 1 quick command." : `Deleted ${count} quick commands.`,
-      ), "success")
-    } else {
-      setStatus(result.error ?? "", "error")
-    }
-    render()
-    if (pendingBulkDelete) confirmBulk.focus()
-    else (commands.length ? selectAll : newButton).focus()
+    const result = change()
+    if (result instanceof Promise) {
+      saveButton.disabled = true
+      void result.then(finish)
+    } else finish(result)
   }
 
   function setStatus(message: string, kind: "idle" | "error" | "success" = "idle") {
@@ -464,6 +475,7 @@ function bindQuickCommands(
   }
 
   function openNewEditor() {
+    if (ignorePrefSync) return
     setStatus("")
     setDialogStatus("")
     pendingDeleteId = null
@@ -476,6 +488,7 @@ function bindQuickCommands(
   }
 
   function openEditEditor(command: ChatQuickCommand) {
+    if (ignorePrefSync) return
     setStatus("")
     setDialogStatus("")
     pendingDeleteId = null
@@ -498,6 +511,7 @@ function bindQuickCommands(
   }
 
   function closeEditor(restoreFocus = false) {
+    if (ignorePrefSync) return
     const previous = editorMode
     editorMode = null
     setDialogStatus("")
@@ -541,16 +555,12 @@ function bindQuickCommands(
     restoreBtn.type = "button"
     restoreBtn.dataset.quickCommandsRestore = "true"
     restoreBtn.addEventListener("click", () => {
-      ignorePrefSync = true
-      try {
-        const result = restoreDefaultChatQuickCommands(host)
+      handlePreferenceChange(() => restoreDefaultChatQuickCommands(host), result => {
         commands = result.commands
         if (!result.ok) setStatus(result.error ?? "", "error")
         else setStatus("")
-      } finally {
-        ignorePrefSync = false
-      }
-      render()
+        render()
+      })
     })
     if (chat) actions.append(createBtn)
     actions.append(restoreBtn)
@@ -586,29 +596,24 @@ function bindQuickCommands(
   }
 
   function moveCommand(commandId: string, targetId: string, placement: DropPlacement, restoreFocus: boolean) {
-    ignorePrefSync = true
-    let result: ReturnType<typeof moveChatQuickCommand>
-    try {
-      result = moveChatQuickCommand(host, commandId, targetId, placement)
-    } finally {
-      ignorePrefSync = false
-    }
-    const oldIndex = commands.findIndex(command => command.id === commandId)
-    commands = result.commands
-    if (!result.ok) {
-      setStatus(result.error ?? "", "error")
-    } else {
-      const newIndex = commands.findIndex(command => command.id === commandId)
-      const name = commands[newIndex]?.name
-      if (newIndex !== oldIndex && name) {
-        setStatus(uiText(
-          `已保存，「${name}」移至第 ${newIndex + 1} 项。`,
-          `Saved. “${name}” moved to position ${newIndex + 1}.`,
-        ), "success")
+    handlePreferenceChange(() => moveChatQuickCommand(host, commandId, targetId, placement), result => {
+      const oldIndex = commands.findIndex(command => command.id === commandId)
+      commands = result.commands
+      if (!result.ok) {
+        setStatus(result.error ?? "", "error")
+      } else {
+        const newIndex = commands.findIndex(command => command.id === commandId)
+        const name = commands[newIndex]?.name
+        if (newIndex !== oldIndex && name) {
+          setStatus(uiText(
+            `已保存，「${name}」移至第 ${newIndex + 1} 项。`,
+            `Saved. “${name}” moved to position ${newIndex + 1}.`,
+          ), "success")
+        }
       }
-    }
-    render()
-    if (restoreFocus) (findCommandControl(commandId, "reorder") ?? newButton).focus()
+      render()
+      if (restoreFocus) (findCommandControl(commandId, "reorder") ?? newButton).focus()
+    })
   }
 
   function bindReorderHandle(row: HTMLElement, command: ChatQuickCommand, index: number) {
@@ -706,24 +711,19 @@ function bindQuickCommands(
         confirmDelete.type = "button"
         confirmDelete.dataset.action = "confirm-delete"
         confirmDelete.addEventListener("click", () => {
-          ignorePrefSync = true
-          let result: ReturnType<typeof deleteChatQuickCommand>
-          try {
-            result = deleteChatQuickCommand(host, command.id)
-          } finally {
-            ignorePrefSync = false
-          }
-          commands = result.commands
-          if (!result.ok) {
-            setStatus(result.error ?? "", "error")
+          handlePreferenceChange(() => deleteChatQuickCommand(host, command.id), result => {
+            commands = result.commands
+            if (!result.ok) {
+              setStatus(result.error ?? "", "error")
+              render()
+              return
+            }
+            pendingDeleteId = null
+            if (editorMode?.kind === "edit" && editorMode.id === command.id) editorMode = null
+            setStatus("")
             render()
-            return
-          }
-          pendingDeleteId = null
-          if (editorMode?.kind === "edit" && editorMode.id === command.id) editorMode = null
-          setStatus("")
-          render()
-          focusAfterDelete(index)
+            focusAfterDelete(index)
+          })
         })
         row.addEventListener("keydown", event => {
           if (event.key === "Escape") {
@@ -872,18 +872,17 @@ function bindQuickCommands(
 
   toggleButton.addEventListener("click", () => {
     if (!chat) return
-    expanded = !expanded
-    if (!expanded) {
-      pendingDeleteId = null
-      setStatus("")
-    }
-    ignorePrefSync = true
-    try {
-      saveChatQuickCommandsExpanded(host, chat.surface, expanded)
-    } finally {
-      ignorePrefSync = false
-    }
-    render()
+    const next = !expanded
+    handlePreferenceChange(() => saveChatQuickCommandsExpanded(host, chat.surface, next), saved => {
+      expanded = next
+      if (!expanded) {
+        pendingDeleteId = null
+        setStatus("")
+      }
+      if (!saved && host) setStatus(uiText("暂时无法保存展开状态，请重试。", "Could not save the expanded state. Please try again."), "error")
+      commands = readChatQuickCommands(host)
+      render()
+    })
   })
 
   newButton.addEventListener("click", () => {
@@ -927,34 +926,26 @@ function bindQuickCommands(
   editorForm.addEventListener("submit", event => {
     event.preventDefault()
     if (!editorMode) return
-    ignorePrefSync = true
-    let result: ReturnType<typeof saveChatQuickCommand>
-    try {
-      result = saveChatQuickCommand(host, {
-        id: editorMode.kind === "edit" ? editorMode.id : undefined,
-        name: nameInput.value,
-        content: contentInput.value,
-      })
-    } finally {
-      ignorePrefSync = false
-    }
-    commands = result.commands
-    if (!result.ok) {
-      setDialogStatus(result.error ?? "", "error")
-      if (!nameInput.value.trim()) nameInput.focus()
-      else contentInput.focus()
-      return
-    }
-    const savedId = result.command?.id
-    editorMode = null
-    pendingDeleteId = null
-    setDialogStatus("")
-    setStatus("")
-    render()
-    if (savedId) {
-      const target = findCommandControl(savedId, chat ? undefined : "edit")
-      target?.focus()
-    }
+    const id = editorMode.kind === "edit" ? editorMode.id : undefined
+    handlePreferenceChange(() => saveChatQuickCommand(host, { id, name: nameInput.value, content: contentInput.value }), result => {
+      commands = result.commands
+      if (!result.ok) {
+        setDialogStatus(result.error ?? "", "error")
+        if (!nameInput.value.trim()) nameInput.focus()
+        else contentInput.focus()
+        return
+      }
+      const savedId = result.command?.id
+      editorMode = null
+      pendingDeleteId = null
+      setDialogStatus("")
+      setStatus("")
+      render()
+      if (savedId) {
+        const target = findCommandControl(savedId, chat ? undefined : "edit")
+        target?.focus()
+      }
+    })
   })
 
   function syncPreferences() {

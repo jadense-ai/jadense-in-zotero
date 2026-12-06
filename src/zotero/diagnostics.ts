@@ -1,6 +1,6 @@
 /** 插件本地诊断：共享宿主实例、字段投影和有界持久化；任何诊断失败不得改变业务执行。 */
 export type DiagnosticCategory = 'running' | 'success' | 'error' | 'cancelled' | 'business'
-export type DiagnosticEvent = { at: string; stage: string; code?: string; name?: string; source?: string; status?: number; stack?: string; elapsedMs?: number; exitCode?: number; width?: number; height?: number; visible?: boolean; page?: string; translation?: Record<string, number> }
+export type DiagnosticEvent = { at: string; stage: string; code?: string; name?: string; source?: string; status?: number; stack?: string; elapsedMs?: number; requestCharacters?: number; exitCode?: number; width?: number; height?: number; visible?: boolean; page?: string; translation?: Record<string, number> }
 export type DiagnosticRecord = {
   id: string; session: string; startedAt: string; endedAt?: string; category: DiagnosticCategory
   environment?: Record<string,string>; context: Record<string, string>; events: DiagnosticEvent[]; firstError?: DiagnosticEvent
@@ -10,15 +10,27 @@ type IO = { makeDirectory(path: string, options: { ignoreExisting: boolean }): P
 type Platform = { IOUtils?: IO; PathUtils?: { profileDir: string; join(...parts: string[]): string } }
 type Host = object & { __jadenseDiagnostics?: Diagnostics; version?: string; platform?: string }
 const CONTEXT = ['feature', 'provider', 'protocol', 'model', 'clientRequestId', 'conversationId', 'taskId', 'operationId', 'transportAttemptId', 'executionId', 'diagnosticId', 'window', 'operation', 'chunkIndex', 'chunkTotal', 'requestId', 'requestedThinkingEffort', 'preparedThinkingEffort', 'effectiveThinkingEffort', 'thinkingSource', 'adjustmentReason', 'configSource', 'requestContractHash', 'causeCode', 'requestedOutputMode', 'effectiveOutputMode', 'outputFallbackReason', 'outputSchemaHash', 'effectiveThinkingMode']
+const REJECTED_PARAMETERS = new Set(['model', 'instructions', 'input', 'input.type', 'input.role', 'input.content', 'input.content.type', 'input.content.text', 'input.content.image_url', 'reasoning', 'reasoning.effort', 'store', 'stream', 'text', 'text.format', 'text.format.type', 'text.format.name', 'text.format.strict', 'text.format.schema'])
 const LIMIT = 2 * 1024 * 1024, MAX_AGE = 7 * 86400000
 const safe = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_.:@/-]{1,160}$/.test(v) && !/^(?:https?:|file:|data:|Bearer|sk-|eyJ)/i.test(v) && !v.includes('\\') && !v.startsWith('/') ? v : undefined
 const time = () => new Date().toISOString()
 const id = () => globalThis.crypto?.randomUUID?.() ?? `diag-${Date.now()}-${Math.random().toString(16).slice(2)}`
-function context(input: Record<string, unknown>) { const result: Record<string, string> = {}; for (const key of CONTEXT) { const value = safe(input[key]); if (value) result[key] = value } return result }
+function context(input: Record<string, unknown>) {
+  const result: Record<string, string> = {}
+  for (const key of CONTEXT) { const value = safe(input[key]); if (value) result[key] = value }
+  if (typeof input.rejectedParameter === 'string' && input.rejectedParameter.length <= 160) {
+    const parameter = input.rejectedParameter
+      .replace(/^input\[\d+\](?=\.|$)/, 'input')
+      .replace(/^input\.content\[\d+\](?=\.|$)/, 'input.content')
+    if (REJECTED_PARAMETERS.has(parameter)) result.rejectedParameter = parameter
+  }
+  return result
+}
 /** 只保留操作度量与固定页面名，不序列化异常或任意附加字段。 */
 function metrics(value: Partial<DiagnosticEvent>) {
   const result: Partial<DiagnosticEvent> = {}
   for (const key of ['elapsedMs', 'width', 'height'] as const) if (typeof value[key] === 'number' && Number.isFinite(value[key]) && value[key]! >= 0) result[key] = Math.round(Math.min(value[key]!, 86400000))
+  if (typeof value.requestCharacters === 'number' && Number.isSafeInteger(value.requestCharacters) && value.requestCharacters >= 0) result.requestCharacters = value.requestCharacters
   if (Number.isSafeInteger(value.exitCode)) result.exitCode = value.exitCode
   if (typeof value.visible === 'boolean') result.visible = value.visible
   if (['chat', 'source', 'translation', 'selection', 'summary', 'notes', 'references'].includes(value.page ?? '')) result.page = value.page
@@ -34,12 +46,23 @@ function metrics(value: Partial<DiagnosticEvent>) {
 function errorFields(error: unknown, defaultName = true): Pick<DiagnosticEvent, 'code' | 'name' | 'status' | 'stack'> {
   try {
     const value = error as { code?: unknown; name?: unknown; status?: unknown; stack?: unknown; cause?: { code?: unknown; cause?: { code?: unknown } } }
-    const frames = typeof value?.stack === 'string' ? (value.stack.match(/(?:manager|bootstrap|preferences)\.js:\d+:\d+/g) ?? []).slice(0,8).join('\n') : undefined
+    const frames = typeof value?.stack === 'string' ? safeStack(value.stack) : undefined
     const code = value?.code ?? value?.cause?.code ?? value?.cause?.cause?.code
     return { stack: frames || undefined, code: typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_]{1,79}$/.test(code) ? code : undefined,
       name: ['Error','ReferenceError','TypeError','AbortError','TimeoutError','SyntaxError','JadenseApiError','ByokResponseError','ResponseAborted'].includes(String(value?.name)) ? String(value.name) : defaultName || value?.name ? 'Error' : undefined,
       status: typeof value?.status === 'number' && value.status >= 100 && value.status <= 599 ? value.status : undefined }
   } catch { return defaultName ? { name: 'Error' } : {} }
+}
+function safeStack(stack: string) {
+  const frames: string[] = []
+  for (const line of stack.split('\n')) {
+    const frame = /(?:^|[/@ (])((?:zotero-)?preferences|manager|bootstrap)\.js(?:\?v=[\w.%+-]{1,100})?:(\d{1,8}):(\d{1,8})\)?\s*$/.exec(line)
+    if (!frame) continue
+    const script = frame[1] === 'preferences' && line.includes('chrome://zotero/content/preferences/') ? 'zotero-preferences' : frame[1]
+    frames.push(`${script}.js:${frame[2]}:${frame[3]}`)
+    if (frames.length === 8) break
+  }
+  return frames.join('\n')
 }
 function project(value: unknown): DiagnosticRecord | undefined {
   const r = value as DiagnosticRecord

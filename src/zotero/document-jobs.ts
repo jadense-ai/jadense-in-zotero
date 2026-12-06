@@ -1,3 +1,4 @@
+import { settingsPrefs } from "./settings-store"
 import { requestStageLabel, type RequestProgress } from '@/chat/request-feedback'
 import { lifecycleTrace } from './lifecycle-diagnostics'
 import { diagnostics, markDiagnosticAbort, type RequestDiagnostic } from "./diagnostics"
@@ -106,14 +107,14 @@ export class DocumentJobs {
     this.verifier = new ReferenceVerifier(host as unknown as ReferenceHost, fetchImpl)
     this.ready = store.list().then(rows => { for (const task of rows) { if (task.status === "running") task.status = "paused"; this.tasks.set(task.id, task) } this.emit() })
     try {
-    const referenceObserver = host.Prefs?.registerObserver?.(REFERENCE_AI_PREF, () => {
+    const referenceObserver = settingsPrefs(host)?.registerObserver?.(REFERENCE_AI_PREF, () => {
       if (!referenceAIEnabled(host)) for (const [id, phase] of this.referencePhases) if (phase === 'identifying') this.skipReferenceAI(id)
       this.emit()
     }, true)
     if (referenceObserver !== undefined) this.observers.push(referenceObserver)
     } catch (error) { const trace = lifecycleTrace(host, 'initialization', 'document_observer'); trace.fail(error, 'observer_unavailable'); trace.end('error') }
     for (const key of [TRANSLATION_INTERFACE_PREF, TRANSLATION_INTERFACE_PREFS.document, TRANSLATION_CAPACITY_PREF, "extensions.jadenseInZotero.baseUrl", "extensions.jadenseInZotero.token", "extensions.jadenseInZotero.byokConfig", ...allSubscriptionPrefKeys(), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, ...Object.values(FEATURE_MODEL_PREF_KEYS)]) {
-      try { const id = host.Prefs?.registerObserver?.(key, () => {
+      try { const id = settingsPrefs(host)?.registerObserver?.(key, () => {
         for (const [taskID, previous] of this.configurations) {
           const task = this.tasks.get(taskID)
           if (task && (task.kind === 'translation' || this.referencePhases.get(taskID) === 'identifying') && previous !== this.configuration(task)) this.pause(taskID, 'configuration_changed')
@@ -649,7 +650,7 @@ export class DocumentJobs {
     }
     return parts.join("\n\n")
   }
-  dispose() { this.stopped = true; for (const controller of this.controllers.values()) { markDiagnosticAbort(controller.signal,"plugin_shutdown"); controller.abort() } stopLocalOCR(this.host); for (const id of this.observers) { try { this.host.Prefs?.unregisterObserver?.(id) } catch { /* 继续释放其他监听。 */ } } this.listeners.clear() }
+  dispose() { this.stopped = true; for (const controller of this.controllers.values()) { markDiagnosticAbort(controller.signal,"plugin_shutdown"); controller.abort() } stopLocalOCR(this.host); for (const id of this.observers) { try { settingsPrefs(this.host)?.unregisterObserver?.(id) } catch { /* 继续释放其他监听。 */ } } this.listeners.clear() }
 }
 
 type SharedHost = ZoteroLike & { __jadenseDocumentJobs?: DocumentJobs }

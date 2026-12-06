@@ -1,6 +1,7 @@
+import { settingsPrefs } from "./settings-store"
 /** 系统浏览器完成账号授权。一次性 PKCE 回调、凭据更换和取消由同一 Zotero host 协调。 */
 import { openAccountCallback } from './account-loopback'
-import { credentialPointer, forgetStoredCredential, isBrowserCredentialPointer, persistCredential, readAccountCredential, type AccountIdentity } from './account-credential'
+import { ACCOUNT_TOKEN_PREF, credentialPointer, forgetStoredCredential, isBrowserCredentialPointer, persistCredential, readAccountCredential, type AccountIdentity } from './account-credential'
 import { clearAccountData, clearConnection, initializeAccountConnection, readConnection, rekeyAccountUploadAttempts, type ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 
@@ -8,7 +9,23 @@ const SOURCE = 'jadense-in-zotero'
 const INSTALL_ID = 'extensions.jadenseInZotero.accountInstallId'
 type Connection = { baseUrl: string; token: string }
 type Attempt = { controller: AbortController; promise: Promise<void> }
-type Host = ZoteroLike & { launchURL?(url: string): void; __jadenseBrowserAuthorization?: Attempt }
+type Host = ZoteroLike & {
+  launchURL?(url: string): void
+  __jadenseBrowserAuthorization?: Attempt
+  __jadenseAccountAuthorizationRuntime?: { authorize(): Promise<void>; disconnect(): ReturnType<typeof disconnectAccount> }
+}
+
+export function startAccountAuthorizationRuntime(host: Host) {
+  host.__jadenseAccountAuthorizationRuntime = {
+    authorize: () => startAuthorization(host),
+    disconnect: () => disconnectAccount(host),
+  }
+}
+
+export function stopAccountAuthorizationRuntime(host: Host) {
+  cancelJadenseAuthorization(host)
+  delete host.__jadenseAccountAuthorizationRuntime
+}
 
 function network(host: Host) {
   const win = host.getMainWindow?.()
@@ -47,13 +64,13 @@ function base64Url(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 }
 
-function stableInstallId(host: Host, platform: Crypto) {
+async function stableInstallId(host: Host, platform: Crypto) {
   try {
-    const previous = host.Prefs?.get(INSTALL_ID, true)
+    const previous = settingsPrefs(host)?.get(INSTALL_ID, true)
     if (typeof previous === 'string' && /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(previous)) return previous
     const value = platform.randomUUID()
-    host.Prefs?.set(INSTALL_ID, value, true)
-    return host.Prefs?.get(INSTALL_ID, true) === value ? value : undefined
+    await settingsPrefs(host)?.set(INSTALL_ID, value, true)
+    return settingsPrefs(host)?.get(INSTALL_ID, true) === value ? value : undefined
   } catch { return undefined } // 安装标记仅供网站合并同一设备，不承担身份认证。
 }
 
@@ -78,7 +95,7 @@ async function authorize(host: Host, controller: AbortController) {
   const previousCredential = readAccountCredential(host, start.baseUrl)
   const web = network(host)
   const platform = host.getMainWindow?.()?.crypto ?? globalThis.crypto
-  const installId = stableInstallId(host, platform)
+  const installId = await stableInstallId(host, platform)
   const state = base64Url(platform.getRandomValues(new Uint8Array(32)))
   const verifier = base64Url(platform.getRandomValues(new Uint8Array(32)))
   const challenge = base64Url(new Uint8Array(await platform.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
@@ -117,9 +134,9 @@ async function authorize(host: Host, controller: AbortController) {
     uncommitted = undefined
     try {
       if (sameAccount) rekeyAccountUploadAttempts(host, start, verified.identity, previousCredential?.identity)
-      else clearAccountData(host, true)
+      else await clearAccountData(host, true)
     } catch { /* 账号绑定的数据投影已切换；旧缓存无法被新账号读取。 */ }
-    initializeAccountConnection(host)
+    await initializeAccountConnection(host)
   } finally {
     callback.close()
     if (uncommitted) await revokeDevice(uncommitted, web)
@@ -128,7 +145,15 @@ async function authorize(host: Host, controller: AbortController) {
 
 /** 工作台、原生设置及菜单同时发起时，共享同一次浏览器授权。 */
 export function authorizeJadenseAccount(host: Host): Promise<void> {
+  return host.__jadenseAccountAuthorizationRuntime?.authorize() ?? startAuthorization(host)
+}
+
+function startAuthorization(host: Host): Promise<void> {
   if (host.__jadenseBrowserAuthorization) return host.__jadenseBrowserAuthorization.promise
+  const prefs = settingsPrefs(host)
+  if (!prefs?.writable(ACCOUNT_TOKEN_PREF)) {
+    return Promise.reject(new Error(uiText('配置库暂时无法写入，请在设置中重试。', 'Settings cannot be saved. Retry in settings.')))
+  }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new Error(uiText('浏览器授权已超时，请重新连接。', 'Browser authorization timed out. Connect again.'))), 5 * 60_000)
   const promise = Promise.resolve().then(() => authorize(host, controller)).finally(() => {
@@ -145,12 +170,16 @@ export function cancelJadenseAuthorization(host: Host) {
   attempt?.controller.abort(new Error(uiText('浏览器授权已取消。', 'Browser authorization cancelled.')))
 }
 
-export async function disconnectJadenseAccount(host: Host): Promise<{ revocation: 'revoked' | 'unconfirmed' | 'local-only' }> {
+export function disconnectJadenseAccount(host: Host) {
+  return host.__jadenseAccountAuthorizationRuntime?.disconnect() ?? disconnectAccount(host)
+}
+
+async function disconnectAccount(host: Host): Promise<{ revocation: 'revoked' | 'unconfirmed' | 'local-only' }> {
   cancelJadenseAuthorization(host)
   const connection = readConnection(host)
   const pointer = credentialPointer(host)
   const mode = readJadenseAuthorizationState(host).mode
-  clearConnection(host)
+  await clearConnection(host)
   try { forgetStoredCredential(host, pointer) } catch { /* 清除指针后无法再加载旧凭据。 */ }
   if (mode !== 'browser') return { revocation: 'local-only' }
   if (connection.token && await revokeDevice(connection, network(host))) return { revocation: 'revoked' }

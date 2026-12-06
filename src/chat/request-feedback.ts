@@ -99,7 +99,7 @@ export function requestStageLabel(stage: RequestStage) {
 }
 
 /** 持久化任务只保存可解释的固定摘要；供应商未经处理的 message 只留在受控服务端诊断。 */
-export function requestIssueSummary(issue: RequestIssue) {
+export function requestIssueSummary(issue: RequestIssue, fallback = uiText('翻译请求失败', 'Translation request failed')) {
   const reason = issue.code === 'REASONING_ONLY' ? uiText('模型仅返回思考，未返回译文', 'The model finished reasoning without translation')
     : issue.code === 'EMPTY_OUTPUT' ? uiText('模型返回了空正文', 'The model returned empty text')
     : issue.code === 'STREAM_INCOMPLETE' ? uiText('模型输出被截断', 'The model output was truncated')
@@ -114,6 +114,6 @@ export function requestIssueSummary(issue: RequestIssue) {
     : issue.status === 429 ? uiText('服务限流，请稍后恢复或重试', 'Rate limited; recover or retry later')
     : issue.status && issue.status >= 500 ? uiText('服务端或上游模型执行失败', 'The server or upstream model failed')
     : issue.code === 'NETWORK_ERROR' ? uiText('网络连接失败；执行结果需恢复确认', 'Network failure; recover to confirm the execution result')
-    : uiText('翻译请求失败', 'Translation request failed')
+    : fallback
   return `${reason}${issue.code || issue.status ? ` (${[issue.code, issue.status].filter(Boolean).join(', ')})` : ''}`
 }

@@ -171,7 +171,7 @@ function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch, t
         return createReliableSubscriptionChatClient(zotero, model.subscription!, fetchImpl).send(input)
       }
       const connection = readConnection(zotero)
-      return new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host: zotero }).send({ ...input, clientFeature: "analysis" })
+      return new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host: zotero }).send(input)
     },
   }
 }
@@ -376,6 +376,7 @@ export async function runIndependentPaperAnalysis(input: {
             isRepair: boolean,
           ): Promise<string> => {
             const makeInput = (signal: AbortSignal, progress: () => void): TemporaryChatSendInput => ({
+              clientFeature: "analysis",
               clientRequestId: chunk.requestID,
               conversationId: requestID,
               taskId: requestID,
@@ -639,6 +640,7 @@ export async function runIndependentPaperAnalysis(input: {
 
               try {
                 const makeReduceInput = (signal: AbortSignal, progress: () => void): TemporaryChatSendInput => ({
+                  clientFeature: "analysis",
                   clientRequestId: plan!.summaryRequest!.requestID,
                   conversationId: requestID,
                   taskId: requestID,
@@ -755,6 +757,7 @@ export async function runIndependentPaperAnalysis(input: {
             await persist()
           }
           const request = (signal: AbortSignal, progress: () => void): TemporaryChatSendInput => ({
+            clientFeature: "analysis",
             clientRequestId: task?.requestID ?? taskId("analysis-request"),
             conversationId: requestID,
             taskId: requestID,

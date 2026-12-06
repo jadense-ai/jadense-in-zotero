@@ -149,6 +149,7 @@ describe("independent paper analysis", () => {
     const pageFailure = '第 2 页的文字坐标读取失败，未纳入解析。'
     pdf.coverage = { ...pdf.coverage, totalPages: 48, limited: true, warnings: [sampling, pageFailure] }
     const send = vi.fn(async request => {
+      expect(request.clientFeature).toBe('analysis')
       expect(request.messages[0].text).toContain(sampling)
       expect(request.messages[0].text).toContain('不代表完整全文')
       expect(request.messages[0].text).toContain('不要在 summary、sections 或 annotations 中复述均匀抽样计数')
