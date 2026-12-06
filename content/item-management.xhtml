@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" class="jdx-item-management-window">
+  <head>
+    <meta charset="utf-8" />
+    <title data-ui-en="Check literature items">检查文献条目</title>
+    <link rel="stylesheet" href="manager.css" />
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="status.css" />
+    <link rel="stylesheet" href="item-management.css" />
+    <link rel="stylesheet" href="item-management-attachments.css" />
+    <script defer="defer" src="item-management.js"></script>
+  </head>
+  <body>
+    <main class="jdx-im-shell" aria-labelledby="item-management-title">
+      <header class="jdx-im-header">
+        <div>
+          <h1 id="item-management-title" tabindex="-1" data-ui-en="Check literature items">检查文献条目</h1>
+          <p id="item-management-scope" class="jdx-im-note"></p>
+        </div>
+        <div class="jdx-manager-actions jdx-im-header-actions">
+          <label id="item-management-children-label" class="jdx-im-inline" hidden="hidden"><input id="item-management-children" type="checkbox" /> <span data-ui-en="Include subcollections">包括子收藏夹</span></label>
+          <button id="item-management-refresh" type="button" data-ui-en="Refresh selection">刷新选区</button>
+          <button id="item-management-duplicates" type="button" data-ui-en="Find duplicates">检查疑重</button>
+          <button id="item-management-attachments-button" type="button" aria-controls="item-management-attachments" aria-pressed="false" data-ui-en="Attachments">附件</button>
+          <button id="item-management-export-button" type="button" aria-controls="item-management-export-panel" aria-pressed="false" data-ui-en="Exports">导出</button>
+          <button id="item-management-citation-button" type="button" aria-controls="item-management-citation-panel" aria-pressed="false" data-ui-en="Citation keys">引文键</button>
+          <button id="item-management-history" type="button" aria-controls="item-management-receipts" aria-pressed="false" data-ui-en="Batch receipts">批次回执</button>
+        </div>
+      </header>
+
+      <section id="item-management-review" class="jdx-im-workspace" aria-labelledby="item-management-items-heading">
+        <div class="jdx-im-items">
+          <div class="jdx-im-list-heading">
+            <h2 id="item-management-items-heading" data-ui-en="Items">条目</h2>
+            <div id="item-management-filter"></div>
+          </div>
+          <ul id="item-management-items" class="jdx-im-list"></ul>
+          <p id="item-management-empty" class="jdx-im-note jdx-im-empty" hidden="hidden"></p>
+          <div id="item-management-pages" class="jdx-manager-actions jdx-im-pages" hidden="hidden">
+            <button id="item-management-previous" type="button" data-ui-en="Previous">上一页</button>
+            <span id="item-management-page-number" class="jdx-im-note"></span>
+            <button id="item-management-next" type="button" data-ui-en="Next">下一页</button>
+          </div>
+        </div>
+        <section id="item-management-detail" class="jdx-im-detail" aria-label="条目详情" data-ui-en-aria-label="Item details" tabindex="-1"></section>
+      </section>
+
+      <section id="item-management-receipts" class="jdx-im-history" aria-labelledby="item-management-receipts-heading" hidden="hidden">
+        <h2 id="item-management-receipts-heading" tabindex="-1" data-ui-en="Batch receipts">批次回执</h2>
+        <div id="item-management-batches"></div>
+      </section>
+      <section id="item-management-attachments" class="jdx-im-history" aria-label="附件" data-ui-en-aria-label="Attachments" tabindex="-1" hidden="hidden"></section>
+      <section id="item-management-export-panel" class="jdx-im-history" aria-label="导出" data-ui-en-aria-label="Exports" tabindex="-1" hidden="hidden"></section>
+      <section id="item-management-citation-panel" class="jdx-im-history" aria-label="引文键" data-ui-en-aria-label="Citation keys" tabindex="-1" hidden="hidden"></section>
+
+      <footer id="item-management-footer" class="jdx-im-footer">
+        <section id="item-management-confirm" class="jdx-im-confirm" aria-label="操作确认" data-ui-en-aria-label="Confirm action" hidden="hidden"></section>
+        <div id="item-management-status" class="jdx-manager-inline-status" role="status" aria-atomic="true"></div>
+        <progress id="item-management-progress" aria-label="处理进度" data-ui-en-aria-label="Progress" hidden="hidden"></progress>
+        <div class="jdx-im-footer-row">
+          <p id="item-management-selection" class="jdx-im-note"></p>
+          <div class="jdx-manager-actions">
+            <button id="item-management-repreview" type="button" data-ui-en="Preview again" hidden="hidden">重新预览</button>
+            <button id="item-management-lookup" type="button" data-ui-en="Find metadata">查找元数据</button>
+            <button id="item-management-apply" type="button" data-ui-en="Apply selected">应用所选</button>
+            <button id="item-management-stop" type="button" data-ui-en="Cancel remaining" hidden="hidden">取消剩余</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>

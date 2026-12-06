@@ -1,0 +1,19 @@
+.jdx-att-root { min-height: 0; min-width: 0; overflow: auto; display: grid; align-content: start; gap: 12px; }
+.jdx-att-root :is(button, summary, input) { font: inherit; }
+.jdx-att-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--jdx-line); }
+.jdx-att-tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--jdx-text); padding: 8px 12px; max-width: 100%; }
+.jdx-att-tabs button[aria-selected="true"] { border-bottom-color: var(--jdx-green-deep); font-weight: 650; }
+.jdx-att-root .jdx-att-status:empty { display: none; }
+.jdx-att-panel { min-width: 0; padding-bottom: 6px; }
+.jdx-att-row, .jdx-att-receipt { border-bottom: 1px solid var(--jdx-line); }
+.jdx-att-row summary { cursor: pointer; overflow-wrap: anywhere; padding: 10px 2px; }
+.jdx-att-row summary span { display: inline-block; margin-inline-start: 12px; }
+.jdx-att-row-body { min-width: 0; padding: 0 8px 12px 18px; display: grid; align-items: start; gap: 9px; }
+.jdx-att-choices { display: grid; gap: 4px; }
+.jdx-att-option { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px; align-items: start; padding: 4px 0; cursor: pointer; }
+.jdx-att-option-label { display: grid; gap: 1px; overflow-wrap: anywhere; }
+.jdx-att-option input { margin-block-start: .25em; }
+.jdx-att-confirm { display: grid; gap: 10px; border: 1px solid var(--jdx-line); border-radius: 6px; padding: 10px; }
+.jdx-att-receipt { display: grid; gap: 8px; padding: 10px 0; }
+.jdx-att-path { overflow-wrap: anywhere; }
+.jdx-att-panel > button { margin-top: 8px; }
