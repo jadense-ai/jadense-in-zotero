@@ -2,18 +2,28 @@ import { reportProgress, requestError, requestIssue, type RequestProgressListene
 import { traceRequest, diagnosticFetch, type RequestDiagnostic } from "@/zotero/diagnostics"
 import { uiText } from "@/zotero/ui-preferences"
 /**
- * BYOK 文本生成客户端：把本地 Chat 投影为三种标准 HTTP/SSE 协议。
- * 上游只提供本地消息与来源，下游直接连接用户配置的 Provider，不经过攻玉服务器。
+ * 无状态文本生成客户端：把本地消息投影为三种标准 HTTP/SSE 协议。
+ * 攻玉与 BYOK 共用此实现。provider 只改变诊断标签和错误文案，不改变 URL、请求头、请求体或 SSE 解析。
  */
-import { localChatMessages, type TemporaryChatClientOptions, type TemporaryChatSendInput } from "./temporary-chat"
+import { localChatMessages, type TextChatSendInput } from "./text-chat"
 import { redactChatImageDataUrls, type ChatImageInput } from "./image-input"
 import { responseFormatMessages, type ChatResponseFormat } from './response-format'
 
 export type ByokProtocol = "openai-chat-completions" | "anthropic-messages" | "openai-responses"
 
 /** 保留可信 HTTP 状态供调度区分明确拒绝与结果不确定；正文仍使用原脱敏逻辑。 */
+export type ByokProviderLabel = "byok" | "jadense"
+
+/** 保留可信 HTTP 状态、错误码与请求号；正文仍使用原脱敏逻辑。明确的 4xx 是已确认失败，不是未知执行。 */
 export class ByokResponseError extends Error {
-  constructor(readonly status: number, message: string, readonly retryAfter: string | null = null) { super(message); this.name = 'ByokResponseError' }
+  readonly code: string | null
+  readonly requestId: string | null
+  constructor(readonly status: number, message: string, readonly retryAfter: string | null = null, code: string | null = null, requestId: string | null = null) {
+    super(message)
+    this.name = "ByokResponseError"
+    this.code = code
+    this.requestId = requestId
+  }
 }
 
 export type ByokConfig = {
@@ -25,9 +35,7 @@ export type ByokConfig = {
   thinkingEffort?: string
 }
 
-export type ByokSendInput = TemporaryChatSendInput & {
-  /** 仅匹配升级前解析任务的执行指纹，不参与 Provider 请求。 */
-  legacyMaxOutputTokens?: number
+export type ByokSendInput = TextChatSendInput & {
   /** 仅连接测试使用：已收到合法流但触发探针上限时仍证明连接可用。 */
   acceptTruncated?: boolean
 }
@@ -122,12 +130,35 @@ function providerErrorMessage(value: unknown) {
   return ""
 }
 
+function providerErrorCode(value: unknown) {
+  const row = object(value)
+  const error = object(row?.error)
+  const code = error?.code ?? row?.code
+  return typeof code === "string" && code.trim() ? code.trim() : null
+}
+
+function failureMessage(provider: ByokProviderLabel, status: number, code: string | null, apiKey: string, raw: string) {
+  if (provider === "jadense" && (status === 401 || code === "API_KEY_INVALID")) {
+    return uiText("攻玉授权已失效，请在「连接攻玉」中重新连接账号。", "Your Jadense authorization expired. Reconnect in Connect Jadense.")
+  }
+  if (provider === "jadense" && (status === 402 || code === "POINTS_INSUFFICIENT")) {
+    return uiText("攻玉余额不足。充值后可直接点击「补译/重试」或「继续解析」，无需重新翻译全文。", "Jadense balance is insufficient. After topping up, click Resume/Retry or Continue analysis. You do not need to translate the whole document again.")
+  }
+  if (provider === "jadense" && (status === 403 || code === "insufficient_scope" || code === "AI_MODEL_SELECTION_PLAN_REQUIRED")) {
+    return uiText("当前攻玉账号无权使用所选模型。请在「设置 → 功能配置」更换可用模型，或升级订阅后重试。充值积分不会解除此限制。", "This Jadense account cannot use the selected model. Choose an available model in Settings, or upgrade and retry. Adding points does not remove this restriction.")
+  }
+  const fallback = provider === "jadense"
+    ? uiText(`攻玉请求失败（${status}）。`, `Jadense request failed (${status}).`)
+    : uiText(`BYOK 请求失败（${status}）。`, `BYOK request failed (${status}).`)
+  return redactedError(raw, apiKey, fallback).message
+}
+
 function redactedError(message: string, apiKey: string, fallback: string) {
   const safe = redactChatImageDataUrls((message || fallback).replaceAll(apiKey, "[REDACTED]")).slice(0, 800)
   return new Error(safe)
 }
 
-async function responseError(response: Response, apiKey: string) {
+async function responseError(response: Response, apiKey: string, provider: ByokProviderLabel = "byok") {
   let message = "", detail: unknown
   try {
     detail = JSON.parse(await response.text())
@@ -135,7 +166,13 @@ async function responseError(response: Response, apiKey: string) {
   } catch {
     // 不显示未知原始响应，避免 Provider 回显凭据或私有请求内容。
   }
-  return Object.assign(new ByokResponseError(response.status, redactedError(message, apiKey, uiText(`BYOK 请求失败（${response.status}）。`, `BYOK request failed (${response.status}).`)).message, response.headers.get('Retry-After')), requestIssue(object(detail)?.error ?? detail, { code: 'BYOK_HTTP_ERROR', stage: 'http', requestId: response.headers.get('x-request-id') ?? undefined }))
+  const issue = requestIssue(object(detail)?.error ?? detail, { code: "BYOK_HTTP_ERROR", stage: "http", requestId: response.headers.get("x-request-id") ?? undefined })
+  const code = providerErrorCode(detail) ?? issue.code ?? null
+  const requestId = response.headers.get("x-request-id") || issue.requestId || null
+  const confirmed = [400, 401, 402, 403, 404, 422].includes(response.status)
+  return Object.assign(new ByokResponseError(response.status, failureMessage(provider, response.status, code, apiKey, message), response.headers.get("Retry-After"), code, requestId), issue, {
+    code, requestId, status: response.status, ...(confirmed ? { executionState: "failed" as const } : {}),
+  })
 }
 
 export async function consumeByokStream(
@@ -147,9 +184,10 @@ export async function consumeByokStream(
   acceptTruncated = false,
   diagnostic?: RequestDiagnostic,
   onProgress?: RequestProgressListener,
+  provider: ByokProviderLabel = "byok",
 ) {
-  if (!response.ok) throw await responseError(response, apiKey)
-  if (!response.body) throw new Error(uiText("BYOK 响应缺少数据流。", "The BYOK response has no stream."))
+  if (!response.ok) throw await responseError(response, apiKey, provider)
+  if (!response.body) throw new Error(provider === "jadense" ? uiText("攻玉响应缺少数据流。", "The Jadense response has no stream.") : uiText("BYOK 响应缺少数据流。", "The BYOK response has no stream."))
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -159,13 +197,14 @@ export async function consumeByokStream(
   let reasoning = false
   reportProgress(onProgress, { stage: 'sent', thinking: { version: 1, thinkingSource: 'provider_default' } })
 
+  const label = provider === "jadense" ? "攻玉" : "BYOK"
   const incompleteError = (kind: "truncated" | "eof") => requestError(requireComplete
     ? kind === "truncated"
-      ? uiText("BYOK 输出未完整结束，未写入 PDF 批注。请重试。", "BYOK output was incomplete. No PDF annotations were written. Please retry.")
-      : uiText("BYOK 连接意外结束，未写入 PDF 批注。请重试。", "The BYOK connection ended unexpectedly. No PDF annotations were written. Please retry.")
+      ? uiText(`${label} 输出未完整结束，未写入 PDF 批注。请重试。`, `${label} output was incomplete. No PDF annotations were written. Please retry.`)
+      : uiText(`${label} 连接意外结束，未写入 PDF 批注。请重试。`, `The ${label} connection ended unexpectedly. No PDF annotations were written. Please retry.`)
     : kind === "truncated"
-      ? uiText("BYOK 输出因提供商限制被截断。请提高输出上限后重试。", "The provider truncated the BYOK output. Increase the output limit and retry.")
-      : uiText("BYOK 连接在成功结束事件前意外中断。请重试。", "The BYOK connection ended before completion. Please retry."), {}, { code: kind === "truncated" ? "STREAM_INCOMPLETE" : "STREAM_EARLY_EOF", stage: "stream" })
+      ? uiText(`${label} 输出因提供商限制被截断。请提高输出上限后重试。`, `The provider truncated the ${label} output. Increase the output limit and retry.`)
+      : uiText(`${label} 连接在成功结束事件前意外中断。请重试。`, `The ${label} connection ended before completion. Please retry.`), {}, { code: kind === "truncated" ? "STREAM_INCOMPLETE" : "STREAM_EARLY_EOF", stage: "stream" })
 
   const append = (delta: unknown) => {
     if (typeof delta !== "string" || !delta) return
@@ -387,14 +426,16 @@ async function rejectedResponseFormat(response: Response, hasExplicitEffort: boo
 export class ByokChatClient {
   private readonly config: ByokConfig
   private readonly fetchImpl: typeof fetch
+  private readonly provider: ByokProviderLabel
 
-  constructor(options: { config: ByokConfig; fetchImpl?: TemporaryChatClientOptions["fetchImpl"] }) {
+  constructor(options: { config: ByokConfig; fetchImpl?: typeof fetch; provider?: ByokProviderLabel }) {
     this.config = validateByokConfig(options.config)
     this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
+    this.provider = options.provider ?? "byok"
   }
 
   async send(input: ByokSendInput): Promise<string> {
-    return traceRequest(input, { provider: 'byok', protocol: this.config.protocol, model: this.config.model }, value => this.sendRecorded(value))
+    return traceRequest(input, { provider: this.provider, protocol: this.config.protocol, model: this.config.model }, value => this.sendRecorded(value))
   }
   private async sendRecorded(input: ByokSendInput) {
     const messages = localChatMessages(responseFormatMessages(input.messages, input.responseFormat), input.sources)
@@ -412,7 +453,10 @@ export class ByokChatClient {
         })
       } catch (error) {
         if (input.signal?.aborted || object(error)?.name === 'AbortError') throw error
-        throw Object.assign(redactedError(error instanceof Error ? error.message : '', this.config.apiKey, uiText('BYOK 网络请求失败。', 'The BYOK network request failed.')), requestIssue(error, { code: 'NETWORK_ERROR', stage: 'dispatch' }))
+        const detail = error instanceof Error ? error.message.trim() : ''
+        const fallback = uiText(this.provider === "jadense" ? "攻玉网络请求失败。" : "BYOK 网络请求失败。", this.provider === "jadense" ? "The Jadense network request failed." : "The BYOK network request failed.")
+        const rawMessage = this.provider === "jadense" && detail ? `${uiText("攻玉网络请求失败", "Jadense network request failed")}：${detail}` : detail
+        throw Object.assign(redactedError(rawMessage, this.config.apiKey, fallback), requestIssue(error, { code: 'NETWORK_ERROR', stage: 'dispatch' }))
       }
       if (index === modes.length - 1 || !await rejectedResponseFormat(response, Boolean(this.config.thinkingEffort))) break
       await response.body?.cancel().catch(() => undefined)
@@ -427,6 +471,7 @@ export class ByokChatClient {
       input.acceptTruncated,
       input.diagnostic,
       input.onProgress,
+      this.provider,
     )
   }
 }

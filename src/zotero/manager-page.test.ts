@@ -125,16 +125,14 @@ describe("Jadense chat model selector", () => {
     defaultSelection: { kind: "auto" },
   }
 
-  it("groups Auto and direct models without an account-default option", () => {
+  it("groups direct models without Auto or an account-default option", () => {
     const options = buildJadenseChatModelSelectOptions(catalog, { kind: "model", modelId: "glm-5" })
     expect(options.map(option => [option.value, option.group])).toEqual([
-      ["auto", "攻玉内置模型"],
       ["model:glm-5", "攻玉内置模型"],
       ["model:locked", "攻玉内置模型"],
     ])
-    expect(options[0].label).toBe("Auto")
-    expect(options[1]).toMatchObject({ description: "长文模型 · 支持：文本、图片", meta: "1.25x", disabled: false })
-    expect(options[2]).toMatchObject({ label: "Locked（需升级）", description: "需要升级 · 高阶模型", meta: "需升级订阅", disabled: true })
+    expect(options[0]).toMatchObject({ description: "长文模型 · 支持：文本、图片", meta: "1.25x", disabled: false })
+    expect(options[1]).toMatchObject({ label: "Locked（需升级）", description: "需要升级 · 高阶模型", meta: "需升级订阅", disabled: true })
   })
 
   it("keeps a stale explicit choice visible and blocks only that selection", () => {

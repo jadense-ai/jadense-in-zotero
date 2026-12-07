@@ -55,14 +55,13 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
   report.checks.push('simple-reading-context-default-edit-no-request')
   Zotero.Prefs.set('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify({ kind: config.pdfAI ? 'ai' : 'machine', service: 'google' }), true)
   main.fetch = async (url, options) => {
-    if (config.pdfAI && options?.method === 'HEAD' && /\/api\/chat\/temporary$/u.test(String(url))) return new main.Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
-    if (config.pdfAI && options?.method === 'POST' && /\/api\/chat$/u.test(String(url))) {
-      const body = JSON.parse(options.body), prompt = body.messages.flatMap(message => message.parts ?? []).map(part => part.text ?? '').join('')
+    if (config.pdfAI && options?.method === 'POST' && /\/v1\/chat\/completions$/u.test(String(url))) {
+      const body = JSON.parse(options.body), prompt = body.messages.map(message => typeof message.content === 'string' ? message.content : '').join('')
       const rows = JSON.parse(prompt.slice(prompt.indexOf('\n') + 1))
       assert(rows.every((row, index) => row.id === String(index + 1)), 'Model saw native IDs instead of batch numbers')
       requests++; await Zotero.Promise.delay(300)
       const output = rows.map(row => JSON.stringify({ [row.id]: row.text.replace(/[A-Za-z][A-Za-z ,.-]+/gu, '模拟译文') })).join('\n')
-      return new main.Response(`data: {"type":"reasoning-delta","delta":"synthetic"}\n\ndata: ${JSON.stringify({ type: 'text-delta', delta: output })}\n\ndata: {"type":"finish","finishReason":"stop"}\n\n`, { headers: { 'content-type': 'text/event-stream', 'x-jadense-temporary-protocol': '1' } })
+      return new main.Response(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: 'synthetic' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: output }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
     }
     if (!String(url).startsWith('https://translate.google.com/')) return previousFetch.call(main, url, options)
     requests++

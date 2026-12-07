@@ -8,8 +8,8 @@ import { uiText } from "@/zotero/ui-preferences"
  * 长文使用 v3 受控 2 路并发 Map + 单块故障隔离 + 渐进侧栏预览 + 轻量摘要 Reduce；完整兼容旧 v1/v2 任务恢复。
  */
 import type { ByokConfig } from "@/chat/byok-chat"
-import { ReliableByokChatClient as ByokChatClient } from "@/chat/reliable-byok-chat"
-import { createReliableSubscriptionChatClient } from "./ai-client"
+import type { TextChatSendInput } from "@/chat/text-chat"
+import { createTextModelClient } from "./ai-client"
 import type { SubscriptionModelConfig } from "./ai-settings"
 import {
   MAX_ANALYSIS_NOTES_LENGTH,
@@ -25,9 +25,7 @@ import {
   LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT,
 } from "@/chat/paper-analysis"
 import { splitAnalysisWarnings } from "@/chat/paper-analysis-warnings"
-import type { TemporaryChatSendInput } from "@/chat/temporary-chat"
-import { ReliableTemporaryChatClient as TemporaryChatClient } from "@/chat/reliable-temporary-chat"
-import { featureModelState, type PaperAnalysisModelSelection } from "./ai-settings"
+import { featureModelState, type AiRoute, type PaperAnalysisModelSelection } from "./ai-settings"
 import {
   readPdfForAnalysis,
   saveAnalysisAnnotations,
@@ -36,7 +34,7 @@ import {
   type SavedAnalysisAnnotations,
   type ZoteroReaderHost,
 } from "./reader-tools"
-import { readConnection, type ZoteroLike } from "./runtime"
+import type { ZoteroLike } from "./runtime"
 import { analysisStage } from './analysis-stage'
 import { generateAnalysis } from './analysis-generation'
 import { canRepairExecution, executionResult, requestIssue, requestActivityText, RequestExecutionError } from '@/chat/request-feedback'
@@ -66,6 +64,7 @@ type PaperAnalysisZotero = ZoteroLike & ZoteroReaderHost
 
 export type PaperAnalysisModelState = {
   selection: PaperAnalysisModelSelection
+  route: AiRoute
   label: string
   ready: boolean
   issue: string
@@ -85,8 +84,7 @@ export type PaperAnalysisRunResult = {
 
 type PaperAnalysisRunnerServices = {
   readPdf: typeof readPdfForAnalysis
-  send(input: TemporaryChatSendInput, model: PaperAnalysisModelState): Promise<string>
-  recover(input: TemporaryChatSendInput, model: PaperAnalysisModelState, error: unknown): Promise<string>
+  send(input: TextChatSendInput, model: PaperAnalysisModelState): Promise<string>
   appendHistory(store: PaperAnalysisHistoryPreferenceStore, record: PaperAnalysisRecord): PaperAnalysisRecord | Promise<PaperAnalysisRecord>
   saveAnnotations: typeof saveAnalysisAnnotations
   validateSource: typeof validateAnalysisSource
@@ -138,6 +136,12 @@ function buildRecordSource(zotero: PaperAnalysisZotero, snapshot: PdfAnalysisSna
   }
 }
 
+function stopsAnalysis(error: unknown) {
+  const issue = requestIssue(error)
+  return [400, 401, 402, 403, 404, 422].includes(issue.status ?? 0)
+    || ['AI_NOT_CONFIGURED', 'POINTS_INSUFFICIENT', 'INSUFFICIENT_BALANCE', 'UNAUTHORIZED', 'FORBIDDEN'].includes(issue.code ?? '')
+}
+
 function isFatalMapError(error: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || error instanceof AnalysisStorageError) return true
   const issue = requestIssue(error)
@@ -150,28 +154,14 @@ export function paperAnalysisModelState(zotero: ZoteroLike, invalidJadenseToken:
   return featureModelState(zotero, "analysis", invalidJadenseToken)
 }
 
-function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch, task?: AnalysisTask): PaperAnalysisRunnerServices {
+function defaultServices(zotero: PaperAnalysisZotero, fetchImpl: typeof fetch): PaperAnalysisRunnerServices {
   return {
     readPdf: readPdfForAnalysis,
     appendHistory: (_prefs, record) => analysisHistoryStore(zotero).append(record),
     saveAnnotations: saveAnalysisAnnotations,
     validateSource: validateAnalysisSource,
-    async recover(input, _model, error) {
-      const connection = readConnection(zotero)
-      const client = new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, fetchImpl, host: zotero })
-      const row = (await client.pending()).find(row => row.body.temporaryConversationId === input.conversationId && row.body.operationId === input.operationId)
-      if (!row) throw new Error(error instanceof Error ? error.message : String(error))
-      return client.recover(row, input)
-    },
     async send(input, model) {
-      if (model.selection.route === "byok") {
-        return new ByokChatClient({ config: model.config!, fetchImpl }).send({ ...input, clientFeature: "analysis", legacyMaxOutputTokens: task?.inputPlan?.outputTokens })
-      }
-      if (model.selection.route === "subscription") {
-        return createReliableSubscriptionChatClient(zotero, model.subscription!, fetchImpl).send(input)
-      }
-      const connection = readConnection(zotero)
-      return new TemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host: zotero }).send(input)
+      return createTextModelClient(zotero, model, { fetchImpl, maxOutputTokens: input.maxOutputTokens }).send({ ...input, clientFeature: "analysis" })
     },
   }
 }
@@ -217,7 +207,7 @@ export async function runIndependentPaperAnalysis(input: {
   input.signal.throwIfAborted()
   const model = paperAnalysisModelState(input.zotero, input.invalidJadenseToken)
   if (!model.ready && task?.generation !== 'complete') throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
-  const defaults = defaultServices(input.zotero, input.fetchImpl, task)
+  const defaults = defaultServices(input.zotero, input.fetchImpl)
   const services = { ...defaults, ...input.services }
 
   const analysisMode: AnalysisMode = task?.inputPlan?.analysisMode
@@ -375,20 +365,18 @@ export async function runIndependentPaperAnalysis(input: {
             promptText: string,
             isRepair: boolean,
           ): Promise<string> => {
-            const makeInput = (signal: AbortSignal, progress: () => void): TemporaryChatSendInput => ({
+            const makeInput = (signal: AbortSignal, progress: () => void): TextChatSendInput => ({
               clientFeature: "analysis",
               clientRequestId: chunk.requestID,
               conversationId: requestID,
               taskId: requestID,
               operationId: chunk.operationID,
-              previousRequestId: chunk.previousRequestID,
               messages: [{ id: taskId("analysis-prompt"), role: "user", text: promptText }],
               sources: [],
               signal,
               requireComplete: true,
               ...(model.selection.route !== 'byok' ? { maxOutputTokens: plan!.outputTokens } : {}),
-              ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
-              ...(!isRepair && model.selection.route === 'jadense' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
+              ...(!isRepair ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
               onProgress: state => {
                 if (signal.aborted || generationFinished) return
                 if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
@@ -412,9 +400,7 @@ export async function runIndependentPaperAnalysis(input: {
             })
             return generateAnalysis({
               signal: mapAbort.signal,
-              route: model.selection.route,
               send: (signal, progress) => services.send(makeInput(signal, progress), model),
-              recover: (signal, progress, error) => services.recover(makeInput(signal, progress), model, error),
               onProgress: message => notify(input.onProgress, message),
               onRetry: input.onRetry,
               onThrottleRetry: async () => {
@@ -580,7 +566,7 @@ export async function runIndependentPaperAnalysis(input: {
         }
 
         if (fatalError) {
-          if (fatalError instanceof AnalysisStorageError) throw fatalError
+          if (fatalError instanceof AnalysisStorageError || stopsAnalysis(fatalError)) throw fatalError
           retainCompletedChunksV3(plan)
           const hasCompletedSome = chunks.some(c => c.generation === 'complete')
           if (!hasCompletedSome) throw fatalError
@@ -639,20 +625,18 @@ export async function runIndependentPaperAnalysis(input: {
               notify(input.onProgress, uiText('正在汇总全篇结构化总结…', 'Synthesizing full-paper summary…'))
 
               try {
-                const makeReduceInput = (signal: AbortSignal, progress: () => void): TemporaryChatSendInput => ({
+                const makeReduceInput = (signal: AbortSignal, progress: () => void): TextChatSendInput => ({
                   clientFeature: "analysis",
                   clientRequestId: plan!.summaryRequest!.requestID,
                   conversationId: requestID,
                   taskId: requestID,
                   operationId: plan!.summaryRequest!.operationID,
-                  previousRequestId: plan!.summaryRequest!.previousRequestID,
                   messages: [{ id: taskId("analysis-summary-prompt"), role: "user", text: reducePrompt }],
                   sources: [],
                   signal,
                   requireComplete: true,
                   ...(model.selection.route !== 'byok' ? { maxOutputTokens: plan!.outputTokens } : {}),
-                  ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
-                  ...(model.selection.route === 'jadense' ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
+                  responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT,
                   onProgress: state => {
                     if (signal.aborted || generationFinished) return
                     if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
@@ -672,9 +656,8 @@ export async function runIndependentPaperAnalysis(input: {
                 })
                 const reduceRaw = await generateAnalysis({
                   signal: input.signal,
-                  route: model.selection.route,
+                  retryTransient: false,
                   send: (signal, progress) => services.send(makeReduceInput(signal, progress), model),
-                  recover: (signal, progress, error) => services.recover(makeReduceInput(signal, progress), model, error),
                   onProgress: message => notify(input.onProgress, message),
                   onRetry: input.onRetry,
                   onThrottleRetry: async () => {
@@ -703,7 +686,7 @@ export async function runIndependentPaperAnalysis(input: {
                   }
                 }
               } catch (reduceErr) {
-                if (reduceErr instanceof AnalysisStorageError) throw reduceErr
+                if (reduceErr instanceof AnalysisStorageError || stopsAnalysis(reduceErr)) throw reduceErr
                 if (!input.signal.aborted && useLocalSummary()) {
                   plan.summaryExecution = {
                     requestID: plan.summaryRequest.requestID,
@@ -756,20 +739,18 @@ export async function runIndependentPaperAnalysis(input: {
             if (plan?.version === 3 && plan.chunks?.[0]) plan.chunks[0].generation = 'pending'
             await persist()
           }
-          const request = (signal: AbortSignal, progress: () => void): TemporaryChatSendInput => ({
+          const request = (signal: AbortSignal, progress: () => void): TextChatSendInput => ({
             clientFeature: "analysis",
             clientRequestId: task?.requestID ?? taskId("analysis-request"),
             conversationId: requestID,
             taskId: requestID,
             operationId: task?.operationID ?? requestID,
-            previousRequestId: task?.previousRequestID,
             messages: [{ id: taskId("analysis-prompt"), role: "user", text: prompt }],
             sources: [],
             signal,
             requireComplete: true,
             ...(plan && model.selection.route !== 'byok' ? { maxOutputTokens: plan.outputTokens } : {}),
-            ...(task ? { durableExecution: true, reuseCompletedOperation: true } : {}),
-            ...(!task?.repair && model.selection.route === 'jadense'
+            ...(!task?.repair
               ? { responseFormat: task && plan?.version !== 2 && plan?.version !== 3 ? LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT : PAPER_ANALYSIS_RESPONSE_FORMAT }
               : {}),
             onProgress: state => {
@@ -797,13 +778,12 @@ export async function runIndependentPaperAnalysis(input: {
           })
           response = await generateAnalysis({
             signal: input.signal,
-            route: model.selection.route,
+            retryTransient: !(plan && plan.level > 0),
             send: async (signal, progress) => {
               const text = await services.send(request(signal, progress), model)
               if (!generationFinished && (!signal.aborted || input.signal.aborted)) partialText = text.slice(0, 256_000)
               return text
             },
-            recover: (signal, progress, error) => services.recover(request(signal, progress), model, error),
             onProgress: message => notify(input.onProgress, message),
             onRetry: input.onRetry,
             onThrottleRetry: task ? async () => {
@@ -871,7 +851,15 @@ export async function runIndependentPaperAnalysis(input: {
     }
   } catch (error) {
     if (error instanceof AnalysisStorageError) throw error
-    if (!input.signal.aborted && plan && plan.level > 0 && useLocalSummary()) {
+    if (stopsAnalysis(error) && !executionResult(error).text.trim() && !partialText.trim() && !(task && mayRepair(error))) {
+      if (task) {
+        task.issue = requestIssue(error)
+        if (['partial', 'failed', 'cancelled'].includes(executionResult(error).state)) task.generation = 'terminal'
+      }
+      await persist().catch(() => undefined)
+      throw error
+    }
+    if (!stopsAnalysis(error) && !input.signal.aborted && plan && plan.level > 0 && useLocalSummary()) {
       plan.summaryExecution = {
         requestID: task?.requestID ?? requestID,
         operationID: task?.operationID,
@@ -981,7 +969,7 @@ export async function runIndependentPaperAnalysis(input: {
         task.resumeRequested = false
         continuation = 'waiting'
       } else {
-        continuation = task.generation === 'pending' && model.selection.route === 'jadense' ? 'waiting' : 'needs_action'
+        continuation = 'needs_action'
       }
       await persist()
     } else if (task) {

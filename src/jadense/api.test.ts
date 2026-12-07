@@ -72,7 +72,7 @@ describe("JadenseApiClient", () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       options: [
         { kind: "auto", displayName: "标准", description: "自动选择", locked: false, future: true },
-        { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25, labels: ["new"] },
+        { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25, supportedProtocols: ["chat_completions", "responses", "future_proto"], labels: ["new"] },
         { kind: "future-kind", id: "ignored" },
       ],
       defaultSelection: { kind: "auto", future: true },
@@ -87,9 +87,9 @@ describe("JadenseApiClient", () => {
     await expect(client.getChatModels()).resolves.toEqual({
       options: [
         { kind: "auto", displayName: "标准", description: "自动选择", locked: false },
-        { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25 },
+        { kind: "model", modelId: "glm-5", displayName: "GLM-5", description: "长文模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1.25, supportedProtocols: ["chat_completions", "responses"] },
       ],
-      defaultSelection: { kind: "auto" },
+      defaultSelection: null,
     })
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://jadense.cn/api/extension/chat/models",

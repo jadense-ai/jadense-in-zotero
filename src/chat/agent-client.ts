@@ -1,17 +1,14 @@
-/** 原生工具调用线路：Chat Completions、Anthropic Messages、Responses 与攻玉扩展。 */
+/** 原生工具调用线路：Chat Completions、Anthropic Messages 与 Responses。 */
 import type { RequestDiagnostic } from '@/zotero/diagnostics'
 import { diagnosticFetch } from '@/zotero/diagnostics'
 import { uiText } from '@/zotero/ui-preferences'
-import { version as clientVersion } from '../../package.json'
 import { ByokResponseError, type ByokConfig, type ByokProtocol } from './byok-chat'
 import { redactChatImageDataUrls, type ChatImageInput } from './image-input'
 import type { LiteratureToolDefinition, LiteratureToolImage, LiteratureToolName } from './literature-tools'
 import type { SubscriptionAuthResolver, SubscriptionChatConfig } from './subscription-chat'
 import { OPENAI_CODEX_RESPONSES_URL } from './openai-subscription'
 import { requestIssue, reportProgress, type RequestProgressListener } from './request-feedback'
-import { localChatMessages, type TemporaryChatMessage } from './temporary-chat'
-import { temporaryAccountCapability } from './temporary-account'
-import type { ZoteroLike } from '@/zotero/runtime'
+import { localChatMessages, type TextChatMessage } from './text-chat'
 
 export type AgentToolCall = {
   id: string
@@ -196,7 +193,7 @@ export class ChatCompletionsAgentSession implements AgentProviderSession {
   private readonly state = new BaseSessionState()
 
   constructor(
-    private readonly options: { config: ByokConfig; messages: TemporaryChatMessage[]; images?: readonly ChatImageInput[]; tools: readonly LiteratureToolDefinition[]; fetchImpl: typeof fetch },
+    private readonly options: { config: ByokConfig; messages: TextChatMessage[]; images?: readonly ChatImageInput[]; tools: readonly LiteratureToolDefinition[]; fetchImpl: typeof fetch },
   ) {
     const base = localChatMessages(options.messages)
     this.messages = base.map((message, index) => ({
@@ -287,7 +284,7 @@ export class AnthropicAgentSession implements AgentProviderSession {
   private readonly state = new BaseSessionState()
 
   constructor(
-    private readonly options: { config: ByokConfig; messages: TemporaryChatMessage[]; images?: readonly ChatImageInput[]; tools: readonly LiteratureToolDefinition[]; fetchImpl: typeof fetch },
+    private readonly options: { config: ByokConfig; messages: TextChatMessage[]; images?: readonly ChatImageInput[]; tools: readonly LiteratureToolDefinition[]; fetchImpl: typeof fetch },
   ) {
     const base = localChatMessages(options.messages)
     this.messages = base.map((message, index) => ({
@@ -392,7 +389,7 @@ export class ResponsesAgentSession implements AgentProviderSession {
       protocolLabel: 'openai-responses' | 'openai-codex-responses'
       model: string
       thinkingEffort?: string
-      messages: TemporaryChatMessage[]
+      messages: TextChatMessage[]
       images?: readonly ChatImageInput[]
       tools: readonly LiteratureToolDefinition[]
       dispatch(input: { body: JsonObject; signal: AbortSignal; diagnostic?: RequestDiagnostic }): Promise<Response>
@@ -517,7 +514,7 @@ export class ResponsesAgentSession implements AgentProviderSession {
 
 export function createByokAgentSession(options: {
   config: ByokConfig
-  messages: TemporaryChatMessage[]
+  messages: TextChatMessage[]
   images?: readonly ChatImageInput[]
   tools: readonly LiteratureToolDefinition[]
   fetchImpl: typeof fetch
@@ -544,7 +541,7 @@ export function createByokAgentSession(options: {
 export function createSubscriptionAgentSession(options: {
   config: SubscriptionChatConfig
   resolveAuth: SubscriptionAuthResolver
-  messages: TemporaryChatMessage[]
+  messages: TextChatMessage[]
   images?: readonly ChatImageInput[]
   tools: readonly LiteratureToolDefinition[]
   fetchImpl: typeof fetch
@@ -608,103 +605,6 @@ export function createSubscriptionAgentSession(options: {
       return step
     },
   }
-}
-
-/** 攻玉网关扩展：能力版本确认后才发送原生工具声明和续接结果。 */
-export class JadenseAgentSession implements AgentProviderSession {
-  readonly routeLabel = 'jadense-temporary-tools-v1'
-  private readonly messages: JsonObject[]
-  private readonly state = new BaseSessionState()
-  private readonly conversationId = crypto.randomUUID()
-  constructor(
-    private readonly options: {
-      baseUrl: string
-      token: string
-      selection?: unknown
-      host?: ZoteroLike
-      fetchImpl: typeof fetch
-      messages: TemporaryChatMessage[]
-      images?: readonly ChatImageInput[]
-      tools: readonly LiteratureToolDefinition[]
-    },
-  ) {
-    const base = localChatMessages(options.messages)
-    this.messages = base.map((message, index) => ({
-      role: message.role,
-      content: index === base.length - 1 ? userContent('openai-chat-completions', message.content, options.images) : message.content,
-    }))
-  }
-
-  async next(results: readonly AgentToolResult[], input: AgentStepOptions): Promise<AgentStep> {
-    if (this.state.previousCalls.length) {
-      this.messages.push({
-        role: 'assistant',
-        content: this.state.previousText || null,
-        tool_calls: this.state.previousCalls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments || '{}' } })),
-      })
-      for (const result of results) this.messages.push({ role: 'tool', tool_call_id: result.callId, content: result.content })
-      const imageContent = appendToolImages('openai-chat-completions', results)
-      if (imageContent) this.messages.push({ role: 'user', content: imageContent })
-    }
-    const base = this.options.baseUrl.replace(/\/+$/u, '')
-    const response = await diagnosticFetch(input.diagnostic, this.options.fetchImpl, `${base}/api/chat`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${this.options.token}`, 'content-type': 'application/json', 'x-jadense-literature-tools': '1' },
-      body: JSON.stringify({
-        temporary: true,
-        temporaryConversationId: this.conversationId,
-        agentId: 'browser-extension',
-        clientContext: { version: clientVersion, feature: 'chat', literatureTools: 1 },
-        messages: this.messages,
-        ...(input.allowTools ? { tools: this.options.tools, toolChoice: 'auto' } : {}),
-      }),
-      signal: input.signal,
-    })
-    if (!response.ok) throw await responseError(response, this.options.token, 'Jadense')
-    const calls = new Map<number, { id: string; name: string; arguments: string }>()
-    let text = '', finishReason = '', complete = false
-    await consumeSSE(response, event => {
-      if (event.type === 'error' || event.type === 'abort') throw new Error(providerErrorMessage(event) || uiText('攻玉对话失败。', 'Jadense chat failed.'))
-      if (event.type === 'text-delta' && typeof event.delta === 'string') text += event.delta
-      const call = object(event.toolCall ?? event.tool_call)
-      if (call) {
-        const index = typeof call.index === 'number' ? call.index : calls.size
-        const current = calls.get(index) ?? { id: '', name: '', arguments: '' }
-        if (typeof call.id === 'string') current.id = call.id
-        if (typeof call.name === 'string') current.name = call.name
-        const args = typeof call.arguments === 'string' ? call.arguments : object(call.arguments) ? JSON.stringify(call.arguments) : ''
-        if (args) current.arguments = args
-        calls.set(index, current)
-      }
-      if (event.type === 'finish') {
-        complete = true
-        if (typeof event.finishReason === 'string') finishReason = event.finishReason
-        return true
-      }
-    }, () => { complete = true }, input.signal, input.diagnostic)
-    if (!complete) throw Object.assign(new Error(uiText('攻玉连接在完成事件前中断。', 'The Jadense stream ended before completion.')), { code: 'STREAM_EARLY_EOF', executionState: text ? 'partial' : 'unknown' })
-    const normalized = [...calls.values()].filter(call => call.name).map(call => ({ id: call.id, name: call.name, arguments: call.arguments || '{}' }))
-    this.state.previousCalls = normalized
-    this.state.previousText = text
-    return { text, calls: normalized, finishReason: normalized.length ? 'tool_calls' : finishReason || 'stop' }
-  }
-}
-
-export async function jadenseLiteratureToolsAvailable(options: {
-  baseUrl: string
-  token: string
-  fetchImpl: typeof fetch
-  host?: ZoteroLike
-  signal: AbortSignal
-}): Promise<boolean> {
-  const capability = await temporaryAccountCapability({
-    baseUrl: options.baseUrl,
-    token: options.token,
-    fetchImpl: options.fetchImpl,
-    host: options.host,
-    signal: options.signal,
-  })
-  return capability.headers.get('x-jadense-literature-tools') === '1'
 }
 
 export function isLiteratureToolProtocolRejection(error: unknown) {

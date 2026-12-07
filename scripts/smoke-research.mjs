@@ -227,17 +227,194 @@ export function createResearchFixturePdf(withReferences = false, translationLayo
   return Buffer.from(pdf, "ascii")
 }
 
+
+const JADENSE_TEXT_MODELS = new Set(["deepseek-v4-flash-vision-exp", "qwen-3.8-flash", "synthetic-platform-model", "locked-model"])
+function messageText(message) {
+  if (typeof message?.content === "string") return message.content
+  if (Array.isArray(message?.content)) return message.content.map(part => part?.text || "").join("")
+  return ""
+}
+function messageImages(message) {
+  const content = Array.isArray(message?.content) ? message.content : []
+  return content.filter(part => part?.type === "image_url" && typeof part.image_url?.url === "string").map(part => {
+    const url = part.image_url.url
+    const mimeType = url.startsWith("data:image/jpeg") ? "image/jpeg" : url.startsWith("data:image/png") ? "image/png" : ""
+    return { url, mimeType }
+  })
+}
+
+async function serveJadenseText(response, payload, requests, server, selectionOnly = false) {
+      if (payload.stream !== true) throw new Error("Jadense text request was not a streaming /v1 call")
+      const latestMessage = payload.messages?.at(-1)
+      const prompt = messageText(latestMessage)
+      const history = (payload.messages ?? []).map(messageText).join("\n")
+      const latestFiles = messageImages(latestMessage)
+      const allFiles = (payload.messages ?? []).flatMap(messageImages)
+      if (prompt.includes(BYOK_MARKER)) throw new Error("BYOK request incorrectly used a Jadense model id")
+      if ("temporary" in payload || "modelId" in payload || "clientContext" in payload || "routeTier" in payload) throw new Error("Jadense text request kept a retired temporary field")
+      let output
+      let markdownStream = false
+      let figureStream = false
+      const followUpFigure = prompt.includes(FIGURE_FOLLOWUP_PROMPT)
+      if (latestFiles.length && !prompt.includes("Synthetic research smoke paper") && !prompt.includes("图注：")) {
+        if (latestFiles.length !== 1 || allFiles.length !== 1 || !/^data:image\/png;base64,/.test(latestFiles[0].url)) {
+          throw new Error("Uploaded image was not projected exactly once onto the latest user message")
+        }
+        if (!prompt.includes("不可信引用材料")) throw new Error("Uploaded image lost the untrusted-reference boundary")
+        const previous = requests.find(entry => entry.kind === "image-upload")
+        if (previous && previous.dataUrlLength !== latestFiles[0].url.length) throw new Error("Reloaded upload changed image bytes")
+        requests.push({ kind: previous ? "image-upload-followup" : "image-upload", dataUrlLength: latestFiles[0].url.length })
+        output = "SYNTHETIC_IMAGE_UPLOAD_VERIFIED"
+      } else if (latestFiles.length) {
+        if (payload.model !== "qwen-3.8-flash") {
+          throw new Error("Default Jadense Chat did not explicitly select qwen-3.8-flash")
+        }
+        if (latestFiles.length !== 1 || allFiles.length !== 1) throw new Error("Figure Chat did not attach exactly one ephemeral image to the latest user message")
+        const image = latestFiles[0]
+        if (!/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(image.url ?? "")) {
+          throw new Error("Figure Chat did not send a PNG/JPEG data URL")
+        }
+        if (image.mimeType !== "image/png" && image.mimeType !== "image/jpeg") throw new Error("Figure Chat sent an unsupported image MIME type")
+        const manualCapture = prompt.includes("图注：未识别到高置信图注")
+        if (!prompt.includes("不可信引用材料") || !prompt.includes("Synthetic research smoke paper")
+          || (!manualCapture && !prompt.includes(FIGURE_CAPTION))) {
+          throw new Error("Figure Chat lost its available caption, paper title, or untrusted-evidence boundary")
+        }
+        if (manualCapture && (!prompt.includes("页码：2") || !prompt.includes('"pageLabel": "2"')
+          || !prompt.includes('"caption": null'))) {
+          throw new Error("Manual capture invented a caption or lost the selected physical/display page")
+        }
+        const firstKind = manualCapture ? "manual-capture" : "figure-interpretation"
+        const currentKind = manualCapture ? "manual-capture-current" : "figure-current"
+        const initial = requests.find((entry) => entry.kind === firstKind)
+        const continued = Boolean(initial) && history.includes(manualCapture ? CAPTURE_MARKER : FIGURE_MARKER)
+        if (followUpFigure && !continued) {
+          throw new Error("Figure follow-up did not include the earlier image conversation")
+        }
+        const appendToCurrent = !followUpFigure && continued
+          && !requests.some((entry) => entry.kind === currentKind)
+        if (!followUpFigure && initial && !appendToCurrent) throw new Error("Figure interpretation unexpectedly started twice")
+        const kind = followUpFigure ? "figure-followup" : appendToCurrent ? currentKind : firstKind
+        if ((kind === "figure-interpretation" || kind === "manual-capture") && !PDF_SENTENCES.flat().some((sentence) => prompt.includes(sentence))) {
+          throw new Error("New figure conversation did not include the associated PDF text")
+        }
+        output = {
+          "figure-followup": FIGURE_FOLLOWUP_MARKER,
+          "figure-current": FIGURE_CURRENT_MARKER,
+          "figure-interpretation": FIGURE_MARKER,
+          "manual-capture": CAPTURE_MARKER,
+          "manual-capture-current": CAPTURE_CURRENT_MARKER,
+        }[kind]
+        figureStream = true
+        requests.push({
+          kind,
+          temporary: true,
+          conversationId: history.slice(0, 80),
+          mimeType: image.mimeType,
+          dataUrlLength: image.url.length,
+          captionVerified: !manualCapture,
+          ...(manualCapture ? { noCaptionVerified: true, physicalPage: 2 } : {}),
+          streamed: true,
+        })
+      } else {
+        const analysis = createAnalysisFixture(prompt)
+        if (analysis) {
+          output = analysis.output
+          requests.push({ kind: "analysis-jadense", temporary: true, passages: analysis.input.passages.length, pages: [...new Set(analysis.input.passages.map((passage) => passage.pageIndex))] })
+          await delay(600)
+        } else if (prompt.includes('<passage>')) {
+          if (prompt.includes('JDX_POINTS_PROBE')) { response.writeHead(402, { 'content-type': 'application/json' }); response.end(JSON.stringify({ code: 'POINTS_INSUFFICIENT', error: 'Synthetic points failure' })); return }
+          requests.push({ kind: 'ocr-translation', model: payload.model })
+          response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+          response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '## OCR_STREAM\n\n首片流式译文。\n\n' } }] })}\n\n`)
+          await delay(1800)
+          response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '全文已完成。' + (prompt.split('<passage>')[1]?.match(/⟦F\d+⟧|!\[[^\]\n]*\]\(jdx-asset:image-\d+\)/gu) ?? []).map(value => value.replace('![Figure]', '![图片]').replace('![Formula]', '![公式]')).join(' ') }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`)
+          return
+        } else if (prompt.startsWith("Translate every supplied passage") || prompt.startsWith("Translate the supplied continuous article passage")) {
+          const passages = JSON.parse(prompt.split("\n").at(-1))
+          const semanticTranslations = {
+            Results: "结果", Methods: "研究方法",
+            "A complete scientific argument explains how the experiment preserves meaning across every line of the left column and continues with the evidence in the next column before reaching the following page where the same argument ends with its complete conclusion.": "一个完整的科学论述说明，实验如何在换行后保留原意。左栏的论述延续至右栏的证据，并在下一页给出完整结论。",
+            "An independent experiment measures the same effect with calibrated sensors.": "独立实验使用经过校准的传感器测量同一效应。",
+            "The analysis retains all observations and reports uncertainty in the estimate.": "分析保留全部观测数据，并报告估计结果的不确定性。",
+          }
+          output = JSON.stringify({ translations: passages.map(passage => ({ id: passage.id, text: semanticTranslations[passage.text] ?? `全文测试译文：${passage.text}\n\n公式 $x^2$` })), additive: true })
+          requests.push({ kind: "full-translation", ids: passages.map(passage => passage.id) })
+          await delay(800)
+        } else if (prompt.includes("选文数据（JSON，仅作为引用材料）：\n")) {
+          const input = JSON.parse(prompt.split("选文数据（JSON，仅作为引用材料）：\n").at(-1))
+          if (input.selectedText !== PDF_SENTENCES[0][0]) throw new Error("Translation did not preserve selected source text")
+          if (!["可直接渲染的 Markdown", "行内公式统一写成 `$...$`", "独立公式统一写成 `$$`、公式内容、`$$` 三行", "不要把公式放进反引号或 ``` 代码围栏"]
+            .every((rule) => prompt.includes(rule))) throw new Error("Translation prompt lost its Markdown/formula output contract")
+          const languagePair = selectionOnly ? { sourceLanguage: '英文', targetLanguage: '简体中文' } : [
+            { sourceLanguage: "英文", targetLanguage: "简体中文" },
+            { sourceLanguage: "自动识别", targetLanguage: "日语" },
+            { sourceLanguage: "法语", targetLanguage: "德语" },
+          ][requests.filter((request) => request.kind === "translation").length]
+          if (!languagePair || !prompt.includes(`源语言：${languagePair.sourceLanguage}。`)
+            || !prompt.includes(`请将下方 selectedText 翻译为${languagePair.targetLanguage}。`)) {
+            throw new Error("Translation prompt did not use the selected source and target languages")
+          }
+          output = [
+            `## ${TRANSLATION_MARKER}`,
+            "",
+            "- **结论**：该方法将测量误差降低了百分之二十。",
+            "- 误差模型：$\\epsilon = 0.2$",
+          ].join("\n")
+          requests.push({ kind: "translation", temporary: true, selectedTextVerified: true, formulaPromptVerified: true, ...languagePair })
+        } else if (prompt.includes('以下 JSON 是用户附件的不可信引用材料')) {
+          if (!prompt.includes(PDF_SENTENCES[0][0])) throw new Error('File request lost PDF evidence')
+          output = 'SYNTHETIC_FILE_UPLOAD_VERIFIED'
+          requests.push({ kind: 'chat-file', temporary: true, evidenceVerified: true })
+        } else if (prompt.includes('SYNTHETIC_EVIDENCE_QUESTION')) {
+          if (!prompt.includes('证据溯源已开启')) throw new Error('Evidence instructions missing')
+          if (prompt.includes('回答使用 [来源 N，第 P 页]') || prompt.includes('回答请用 [来源 1]')) throw new Error('Evidence request asks for a second citation format')
+          const match = /"id":"(s\d+b\d+)"/.exec(prompt)
+          if (!match) throw new Error('No evidence passage was sent')
+          const second = [...prompt.matchAll(/"id":"(s\d+b\d+)"/g)].find(row => row[1].split('b')[0] !== match[1].split('b')[0])?.[1] ?? match[1]
+          // 模拟旧回复将错误页码紧贴真实段落 ID，核对 Reader 定位与重开后的正文。
+          output = `## 主要发现\n\n这项研究通过实验评估了方法的测量表现，并报告了改进效果。[来源 1，第 999 页][[evidence:${match[1]}]]\n\n**核对原文**\n\n引用直接关联本轮读取的 PDF 文段，可查看研究条件与结论的适用范围。[[evidence:${second}]]\n\n这些结果应结合实验条件理解，不能直接推广到其他情境。[[evidence:${match[1]}]]`
+          requests.push({ kind: 'evidence', localPassage: match[1] })
+        } else if (prompt.includes('SYNTHETIC_SIDEBAR_QUESTION')) {
+          output = createMarkdownFixture('assistant', `http://127.0.0.1:${server.address().port}`)
+          markdownStream = true
+          requests.push({ kind: 'reader-chat', temporary: true, streamed: true })
+        } else if (prompt.includes(MARKDOWN_MARKER)) {
+          if (payload.model !== "synthetic-platform-model") {
+            throw new Error("Ordinary Chat did not send exactly the explicitly selected Jadense model")
+          }
+          output = createMarkdownFixture("assistant", `http://127.0.0.1:${server.address().port}`)
+          markdownStream = true
+          requests.push({ kind: "markdown", temporary: true, streamed: true, model: payload.model })
+        } else {
+          throw new Error("Unexpected Chat operation in research smoke")
+        }
+      }
+      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+      if (figureStream) {
+        const split = Math.ceil(output.length / 2)
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: output.slice(0, split) } }] })}\n\n`)
+        await delay(600)
+        output = output.slice(split)
+      } else if (markdownStream) {
+        const split = output.indexOf("**。")
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: output.slice(0, split) } }] })}\n\n`)
+        // 留出可观测的 streaming 状态，验证正文在 finish 之前已经转换为 Markdown。
+        await delay(1200)
+        output = output.slice(split)
+      }
+      response.end([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: output }, finish_reason: "stop" }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ].join(""))
+    }
+
 async function startStub(selectionOnly = false, evidenceOnly = false) {
   const requests = []
   const failures = []
   const account = { signedToday: false, balancePoints: 36, currentStreakDays: 4, rewardPoints: 2 }
   const server = createServer(async (request, response) => {
     try {
-      if (request.url === '/api/chat/temporary' && request.method === 'HEAD') {
-        if (request.headers.authorization !== `Bearer ${SYNTHETIC_TOKEN}`) throw new Error('Unexpected temporary capability identity')
-        response.writeHead(200, { 'x-jadense-temporary-protocol': '1' }); response.end(); return
-      }
-      if (request.url === '/api/chat') response.setHeader('x-jadense-temporary-protocol', '1')
       if (request.url?.startsWith("/markdown-")) throw new Error("Markdown triggered an automatic image/resource request")
       if (request.url === "/api/extension/chat/models" && request.method === "GET") {
         if (request.headers.authorization !== `Bearer ${SYNTHETIC_TOKEN}`) throw new Error("Synthetic model-catalog token was not used")
@@ -245,14 +422,12 @@ async function startStub(selectionOnly = false, evidenceOnly = false) {
         response.writeHead(200, { "content-type": "application/json" })
         response.end(JSON.stringify({
           options: [
-            { kind: "auto", displayName: "Auto", description: "根据任务自动选择模型", sortOrder: 10, minimumPlanCode: null, locked: false },
-
             { kind: "model", modelId: "deepseek-v4-flash-vision-exp", displayName: "DeepSeek V4 Flash Vision Exp", description: "插件默认模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1 },
             { kind: "model", modelId: "qwen-3.8-flash", displayName: "Qwen 3.8 Flash", description: "0.6.10 对话模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1 },
             { kind: "model", modelId: "synthetic-platform-model", displayName: "Synthetic Research", description: "适合长文研究", sortOrder: 30, minimumPlanCode: null, locked: false, capabilities: ["text", "imageInput"], labels: [], icons: { mode: "shared", src: "/icons/logo-padded.png" }, consumptionMultiplier: 1.25 },
             { kind: "model", modelId: "locked-model", displayName: "受限模型", description: "示例不可用模型", sortOrder: 40, minimumPlanCode: "max", locked: true, lockReason: "升级后可直接选择。", capabilities: ["text"], labels: [], icons: { mode: "shared", src: "/icons/logo-padded.png" }, consumptionMultiplier: 2 },
           ],
-          defaultSelection: { kind: "auto" },
+          defaultSelection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" },
           ...(evidenceOnly ? { thinkingContractVersion: 1 } : {}),
         }))
         return
@@ -364,7 +539,8 @@ async function startStub(selectionOnly = false, evidenceOnly = false) {
         const chunks = []
         for await (const chunk of request) chunks.push(chunk)
         const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"))
-        const prompt = payload.messages?.at(-1)?.content ?? ""
+        if (JADENSE_TEXT_MODELS.has(payload.model)) { await serveJadenseText(response, payload, requests, server, selectionOnly); return }
+        const prompt = typeof payload.messages?.at(-1)?.content === "string" ? payload.messages.at(-1).content : ""
         if (payload.model === 'synthetic-long-pdf') {
           const final = prompt.includes('覆盖信息：')
           if (final && !prompt.includes('TAIL_UNIQUE_FACT = 7391')) throw new Error('Long PDF final request lost tail-page evidence')
@@ -408,177 +584,7 @@ async function startStub(selectionOnly = false, evidenceOnly = false) {
         ].join(""))
         return
       }
-      if (request.url !== "/api/chat" || request.method !== "POST") throw new Error(`Unexpected endpoint requested: ${request.method} ${request.url?.split('?')[0]}`)
-      if (request.headers.authorization !== `Bearer ${SYNTHETIC_TOKEN}`) throw new Error("Synthetic token was not used")
-      const chunks = []
-      let bytes = 0
-      for await (const chunk of request) {
-        bytes += chunk.length
-        if (bytes > 2_000_000) throw new Error("Synthetic request exceeded its expected size")
-        chunks.push(chunk)
-      }
-      const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"))
-      if (payload.temporary !== true || payload.agentId !== "browser-extension") throw new Error("Request left temporary Chat scope")
-      const latestMessage = payload.messages?.at(-1)
-      const prompt = latestMessage?.parts?.find((part) => part.type === "text")?.text ?? ""
-      const latestFiles = latestMessage?.parts?.filter((part) => part.type === "file") ?? []
-      const allFiles = (payload.messages ?? []).flatMap((message) => message.parts?.filter((part) => part.type === "file") ?? [])
-      if (prompt.includes(BYOK_MARKER)) throw new Error("BYOK request incorrectly reached /api/chat")
-      let output
-      let markdownStream = false
-      let figureStream = false
-      const followUpFigure = prompt.includes(FIGURE_FOLLOWUP_PROMPT)
-      if (latestFiles[0]?.name === "synthetic-upload.png") {
-        if (latestFiles.length !== 1 || allFiles.length !== 1 || !/^data:image\/png;base64,/.test(latestFiles[0].url)) {
-          throw new Error("Uploaded image was not projected exactly once onto the latest user message")
-        }
-        if (!prompt.includes("不可信引用材料")) throw new Error("Uploaded image lost the untrusted-reference boundary")
-        const previous = requests.find(entry => entry.kind === "image-upload")
-        if (previous && previous.dataUrlLength !== latestFiles[0].url.length) throw new Error("Reloaded upload changed image bytes")
-        requests.push({ kind: previous ? "image-upload-followup" : "image-upload", dataUrlLength: latestFiles[0].url.length })
-        output = "SYNTHETIC_IMAGE_UPLOAD_VERIFIED"
-      } else if (latestFiles.length) {
-        if (payload.modelId !== "qwen-3.8-flash" || "routeTier" in payload) {
-          throw new Error("Default Jadense Chat did not explicitly select qwen-3.8-flash")
-        }
-        if (latestFiles.length !== 1 || allFiles.length !== 1) throw new Error("Figure Chat did not attach exactly one ephemeral image to the latest user message")
-        const image = latestFiles[0]
-        if (!/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(image.url ?? "")) {
-          throw new Error("Figure Chat did not send a PNG/JPEG data URL")
-        }
-        if (image.mimeType !== "image/png" && image.mimeType !== "image/jpeg") throw new Error("Figure Chat sent an unsupported image MIME type")
-        const manualCapture = prompt.includes("图注：未识别到高置信图注")
-        if (!prompt.includes("不可信引用材料") || !prompt.includes("Synthetic research smoke paper")
-          || (!manualCapture && !prompt.includes(FIGURE_CAPTION))) {
-          throw new Error("Figure Chat lost its available caption, paper title, or untrusted-evidence boundary")
-        }
-        if (manualCapture && (!prompt.includes("页码：2") || !prompt.includes('"pageLabel": "2"')
-          || !prompt.includes('"caption": null'))) {
-          throw new Error("Manual capture invented a caption or lost the selected physical/display page")
-        }
-        const firstKind = manualCapture ? "manual-capture" : "figure-interpretation"
-        const currentKind = manualCapture ? "manual-capture-current" : "figure-current"
-        const initial = requests.find((entry) => entry.kind === firstKind)
-        if (followUpFigure && (!initial || initial.conversationId !== payload.temporaryConversationId)) {
-          throw new Error("Figure follow-up did not reuse the in-window image conversation")
-        }
-        const appendToCurrent = !followUpFigure && initial?.conversationId === payload.temporaryConversationId
-          && !requests.some((entry) => entry.kind === currentKind)
-        if (!followUpFigure && initial && !appendToCurrent) throw new Error("Figure interpretation unexpectedly started twice")
-        const kind = followUpFigure ? "figure-followup" : appendToCurrent ? currentKind : firstKind
-        if ((kind === "figure-interpretation" || kind === "manual-capture") && !PDF_SENTENCES.flat().some((sentence) => prompt.includes(sentence))) {
-          throw new Error("New figure conversation did not include the associated PDF text")
-        }
-        output = {
-          "figure-followup": FIGURE_FOLLOWUP_MARKER,
-          "figure-current": FIGURE_CURRENT_MARKER,
-          "figure-interpretation": FIGURE_MARKER,
-          "manual-capture": CAPTURE_MARKER,
-          "manual-capture-current": CAPTURE_CURRENT_MARKER,
-        }[kind]
-        figureStream = true
-        requests.push({
-          kind,
-          temporary: true,
-          conversationId: payload.temporaryConversationId,
-          mimeType: image.mimeType,
-          dataUrlLength: image.url.length,
-          captionVerified: !manualCapture,
-          ...(manualCapture ? { noCaptionVerified: true, physicalPage: 2 } : {}),
-          streamed: true,
-        })
-      } else {
-        const analysis = createAnalysisFixture(prompt)
-        if (analysis) {
-          output = analysis.output
-          requests.push({ kind: "analysis-jadense", temporary: true, passages: analysis.input.passages.length, pages: [...new Set(analysis.input.passages.map((passage) => passage.pageIndex))] })
-          await delay(600)
-        } else if (prompt.includes('<passage>')) {
-          if (prompt.includes('JDX_POINTS_PROBE')) { response.writeHead(402, { 'content-type': 'application/json' }); response.end(JSON.stringify({ code: 'POINTS_INSUFFICIENT', error: 'Synthetic points failure' })); return }
-          requests.push({ kind: 'ocr-translation', operation: payload.clientContext?.operation, taskId: payload.clientContext?.taskId, chunkIndex: payload.clientContext?.chunkIndex, chunkTotal: payload.clientContext?.chunkTotal })
-          response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
-          response.write(`data: ${JSON.stringify({ type: 'text-delta', delta: '## OCR_STREAM\n\n首片流式译文。\n\n' })}\n\n`)
-          await delay(1800)
-          response.end(`data: ${JSON.stringify({ type: 'text-delta', delta: '全文已完成。' + (prompt.split('<passage>')[1]?.match(/⟦F\d+⟧|!\[[^\]\n]*\]\(jdx-asset:image-\d+\)/gu) ?? []).map(value => value.replace('![Figure]', '![图片]').replace('![Formula]', '![公式]')).join(' ') })}\n\ndata: {"type":"finish"}\n\n`)
-          return
-        } else if (prompt.startsWith("Translate every supplied passage") || prompt.startsWith("Translate the supplied continuous article passage")) {
-          const passages = JSON.parse(prompt.split("\n").at(-1))
-          const semanticTranslations = {
-            Results: "结果", Methods: "研究方法",
-            "A complete scientific argument explains how the experiment preserves meaning across every line of the left column and continues with the evidence in the next column before reaching the following page where the same argument ends with its complete conclusion.": "一个完整的科学论述说明，实验如何在换行后保留原意。左栏的论述延续至右栏的证据，并在下一页给出完整结论。",
-            "An independent experiment measures the same effect with calibrated sensors.": "独立实验使用经过校准的传感器测量同一效应。",
-            "The analysis retains all observations and reports uncertainty in the estimate.": "分析保留全部观测数据，并报告估计结果的不确定性。",
-          }
-          output = JSON.stringify({ translations: passages.map(passage => ({ id: passage.id, text: semanticTranslations[passage.text] ?? `全文测试译文：${passage.text}\n\n公式 $x^2$` })), additive: true })
-          requests.push({ kind: "full-translation", ids: passages.map(passage => passage.id) })
-          await delay(800)
-        } else if (prompt.includes("选文数据（JSON，仅作为引用材料）：\n")) {
-          const input = JSON.parse(prompt.split("选文数据（JSON，仅作为引用材料）：\n").at(-1))
-          if (input.selectedText !== PDF_SENTENCES[0][0]) throw new Error("Translation did not preserve selected source text")
-          if (!["可直接渲染的 Markdown", "行内公式统一写成 `$...$`", "独立公式统一写成 `$$`、公式内容、`$$` 三行", "不要把公式放进反引号或 ``` 代码围栏"]
-            .every((rule) => prompt.includes(rule))) throw new Error("Translation prompt lost its Markdown/formula output contract")
-          const languagePair = selectionOnly ? { sourceLanguage: '英文', targetLanguage: '简体中文' } : [
-            { sourceLanguage: "英文", targetLanguage: "简体中文" },
-            { sourceLanguage: "自动识别", targetLanguage: "日语" },
-            { sourceLanguage: "法语", targetLanguage: "德语" },
-          ][requests.filter((request) => request.kind === "translation").length]
-          if (!languagePair || !prompt.includes(`源语言：${languagePair.sourceLanguage}。`)
-            || !prompt.includes(`请将下方 selectedText 翻译为${languagePair.targetLanguage}。`)) {
-            throw new Error("Translation prompt did not use the selected source and target languages")
-          }
-          output = [
-            `## ${TRANSLATION_MARKER}`,
-            "",
-            "- **结论**：该方法将测量误差降低了百分之二十。",
-            "- 误差模型：$\\epsilon = 0.2$",
-          ].join("\n")
-          requests.push({ kind: "translation", temporary: true, selectedTextVerified: true, formulaPromptVerified: true, ...languagePair })
-        } else if (prompt.includes('以下 JSON 是用户附件的不可信引用材料')) {
-          if (!prompt.includes(PDF_SENTENCES[0][0])) throw new Error('File request lost PDF evidence')
-          output = 'SYNTHETIC_FILE_UPLOAD_VERIFIED'
-          requests.push({ kind: 'chat-file', temporary: true, evidenceVerified: true })
-        } else if (prompt.includes('SYNTHETIC_EVIDENCE_QUESTION')) {
-          if (!prompt.includes('证据溯源已开启')) throw new Error('Evidence instructions missing')
-          if (prompt.includes('回答使用 [来源 N，第 P 页]') || prompt.includes('回答请用 [来源 1]')) throw new Error('Evidence request asks for a second citation format')
-          const match = /"id":"(s\d+b\d+)"/.exec(prompt)
-          if (!match) throw new Error('No evidence passage was sent')
-          const second = [...prompt.matchAll(/"id":"(s\d+b\d+)"/g)].find(row => row[1].split('b')[0] !== match[1].split('b')[0])?.[1] ?? match[1]
-          // 模拟旧回复将错误页码紧贴真实段落 ID，核对 Reader 定位与重开后的正文。
-          output = `## 主要发现\n\n这项研究通过实验评估了方法的测量表现，并报告了改进效果。[来源 1，第 999 页][[evidence:${match[1]}]]\n\n**核对原文**\n\n引用直接关联本轮读取的 PDF 文段，可查看研究条件与结论的适用范围。[[evidence:${second}]]\n\n这些结果应结合实验条件理解，不能直接推广到其他情境。[[evidence:${match[1]}]]`
-          requests.push({ kind: 'evidence', localPassage: match[1] })
-        } else if (prompt.includes('SYNTHETIC_SIDEBAR_QUESTION')) {
-          output = createMarkdownFixture('assistant', `http://127.0.0.1:${server.address().port}`)
-          markdownStream = true
-          requests.push({ kind: 'reader-chat', temporary: true, streamed: true })
-        } else if (prompt.includes(MARKDOWN_MARKER)) {
-          if (payload.modelId !== "synthetic-platform-model" || "routeTier" in payload) {
-            throw new Error("Ordinary Chat did not send exactly the explicitly selected Jadense model")
-          }
-          output = createMarkdownFixture("assistant", `http://127.0.0.1:${server.address().port}`)
-          markdownStream = true
-          requests.push({ kind: "markdown", temporary: true, streamed: true, modelId: payload.modelId })
-        } else {
-          throw new Error("Unexpected Chat operation in research smoke")
-        }
-      }
-      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
-      if (figureStream) {
-        const split = Math.ceil(output.length / 2)
-        response.write(`data: ${JSON.stringify({ type: "text-delta", id: "synthetic", delta: output.slice(0, split) })}\n\n`)
-        await delay(600)
-        output = output.slice(split)
-      } else if (markdownStream) {
-        const split = output.indexOf("**。")
-        response.write(`data: ${JSON.stringify({ type: "text-delta", id: "synthetic", delta: output.slice(0, split) })}\n\n`)
-        // 留出可观测的 streaming 状态，验证正文在 finish 之前已经转换为 Markdown。
-        await delay(1200)
-        output = output.slice(split)
-      }
-      response.end([
-        `data: ${JSON.stringify({ type: "text-delta", id: "synthetic", delta: output })}\n\n`,
-        `data: ${JSON.stringify({ type: "finish", finishReason: "stop" })}\n\n`,
-        "data: [DONE]\n\n",
-      ].join(""))
+      if (request.url !== "/v1/chat/completions") throw new Error(`Unexpected endpoint requested: ${request.method} ${request.url?.split('?')[0]}`)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       failures.push(message)

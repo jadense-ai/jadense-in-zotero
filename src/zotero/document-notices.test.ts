@@ -4,7 +4,7 @@ import { documentIssue, notifyDocumentIssue } from './document-notices'
 import { TranslationRateLimitError } from '@/chat/translation-queue'
 
 it.each([
-  [{ code: 'POINTS_INSUFFICIENT', status: 402 }, '积分不足', 'connection'],
+  [{ code: 'POINTS_INSUFFICIENT', status: 402 }, '余额不足', 'connection'],
   [{ status: 401 }, '权限不足', 'connection'],
   [{ status: 403 }, '权限不足', 'connection'],
   [{ code: 'OCR_NOT_READY' }, 'OCR', 'ocr'],

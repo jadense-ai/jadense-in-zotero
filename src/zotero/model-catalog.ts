@@ -119,7 +119,6 @@ export function selectionModelMetadata(host: ZoteroLike, selection: FeatureModel
   if (selection.route === 'subscription') return readSubscriptionProviderState(host, selection.provider).models.find(model => model.id === selection.modelId)
   const catalog = cachedModelCatalog(host)
   const selected = selection.selection?.kind === 'default' || !selection.selection ? catalog?.defaultSelection : selection.selection
-  return catalog?.options.find(option => selected?.kind === 'model'
-    ? option.kind === 'model' && option.modelId === selected.modelId
-    : selected?.kind === 'auto' && option.kind === 'auto')
+  const modelId = selected?.kind === "model" ? selected.modelId : catalog?.defaultSelection?.kind === "model" ? catalog.defaultSelection.modelId : undefined
+  return catalog?.options.find(option => option.kind === "model" && option.modelId === modelId)
 }

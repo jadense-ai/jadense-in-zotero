@@ -20,7 +20,7 @@ import {
   type PaperAnalysisIndexRecord,
   type PaperAnalysisRecord,
 } from '@/chat/paper-analysis-history'
-import { requestHash } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 

@@ -6,11 +6,11 @@ import { PDFTranslationJobs } from './pdf-translation-jobs'
 import { preparePDFEngine, runPDFWorker } from './pdf-translation-runtime'
 import type { ZoteroLike } from './runtime'
 import { translateMachineText } from '@/chat/machine-translation'
-import { requestHash } from '@/chat/temporary-request-store'
+import { stopTranslationScheduler } from '@/chat/translation-queue'
+import { requestHash } from '@/chat/request-hash'
+import { ByokChatClient } from '@/chat/byok-chat'
 import { PDF_ENGINE, PDF_ADAPTER, pdfTaskDirectory } from './pdf-translation-runtime'
 import { readPDFTranslationMode, savePDFTranslationMode } from './pdf-translation-policy'
-import { ReliableTemporaryChatClient, TemporaryPartialOutputError } from '@/chat/reliable-temporary-chat'
-import { resolveTemporaryAccount } from '@/chat/temporary-account'
 
 it('persists the default mode in the Zotero global preference branch', () => {
   const prefs = new Map<string, unknown>()
@@ -23,9 +23,12 @@ it('persists the default mode in the Zotero global preference branch', () => {
   expect(readPDFTranslationMode(host)).toBe('full')
 })
 
+const ai = vi.hoisted(() => ({ modelId: 'synthetic-model' }))
 vi.mock('@/chat/machine-translation', () => ({ translateMachineText: vi.fn(async () => 'translated') }))
-vi.mock('@/chat/temporary-account', () => ({ resolveTemporaryAccount: vi.fn(async () => ({ account: 'synthetic-owner-source', verified: true })) }))
-vi.mock('./ai-settings', () => ({ featureModelState: () => ({ ready: true, selection: {}, route: 'jadense' }) }))
+vi.mock('./ai-settings', async () => {
+  const actual = await vi.importActual<typeof import('./ai-settings')>('./ai-settings')
+  return { ...actual, featureModelState: () => ({ ready: true, route: 'jadense' as const, selection: { route: 'jadense' as const, selection: { kind: 'model' as const, modelId: ai.modelId } }, label: '攻玉', issue: '' }) }
+})
 vi.mock('./pdf-translation-runtime', async original => ({ ...await original<typeof import('./pdf-translation-runtime')>(), preparePDFEngine: vi.fn(async () => {}), checkPDFEngine: vi.fn(async () => {}), runPDFWorker: vi.fn() }))
 const files = new Map<string, string>()
 let bytes = new Uint8Array([37, 80, 68, 70, 1])
@@ -33,6 +36,7 @@ let service = 'google'
 let kind = 'machine'
 const preferences = new Map<string, unknown>()
 const credentialObservers = new Map<string, () => void>()
+let mainWindow: { fetch: typeof fetch } = { fetch: vi.fn() }
 const host = {
   Items: { get: (id: number) => ({ id, libraryID: 1, key: `PDF${id}`, isPDFAttachment: () => true, getField: () => 'Paper', getFilePathAsync: async () => '/source.pdf' }) },
   Prefs: {
@@ -40,13 +44,17 @@ const host = {
     registerObserver: (key: string, callback: () => void) => { credentialObservers.set(key, callback); return key },
     unregisterObserver: (key: string) => credentialObservers.delete(key),
   },
-  getMainWindow: () => ({ fetch: vi.fn() }),
+  getMainWindow: () => mainWindow,
 } as unknown as ZoteroLike
+const chatSSE = (content: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
 
 beforeEach(() => {
+  stopTranslationScheduler(host)
   files.clear(); preferences.clear(); credentialObservers.clear(); kind = 'machine'; bytes = new Uint8Array([37, 80, 68, 70, 1]); service = 'google'; vi.clearAllMocks()
+  preferences.set('extensions.jadenseInZotero.translationSpeed', JSON.stringify({ 'https://jadense.cn/v1': { concurrency: 4, rpm: 60_000, batchTokens: 1600 } }))
   vi.mocked(translateMachineText).mockReset().mockResolvedValue('translated')
-  vi.mocked(resolveTemporaryAccount).mockResolvedValue({ account: 'synthetic-owner-source', verified: true })
+  ai.modelId = 'synthetic-model'
+  mainWindow = { fetch: vi.fn() }
   vi.stubGlobal('PathUtils', { profileDir: '/profile', join: path.posix.join, filename: path.posix.basename })
   vi.stubGlobal('IOUtils', { read: async () => bytes, readUTF8: async (file: string) => { if (!files.has(file)) throw new Error('missing'); return files.get(file)! },
     getChildren: async () => [...new Set([...files.keys()].map(file => path.posix.dirname(file)))], makeDirectory: async () => {}, writeUTF8: async (file: string, value: string) => { files.set(file, value) }, exists: async () => true })
@@ -69,102 +77,115 @@ it('dispatches PDF worker text to the saved free service without an AI account',
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
   await vi.waitFor(() => expect(task.status, task.error).toBe('complete'))
   expect(translateMachineText).toHaveBeenCalledWith(expect.objectContaining({ service: 'mymemory', text: 'Source sentence.' }))
-  expect(resolveTemporaryAccount).not.toHaveBeenCalled()
+  expect(mainWindow.fetch).not.toHaveBeenCalled()
 })
 
-it.each([401, 403])('automatically resumes credential-blocked HTTP %i only after a verified same-account token change', async status => {
+it.each([401, 403])('resumes a credential-blocked HTTP %i after token rotation when the model is unchanged', async status => {
   kind = 'ai'
-  vi.mocked(resolveTemporaryAccount)
-    .mockResolvedValueOnce({ account: 'synthetic-owner-source', verified: true })
-    .mockRejectedValueOnce(Object.assign(new Error('expired token'), { status }))
+  const initial = browserAccount('synthetic-before')
+  preferences.set('extensions.jadenseInZotero.token', initial)
+  const chatUrls: string[] = []
+  mainWindow.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    const href = String(url)
+    if (href.endsWith('/api/extension/chat/models')) return new Response(JSON.stringify({ options: [] }), { headers: { 'content-type': 'application/json' } })
+    chatUrls.push(href)
+    expect(href).toBe('https://jadense.cn/v1/chat/completions')
+    if (preferences.get('extensions.jadenseInZotero.token') === initial) {
+      return new Response(JSON.stringify({ error: { code: status === 401 ? 'API_KEY_INVALID' : 'insufficient_scope', message: 'expired' } }), { status })
+    }
+    return chatSSE('translated')
+  })
+  vi.mocked(runPDFWorker).mockImplementation(async (_host, config, _signal, message) => {
+    await message({ type: 'translate', id: 'batch', text: 'input', llm: true })
+    const failed = preferences.get('extensions.jadenseInZotero.token') === initial
+    files.set(path.posix.join(String(config.directory), 'artifact.json'), JSON.stringify({ fingerprint: config.fingerprint, configuration: config.configuration, revision: 'a'.repeat(32), pages: 2, skipped: [], coverage: { total: 1, translated: failed ? 0 : 1, failed: failed ? 1 : 0, preserved: 0, failedPages: failed ? [0] : [] } }))
+    await message({ type: 'complete' })
+  })
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
-  await vi.waitFor(() => expect(task.status).toBe('error'))
-  expect(task.blockedReason).toBe('credentials')
-  expect(runPDFWorker).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(task.blockedReason).toBe('credentials'))
+  expect(task.status).toBe('partial')
+  expect(runPDFWorker).toHaveBeenCalledTimes(1)
   const changed = credentialObservers.get('extensions.jadenseInZotero.token')!
-  vi.mocked(resolveTemporaryAccount).mockResolvedValue({ account: 'other-account', verified: true })
+  ai.modelId = 'other-model'
   changed()
-  await vi.waitFor(() => expect(resolveTemporaryAccount).toHaveBeenCalledTimes(3))
-  expect(runPDFWorker).not.toHaveBeenCalled()
-  expect(task.status).toBe('error')
-  vi.mocked(resolveTemporaryAccount).mockResolvedValue({ account: 'synthetic-owner-source', verified: false })
-  changed()
-  await vi.waitFor(() => expect(resolveTemporaryAccount).toHaveBeenCalledTimes(4))
-  expect(runPDFWorker).not.toHaveBeenCalled()
-  vi.mocked(resolveTemporaryAccount).mockResolvedValue({ account: 'synthetic-owner-source', verified: true })
+  await Promise.resolve(); await Promise.resolve()
+  expect(runPDFWorker).toHaveBeenCalledTimes(1)
+  expect(task.blockedReason).toBe('credentials')
+  ai.modelId = 'synthetic-model'
   preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-rotated'))
   changed()
   await vi.waitFor(() => expect(task.status).toBe('complete'))
-  expect(vi.mocked(runPDFWorker).mock.calls[0][1].directory).toBe(pdfTaskDirectory(task.id))
+  expect(vi.mocked(runPDFWorker).mock.calls[1][1].directory).toBe(pdfTaskDirectory(task.id))
+  expect(chatUrls).toHaveLength(2)
   await jobs.stop()
   expect(credentialObservers.size).toBe(0)
 })
 
 it('does not wake a user-paused task when credentials change', async () => {
   kind = 'ai'
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   task.status = 'error'; task.blockedReason = 'credentials'; task.desiredState = 'paused'
-  vi.mocked(resolveTemporaryAccount).mockClear(); vi.mocked(runPDFWorker).mockClear()
+  vi.mocked(runPDFWorker).mockClear()
   credentialObservers.get('extensions.jadenseInZotero.token')!()
   await Promise.resolve(); await Promise.resolve()
-  expect(resolveTemporaryAccount).not.toHaveBeenCalled()
   expect(runPDFWorker).not.toHaveBeenCalled()
   await jobs.stop()
 })
 
-it('waits for explicit remote cancellation before continuing with the original task and operation', async () => {
+it('aborts an in-flight request immediately and retries with a new /v1 request', async () => {
   kind = 'ai'
-  let finishCancel!: () => void
-  let cancelled = false
-  const cancel = vi.spyOn(ReliableTemporaryChatClient.prototype, 'cancelOperation').mockImplementation(() => new Promise(resolve => {
-    finishCancel = () => { cancelled = true; resolve() }
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
+  let signal: AbortSignal | undefined
+  const send = vi.spyOn(ByokChatClient.prototype, 'send').mockImplementation(input => new Promise((resolve, reject) => {
+    signal = input.signal
+    const abort = () => reject(new DOMException('Aborted', 'AbortError'))
+    if (input.signal?.aborted) abort()
+    else input.signal?.addEventListener('abort', abort, { once: true })
+    if (input.signal && !input.signal.aborted) input.signal.addEventListener('abort', () => {}, { once: true })
+    setTimeout(() => { if (!input.signal?.aborted) resolve('translated') }, 50)
   }))
-  const send = vi.spyOn(ReliableTemporaryChatClient.prototype, 'send').mockImplementation(async input => {
-    expect(cancelled).toBe(true)
-    expect(input).toMatchObject({ operationId: 'original-operation', durableExecution: true })
-    return 'translated'
-  })
   try {
-    const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
-    await vi.waitFor(() => expect(task.status).toBe('complete'))
     const finish = vi.mocked(runPDFWorker).getMockImplementation()!
-    vi.mocked(runPDFWorker).mockClear().mockImplementation(async (...args) => {
-      await args[3]({ type: 'translate', id: 'original-operation', text: 'input' })
+    vi.mocked(runPDFWorker).mockImplementation(async (...args) => {
+      const reply = await args[3]({ type: 'translate', id: 'batch', text: 'input', llm: true })
+      if (reply && 'error' in reply) return
       await finish(...args)
     })
-    jobs.cancel(task.id)
-    jobs.retry(task.id)
-    await Promise.resolve(); await Promise.resolve()
-    expect(runPDFWorker).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled()
-    finishCancel()
-    await vi.waitFor(() => expect(task.status).toBe('complete'))
-    expect(cancel).toHaveBeenCalledTimes(1); expect(cancel).toHaveBeenCalledWith(`pdf-${task.id}`)
-    expect(send).toHaveBeenCalledTimes(1)
-    await jobs.stop()
-  } finally { cancel.mockRestore(); send.mockRestore() }
-})
-
-it('waits for an outstanding user cancellation on shutdown without issuing another DELETE', async () => {
-  kind = 'ai'
-  let finishCancel!: () => void
-  const cancel = vi.spyOn(ReliableTemporaryChatClient.prototype, 'cancelOperation').mockImplementation(() => new Promise(resolve => { finishCancel = resolve }))
-  try {
     const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
-    await vi.waitFor(() => expect(task.status).toBe('complete'))
+    await vi.waitFor(() => expect(signal?.aborted).toBe(false))
+    expect(send).toHaveBeenCalledTimes(1)
     jobs.cancel(task.id)
-    let stopped = false
-    const stop = jobs.stop().then(() => { stopped = true })
-    await Promise.resolve(); await Promise.resolve()
-    expect(stopped).toBe(false)
-    finishCancel()
-    await stop
-    expect(stopped).toBe(true)
-    expect(cancel).toHaveBeenCalledTimes(1); expect(cancel).toHaveBeenCalledWith(`pdf-${task.id}`)
-  } finally { cancel.mockRestore() }
+    expect(signal?.aborted).toBe(true)
+    await vi.waitFor(() => expect(task.status).toBe('cancelled'))
+    expect(task.desiredState).toBe('paused')
+    send.mockClear()
+    jobs.retry(task.id)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(send.mock.calls[0][0]).not.toHaveProperty('durableExecution')
+    expect(send.mock.calls[0][0]).not.toHaveProperty('previousRequestId')
+    await vi.waitFor(() => expect(task.status).toBe('complete'))
+    await jobs.stop()
+  } finally { send.mockRestore() }
 })
 
-it('resumes under a rotated credential for the verified same account and retains the task cache directory', async () => {
+it('stops in-flight work on shutdown without a remote cancellation request', async () => {
+  kind = 'ai'
+  const urls: string[] = []
+  mainWindow.fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => { urls.push(`${init?.method ?? 'GET'} ${url}`); return chatSSE('translated') })
+  vi.mocked(runPDFWorker).mockImplementation(async (_host, _config, signal) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('exit', 'AbortError')), { once: true })
+  }))
+  const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
+  await vi.waitFor(() => expect(runPDFWorker).toHaveBeenCalled())
+  await jobs.stop()
+  expect(task.desiredState).toBe('running')
+  expect(task.status).toBe('interrupted')
+  expect(urls.some(url => url.includes('/api/chat/temporary') || url.startsWith('DELETE'))).toBe(false)
+})
+
+it('keeps the task cache when the token rotates and stops when the model changes', async () => {
   kind = 'ai'
   preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-before'))
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
@@ -176,11 +197,11 @@ it('resumes under a rotated credential for the verified same account and retains
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   expect(vi.mocked(runPDFWorker).mock.calls[1][1].directory).toBe(directory)
   expect((await new PDFTranslationJobs(host).start(1)).id).toBe(task.id)
-  vi.mocked(resolveTemporaryAccount).mockResolvedValue({ account: 'another-owner-source', verified: true })
+  ai.modelId = 'another-model'
   vi.mocked(runPDFWorker).mockClear()
   jobs.retry(task.id)
   await vi.waitFor(() => expect(task.status).toBe('error'))
-  expect(task.error).toMatch(/账户|account/)
+  expect(task.blockedReason).toBe('configuration')
   expect(runPDFWorker).not.toHaveBeenCalled()
 })
 
@@ -189,7 +210,7 @@ it('persists a batch timeout and automatically completes remaining batches after
   const translated = new Set<string>(), requested: string[] = []
   vi.mocked(translateMachineText).mockImplementation(async input => {
     requested.push(input.text)
-    if (input.text === 'second' && requested.filter(text => text === 'second').length === 1) throw Object.assign(new Error('deadline'), { code: 'TRANSLATION_TIMEOUT' })
+    if (input.text === 'second' && requested.filter(text => text === 'second').length <= 4) throw Object.assign(new Error('deadline'), { code: 'TRANSLATION_TIMEOUT' })
     return 'translated'
   })
   vi.mocked(runPDFWorker).mockImplementation(async (_host, config, _signal, message) => {
@@ -202,16 +223,20 @@ it('persists a batch timeout and automatically completes remaining batches after
     await message({ type: 'complete' })
   })
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
+  for (const [attempt, delay] of [[1, 15_000], [2, 30_000], [3, 60_000]] as const) {
+    await vi.waitFor(() => expect(task.retrying?.second?.attempt).toBe(attempt))
+    await vi.advanceTimersByTimeAsync(delay)
+  }
   await vi.waitFor(() => expect(task.status).toBe('waiting'))
-  expect(requested).toEqual(['first', 'second', 'third'])
+  expect(requested).toEqual(['first', 'second', 'second', 'second', 'second', 'third'])
   expect(JSON.parse(files.get(path.posix.join(pdfTaskDirectory(task.id), 'task.json'))!)).toMatchObject({ status: 'waiting', desiredState: 'running', recovery: { reason: 'TRANSLATION_TIMEOUT' } })
   jobs.stop()
   const restarted = new PDFTranslationJobs(host)
   await restarted.initialize()
-  expect(requested).toEqual(['first', 'second', 'third'])
+  expect(requested).toEqual(['first', 'second', 'second', 'second', 'second', 'third'])
   await vi.advanceTimersByTimeAsync(15_000)
   await vi.waitFor(() => expect(restarted.get(task.id)?.status).toBe('complete'))
-  expect(requested).toEqual(['first', 'second', 'third', 'second'])
+  expect(requested).toEqual(['first', 'second', 'second', 'second', 'second', 'third', 'second'])
   expect(restarted.get(task.id)?.recovery).toBeUndefined()
   restarted.stop()
 })
@@ -254,11 +279,10 @@ it('retries PDF rendering locally after failure without allowing another transla
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
   await vi.waitFor(() => expect(task.status).toBe('waiting'))
   kind = 'ai'
-  vi.mocked(resolveTemporaryAccount).mockClear().mockRejectedValue(new TypeError('offline'))
   await vi.advanceTimersByTimeAsync(15_000)
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   expect(translateMachineText).toHaveBeenCalledTimes(1)
-  expect(resolveTemporaryAccount).not.toHaveBeenCalled()
+  expect(mainWindow.fetch).not.toHaveBeenCalled()
   jobs.stop()
 })
 
@@ -278,7 +302,7 @@ it('reflows a completed PDF offline using the frozen task and publishes only the
   await Promise.all([jobs.reflow(task.id), jobs.reflow(task.id)])
   expect(task.artifact?.revision).toBe('b'.repeat(32))
   expect(translateMachineText).not.toHaveBeenCalled()
-  expect(resolveTemporaryAccount).not.toHaveBeenCalled()
+  expect(mainWindow.fetch).not.toHaveBeenCalled()
   vi.mocked(runPDFWorker).mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'PDF_REFLOW_CACHE' }))
   await expect(jobs.reflow(task.id)).rejects.toThrow(/缓存|passages/u)
   expect(task.artifact?.revision).toBe('b'.repeat(32))
@@ -684,12 +708,14 @@ it.each([401, 402, 403])('contains HTTP %i without killing layout and stops furt
   await expect(jobs.bytes(task.id)).resolves.toEqual(bytes)
 })
 
-it.each(['partial', 'failed'])('hands authoritative %s output to the local parser and keeps dispatching other batches', async state => {
+it.each(['partial', 'failed'] as const)('hands authoritative %s output to the local parser and keeps dispatching other batches', async state => {
   kind = 'ai'
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
   const partial = '[{"id":"p1","output":"translated"},'
-  const failure = state === 'partial' ? new TemporaryPartialOutputError('partial', partial)
-    : Object.assign(new Error('failed'), { code: 'REASONING_ONLY', stage: 'stream', executionState: 'failed', partialText: '' })
-  const send = vi.spyOn(ReliableTemporaryChatClient.prototype, 'send').mockRejectedValueOnce(failure).mockResolvedValue('next translated')
+  const failure = state === 'partial'
+    ? Object.assign(new Error('partial'), { executionState: 'partial' as const, partialText: partial })
+    : Object.assign(new Error('failed'), { code: 'REASONING_ONLY', stage: 'stream', executionState: 'failed' as const, partialText: '' })
+  const send = vi.spyOn(ByokChatClient.prototype, 'send').mockRejectedValueOnce(failure).mockResolvedValue('next translated')
   try {
     vi.mocked(runPDFWorker).mockImplementation(async (_host, config, _signal, message) => {
       expect(await message({ type: 'translate', id: 'first', text: 'input', llm: true })).toEqual(state === 'partial' ? { id: 'first', text: partial } : { id: 'first', error: { code: 'OUTPUT_FAILED', stop: false } })
@@ -703,34 +729,71 @@ it.each(['partial', 'failed'])('hands authoritative %s output to the local parse
   } finally { send.mockRestore() }
 })
 
-it('pauses automatic recovery on authoritative remote cancellation and only repairs after explicit Continue', async () => {
+it('does not resubmit a cancelled execution until the user retries', async () => {
   kind = 'ai'
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
   const partial = '[{"id":"saved","output":"retained"}]'
-  const send = vi.spyOn(ReliableTemporaryChatClient.prototype, 'send').mockRejectedValue(Object.assign(new Error('stopped'), {
-    code: 'OUTPUT_CANCELLED', executionState: 'cancelled', partialText: partial,
-  }))
+  const send = vi.spyOn(ByokChatClient.prototype, 'send')
+    .mockRejectedValueOnce(Object.assign(new Error('stopped'), { code: 'OUTPUT_CANCELLED', executionState: 'cancelled', partialText: partial }))
+    .mockResolvedValueOnce('translated')
   try {
     const finish = vi.mocked(runPDFWorker).getMockImplementation()!
-    let continuing = false
+    let retrying = false
     vi.mocked(runPDFWorker).mockImplementation(async (...args) => {
-      const reply = await args[3]({ type: 'translate', id: 'original-operation', text: 'input' })
-      expect(reply).toEqual(continuing ? { id: 'original-operation', text: partial } : { id: 'original-operation', error: { code: 'CANCELLED', stop: true } })
-      if (!continuing) {
-        expect(await args[3]({ type: 'translate', id: 'must-not-dispatch', text: 'other' })).toMatchObject({ error: { code: 'CANCELLED', stop: true } })
+      const reply = await args[3]({ type: 'translate', id: 'batch', text: 'input', llm: true })
+      expect(reply).toEqual(retrying ? { id: 'batch', text: 'translated' } : { id: 'batch', error: { code: 'OUTPUT_CANCELLED', status: undefined, stop: false } })
+      if (!retrying) {
+        files.set(path.posix.join(String(args[1].directory), 'artifact.json'), JSON.stringify({ fingerprint: args[1].fingerprint, configuration: args[1].configuration, revision: 'a'.repeat(32), pages: 1, skipped: [], coverage: { total: 1, translated: 0, failed: 1, preserved: 0, failedPages: [0] } }))
+        await args[3]({ type: 'complete', pages: 1, skipped: [] })
+      } else {
+        await finish(...args)
       }
-      await finish(...args)
     })
     const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
-    await vi.waitFor(() => expect(task.status).toBe('cancelled'))
-    expect(task.desiredState).toBe('paused')
+    await vi.waitFor(() => expect(task.status).toBe('partial'))
     expect(send).toHaveBeenCalledTimes(1)
-    continuing = true
+    expect(task.recovery).toBeUndefined()
+    retrying = true
     jobs.retry(task.id)
     await vi.waitFor(() => expect(task.status).toBe('complete'))
     expect(send).toHaveBeenCalledTimes(2)
-    expect(send.mock.calls.every(([input]) => input.operationId === 'original-operation')).toBe(true)
+    expect(send.mock.calls[1][0]).not.toHaveProperty('previousRequestId')
     await jobs.stop()
   } finally { send.mockRestore() }
+})
+
+it('stops one batch on HTTP 402 and resumes only the missing passage with a new /v1 request', async () => {
+  kind = 'ai'
+  preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-token'))
+  let funded = false
+  const requested: string[] = []
+  mainWindow.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    expect(String(url)).toBe('https://jadense.cn/v1/chat/completions')
+    if (!funded) return new Response(JSON.stringify({ error: { code: 'POINTS_INSUFFICIENT', message: 'private balance' } }), { status: 402 })
+    return chatSSE('next translated')
+  })
+  vi.mocked(runPDFWorker).mockImplementation(async (_host, config, _signal, message) => {
+    const passages = funded ? ['missing'] : ['done', 'missing']
+    for (const id of passages) {
+      requested.push(id)
+      await message({ type: 'translate', id, text: id, llm: true })
+    }
+    const failed = funded ? 0 : 1
+    files.set(path.posix.join(String(config.directory), 'artifact.json'), JSON.stringify({ fingerprint: config.fingerprint, configuration: config.configuration, revision: 'f'.repeat(32), pages: 2, skipped: [], coverage: { total: 2, translated: 2 - failed, failed, preserved: 0, failedPages: failed ? [1] : [] } }))
+    await message({ type: 'complete' })
+  })
+  const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
+  await vi.waitFor(() => expect(task.status).toBe('partial'))
+  expect(task.error).toContain('余额不足')
+  expect(task.error).not.toContain('private')
+  expect(requested).toEqual(['done', 'missing'])
+  expect(mainWindow.fetch).toHaveBeenCalledTimes(1)
+  funded = true
+  jobs.retry(task.id)
+  await vi.waitFor(() => expect(task.status).toBe('complete'))
+  expect(requested).toEqual(['done', 'missing', 'missing'])
+  expect(mainWindow.fetch).toHaveBeenCalledTimes(2)
+  await jobs.stop()
 })
 
 it.each([429, 503])('automatically resumes HTTP %i and continues the next passage', async status => {
@@ -745,6 +808,7 @@ it.each([429, 503])('automatically resumes HTTP %i and continues the next passag
     })
     const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
     await vi.waitFor(() => expect(Object.keys(task.retrying ?? {})).toEqual(['first']))
+    await vi.advanceTimersByTimeAsync(15_000)
     await vi.waitFor(() => expect(task.status).toBe('complete'), { timeout: 5000 })
     expect(task.retrying).toEqual({}); expect(task.error).toBeUndefined()
     expect(translateMachineText).toHaveBeenCalledTimes(3)

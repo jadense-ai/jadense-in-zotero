@@ -3,7 +3,6 @@ import { saveFeatureModelSelection } from './ai-settings'
 /** 新版真实调度契约：OCR 边界用有序块夹具，网络用可控流；不安装模型。 */
 import { describe, expect, it, vi } from 'vitest'
 import { DocumentJobs as RuntimeDocumentJobs, estimateTokens } from './document-jobs'
-import { TemporaryRequestStore, type LocalTemporaryRequest } from '@/chat/temporary-request-store'
 import { DocumentStore, type TaskIO } from './document-store'
 import { renderChatMarkdown } from '@/chat/markdown'
 import { capacitySlices, chunkTranslationDocument, formulasPreserved, tokenCost, translationCapacity } from './translation-chunks'
@@ -16,25 +15,13 @@ vi.mock('./local-ocr', async original => ({ ...await original<typeof import('./l
 // 本文件验证文档调度；HTTP 时钟/并发边界由 translation-scheduler.test.ts 覆盖。
 vi.mock('@/chat/translation-queue', async original => ({ ...await original<typeof import('@/chat/translation-queue')>(), translationScheduler: () => ({ run: (input: { fetchImpl: typeof fetch; signal?: AbortSignal }, run: (network: typeof fetch, signal: AbortSignal) => Promise<unknown>) => run(input.fetchImpl, input.signal ?? new AbortController().signal) }) }))
 
-// 合成服务器声明可靠协议；保留真实 reliable client 和 HTTP 正文，仅替换磁盘/Provider 网络。
-class RequestFixtureStore extends TemporaryRequestStore {
-  rows: LocalTemporaryRequest[] = []
-  async list() { return structuredClone(this.rows) }
-  async save(row: LocalTemporaryRequest) { this.rows = [...this.rows.filter(value => value.id !== row.id), structuredClone(row)] }
-}
-const requestStores = new WeakMap<typeof fetch, RequestFixtureStore>()
+// 文档调度走无状态 /v1；目录读取在此短路，翻译请求原样交给测试网络。
 class DocumentJobs extends RuntimeDocumentJobs {
-  constructor(host: ZoteroLike, network: typeof fetch, store: DocumentStore) {
-    const requests = requestStores.get(network) ?? new RequestFixtureStore()
-    requestStores.set(network, requests)
+  constructor(host: ZoteroLike, network: typeof fetch, store = new DocumentStore()) {
     super(host, async (url, init) => {
       if (String(url).endsWith('/api/extension/chat/models')) return Response.json({ options: [], defaultSelection: null })
-      if (init?.method === 'HEAD') return new Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
-      const response = await network(url, init)
-      response.headers.set('x-jadense-temporary-protocol', '1')
-      if (String(url).endsWith('/api/chat') && response.ok && !response.headers.get('content-type')?.includes('application/json')) response.headers.set('content-type', 'text/event-stream')
-      return response
-    }, store, requests)
+      return network(url, init)
+    }, store)
   }
 }
 
@@ -47,7 +34,7 @@ function fixture(texts = ['First sentence.', 'Second sentence.']) {
   mock.read.mockResolvedValue(document)
   return { host, prefs, document }
 }
-const reply = (text: string) => new Response(`data: ${JSON.stringify({ type: 'text-delta', delta: text })}\n\ndata: {"type":"finish"}\n\n`)
+const reply = (text: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
 
 it('loads platform limits on a cold Markdown task and budgets the actual paid HTTP bodies', async () => {
   const counts: number[] = []
@@ -62,16 +49,16 @@ it('loads platform limits on a cold Markdown task and budgets the actual paid HT
         catalog()
         return Response.json({ options: [{ kind: 'model', modelId: 'capacity-model', displayName: 'Synthetic', contextWindow, maxOutputTokens: Math.min(96000, contextWindow / 2) }], defaultSelection: { kind: 'model', modelId: 'capacity-model' } })
       }
-      if (init?.method === 'HEAD') return new Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
       const body = JSON.parse(String(init?.body)); paid.push(body)
-      const response = reply('完整译文'); response.headers.set('x-jadense-temporary-protocol', '1'); response.headers.set('content-type', 'text/event-stream'); return response
+      return reply('完整译文')
     }
-    const jobs = new RuntimeDocumentJobs(host, network, durableStore().store, new RequestFixtureStore())
+    const jobs = new RuntimeDocumentJobs(host, network, durableStore().store)
     const task = await jobs.start('translation', 1); await jobs.idle()
     expect(task.status).toBe('complete'); expect(catalog).toHaveBeenCalledOnce()
     expect(task.translationBudget?.contextWindow).toBe(contextWindow)
     for (const body of paid) {
-      expect(estimateTokens(JSON.stringify(body.messages)) + body.maxOutputTokens + Math.max(256, Math.ceil(contextWindow * .02))).toBeLessThan(contextWindow)
+      expect(body.model).toBe('capacity-model')
+      expect(estimateTokens(JSON.stringify(body.messages)) + body.max_completion_tokens + Math.max(256, Math.ceil(contextWindow * .02))).toBeLessThan(contextWindow)
     }
     counts.push(paid.length); jobs.dispose()
   }
@@ -230,6 +217,7 @@ describe('OCR continuous translation', () => {
   it('uses the configured model output limit even for a short translated passage', async () => {
     const { host, prefs } = fixture(['Short passage.'])
     prefs.set('extensions.jadenseInZotero.autoFollowChatModel', false)
+    prefs.set('extensions.jadenseInZotero.selectionTranslationModel', JSON.stringify({ route: 'byok', modelId: 'm' }))
     prefs.set('extensions.jadenseInZotero.fullTranslationModel', JSON.stringify({ route: 'byok', modelId: 'm' }))
     prefs.set('extensions.jadenseInZotero.byokConfig', JSON.stringify({ version: 2, activeProviderId: 'p', activeModelId: 'm', providers: [{ id: 'p', name: 'P', protocol: 'openai-chat-completions', baseUrl: 'https://test.invalid/v1', apiKey: 'synthetic' }], models: [{ id: 'm', providerId: 'p', name: 'M', model: 'model', contextWindow: 64000, maxOutputTokens: 16000 }] }))
     prefs.set('extensions.jadenseInZotero.translationCapacity', JSON.stringify({ maxOutputTokens: 1024 }))
@@ -238,7 +226,9 @@ describe('OCR continuous translation', () => {
     await jobs.start('extraction', 1)
     const task = await jobs.start('translation', 1); await jobs.idle()
     expect(task.status).toBe('complete')
-    expect(JSON.parse(String(network.mock.calls[0][1]?.body)).max_completion_tokens).toBe(16000)
+    const body = JSON.parse(String(network.mock.calls[0][1]?.body))
+    expect(body.model).toBe('model')
+    expect(body.max_completion_tokens).toBe(16000)
     jobs.dispose()
   })
   it('reserves context space and ignores the retired translation output budget', () => {
@@ -255,12 +245,20 @@ describe('OCR continuous translation', () => {
     let release!: () => void
     const waiting = new Promise<void>(resolve => { release = resolve })
     let attempts = 0
-    const fetch = vi.fn(async () => {
+    const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       if (++attempts > 1) return reply('完整译文')
       return new Response(new ReadableStream({ async start(controller) {
-        controller.enqueue(new TextEncoder().encode('data: {"type":"text-delta","delta":"正在生成的译文"}\n\n'))
+        const encoder = new TextEncoder()
+        const delta = (value: string, done = false) => encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: done ? {} : { content: value }, ...(done ? { finish_reason: 'stop' } : {}) }] })}\n\n`)
+        controller.enqueue(delta('正在生成的译文'))
+        const abort = () => { try { controller.error(new DOMException('Aborted', 'AbortError')) } catch { /* 流已结束。 */ } }
+        if (init?.signal?.aborted) { abort(); return }
+        init?.signal?.addEventListener('abort', abort, { once: true })
         await waiting
-        controller.enqueue(new TextEncoder().encode('data: {"type":"text-delta","delta":"迟到内容"}\n\ndata: {"type":"finish"}\n\n')); controller.close()
+        if (init?.signal?.aborted) return
+        controller.enqueue(delta('迟到内容', true))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
       } }))
     })
     const jobs = new DocumentJobs(host, fetch, new DocumentStore())
@@ -274,9 +272,8 @@ describe('OCR continuous translation', () => {
     expect((await jobs.reading(task.id))[0].text).not.toContain('迟到')
     jobs.resume(task.id); await jobs.idle()
     expect(task.completed).toBe(1); expect(task.status).toBe('complete')
-    // 停止期间服务器已经完整返回；恢复复用已保存结果，不再联网。
-    expect(fetch).toHaveBeenCalledOnce()
-    expect(fetch.mock.calls.filter(call => call[1]?.method === 'POST')).toHaveLength(1)
+    // 取消只丢弃在途流；恢复对未完成片段发起新的 /v1 请求，不复用旧回执。
+    expect(fetch.mock.calls.filter(call => call[1]?.method === 'POST')).toHaveLength(2)
     expect((await jobs.reading(task.id))[0].draft).toBeUndefined()
     const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
     expect(JSON.stringify(body)).not.toContain('"translations"')
@@ -389,10 +386,13 @@ it('retains a points error and correlated chunk identity, then resumes only miss
   const disk = durableStore(), jobs = new DocumentJobs(host, fetch, disk.create())
   const task = await jobs.start('translation', 1); await jobs.idle()
   expect(task.status).toBe('error'); expect(task.completed).toBe(1)
-  expect(task.issue?.action).toBe('connection'); expect(task.error).toContain('积分不足'); expect(task.error).not.toContain('private')
+  expect(task.issue?.action).toBe('connection'); expect(task.error).toContain('余额不足'); expect(task.error).not.toContain('private'); expect(task.error).not.toContain('积分不足')
   const body = JSON.parse(String(fetch.mock.calls[1][1]?.body))
-  expect(body.clientContext).toMatchObject({ feature: 'translation', operation: 'full_translation', taskId: task.id, chunkIndex: 2, chunkTotal: task.total })
-  expect(body.operationId).toBe(body.clientContext.chunkId)
+  expect(String(fetch.mock.calls[1][0])).toContain('/v1/chat/completions')
+  expect(body.model).toBe('deepseek-v4-flash-vision-exp')
+  expect(body).not.toHaveProperty('clientContext')
+  expect(body).not.toHaveProperty('operationId')
+  expect(body).not.toHaveProperty('modelId')
   const reloaded = new DocumentJobs(host, fetch, disk.create()); await reloaded.ready
   expect(reloaded.get(task.id)?.issue?.id).toBe(task.issue?.id)
   jobs.resume(task.id); await jobs.idle(); expect(task.status).toBe('complete')
@@ -408,20 +408,32 @@ it('resumes saved Markdown without OCR when models are removed', async () => {
   expect(await jobs.copy(task.id)).toContain('译文'); jobs.dispose()
 })
 
-it('pauses when the active credential changes and retains a visible reason', async () => {
-  const { host, prefs } = fixture(['Text '.repeat(4000)])
+it('keeps a running translation when the account token rotates, and pauses when the document service changes', async () => {
+  const { host, prefs } = fixture(['Short source.'])
   const fetch = vi.fn(async () => { prefs.set('extensions.jadenseInZotero.token', browserAccount('changed-test-token')); return reply('译文') })
   const jobs = new DocumentJobs(host, fetch, durableStore().create())
   const task = await jobs.start('translation', 1); await jobs.idle()
-  expect(task.status).toBe('paused'); expect(task.issue?.code).toBe('CONFIG_CHANGED'); expect(fetch).toHaveBeenCalledOnce()
-  jobs.dispose()
+  expect(task.status).toBe('complete'); expect(task.issue).toBeUndefined(); expect(fetch).toHaveBeenCalledOnce()
+  const callbacks = new Map<string, () => void>()
+  host.Prefs!.registerObserver = (key, callback) => { callbacks.set(key, callback); return key }
+  const pausedFetch = vi.fn(async () => {
+    prefs.set('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify({ kind: 'machine', service: 'google' }))
+    callbacks.get('extensions.jadenseInZotero.fullTranslationInterface')?.()
+    return reply('不应提交')
+  })
+  const paused = new DocumentJobs(host, pausedFetch, new DocumentStore())
+  const second = await paused.start('translation', 1); await paused.idle()
+  expect(second.status).toBe('paused'); expect(second.issue?.code).toBe('CONFIG_CHANGED')
+  jobs.dispose(); paused.dispose()
 })
 
 
 it('freezes a running full translation when any model selection changes', async () => {
   const { host, prefs } = fixture(['Full source text.'])
   prefs.set('extensions.jadenseInZotero.autoFollowChatModel', false)
-  prefs.set('extensions.jadenseInZotero.fullTranslationModel', JSON.stringify({ route: 'jadense', selection: { kind: 'model', modelId: 'full-model' } }))
+  const fullModel = JSON.stringify({ route: 'jadense', selection: { kind: 'model', modelId: 'full-model' } })
+  prefs.set('extensions.jadenseInZotero.selectionTranslationModel', fullModel)
+  prefs.set('extensions.jadenseInZotero.fullTranslationModel', fullModel)
   const callbacks = new Map<string, () => void>()
   host.Prefs!.registerObserver = (key, callback) => { callbacks.set(key, callback); return key }
   const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
@@ -437,7 +449,8 @@ it('freezes a running full translation when any model selection changes', async 
     callbacks.get('extensions.jadenseInZotero.fullTranslationModel')?.()
     saveFeatureModelSelection(host, 'translation', { route: 'jadense', selection: { kind: 'model', modelId: 'changed-canonical', thinkingEffort: 'high' } })
     expect(init?.signal?.aborted).toBe(false)
-    expect(JSON.parse(String(init?.body)).modelId).toBe('full-model')
+    expect(JSON.parse(String(init?.body)).model).toBe('full-model')
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty('modelId')
     return reply('译文')
   })
   const jobs = new DocumentJobs(host, fetch, new DocumentStore())

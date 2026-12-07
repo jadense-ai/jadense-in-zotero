@@ -5,16 +5,20 @@ import { analysisStage } from './analysis-stage'
 
 afterEach(() => vi.useRealTimers())
 
-it('recovers a stalled Jadense generation without dispatching a second model request', async () => {
+it('retries a stalled generation boundedly and clears retry state on completion', async () => {
   vi.useFakeTimers()
   let attemptSignal!: AbortSignal
-  const send = vi.fn((signal: AbortSignal) => { attemptSignal = signal; return new Promise<string>(() => {}) })
-  const recover = vi.fn(async () => 'Recovered summary'), onRetry = vi.fn()
-  const result = generateAnalysis({ signal: new AbortController().signal, route: 'jadense', send, recover, onRetry })
+  let calls = 0
+  const send = vi.fn((signal: AbortSignal) => {
+    calls += 1
+    if (calls === 1) { attemptSignal = signal; return new Promise<string>(() => {}) }
+    return Promise.resolve('Retried summary')
+  })
+  const onRetry = vi.fn()
+  const result = generateAnalysis({ signal: new AbortController().signal, send, onRetry })
   await vi.advanceTimersByTimeAsync(182_001)
-  expect(await result).toBe('Recovered summary')
-  expect(send).toHaveBeenCalledOnce()
-  expect(recover).toHaveBeenCalledOnce()
+  expect(await result).toBe('Retried summary')
+  expect(send).toHaveBeenCalledTimes(2)
   expect(attemptSignal.aborted).toBe(true)
   expect(onRetry.mock.calls).toEqual([[true], [false]])
   expect(vi.getTimerCount()).toBe(0)
@@ -23,27 +27,25 @@ it('recovers a stalled Jadense generation without dispatching a second model req
 it('retries explicit throttling twice, honors Retry-After and stops after exhaustion', async () => {
   vi.useFakeTimers()
   const error = Object.assign(new Error('Limited'), { status: 429, retryAfter: '3' })
-  const send = vi.fn(async () => { throw error }), recover = vi.fn()
-  const result = expect(generateAnalysis({ signal: new AbortController().signal, route: 'byok', send, recover })).rejects.toThrow('Limited')
+  const send = vi.fn(async () => { throw error })
+  const result = expect(generateAnalysis({ signal: new AbortController().signal, send })).rejects.toThrow('Limited')
   await vi.advanceTimersByTimeAsync(2999)
   expect(send).toHaveBeenCalledOnce()
   await vi.advanceTimersByTimeAsync(3002)
   await result
   expect(send).toHaveBeenCalledTimes(3)
-  expect(recover).not.toHaveBeenCalled()
 })
 
-it.each([401, 402, 403, 500])('does not replay BYOK status %s', async status => {
-  const send = vi.fn(async () => { throw Object.assign(new Error('Failure'), { status }) }), recover = vi.fn()
-  await expect(generateAnalysis({ signal: new AbortController().signal, route: 'byok', send, recover })).rejects.toThrow('Failure')
+it.each([400, 401, 402, 403, 404, 422])('stops immediately without replaying status %s', async status => {
+  const send = vi.fn(async () => { throw Object.assign(new Error('Failure'), { status }) })
+  await expect(generateAnalysis({ signal: new AbortController().signal, send })).rejects.toThrow('Failure')
   expect(send).toHaveBeenCalledOnce()
-  expect(recover).not.toHaveBeenCalled()
 })
 
 it('cancels retry backoff immediately and never dispatches again', async () => {
   vi.useFakeTimers()
   const controller = new AbortController(), send = vi.fn(async () => { throw Object.assign(new Error('Limited'), { status: 429 }) })
-  const result = expect(generateAnalysis({ signal: controller.signal, route: 'byok', send, recover: vi.fn() })).rejects.toMatchObject({ name: 'AbortError' })
+  const result = expect(generateAnalysis({ signal: controller.signal, send })).rejects.toMatchObject({ name: 'AbortError' })
   await vi.advanceTimersByTimeAsync(1)
   controller.abort(); await result
   await vi.advanceTimersByTimeAsync(300_000)

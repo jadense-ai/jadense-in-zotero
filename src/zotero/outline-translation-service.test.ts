@@ -11,7 +11,6 @@ import { initializeUiLocale } from './ui-preferences'
 const languages = { sourceLanguage: 'en', targetLanguage: 'zh-CN' }
 const jadenseURL = 'http://127.0.0.1:48631'
 const byokURL = 'https://outline-provider.test/v1'
-const jadenseHeaders = { 'x-jadense-temporary-protocol': '1', 'x-jadense-response-format': '1' }
 
 function hostWithPrefs(values = new Map<string, unknown>()): ZoteroLike {
   return { Prefs: { get: key => values.get(key), set: (key, value) => values.set(key, value), clear: key => values.delete(key) } }
@@ -66,17 +65,24 @@ it('uses the short-text machine service and preserves each duplicate heading’s
 
 it('sends one structured Jadense batch and maps reordered output by heading ID', async () => {
   const host = jadenseHost()
-  const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'HEAD'
-    ? new Response(null, { headers: jadenseHeaders })
-    : Response.json({ complete: true, state: 'completed', text: JSON.stringify({ translations: [{ id: 1, text: '结果' }, { id: 0, text: '引言' }] }) }, { headers: jadenseHeaders }))
+  const content = JSON.stringify({ translations: [{ id: 1, text: '结果' }, { id: 0, text: '引言' }] })
+  const fetchImpl = vi.fn(async () => new Response(
+    `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`,
+    { headers: { 'content-type': 'text/event-stream' } },
+  ))
 
   await expect(translateOutlineTitles(host, ['1 Introduction', '2 Results', '3 Introduction'], languages, fetchImpl, new AbortController().signal))
     .resolves.toEqual(['1 引言', '2 结果', '3 引言'])
-  const posts = fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')
-  expect(posts).toHaveLength(1)
-  const body = JSON.parse(String(posts[0][1]?.body))
-  expect(body).toMatchObject({ modelId: 'outline-fixture', clientContext: { feature: 'translation' }, responseFormat: { name: 'pdf_outline_translation' } })
-  expect(body.messages[0].parts[0].text).toContain('[{"id":0,"text":"Introduction"},{"id":1,"text":"Results"}]')
+  expect(fetchImpl).toHaveBeenCalledOnce()
+  const [url, request] = fetchImpl.mock.calls[0]
+  expect(url).toBe(`${jadenseURL}/v1/chat/completions`)
+  expect(request?.method).toBe('POST')
+  const body = JSON.parse(String(request?.body))
+  expect(body.model).toBe('outline-fixture')
+  expect(body.response_format?.json_schema?.name).toBe('pdf_outline_translation')
+  expect(body.messages[0].content).toContain('[{"id":0,"text":"Introduction"},{"id":1,"text":"Results"}]')
+  expect(body).not.toHaveProperty('modelId')
+  expect(body).not.toHaveProperty('clientContext')
 })
 
 it('uses BYOK settings and rejects a duplicate result ID without returning a partial outline', async () => {

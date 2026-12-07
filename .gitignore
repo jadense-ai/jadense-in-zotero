@@ -13,9 +13,13 @@ reports/
 profile/
 profiles/
 .DS_Store
+.agent/
+.agents/
+.codex/
 content/ocr/.venv/
 content/ocr/__pycache__/
 content/ocr/.cache/
+content/pdf-translation/.venv/
 
 # Python packaging/test bytecode is local runtime output.
 __pycache__/

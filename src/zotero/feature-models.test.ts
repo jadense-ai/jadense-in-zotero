@@ -142,9 +142,9 @@ describe("feature model configuration modes", () => {
     for (const other of AI_FEATURES.filter(other => other !== feature && !(['translation', 'fullTranslation'].includes(feature) && ['translation', 'fullTranslation'].includes(other)))) expect(readFeatureModelSelection(reloaded, other)).toEqual(before[other])
   })
 
-  it("accepts additive fields and preserves exact selections without needing a model catalog", () => {
+  it("accepts additive fields and migrates legacy auto selections to a concrete model without needing a model catalog", () => {
     const { zotero } = fixture({ [FEATURE_MODEL_PREF_KEYS.translation]: JSON.stringify({ route: "jadense", selection: { kind: "auto", future: true }, extra: { modelId: "ignored" } }) })
-    expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, selection: { route: "jadense", selection: { kind: "auto" } } })
+    expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, selection: { route: "jadense", selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } } })
     saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "two-model" })
     const options = buildFeatureModelSelectOptions(zotero, { options: [], defaultSelection: null }, readFeatureModelSelection(zotero, "chat"))
     expect(options.map(option => option.value)).toEqual(["byok:one-model", "byok:two-model"])

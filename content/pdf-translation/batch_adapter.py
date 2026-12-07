@@ -707,8 +707,6 @@ def install_adapter(high_level, config, emit):
                     if repair: identity.append(repair)
                     issues = Counter()
                     operation = digest(identity)
-                    previous = next((state.get('operations', {}).get(row['id']) for row in group if state.get('operations', {}).get(row['id'])), None)
-                    if previous and hasattr(self.translator, 'link_operation'): self.translator.link_operation(operation, previous)
                     try:
                         raw = self.translator.request(prompt(request_rows, self.language, compact=compact, repair=bool(repair), numbered=numbered), True, operation=operation) if request_rows else '{}'
                         parsed = parse_outputs(raw, request_rows, issues)

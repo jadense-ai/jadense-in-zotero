@@ -1,11 +1,12 @@
 /** 真目录解析 → 功能偏好 → 选择器 → HTTP 的集成回归；所有账号和模型均为合成值。 */
 import { JSDOM } from 'jsdom'
 import { describe, expect, it, vi } from 'vitest'
+import { browserAccount } from '../../test/browser-account'
 import { parseJadenseChatModelCatalog } from '@/jadense/api'
-import { TemporaryChatClient, jadenseChatSelectionBody } from '@/chat/temporary-chat'
+import { createTextModelClient } from './ai-client'
 import { createJdxSelect } from './ui/select'
 import { buildFeatureModelSelectOptions, configureFeatureModelThinking } from './ai-model-select'
-import { effectiveFeatureModelSelection, featureModelSelectionFromKey, featureModelSelectionKey, saveFeatureModelSelection, saveAutoFollowChatModel, saveByokModel, saveByokProvider, featureModelState } from './ai-settings'
+import { effectiveFeatureModelSelection, featureModelSelectionFromKey, featureModelSelectionKey, normalizeJadenseChatSelection, saveFeatureModelSelection, saveAutoFollowChatModel, saveByokModel, saveByokProvider, featureModelState } from './ai-settings'
 import { chatDocumentCapacity } from './chat-document-request'
 import { rememberModelCatalog } from './model-catalog'
 import type { ZoteroLike } from './runtime'
@@ -35,21 +36,16 @@ function fixture(follow = false, reader = false) {
 }
 
 describe('model thinking and metadata', () => {
-  it('keeps the contract notice inline in settings and inside the portalled Reader dialog', () => {
+  it('does not probe the server for thinking support and keeps stale BYOK effort notices', () => {
     const settings = fixture(), reader = fixture(false, true)
     try {
-      expect(settings.root.nextElementSibling?.textContent).toContain('服务端尚未确认支持思考设置')
+      expect(settings.root.textContent).not.toContain('服务端尚未确认支持思考设置')
+      expect(settings.root.querySelector('input[type=range]')).not.toBeNull()
       expect(reader.root.nextElementSibling).toBeNull()
       const trigger = reader.root.querySelector<HTMLButtonElement>('.jdx-select-trigger')!
       trigger.dispatchEvent(new reader.dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
       const doc = reader.dom.window.document, dialog = doc.querySelector<HTMLElement>('.jdx-select-portal [role=dialog]')!
-      const notice = doc.getElementById(dialog.getAttribute('aria-describedby')!)!
-      expect(dialog.contains(notice)).toBe(true)
-      expect(notice.textContent).toContain('服务端尚未确认支持思考设置')
-      expect(doc.activeElement?.className).toBe('jdx-model-heading')
-      configureFeatureModelThinking(reader.select, reader.host, 'fullTranslation', { ...reader.catalog, thinkingContractVersion: 1 })
-      expect(dialog.hasAttribute('aria-describedby')).toBe(false)
-      expect(dialog.contains(notice)).toBe(false)
+      expect(dialog.textContent).not.toContain('服务端尚未确认支持思考设置')
       expect(doc.activeElement?.className).toBe('jdx-model-heading')
 
       saveByokProvider(reader.host, { id: 'p', name: 'P', protocol: 'openai-chat-completions', baseUrl: 'https://provider.test/v1', apiKey: 'synthetic' })
@@ -62,22 +58,20 @@ describe('model thinking and metadata', () => {
       expect(reader.root.nextElementSibling).toBeNull()
     } finally { for (const f of [reader, settings]) { f.select.destroy(); f.dom.window.close() } }
   })
-  it('puts Auto first and persists its native selection identity', () => {
+  it('lists concrete Jadense models and does not offer Auto', () => {
     const f = fixture()
     const options = buildFeatureModelSelectOptions(f.host, f.catalog, effectiveFeatureModelSelection(f.host, 'chat'))
-    expect(options[0]).toMatchObject({ value: 'auto', label: 'Auto', iconSrc: 'chrome://jadense-in-zotero/content/auto.svg', iconThemed: true })
+    expect(options.some(option => option.value === 'auto' || option.label === 'Auto')).toBe(false)
+    expect(options[0]).toMatchObject({ value: 'model:fast', label: 'Fast' })
     expect(options[0].group).toBe(options[1].group)
     f.root.querySelector<HTMLButtonElement>('.jdx-select-trigger')!.click()
     f.root.querySelector<HTMLButtonElement>('.jdx-model-heading')!.click()
     const selected = f.root.querySelector<HTMLElement>('[role=option][aria-selected="true"]')!
-    expect(selected.querySelector('.jdx-select-option-icon path')?.getAttribute('d')).toContain('M12 1a11')
-    expect(selected.querySelector('.jdx-select-selected-model-icon')).not.toBeNull()
+    expect(selected.textContent).toContain('Fast')
+    expect(selected.textContent).not.toContain('Auto')
     expect(selected.querySelector('.jdx-select-option-status')).toBeNull()
-    const first = f.root.querySelector<HTMLElement>('[role=option]')!
-    expect(first.textContent).toContain('Auto')
-    first.click()
-    expect(effectiveFeatureModelSelection(f.host, 'fullTranslation')).toEqual({ route: 'jadense', selection: { kind: 'auto' } })
-    expect(f.root.querySelector('input[type=range]')).toBeNull()
+    selected.click()
+    expect(effectiveFeatureModelSelection(f.host, 'fullTranslation')).toMatchObject({ route: 'jadense', selection: { kind: 'model', modelId: 'fast' } })
     f.select.destroy(); f.dom.window.close()
   })
   it('selects a sole BYOK effort and returns to provider default', () => {
@@ -146,7 +140,7 @@ describe('model thinking and metadata', () => {
     f.select.destroy(); f.dom.window.close()
   })
 
-  it('saves a low translation effort and serializes it into the actual temporary request', async () => {
+  it('saves a low translation effort and sends it as reasoning_effort', async () => {
     const f = fixture()
     f.root.querySelector<HTMLButtonElement>('.jdx-select-trigger')!.click()
     const range = f.root.querySelector<HTMLInputElement>('input[type=range]')!
@@ -157,10 +151,14 @@ describe('model thinking and metadata', () => {
     expect(selection).toEqual({ route: 'jadense', selection: { kind: 'model', modelId: 'fast', thinkingEffort: 'low' } })
     expect(f.root.querySelector('.jdx-model-effort')!.textContent).toBe('低')
     expect(effectiveFeatureModelSelection(f.host, 'chat')).not.toEqual(selection)
-    const fetchImpl = vi.fn(async () => new Response('data: {"type":"text-delta","delta":"译文"}\n\ndata: {"type":"finish","finishReason":"stop"}\n\n', { headers: { 'content-type': 'text/event-stream' } }))
-    const client = new TemporaryChatClient({ baseUrl: 'https://fixture.invalid', token: 'synthetic', selection: selection.route === 'jadense' ? selection.selection : undefined, fetchImpl })
+    f.prefs.set('extensions.jadenseInZotero.baseUrl', 'http://127.0.0.1:18080')
+    f.prefs.set('extensions.jadenseInZotero.token', browserAccount('synthetic', 'http://127.0.0.1:18080'))
+    const fetchImpl = vi.fn(async () => new Response('data: {"choices":[{"delta":{"content":"译文"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }))
+    const client = createTextModelClient(f.host, { route: 'jadense', selection }, { fetchImpl })
     await client.send({ clientRequestId: 'request', conversationId: 'conversation', messages: [{ id: 'message', role: 'user', text: 'Translate' }] })
-    expect(JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [unknown, RequestInit])[1].body))).toMatchObject({ modelId: 'fast', thinkingEffort: 'low' })
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('http://127.0.0.1:18080/v1/chat/completions')
+    expect(JSON.parse(String(init.body))).toMatchObject({ model: 'fast', reasoning_effort: 'low' })
     f.select.destroy(); f.dom.window.close()
   })
 
@@ -190,7 +188,7 @@ describe('model thinking and metadata', () => {
     expect(effectiveFeatureModelSelection(f.host, 'translation')).toMatchObject({ selection: { thinkingEffort: 'low' } })
     saveAutoFollowChatModel(f.host, false)
     expect(effectiveFeatureModelSelection(f.host, 'translation')).toMatchObject({ selection: { modelId: 'fast' } })
-    expect(jadenseChatSelectionBody({ kind: 'auto' })).toEqual({ selection: { kind: "auto" } })
+    expect(normalizeJadenseChatSelection({ kind: 'auto' }, f.catalog)).toEqual({ kind: 'model', modelId: 'deepseek-v4-flash-vision-exp' })
     f.select.destroy(); f.dom.window.close()
   })
 })

@@ -58,13 +58,13 @@ describe("AI route settings", () => {
     expect(readJadenseChatSelection(zotero)).toEqual({ kind: "model", modelId: "deepseek-v4-flash-vision-exp" })
 
     saveJadenseChatSelection(zotero, { kind: "auto" })
-    expect(readJadenseChatSelection(zotero)).toEqual({ kind: "auto" })
-    expect(zotero.values.get(JADENSE_CHAT_MODEL_PREF_KEY)).toBe('{"kind":"auto"}')
+    expect(readJadenseChatSelection(zotero)).toEqual({ kind: "model", modelId: "deepseek-v4-flash-vision-exp" })
+    expect(zotero.values.get(JADENSE_CHAT_MODEL_PREF_KEY)).toBe('{"kind":"model","modelId":"deepseek-v4-flash-vision-exp"}')
 
     saveJadenseChatSelection(zotero, { kind: "model", modelId: "glm-5" })
     expect(readJadenseChatSelection(zotero)).toEqual({ kind: "model", modelId: "glm-5" })
     expect(jadenseChatSelectionKey(readJadenseChatSelection(zotero))).toBe("model:glm-5")
-    expect(jadenseChatSelectionFromKey("auto")).toEqual({ kind: "auto" })
+    expect(jadenseChatSelectionFromKey("auto")).toEqual({ kind: "model", modelId: "deepseek-v4-flash-vision-exp" })
   })
 
   it("defaults malformed Jadense selections and ignores additive fields", () => {

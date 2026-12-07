@@ -1,6 +1,6 @@
 import type { RequestIssue, RequestProgress } from '@/chat/request-feedback'
 /** 简阅译文独立 profile 存储；单文件原子提交块结果和请求身份，跨窗口共享实例。 */
-import { requestHash } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import type { TranslationLanguages } from '@/chat/translation-languages'
 import type { DocumentIdentity } from './pdf-document'
 import { pdfPlatform } from './pdf-translation-runtime'

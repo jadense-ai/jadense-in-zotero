@@ -6,7 +6,7 @@ export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    ignores: ["build/**", "node_modules/**", "release/**", "ref/**", "content/ocr/.venv/**", "content/ocr/.cache/**"],
+    ignores: [".agent/**", ".agents/**", ".codex/**", "build/**", "node_modules/**", "release/**", "ref/**", "content/ocr/.venv/**", "content/ocr/.cache/**", "content/pdf-translation/.venv/**"],
   },
   {
     files: ["**/*.ts"],

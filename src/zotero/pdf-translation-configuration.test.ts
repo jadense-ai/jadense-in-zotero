@@ -1,5 +1,5 @@
 import { browserAccount } from "../../test/browser-account"
-/** 使用真实模型偏好和任务存取复现旧成果恢复；仅替换宿主 I/O、账户探针和排版进程。 */
+/** 使用真实模型偏好和任务存取复现旧成果恢复；仅替换宿主 I/O 和排版进程。 */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import path from 'node:path'
 import { PDFTranslationJobs } from './pdf-translation-jobs'
@@ -8,7 +8,6 @@ import { AI_MODEL_SETTINGS_PREF_KEY } from './ai-settings'
 import { rememberModelCatalog } from './model-catalog'
 import type { ZoteroLike } from './runtime'
 
-vi.mock('@/chat/temporary-account', () => ({ resolveTemporaryAccount: vi.fn(async () => ({ account: 'synthetic-owner', verified: true })) }))
 vi.mock('./pdf-translation-runtime', async original => ({ ...await original<typeof import('./pdf-translation-runtime')>(), preparePDFEngine: vi.fn(async () => {}), runPDFWorker: vi.fn() }))
 
 const files = new Map<string, string>(), prefs = new Map<string, unknown>()

@@ -1,5 +1,6 @@
 /** 翻译高级设置与只读监控；两个设置宿主共用，不因浏览发送请求。 */
 import { DEFAULT_TRANSLATION_SPEED, saveTranslationSpeed, translationScheduler, translationServiceKey, translationSpeed, type TranslationSnapshot } from '@/chat/translation-queue'
+import { modelServiceAddress } from './ai-client'
 import { featureModelState } from './ai-settings'
 import { readConnection, type ZoteroLike } from './runtime'
 import { readTranslationInterface } from './translation-interface'
@@ -21,7 +22,9 @@ export function wireTranslationSpeedSettings(host: ZoteroLike, root: HTMLElement
       const selected = readTranslationInterface(host, scope)
       if (selected.kind === 'machine') return translationServiceKey(selected.service)
       const model = featureModelState(host, scope === 'document' ? 'fullTranslation' : 'translation')
-      return translationServiceKey(model.route === 'byok' ? model.config?.baseUrl ?? '' : readConnection(host).baseUrl)
+      let address = ''
+      try { address = modelServiceAddress(host, model) } catch { address = `${readConnection(host).baseUrl.trim().replace(/\/+$/g, '')}/v1` }
+      return translationServiceKey(address)
     }).filter(Boolean))]
     if (key !== JSON.stringify(services)) {
       key = JSON.stringify(services); container.replaceChildren()

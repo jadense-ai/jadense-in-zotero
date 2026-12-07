@@ -1,32 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { Diagnostics, diagnostics, stopDiagnostics } from "@/zotero/diagnostics"
 import { OPENAI_CODEX_DEFAULT_INSTRUCTIONS, OPENAI_CODEX_RESPONSES_URL } from "./openai-subscription"
-import { ReliableSubscriptionChatClient } from "./reliable-subscription-chat"
 import { buildOpenAiCodexRequest, SubscriptionChatClient } from "./subscription-chat"
-import { TemporaryRequestStore } from "./temporary-request-store"
-
-function memoryStore() {
-  const files = new Map<string, string>()
-  return new TemporaryRequestStore(
-    {
-      makeDirectory: async () => {},
-      writeUTF8: async (path, text) => { files.set(path, text) },
-      readUTF8: async (path) => files.get(path)!,
-      getChildren: async (path) => [
-        ...new Set(
-          [...files.keys()]
-            .filter((file) => file.startsWith(`${path}/`))
-            .map((file) => `${path}/${file.slice(path.length + 1).split("/")[0]}`),
-        ),
-      ],
-    },
-    {
-      profileDir: "/fixture",
-      join: (...parts) => parts.join("/"),
-      filename: (path) => path.split("/").at(-1)!,
-    },
-  )
-}
 
 function sseResponse(events: unknown[], status = 200) {
   const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")
@@ -36,7 +11,7 @@ function sseResponse(events: unknown[], status = 200) {
   })
 }
 
-describe("SubscriptionChatClient & ReliableSubscriptionChatClient", () => {
+describe("SubscriptionChatClient", () => {
   it("builds a Codex-compliant Responses payload without rejected max_output_tokens", () => {
     const outbound = buildOpenAiCodexRequest(
       { provider: "openai", model: "gpt-5.4", thinkingEffort: "high" },
@@ -195,35 +170,5 @@ describe("SubscriptionChatClient & ReliableSubscriptionChatClient", () => {
     } finally {
       stopDiagnostics(host)
     }
-  })
-
-  it("reuses completed local execution receipts even after OAuth access token rotates", async () => {
-    const store = memoryStore()
-    let token = "access-v1"
-    const fetchImpl = vi.fn(async () => sseResponse([
-      { type: "response.output_text.delta", delta: "Translated passage" },
-      { type: "response.completed", response: { output: [] } },
-    ])) as unknown as typeof fetch
-
-    const client = new ReliableSubscriptionChatClient(
-      {
-        config: { provider: "openai", model: "gpt-5.4" },
-        accountScope: "acct_1",
-        resolveAuth: async () => ({ accessToken: token, accountId: "acct_1" }),
-        fetchImpl,
-      },
-      store,
-    )
-    const request = {
-      clientRequestId: "req-op-1",
-      conversationId: "conv-op",
-      operationId: "op-1",
-      reuseCompletedOperation: true,
-      messages: [{ id: "m-1", role: "user" as const, text: "Translate" }],
-    }
-    expect(await client.send(request)).toBe("Translated passage")
-    token = "access-v2"
-    expect(await client.send({ ...request, clientRequestId: "req-op-2" })).toBe("Translated passage")
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 })

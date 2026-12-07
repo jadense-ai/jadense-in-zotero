@@ -65,47 +65,56 @@ const structured = JSON.stringify({
 const saved: SavedAnalysisAnnotations = { created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }
 
 describe.each(["jadense", "byok"] as const)("paper analysis recovery through %s SSE", (route) => {
+  const chat = (events: unknown[]) => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } })
   it.each(["eof", "length", "error"] as const)("keeps valid notes after %s without authorizing native writes", async (failure) => {
-    const zotero = fakeZotero(route)
-    const delta = route === "jadense"
-      ? { type: "text-delta", delta: structured }
-      : { choices: [{ delta: { content: structured } }] }
-    const ending = failure === "eof" ? "" : `data: ${JSON.stringify(route === "jadense"
-      ? failure === "length" ? { type: "finish", finishReason: "length" } : { type: "error", errorText: "fixture failure" }
-      : failure === "length" ? { choices: [{ delta: {}, finish_reason: "length" }] } : { error: { message: "fixture failure" } })}\n\ndata: [DONE]\n\n`
-    const response = new Response(`data: ${JSON.stringify(delta)}\n\n${ending}`)
-    const fetchImpl = vi.fn(async () => response)
-    const saveAnnotations = vi.fn(async () => saved)
+    vi.useFakeTimers()
+    try {
+      const zotero = fakeZotero(route)
+      const responses: Response[] = []
+      const fetchImpl = vi.fn(async () => {
+        const events: unknown[] = [{ choices: [{ delta: { content: structured } }] }]
+        if (failure === "length") events.push({ choices: [{ delta: {}, finish_reason: "length" }] })
+        if (failure === "error") events.push({ error: { message: "fixture failure" } })
+        const response = chat(events)
+        responses.push(response)
+        return response
+      })
+      const saveAnnotations = vi.fn(async () => saved)
+      const pending = runIndependentPaperAnalysis({
+        zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
+        services: { readPdf: async () => snapshot(), saveAnnotations },
+      })
+      if (failure === "eof") {
+        await vi.advanceTimersByTimeAsync(2_000)
+        await vi.advanceTimersByTimeAsync(4_000)
+      }
+      const result = await pending
 
-    const result = await runIndependentPaperAnalysis({
-      zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
-      services: { readPdf: async () => snapshot(), saveAnnotations },
-    })
-
-    expect(result.historySaved).toBe(true)
-    const records = readPaperAnalysisHistory(zotero.Prefs!).records
-    expect(records).toHaveLength(1)
-    expect(records[0]?.summary).toBe("保留的总结")
-    expect(records[0]?.notes).toContain("不能因流失败丢失的关键笔记")
-    expect(records[0]?.warnings?.join(" ")).toContain("未完整结束")
-    expect(records[0]?.warnings?.join(" ")).toContain("未写入 PDF 批注")
-    expect(saveAnnotations).not.toHaveBeenCalled()
-    expect(result.annotations.created).toBe(0)
-    expect(fetchImpl).toHaveBeenCalledOnce()
-    expect(response.body?.locked).toBe(false)
+      expect(result.historySaved).toBe(true)
+      const records = readPaperAnalysisHistory(zotero.Prefs!).records
+      expect(records).toHaveLength(1)
+      expect(records[0]?.summary).toBe("保留的总结")
+      expect(records[0]?.notes).toContain("不能因流失败丢失的关键笔记")
+      expect(records[0]?.warnings?.join(" ")).toContain("未完整结束")
+      expect(records[0]?.warnings?.join(" ")).toContain("未写入 PDF 批注")
+      expect(saveAnnotations).not.toHaveBeenCalled()
+      expect(result.annotations.created).toBe(0)
+      expect(fetchImpl).toHaveBeenCalledTimes(failure === "eof" ? 3 : 1)
+      expect(responses.at(-1)?.body?.locked).toBe(false)
+    } finally { vi.useRealTimers() }
   })
 
   it("repairs malformed model JSON only after a successful protocol finish", async () => {
     const zotero = fakeZotero(route)
     const malformed = '{"summary":"保留的总结","annotations":[{"passageId":"p0-s0","category":"claim","comment":"完整且可定位的笔记"},]}'
     expect(() => JSON.parse(malformed)).toThrow()
-    const delta = route === "jadense"
-      ? { type: "text-delta", delta: malformed }
-      : { choices: [{ delta: { content: malformed } }] }
-    const finish = route === "jadense"
-      ? { type: "finish", finishReason: "stop" }
-      : { choices: [{ delta: {}, finish_reason: "stop" }] }
-    const fetchImpl = vi.fn(async () => new Response(`data: ${JSON.stringify(delta)}\n\ndata: ${JSON.stringify(finish)}\n\ndata: [DONE]\n\n`))
+    const fetchImpl = vi.fn(async () => chat([
+      { choices: [{ delta: { content: malformed } }] },
+      { choices: [{ delta: {}, finish_reason: "stop" }] },
+      "[DONE]",
+    ].slice(0, 2).concat([])))
+    const done = `data: ${JSON.stringify({ choices: [{ delta: { content: malformed } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`
+    fetchImpl.mockImplementation(async () => new Response(done, { headers: { "content-type": "text/event-stream" } }))
     const saveAnnotations = vi.fn(async () => saved)
 
     const result = await runIndependentPaperAnalysis({
@@ -128,9 +137,7 @@ describe.each(["jadense", "byok"] as const)("paper analysis recovery through %s 
   it("retains text received before cancellation and prevents native writes", async () => {
     const zotero = fakeZotero(route)
     const abort = new AbortController()
-    const delta = route === "jadense"
-      ? { type: "text-delta", delta: structured }
-      : { choices: [{ delta: { content: structured } }] }
+    const delta = { choices: [{ delta: { content: structured } }] }
     let response: Response | undefined
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       expect(init?.signal?.aborted).toBe(false)
@@ -139,7 +146,6 @@ describe.each(["jadense", "byok"] as const)("paper analysis recovery through %s 
           controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(delta)}\n\n`))
           init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), { once: true })
         },
-        // 首个块被取走后才取消，让真实客户端先交付已接收的文字。
         pull() { abort.abort() },
       }))
       return response
@@ -163,10 +169,7 @@ describe.each(["jadense", "byok"] as const)("paper analysis recovery through %s 
 
   it("does not invent a history record when the stream fails before any text", async () => {
     const zotero = fakeZotero(route)
-    const error = route === "jadense"
-      ? { type: "error", errorText: "fixture failure before text" }
-      : { error: { message: "fixture failure before text" } }
-    const fetchImpl = vi.fn(async () => new Response(`data: ${JSON.stringify(error)}\n\n`))
+    const fetchImpl = vi.fn(async () => new Response(`data: ${JSON.stringify({ error: { message: "fixture failure before text" } })}\n\n`))
     const saveAnnotations = vi.fn(async () => saved)
 
     await expect(runIndependentPaperAnalysis({
@@ -178,26 +181,4 @@ describe.each(["jadense", "byok"] as const)("paper analysis recovery through %s 
     expect(saveAnnotations).not.toHaveBeenCalled()
     expect(fetchImpl).toHaveBeenCalledOnce()
   })
-})
-
-// 模拟能力端点与本地磁盘，保留真实新版客户端的 SSE/终态判断；恢复幂等由专用测试覆盖。
-vi.mock('@/chat/reliable-temporary-chat', async () => {
-  const actual = await vi.importActual<typeof import('@/chat/reliable-temporary-chat')>('@/chat/reliable-temporary-chat')
-  return { ReliableTemporaryChatClient: class extends actual.ReliableTemporaryChatClient {
-    constructor(options: ConstructorParameters<typeof actual.ReliableTemporaryChatClient>[0]) {
-      super({ ...options, fetchImpl: async (url, init) => {
-        if (init?.method === 'HEAD') return new Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
-        const response = await options.fetchImpl!(url, init)
-        response.headers.set('x-jadense-temporary-protocol', '1')
-        if (response.ok) response.headers.set('content-type', 'text/event-stream')
-        return response
-      } }, { list: async () => [], save: async () => {} } as never)
-    }
-  } }
-})
-vi.mock('@/chat/reliable-byok-chat', async () => {
-  const actual = await vi.importActual<typeof import('@/chat/reliable-byok-chat')>('@/chat/reliable-byok-chat')
-  return { ReliableByokChatClient: class extends actual.ReliableByokChatClient {
-    constructor(options: ConstructorParameters<typeof actual.ReliableByokChatClient>[0]) { super(options, { list: async () => [], save: async () => {} } as never) }
-  } }
 })

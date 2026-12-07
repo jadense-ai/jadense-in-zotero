@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** 原生阅读器恢复按钮接缝：历史仅展示，明确重译才创建新任务，未知 BYOK 请求保留确认。 */
+/** 原生阅读器恢复按钮接缝：历史仅展示，明确重译才创建新任务，不再为未确认请求弹窗。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openPDFTranslation, stopPDFTranslationReaders } from './pdf-translation-reader'
 import { initializeUiLocale } from './ui-preferences'
@@ -81,15 +81,11 @@ describe('PDF translation recovery actions', () => {
     expect(jobs.start).not.toHaveBeenCalled()
   })
 
-  it.each(['task-action', 'retry', 'regenerate'])('requires the existing BYOK confirmation before %s creates a fresh task', async name => {
+  it.each(['task-action', 'retry', 'regenerate'])('does not ask about duplicate charges before %s starts a fresh task', async name => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const control = await mount(task({ error: legacyErrors[0], unconfirmed: true }))
+    const control = await mount(task({ error: legacyErrors[0] }))
     control(name).click()
-    expect(confirm).toHaveBeenCalledOnce()
-    expect(confirm.mock.calls[0][0]).toContain('重复计费')
-    expect(jobs.start).not.toHaveBeenCalled(); expect(jobs.retry).not.toHaveBeenCalled()
-    confirm.mockReturnValue(true)
-    control(name).click()
+    expect(confirm).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(jobs.start).toHaveBeenCalledWith(1, 'concise', true))
     expect(jobs.retry).not.toHaveBeenCalled()
   })

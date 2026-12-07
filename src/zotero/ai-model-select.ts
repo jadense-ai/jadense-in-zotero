@@ -75,8 +75,7 @@ export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, ca
     ? uiText('此前选定的思考档位已不在此模型配置中，本次使用提供商默认；请重新选择。', 'The saved thinking effort is no longer configured for this model. Requests use the provider default until you choose another.')
     : staleSubEffort
       ? uiText('此前选定的思考档位已不再受此订阅模型支持，本次使用模型默认；请重新选择。', 'The saved thinking effort is no longer supported by this subscription model. Requests use the model default until you choose another.')
-      : selected?.kind === 'model' && catalog.thinkingContractVersion !== 1
-        ? uiText('服务端尚未确认支持思考设置', 'The server has not confirmed thinking settings support') : ''
+      : ''
   const label = selection.route === 'byok'
     ? value === 'auto' ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
     : selection.route === 'subscription'
@@ -148,8 +147,7 @@ export function buildJadenseChatModelSelectOptions(
   selection?: JadenseChatSelection,
   english = getUiLocale() === "en-US",
 ): JdxSelectOption[] {
-  const auto = catalog.options.find(option => option.kind === "auto")
-  const visible = [...(auto ? [{ ...auto, displayName: "Auto" }] : []), ...catalog.options.filter(option => option.kind === "model")]
+  const visible = catalog.options.filter(option => option.kind === "model")
   const options: JdxSelectOption[] = visible.map(option => {
     const features = option.kind === "model" ? capabilityLabels(option.capabilities, english) : ""
     const plan = option.minimumPlanCode?.trim().toUpperCase()
@@ -165,9 +163,8 @@ export function buildJadenseChatModelSelectOptions(
       value: jadenseModelOptionKey(option),
       sourcePriceLabel: sourcePriceLabel(option, english) ? `${option.kind === "model" ? option.sourcePricePrefix ?? "" : ""}${sourcePriceLabel(option, english)}` : "",
       ...(option.kind === "model" ? { priceDetail: { base: option.baseConsumptionMultiplier, current: option.consumptionMultiplier, discounted: option.sourceMultiplier !== undefined && option.sourceMultiplier >= 0 && option.sourceMultiplier < 1 } } : {}),
-      ...(option.kind === "model" ? modelLogo(option.modelId) : { iconSrc: "chrome://jadense-in-zotero/content/auto.svg", iconThemed: true }),
-      iconPath: option.kind === "auto" ? "M3 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 12h2.5c4 0 5-5 7.5-5M7 12h2.5c4 0 5 5 7.5 5M17 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
-        : "M6 6h12v12H6zM9 9h6v6H9zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4",
+      ...modelLogo(option.modelId),
+      iconPath: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4",
       label: `${option.displayName}${option.locked ? (english ? " (upgrade required)" : "（需升级）") : ""}`,
       description: [subscription, option.description, features ? `${english ? "Supports: " : "支持："}${features}` : "", capacityDescription(option, english)]
         .filter(Boolean)
@@ -179,7 +176,7 @@ export function buildJadenseChatModelSelectOptions(
     }
   })
   if (!selection) return options
-  selection = normalizeJadenseChatSelection(selection)
+  selection = normalizeJadenseChatSelection(selection, catalog)
   const selectedKey = jadenseChatSelectionKey(selection)
   if (!options.some(option => option.value === selectedKey)) {
     options.push({
@@ -207,7 +204,7 @@ export function jadenseChatModelSelectionIssue(
 
 /** 攻玉内置、已连接订阅与 BYOK 三类来源同时可选；空目录或未登录不隐藏已配置的订阅和 BYOK 模型。 */
 export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: JadenseChatModelCatalog, selection: FeatureModelSelection, english = getUiLocale() === "en-US"): JdxSelectOption[] {
-  const options = buildJadenseChatModelSelectOptions(catalog, selection.route === "jadense" ? normalizeJadenseChatSelection(selection.selection) : undefined, english)
+  const options = buildJadenseChatModelSelectOptions(catalog, selection.route === "jadense" ? normalizeJadenseChatSelection(selection.selection, catalog) : undefined, english)
   const subscriptions = readSubscriptionStateStore(zotero)
   for (const descriptor of SUBSCRIPTION_PROVIDERS) {
     if (!subscriptionCredentialPointer(zotero, descriptor.id)) continue

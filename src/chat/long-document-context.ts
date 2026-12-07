@@ -2,7 +2,7 @@
 import type { ChatDocument } from '@/zotero/chat-documents'
 import type { DocumentIdentity } from '@/zotero/pdf-document'
 import { capacitySlices, tokenCost } from '@/zotero/translation-chunks'
-import { requestHash } from './temporary-request-store'
+import { requestHash } from './request-hash'
 import { ByokResponseError } from './byok-chat'
 import { JadenseApiError } from '@/jadense/api'
 import { EVIDENCE_RULES, type ChatEvidence, type ChatEvidenceEntry } from './evidence'

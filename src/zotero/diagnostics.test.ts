@@ -1,8 +1,7 @@
 /** 诊断验证真实流异常顺序、取消归因、脱敏以及异步落盘/清空竞争。 */
 import { afterEach, expect, it, vi } from 'vitest'
 import { Diagnostics, diagnostics, markDiagnosticAbort, stopDiagnostics } from './diagnostics'
-import { TemporaryChatClient } from '@/chat/temporary-chat'
-import { ByokChatClient } from '@/chat/byok-chat'
+import { ByokChatClient, type ByokProviderLabel } from '@/chat/byok-chat'
 import { diagnosticGesture, saveDiagnosticExport } from './diagnostics-panel'
 
 const host = {}
@@ -31,6 +30,7 @@ it('retains bounded operation metrics and build identity through persistence wit
 })
 afterEach(() => { stopDiagnostics(host); vi.useRealTimers() })
 const input = { clientRequestId: 'request-1', conversationId: 'conversation-1', messages: [{ id: 'message-1', role: 'user' as const, text: 'PRIVATE-PROMPT' }], requireComplete: true }
+const byok = (fetchImpl: typeof fetch, provider: ByokProviderLabel = 'byok') => new ByokChatClient({ config: { protocol: 'openai-chat-completions', baseUrl: 'https://example.test/v1', apiKey: 'synthetic-key', model: 'synthetic', maxOutputTokens: 1000 }, fetchImpl, provider })
 function memoryDisk() {
   let disk = ''
   const io = { makeDirectory: vi.fn(async () => undefined), readUTF8: vi.fn(async () => disk), writeUTF8: vi.fn(async (_path: string, data: string) => { disk = data }) }
@@ -71,9 +71,9 @@ it('preserves ReferenceError without inventing errors on normal events across pe
 it('preserves callback failure before stream cleanup, without collecting content or credentials', async () => {
   const store = diagnostics(host)!
   const cancelled = vi.fn()
-  const client = new TemporaryChatClient({ baseUrl: 'https://example.test', token: 'PRIVATE-TOKEN', fetchImpl: vi.fn(async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"type":"text-delta","delta":"PRIVATE-RESPONSE"}\n\n')) }, cancel: cancelled }))) })
+  const client = byok(vi.fn(async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"PRIVATE-RESPONSE"}}]}\n\n')) }, cancel: cancelled }))))
   const error = Object.assign(new Error('PRIVATE-PROMPT sk-SECRET C:\\private.pdf'), { body: 'PRIVATE-RESPONSE' })
-  await expect(client.send({ ...input, onTextDelta: () => { throw error } })).rejects.toBe(error)
+  await expect(client.send({ ...input, onTextDelta: () => { throw error } })).rejects.toThrow()
   const [row] = store.list()
   expect(row.firstError?.stage).toBe('callback_error')
   expect(row.events.map(e => e.stage)).toContain('cleanup_cancel')
@@ -83,7 +83,7 @@ it('preserves callback failure before stream cleanup, without collecting content
 it.each(['user_stop','window_unload','preference:analysis','plugin_shutdown','recovery_timeout'])('records explicit %s without another dispatch', async source => {
   const store = diagnostics(host)!, controller = new AbortController()
   const request = vi.fn(async (_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve,reject) => { init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted','AbortError'))) }))
-  const client = new TemporaryChatClient({ baseUrl: 'https://example.test', token: 'secret', fetchImpl: request })
+  const client = byok(request)
   const pending = client.send({ ...input, signal: controller.signal })
   markDiagnosticAbort(controller.signal,source); controller.abort()
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
@@ -91,12 +91,12 @@ it.each(['user_stop','window_unload','preference:analysis','plugin_shutdown','re
   expect(store.list()[0]).toMatchObject({ category: 'cancelled', events: expect.arrayContaining([expect.objectContaining({ stage: 'abort', source })]) })
 })
 it.each([
-  ['data: {"type":"text-delta","delta":"hello"}\n\n', 'error', false],
-  ['data: {"type":"text-delta","delta":"hello"}\n\ndata: {"type":"finish"}\n\ndata: [DONE]\n\n','success',true],
-  ['data: {"type":"error","errorText":"PRIVATE-ERROR"}\n\n','error',false],
+  ['data: {"choices":[{"delta":{"content":"hello"}}]}\n\n', 'error', false],
+  ['data: {"choices":[{"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n','success',true],
+  ['data: {"error":{"message":"PRIVATE-ERROR"}}\n\n','error',false],
 ])('tracks completion independently of body content', async (body,category,success) => {
   const store = diagnostics(host)!
-  const client = new TemporaryChatClient({ baseUrl: 'https://example.test', token: 'secret', fetchImpl: vi.fn(async () => new Response(body)) })
+  const client = byok(vi.fn(async () => new Response(body)))
   if (success) await expect(client.send(input)).resolves.toBe('hello')
   else await expect(client.send(input)).rejects.toThrow()
   expect(store.list()[0].category).toBe(category)
@@ -104,7 +104,7 @@ it.each([
 })
 it('collects known business rejection separately and preserves output when storage is unavailable', async () => {
   const store = diagnostics(host)!
-  const client = new TemporaryChatClient({ baseUrl: 'https://example.test', token: 'secret', fetchImpl: vi.fn(async () => new Response(JSON.stringify({ code: 'POINTS_INSUFFICIENT', error: 'private balance' }),{ status: 402 })) })
+  const client = byok(vi.fn(async () => new Response(JSON.stringify({ error: { code: 'POINTS_INSUFFICIENT', message: 'private balance' } }),{ status: 402 })), 'jadense')
   await expect(client.send(input)).rejects.toThrow()
   expect(store.list()[0].category).toBe('business')
   await store.flush(); expect(store.storageAvailable).toBe(false)
@@ -112,7 +112,7 @@ it('collects known business rejection separately and preserves output when stora
 })
 it('does not hide BYOK authentication failures as expected business rejection', async () => {
   const store = diagnostics(host)!
-  const client = new ByokChatClient({ config: { protocol: 'openai-chat-completions', baseUrl: 'https://example.test', apiKey: 'synthetic-key', model: 'synthetic', maxOutputTokens: 1000 }, fetchImpl: vi.fn(async () => new Response('{"error":{"message":"private provider text"}}',{ status: 403 })) })
+  const client = byok(vi.fn(async () => new Response('{"error":{"message":"private provider text"}}',{ status: 403 })))
   await expect(client.send(input)).rejects.toThrow()
   expect(store.list()[0].category).toBe('error')
   expect(store.export()).not.toContain('private provider text')

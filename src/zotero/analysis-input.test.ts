@@ -363,7 +363,8 @@ describe('model-aware independent analysis', () => {
     const send = vi.fn(async input => {
       expect(input.clientRequestId).not.toBe(oldRequestID)
       expect(input).not.toHaveProperty('maxOutputTokens')
-      expect(input.previousRequestId).toBe(oldRequestID)
+      expect(input).not.toHaveProperty('previousRequestId')
+      expect(task.previousRequestID).toBe(oldRequestID)
       expect(input.messages[0].text).toContain('Saved batch 96')
       expect(input.messages[0].text).not.toContain('Important independent evidence')
       return '{"summary":"Recovered combined analysis","sections":[],"annotations":[]}'

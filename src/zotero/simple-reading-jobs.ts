@@ -1,10 +1,8 @@
 import { reportProgress, requestError, requestIssue, requestIssueSummary, canRepairExecution, executionResult, RequestProgressTracker, type RequestProgressListener } from '@/chat/request-feedback'
 import { traceRequest, markDiagnosticAbort } from './diagnostics'
 /** 可见块优先的有限并发任务；显式 start 才调用服务，打开/历史只读缓存。 */
-import { requestHash } from '@/chat/temporary-request-store'
-import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
-import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
+import { requestHash } from '@/chat/request-hash'
+import { createTextModelClient, modelServiceAddress, textModelSemanticIdentity } from './ai-client'
 import { translateMachineText, TRANSLATION_LIMITS } from '@/chat/machine-translation'
 import { machineTextCost } from '@/chat/machine-services'
 import { READING_AI_TOTAL_TIMEOUT_MS, translationScheduler, translationServiceKey, translationSpeed } from '@/chat/translation-queue'
@@ -20,20 +18,25 @@ import type { TranslationLanguages } from '@/chat/translation-languages'
 import { readingBatch, readingReply, machineReadingText, machineReadingReply, SIMPLE_READING_STRATEGY, validBlockOutput, type ReadingBlock } from './simple-reading-blocks'
 import { SimpleReadingStore, readingIdentityKey, sameReadingSource, usableReadingOutputs, type ReadingIdentity, type ReadingTask, type ReadingRequest } from './simple-reading-store'
 
-export type ReadingTransport = { configuration: string; limit: number; outputTokens?: number; concurrency: number; machine: boolean; cost(text: string): number; send(task: ReadingTask, request: ReadingRequest, signal: AbortSignal, onProgress?: RequestProgressListener, allowUnconfirmedRetry?: boolean): Promise<Record<string, string>> }
+export type ReadingTransport = { configuration: string; legacyConfiguration?: string; limit: number; outputTokens?: number; concurrency: number; machine: boolean; cost(text: string): number; send(task: ReadingTask, request: ReadingRequest, signal: AbortSignal, onProgress?: RequestProgressListener): Promise<Record<string, string>> }
 
 /** 请求参数只沿用全文翻译配置；共享 scheduler 仍拥有实际 HTTP 启动与限流。 */
 export async function readingTransport(host: ZoteroLike): Promise<ReadingTransport> {
   const translation = readTranslationInterface(host, 'document')
   if (translation.kind === 'ai') await refreshTranslationLimits(host)
   const model = featureModelState(host, 'fullTranslation'), connection = readConnection(host), budget = readingTranslationBudget(host, 'simple')
-  const configuration = await requestHash(JSON.stringify(translation.kind === 'machine' ? translation : { selection: model.selection, config: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } }))
-  const service = translationServiceKey(translation.kind === 'machine' ? translation.service : model.route === 'byok' ? model.config?.baseUrl ?? '' : model.route === 'subscription' ? (model.subscription ? subscriptionServiceAddress(model.subscription.provider) : '') : connection.baseUrl)
+  const semantic = translation.kind === 'machine' ? translation : textModelSemanticIdentity(host, model)
+  const legacyBody = translation.kind === 'machine' ? translation : { selection: model.selection, config: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } }
+  const configuration = await requestHash(JSON.stringify(semantic))
+  const legacyConfiguration = await requestHash(JSON.stringify(legacyBody))
+  let address = translation.kind === 'machine' ? translation.service : connection.baseUrl
+  if (translation.kind === 'ai') { try { address = modelServiceAddress(host, model) } catch { address = connection.baseUrl } }
+  const service = translationServiceKey(address)
   const machine = translation.kind === 'machine'
   // PDF 逐页排版的 batchTokens 不是 SDT 的容量约束；整篇按模型输入/输出预算组批。
   const limit = machine ? TRANSLATION_LIMITS[translation.service] - 100 : budget.sourceTokens
-  return { configuration, limit, outputTokens: budget.maxOutputTokens, concurrency: machine ? 1 : translationSpeed(host, service).concurrency, machine, cost: machine ? text => machineTextCost(translation.service, text) : tokenCost,
-    async send(task, request, signal, onProgress, allowUnconfirmedRetry) {
+  return { configuration, legacyConfiguration, limit, outputTokens: budget.maxOutputTokens, concurrency: machine ? 1 : translationSpeed(host, service).concurrency, machine, cost: machine ? text => machineTextCost(translation.service, text) : tokenCost,
+    async send(task, request, signal, onProgress) {
       checkCancelled(signal)
       const win = host.getMainWindow?.(), network = (win?.fetch?.bind(win) ?? globalThis.fetch) as typeof fetch
       if (translation.kind === 'machine') {
@@ -42,26 +45,17 @@ export async function readingTransport(host: ZoteroLike): Promise<ReadingTranspo
         return request.single ? validBlockOutput(request.blocks[0], output) ? { [request.blocks[0].id]: output } : {} : machineReadingReply(request.blocks, output)
       }
       const prompt = readingPrompt(task, request)
-      reportProgress(onProgress, { stage: request.previousOperation ? 'repairing' : 'queued', receivedCharacters: 0 })
+      reportProgress(onProgress, { stage: 'queued', receivedCharacters: 0 })
       return traceRequest({ clientFeature: 'translation', clientRequestId: request.id, taskId: `sdt-${task.id}`, operationId: request.operation, signal },
         { configSource: 'aiModelSettings', model: model.route === 'byok' ? model.config?.model : model.route === 'subscription' ? model.subscription?.model : model.selection.selection?.kind === 'model' ? model.selection.selection.modelId : undefined }, async tracked => {
       let output: string
       try { output = await translationScheduler(host).run({ address: service, task: task.id, operation: request.operation, signal, totalTimeoutMs: READING_AI_TOTAL_TIMEOUT_MS, fetchImpl: network }, async (fetchImpl, signal) => {
-        const client = model.route === 'byok'
-          ? new ReliableByokChatClient({ config: model.config!, fetchImpl })
-          : model.route === 'subscription'
-            ? createReliableSubscriptionChatClient(host, model.subscription!, fetchImpl)
-            : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl, host })
+        const client = createTextModelClient(host, model, { fetchImpl, maxOutputTokens: request.maxOutputTokens })
         reportProgress(onProgress, { stage: 'sent' })
-        return retryPDFTranslation({ route: model.route === 'jadense' ? 'jadense' : 'byok', signal,
-          run: () => { const allow = allowUnconfirmedRetry; allowUnconfirmedRetry = false; return client.send({ maxOutputTokens: request.maxOutputTokens, allowUnconfirmedRetry: allow, diagnostic: tracked.diagnostic, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: request.id, conversationId: `sdt-${task.id}`, taskId: `sdt-${task.id}`, operationId: request.operation,
-            previousOperationId: request.previousOperation, messages: [{ id: request.id, role: 'user', text: prompt }], signal, requireComplete: true, reuseCompletedOperation: true }) },
-          recover: async error => {
-            if (!(client instanceof ReliableTemporaryChatClient)) throw error
-            const pending = (await client.pending()).find(row => row.body.temporaryConversationId === `sdt-${task.id}` && row.body.operationId === request.operation)
-            if (!pending) throw error
-            return client.recover(pending, { signal, onProgress, diagnostic: tracked.diagnostic })
-          }, progress: state => { if (state) reportProgress(onProgress, { stage: state.recovering ? 'recovering' : 'queued' }) },
+        return retryPDFTranslation({ signal,
+          run: () => client.send({ maxOutputTokens: request.maxOutputTokens, diagnostic: tracked.diagnostic, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: request.id, conversationId: `sdt-${task.id}`, taskId: `sdt-${task.id}`, operationId: request.operation,
+            messages: [{ id: request.id, role: 'user', text: prompt }], signal, requireComplete: true }),
+          progress: state => { if (state) reportProgress(onProgress, { stage: 'queued' }) },
         })
       }) } catch (error) {
         if (signal.aborted || !canRepairExecution(error)) throw error
@@ -108,7 +102,7 @@ export class SimpleReadingJobs {
     try { await this.store.save(task); task.storageWarning = false } catch { task.storageWarning = true; this.emit(); throw new Error(uiText('简阅结果未能保存，请复制已有译文后重试。', 'Reading results could not be saved. Copy existing text and retry.')) }
     this.emit()
   }
-  async start(identity: ReadingIdentity, languages: TranslationLanguages, blocks: ReadingBlock[], transport: ReadingTransport, visible: () => Set<string>, fresh = false, savedID?: string, allowUnconfirmedRetry = false): Promise<ReadingTask> {
+  async start(identity: ReadingIdentity, languages: TranslationLanguages, blocks: ReadingBlock[], transport: ReadingTransport, visible: () => Set<string>, fresh = false, savedID?: string): Promise<ReadingTask> {
     const key = await readingIdentityKey(identity, languages)
     const pending = this.starts.get(key); if (pending) return pending
     const start = (async () => {
@@ -116,19 +110,19 @@ export class SimpleReadingJobs {
       let task = fresh ? undefined : savedID ? this.get(savedID) : this.find(identity, languages)
       if (task && (!sameReadingSource(task, identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('原文结构已变化，请重新打开简阅。', 'The source structure changed. Reopen reading mode.'))
       if (task && this.running.has(task.id)) return task
-      if (task && task.configuration !== transport.configuration && Object.keys(task.outputs).length < blocks.length) throw new Error(uiText('翻译配置已变化，请选择重新翻译以保存新版本。', 'Translation settings changed. Retranslate as a new version.'))
+      if (task && task.configuration !== transport.configuration && task.configuration !== transport.legacyConfiguration && Object.keys(task.outputs).length < blocks.length) throw new Error(uiText('翻译配置已变化，请选择重新翻译以保存新版本。', 'Translation settings changed. Retranslate as a new version.'))
       task ??= { ...identity, id: await requestHash(`${key}:${crypto.randomUUID()}`), version: 1, strategy: SIMPLE_READING_STRATEGY, createdAt: new Date().toISOString(), languages, configuration: transport.configuration, outputs: {}, requests: [], status: 'partial', total: blocks.length }
       task.outputs = usableReadingOutputs(task, blocks)
       this.tasks.set(task.id, task)
       const controller = new AbortController(); this.running.set(task.id, controller)
       task.status = 'running'; task.error = undefined; task.issue = undefined; task.progress = { stage: 'queued', stageStartedAt: Date.now(), receivedCharacters: 0 }
       try { await this.save(task) } catch (error) { task.status = 'partial'; this.running.delete(task.id); throw error }
-      void this.run(task, blocks, transport, visible, controller, allowUnconfirmedRetry)
+      void this.run(task, blocks, transport, visible, controller)
       return task
     })().finally(() => this.starts.delete(key))
     this.starts.set(key, start); return start
   }
-  private async run(task: ReadingTask, blocks: ReadingBlock[], transport: ReadingTransport, visible: () => Set<string>, controller: AbortController, allowUnconfirmedRetry = false) {
+  private async run(task: ReadingTask, blocks: ReadingBlock[], transport: ReadingTransport, visible: () => Set<string>, controller: AbortController) {
     const start = Date.now(), signal = controller.signal, reserved = new Set<string>(), attempted = new Set<string>()
     const progressTracker = new RequestProgressTracker()
     task.metrics = { totalMs: 0, requests: 0 }
@@ -149,7 +143,7 @@ export class SimpleReadingJobs {
         if (changed || Date.now() - lastProgressEmit > 500) { lastProgressEmit = Date.now(); this.emit() }
       }
       let output: Record<string, string>
-      try { output = await transport.send(task, request, signal, onProgress, allowUnconfirmedRetry && pendingOwners.size > 0) }
+      try { output = await transport.send(task, request, signal, onProgress) }
       catch (error) {
         const issue = requestIssue(error)
         // 只有平台确认操作已失败，才能结束旧身份并将该批缺段纳入下一轮容量组批。

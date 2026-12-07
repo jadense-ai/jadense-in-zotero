@@ -83,9 +83,9 @@ describe("reader translation runtime", () => {
     const values = new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("synthetic-token")]])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => new Response(JSON.stringify({ code, error: "Request rejected" }), { status: 403 }))
-    await expect(translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })).rejects.toThrow("当前订阅不支持所选模型。请在「设置 → 功能配置」更换可用模型")
+    await expect(translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })).rejects.toThrow("请在「设置 → 功能配置」更换可用模型")
     expect(fetchImpl).toHaveBeenCalledOnce()
-    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain("/api/chat")
+    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain("/v1/chat/completions")
     expect(values.has(TRANSLATION_HISTORY_PREF_KEY)).toBe(false)
   })
 
@@ -94,12 +94,15 @@ describe("reader translation runtime", () => {
     const zotero = zoteroWithPreferences(values, readerSourceItems())
     saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "missing-chat-model" })
     saveFeatureModelSelection(zotero, "translation", { route: "jadense", selection })
-    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(
-      'data: {"type":"text-delta","delta":"译文"}\n\ndata: {"type":"finish"}\n\n', { status: 200 }))
+    const fetchImpl = vi.fn(async () => new Response(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "译文" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } }))
     await translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Sentence" } })
     const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))
-    expect(body).toMatchObject(selection.kind === "model" ? { modelId: "translation-model" } : { selection: { kind: "auto" } })
-    expect(body).not.toHaveProperty(selection.kind === "model" ? "routeTier" : "modelId")
+    expect(body.model).toBe(selection.kind === "model" ? "translation-model" : "deepseek-v4-flash-vision-exp")
+    expect(body.messages[0].content).toContain("Sentence")
+    expect(body).not.toHaveProperty("modelId")
+    expect(body).not.toHaveProperty("selection")
   })
 
   it("does not dispatch a deleted translation model or fall back to the working Chat model", async () => {
@@ -116,11 +119,9 @@ describe("reader translation runtime", () => {
       ["extensions.jadenseInZotero.baseUrl", "https://jadense.test"],
     ])
     const zotero = zoteroWithPreferences(values, readerSourceItems())
-    const fetchImpl = vi.fn(async () => new Response([
-      'data: {"type":"text-delta","delta":"译文"}',
-      'data: {"type":"finish"}',
-      "",
-    ].join("\n\n"), { status: 200 })) as unknown as typeof fetch
+    const fetchImpl = vi.fn(async () => new Response(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "译文" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch
     const onTextDelta = vi.fn()
 
     const record = await translateReaderSelection({
@@ -139,8 +140,11 @@ describe("reader translation runtime", () => {
     })
     expect(onTextDelta).toHaveBeenLastCalledWith("译文")
     const body = JSON.parse(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1]?.body))
-    expect(body).toMatchObject({ temporary: true, agentId: "browser-extension", modelId: "deepseek-v4-flash-vision-exp", clientContext: { version: expect.any(String), feature: "translation" } })
-    expect(body).not.toHaveProperty("routeTier")
+    expect(body).toMatchObject({ model: "deepseek-v4-flash-vision-exp", stream: true })
+    expect(String(fetchImpl.mock.calls[0][0])).toContain("/v1/chat/completions")
+    expect(body).not.toHaveProperty("temporary")
+    expect(body).not.toHaveProperty("modelId")
+    expect(body).not.toHaveProperty("clientContext")
     expect(body.messages).toHaveLength(1)
     expect(JSON.stringify(body.messages)).toContain("源语言：英文")
     expect(JSON.stringify(body.messages)).toContain("翻译为简体中文")
@@ -152,7 +156,8 @@ describe("reader translation runtime", () => {
   it("drops a redundant AI translation label from streamed text and saved history", async () => {
     const zotero = zoteroWithPreferences(new Map([["extensions.jadenseInZotero.token", browserAccount("test-token")]]), readerSourceItems())
     const fetchImpl = vi.fn(async () => new Response(
-      'data: {"type":"text-delta","delta":"译文：\\n图 8 展示结果。"}\n\ndata: {"type":"finish"}\n\n', { status: 200 }))
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "译文：\n图 8 展示结果。" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } }))
     const onTextDelta = vi.fn()
     const record = await translateReaderSelection({ zotero, fetchImpl, onTextDelta, action: { kind: "translate", itemID: 17, text: "Figure 8 shows the result." } })
     expect(onTextDelta).toHaveBeenLastCalledWith("图 8 展示结果。")
@@ -170,9 +175,9 @@ describe("reader translation runtime", () => {
     })
     if (route === "byok") saveFeatureModelSelection(zotero, "translation", { route: "byok", modelId: "default-model" })
     await writeArticleTranslationLanguages(zotero, 17, { sourceLanguage: "de", targetLanguage: "ja" })
-    const fetchImpl = vi.fn(async () => new Response(route === "byok"
-      ? 'data: {"choices":[{"delta":{"content":"译文"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
-      : 'data: {"type":"text-delta","delta":"译文"}\n\ndata: {"type":"finish"}\n\n', { status: 200 }))
+    const fetchImpl = vi.fn(async () => new Response(
+      'data: {"choices":[{"delta":{"content":"译文"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      { headers: { "content-type": "text/event-stream" } }))
     const articleResult = await translateReaderSelection({
       zotero, fetchImpl,
       action: { kind: "translate", itemID: 17, text: "Text" },
@@ -200,7 +205,9 @@ describe("reader translation runtime", () => {
       if (key.startsWith(ARTICLE_TRANSLATION_LANGUAGES_PREF_PREFIX)) throw new Error("Preference unavailable")
       return values.get(key)
     }
-    const fetchImpl = vi.fn(async () => new Response('data: {"type":"text-delta","delta":"译文"}\n\ndata: {"type":"finish"}\n\n'))
+    const fetchImpl = vi.fn(async () => new Response(
+      'data: {"choices":[{"delta":{"content":"译文"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      { headers: { "content-type": "text/event-stream" } }))
     const record = await translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Text" } })
     expect(record.result).toMatchObject({ sourceLanguage: "英文", targetLanguage: "简体中文" })
     expect(readTranslationHistory(zotero.Prefs!).records).toHaveLength(1)
@@ -235,8 +242,8 @@ describe("reader translation runtime", () => {
   })
 
   it.each([
-    [403, "insufficient_scope", /重新授权/],
-    [402, "POINTS_INSUFFICIENT", /攻玉学术主页.*签到领积分或补充积分/],
+    [403, "insufficient_scope", /无权使用所选模型/],
+    [402, "POINTS_INSUFFICIENT", /余额不足/],
   ] as const)("turns structured %s failures into actionable translation guidance", async (status, code, expected) => {
     const values = new Map<string, unknown>([
       ["extensions.jadenseInZotero.token", browserAccount("test-token")],
@@ -253,26 +260,4 @@ describe("reader translation runtime", () => {
     })).rejects.toThrow(expected)
     expect(values.has(TRANSLATION_HISTORY_PREF_KEY)).toBe(false)
   })
-})
-
-// 模拟能力端点与本地磁盘，保留真实新版客户端的 SSE/终态判断；恢复幂等由专用测试覆盖。
-vi.mock('@/chat/reliable-temporary-chat', async () => {
-  const actual = await vi.importActual<typeof import('@/chat/reliable-temporary-chat')>('@/chat/reliable-temporary-chat')
-  return { ReliableTemporaryChatClient: class extends actual.ReliableTemporaryChatClient {
-    constructor(options: ConstructorParameters<typeof actual.ReliableTemporaryChatClient>[0]) {
-      super({ ...options, fetchImpl: async (url, init) => {
-        if (init?.method === 'HEAD') return new Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
-        const response = await options.fetchImpl!(url, init)
-        response.headers.set('x-jadense-temporary-protocol', '1')
-        if (response.ok) response.headers.set('content-type', 'text/event-stream')
-        return response
-      } }, { list: async () => [], save: async () => {} } as never)
-    }
-  } }
-})
-vi.mock('@/chat/reliable-byok-chat', async () => {
-  const actual = await vi.importActual<typeof import('@/chat/reliable-byok-chat')>('@/chat/reliable-byok-chat')
-  return { ReliableByokChatClient: class extends actual.ReliableByokChatClient {
-    constructor(options: ConstructorParameters<typeof actual.ReliableByokChatClient>[0]) { super(options, { list: async () => [], save: async () => {} } as never) }
-  } }
 })

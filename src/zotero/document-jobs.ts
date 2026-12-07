@@ -3,23 +3,21 @@ import { requestStageLabel, type RequestProgress } from '@/chat/request-feedback
 import { lifecycleTrace } from './lifecycle-diagnostics'
 import { diagnostics, markDiagnosticAbort, type RequestDiagnostic } from "./diagnostics"
 /** 插件生命周期文档任务：Reader/Manager 共享实例，界面关闭不取消；持久结果独立于普通聊天。 */
-import { ReliableByokChatClient as ByokChatClient } from "@/chat/reliable-byok-chat"
 import { ByokResponseError } from '@/chat/byok-chat'
-import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
+import { createTextModelClient, modelServiceAddress, textModelSemanticIdentity } from './ai-client'
 import { allSubscriptionPrefKeys } from './subscription-credential'
 import { recordStarInvitationUse } from './star-invitation'
-import { ReliableTemporaryChatClient } from "@/chat/reliable-temporary-chat"
 import { extractReferences, parseReferenceFields, stripReferenceLabel } from "@/chat/reference-list"
 import { applyReferenceBatch, referenceBatches, referencePrompt } from "@/chat/reference-batches"
 import { JadenseApiError } from '@/jadense/api'
-import { requestHash, TemporaryRequestStore } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import { REFERENCE_AI_PREF, referenceAIEnabled } from './reference-ai-settings'
 import { translationLanguageLabel, normalizeTranslationLanguages, type TranslationLanguages } from "@/chat/translation-languages"
 import { featureModelState, readByokSettings, FEATURE_MODEL_PREF_KEYS, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY } from "./ai-settings"
 import { DocumentStore, type DocumentTask, type TranslationPage } from "./document-store"
 import { checkCancelled, validateDocument, type DocumentHost } from "./pdf-document"
 import { ReferenceVerifier, importReference, type ReferenceHost } from "./reference-verification"
-import { readConnection, type ZoteroLike } from "./runtime"
+import type { ZoteroLike } from "./runtime"
 import { readArticleTranslationLanguages } from "./translation-settings"
 import { uiText } from "./ui-preferences"
 import { literatureIdentity } from "./document-identity"
@@ -102,7 +100,7 @@ export class DocumentJobs {
   private stopped = false
   readonly ready: Promise<void>
   activity = ""
-  constructor(readonly host: ZoteroLike, readonly fetchImpl: typeof fetch, store = new DocumentStore(), private requests = new TemporaryRequestStore()) {
+  constructor(readonly host: ZoteroLike, readonly fetchImpl: typeof fetch, store = new DocumentStore()) {
     this.store = store
     this.verifier = new ReferenceVerifier(host as unknown as ReferenceHost, fetchImpl)
     this.ready = store.list().then(rows => { for (const task of rows) { if (task.status === "running") task.status = "paused"; this.tasks.set(task.id, task) } this.emit() })
@@ -127,8 +125,7 @@ export class DocumentJobs {
     const config = task.kind === 'translation' ? readTranslationInterface(this.host, 'document') : { kind: 'ai' }
     if (config.kind === 'machine') return JSON.stringify(config)
     const model = task.kind === 'translation' ? this.translationModels.get(task.id)?.model ?? featureModelState(this.host, 'translation') : featureModelState(this.host, 'analysis')
-    const connection = readConnection(this.host)
-    return JSON.stringify({ config, ...(task.kind === 'translation' ? { capacity: this.translationModels.get(task.id)?.capacity ?? translationCapacity(this.host) } : {}), selection: model.selection, connection: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } })
+    return JSON.stringify({ config, ...(task.kind === 'translation' ? { capacity: this.translationModels.get(task.id)?.capacity ?? translationCapacity(this.host) } : {}), identity: textModelSemanticIdentity(this.host, model) })
   }
   private fail(error: unknown, stage: string, task?: DocumentTask) {
     const issue = documentIssue(error, stage, task?.kind)
@@ -147,7 +144,7 @@ export class DocumentJobs {
     const task = this.get(id)
     if (task?.kind !== 'translation') return undefined
     const selected = readTranslationInterface(this.host, 'document'), model = featureModelState(this.host, 'fullTranslation')
-    const address = selected.kind === 'machine' ? selected.service : model.route === 'byok' ? model.config?.baseUrl : model.route === 'subscription' ? (model.subscription ? subscriptionServiceAddress(model.subscription.provider) : undefined) : readConnection(this.host).baseUrl
+    const address = selected.kind === 'machine' ? selected.service : model.ready ? modelServiceAddress(this.host, model) : undefined
     return address ? translationScheduler(this.host).snapshot(address) : undefined
   }
   referencePhase(id: string) { return this.controllers.get(id)?.signal.aborted ? "stopping" as const : this.referencePhases.get(id) }
@@ -172,19 +169,17 @@ export class DocumentJobs {
     await this.validateSource(task)
     const model = (feature === "translation" ? this.translationModels.get(task.id)?.model : undefined) ?? featureModelState(this.host, feature)
     if (!model.ready) throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
-    const connection = readConnection(this.host)
-    const createClient = (network: typeof fetch) => model.route === "byok" ? new ByokChatClient({ config: feature === 'translation' ? model.config! : { ...model.config!, maxOutputTokens: Math.min(model.config!.maxOutputTokens, outputTokens ?? Math.max(512, estimateTokens(prompt) * 3 + 512)) }, fetchImpl: network }, this.requests)
-      : model.route === "subscription" ? createReliableSubscriptionChatClient(this.host, model.subscription!, network, this.requests)
-      : new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, selection: model.selection.selection, fetchImpl: network, host: this.host }, this.requests)
+    const capped = outputTokens ?? (feature === 'analysis' ? Math.max(512, estimateTokens(prompt) * 3 + 512) : undefined)
+    const createClient = (network: typeof fetch) => createTextModelClient(this.host, model, { fetchImpl: network, ...(capped ? { maxOutputTokens: capped } : {}) })
     if (!task.models.includes(model.label)) task.models.push(model.label)
     const requestID = identity?.requestId ?? crypto.randomUUID()
     diagnostic?.identify({ clientRequestId: requestID, taskId: task.id, operationId: identity?.id, operation: feature === "translation" ? "full_translation" : "reference_identification" })
     let received = ""
     try {
-      const send = async (network: typeof fetch, requestSignal: AbortSignal) => createClient(network).send({ maxOutputTokens: outputTokens, reuseCompletedOperation: feature === 'translation', diagnostic, onProgress: progress => { const previous = this.requestProgress.get(task.id); this.requestProgress.set(task.id, { ...previous, ...progress, startedAt: previous?.stage === progress.stage ? previous.startedAt : Date.now() }); if (Date.now() - this.lastStreamEmit > 200 || previous?.stage !== progress.stage) { this.lastStreamEmit = Date.now(); this.emit() } }, clientOperation: feature === 'translation' ? 'full_translation' : 'reference_identification', chunkIndex, chunkTotal: feature === 'translation' ? task.total : undefined, clientFeature: feature, clientRequestId: requestID, conversationId: task.id,
-        taskId: task.id, operationId: identity?.id ?? await requestHash(prompt), previousRequestId: identity?.previousRequestId,
+      const send = async (network: typeof fetch, requestSignal: AbortSignal) => createClient(network).send({ ...(outputTokens ? { maxOutputTokens: outputTokens } : {}), diagnostic, onProgress: progress => { const previous = this.requestProgress.get(task.id); this.requestProgress.set(task.id, { ...previous, ...progress, startedAt: previous?.stage === progress.stage ? previous.startedAt : Date.now() }); if (Date.now() - this.lastStreamEmit > 200 || previous?.stage !== progress.stage) { this.lastStreamEmit = Date.now(); this.emit() } }, clientOperation: feature === 'translation' ? 'full_translation' : 'reference_identification', chunkIndex, chunkTotal: feature === 'translation' ? task.total : undefined, clientFeature: feature, clientRequestId: requestID, conversationId: task.id,
+        taskId: task.id, operationId: identity?.id ?? await requestHash(prompt),
         messages: [{ id: crypto.randomUUID(), role: "user", text: prompt }], signal: requestSignal, requireComplete: true, onTextDelta: (_delta, all) => { if (!signal.aborted) { received = all; onText?.(all) } } })
-      return await (feature === 'translation' ? translationScheduler(this.host).run({ address: model.route === 'byok' ? model.config!.baseUrl : model.route === 'subscription' ? subscriptionServiceAddress(model.subscription!.provider) : connection.baseUrl, task: task.id, operation: identity?.id ?? requestID, signal, fetchImpl: this.fetchImpl }, send) : send(this.fetchImpl, signal))
+      return await (feature === 'translation' ? translationScheduler(this.host).run({ address: modelServiceAddress(this.host, model), task: task.id, operation: identity?.id ?? requestID, signal, fetchImpl: this.fetchImpl }, send) : send(this.fetchImpl, signal))
     } catch (error) { diagnostics()?.record("document-jobs", "operation_error", error);
       const issue = error instanceof Error ? error : new Error(String(error))
       Object.assign(issue, { received: Boolean(received) }); throw issue
@@ -451,8 +446,7 @@ export class DocumentJobs {
     }
     const capacity = this.translationModels.get(task.id)?.capacity ?? translationCapacity(this.host)
     const limit = config.kind === 'machine' ? TRANSLATION_LIMITS[config.service] : capacity.sourceTokens
-    const ledger = config.kind === 'ai' && !task.translationBudget && pages.some(page => page.pieces.some(piece => hasTranslatableText(piece.text))) ? await this.requests.list() : []
-    const pending = new Set(ledger.filter(row => row.status === 'pending' && row.body.temporaryConversationId === task.id).map(row => row.body.operationId))
+    const pending = new Set<string>()
     // 更小模型/服务继续时，仅拆未完成片，不动已完成内容及其来源坐标。
     for (const page of pages) {
       for (const paragraph of [...page.paragraphs]) {

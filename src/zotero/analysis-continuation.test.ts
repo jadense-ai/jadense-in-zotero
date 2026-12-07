@@ -8,9 +8,7 @@ import { AnalysisTaskStore, newAnalysisTask, type AnalysisTask } from './analysi
 import { runIndependentPaperAnalysis } from './paper-analysis-runner'
 import { AUTO_FOLLOW_CHAT_MODEL_PREF_KEY } from './ai-settings'
 import { RequestExecutionError } from '@/chat/request-feedback'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
-import { TemporaryRequestStore } from '@/chat/temporary-request-store'
-import type { TemporaryChatSendInput } from '@/chat/temporary-chat'
+import type { TextChatSendInput } from '@/chat/text-chat'
 import type { PdfAnalysisSnapshot, SavedAnalysisAnnotations } from './reader-tools'
 
 vi.mock('./research-context', () => ({ collectSourceForItem: async (_host: unknown, itemID: number) => ({ kind: 'file', itemID, libraryID: 1, itemKey: `PDF${itemID}`, title: 'Fixture' }) }))
@@ -49,7 +47,7 @@ function fixture() {
   return { host, files, store, context, fail: (value: typeof fail) => { fail = value } }
 }
 function services() {
-  return { readPdf: vi.fn(async () => structuredClone(pdf)), validateSource: vi.fn(async () => ({}) as never), send: vi.fn<(input: TemporaryChatSendInput) => Promise<string>>(async () => complete),
+  return { readPdf: vi.fn(async () => structuredClone(pdf)), validateSource: vi.fn(async () => ({}) as never), send: vi.fn<(input: TextChatSendInput) => Promise<string>>(async () => complete),
     saveAnnotations: vi.fn(async () => written()) }
 }
 
@@ -118,7 +116,7 @@ it('does not dispatch a model while initial task identity cannot be saved', asyn
 })
 
 it('writes a streaming checkpoint and preserves an explicit user pause across restart', async () => {
-  const f = fixture(), svc = services(), cancel = vi.spyOn(ReliableTemporaryChatClient.prototype, 'cancelOperation').mockResolvedValue()
+  const f = fixture(), svc = services()
   let began = false
   svc.send.mockImplementation(async input => {
     input.onTextDelta?.(complete, complete); began = true
@@ -129,7 +127,7 @@ it('writes a streaming checkpoint and preserves an explicit user pause across re
   await vi.waitFor(() => expect(began).toBe(true))
   await vi.waitFor(() => expect([...f.files.values()].map(text => JSON.parse(text)).some(task => task.response === complete)).toBe(true))
   first.stop(42); await running
-  expect(cancel).toHaveBeenCalledOnce()
+  expect(svc.send.mock.calls[0][0].signal?.aborted).toBe(true)
   first.dispose()
   const next = new AnalysisRuntime(f.host, input => runIndependentPaperAnalysis({ ...input, services: svc }), { store: f.store(), context: f.context })
   await next.restore()
@@ -140,8 +138,8 @@ it('writes a streaming checkpoint and preserves an explicit user pause across re
 })
 
 it('continues an acknowledged cancellation only after the user resumes, retaining completed fields', async () => {
-  const f = fixture(), svc = services(), cancel = vi.spyOn(ReliableTemporaryChatClient.prototype, 'cancelOperation').mockResolvedValue()
-  const inputs: TemporaryChatSendInput[] = []
+  const f = fixture(), svc = services()
+  const inputs: TextChatSendInput[] = []
   svc.send.mockImplementation(async input => {
     inputs.push(input)
     if (inputs.length === 1) {
@@ -156,8 +154,8 @@ it('continues an acknowledged cancellation only after the user resumes, retainin
   const running = first.start(42)
   await vi.waitFor(() => expect(inputs).toHaveLength(1))
   first.stop(42); await running; await first.dispose()
-  expect(cancel).toHaveBeenCalledOnce()
-  expect(inputs[0].durableExecution).toBe(true)
+  expect(inputs[0].signal?.aborted).toBe(true)
+  expect(inputs[0]).not.toHaveProperty('durableExecution')
   const next = new AnalysisRuntime(f.host, runner, { store: f.store(), context: f.context, retryDelay: 60_000 })
   await next.restore()
   expect(inputs).toHaveLength(1)
@@ -168,8 +166,10 @@ it('continues an acknowledged cancellation only after the user resumes, retainin
   await next.start(42)
   expect(inputs).toHaveLength(3)
   expect(inputs[2].clientRequestId).not.toBe(inputs[0].clientRequestId)
-  expect(inputs[2].previousRequestId).toBe(inputs[0].clientRequestId)
+  expect(inputs[2]).not.toHaveProperty('previousRequestId')
   expect(inputs[2].operationId).toBe(`${inputs[0].conversationId}:repair:1`)
+  const retained = [...f.files.values()].map(value => JSON.parse(value)).find(row => row.previousRequestID)
+  expect(retained?.previousRequestID).toBe(inputs[0].clientRequestId)
   expect(inputs[2].messages[0].text).toContain('Second evidence')
   expect(inputs[2].messages[0].text).not.toContain('First evidence')
   expect(next.records()[0].summary).toBe('Retained synthetic summary')
@@ -189,9 +189,9 @@ it('keeps the original operation identity on a pending restart and refuses a dif
   expect(svc.send.mock.calls[0][0]).toMatchObject({ clientRequestId: task.requestID, operationId: task.id, conversationId: task.id })
   runtime.dispose()
   const other = newAnalysisTask(42)
-  Object.assign(other, { ...task, id: other.id, requestID: other.requestID, createdAt: '2099-01-01T00:00:00.000Z' })
+  Object.assign(other, { ...task, id: other.id, requestID: other.requestID, route: 'byok', createdAt: '2099-01-01T00:00:00.000Z' })
   await f.store().save(other)
-  const blocked = new AnalysisRuntime(f.host, input => runIndependentPaperAnalysis({ ...input, services: svc }), { store: f.store(), context: async () => ({ account: 'different-owner', configuration: 'synthetic-model', route: 'jadense' }) })
+  const blocked = new AnalysisRuntime(f.host, input => runIndependentPaperAnalysis({ ...input, services: svc }), { store: f.store(), context: async () => ({ account: 'different-owner', configuration: 'synthetic-model', route: 'byok' }) })
   await blocked.start(42)
   expect(svc.send).toHaveBeenCalledOnce()
   expect(blocked.get(42)).toMatchObject({ error: true, resumable: true })
@@ -213,7 +213,8 @@ it('repairs only missing fields after authoritative partial output and keeps pri
   expect(second.record.notes).toContain('Retained note')
   expect(second.record.notes).toContain('New note')
   const repair = svc.send.mock.calls[1][0]
-  expect(repair.previousRequestId).toBe(originalRequest)
+  expect(repair).not.toHaveProperty('previousRequestId')
+  expect(task.previousRequestID).toBe(originalRequest)
   expect(repair.operationId).toBe(`${task.id}:repair:1`)
   expect(repair.messages[0].text).toContain('Second evidence')
   expect(repair.messages[0].text).not.toContain('First evidence')
@@ -235,7 +236,7 @@ it('keeps unknown execution pending and never manufactures a paid repair operati
   const f = fixture(), svc = services(), task = newAnalysisTask(42)
   svc.send.mockImplementation(async input => { input.onTextDelta?.(complete, complete); throw new RequestExecutionError('Unknown', 'unknown', complete, { code: 'TEMPORARY_RESULT_UNCONFIRMED' }) })
   const result = await runIndependentPaperAnalysis({ zotero: f.host, itemID: 42, signal: new AbortController().signal, fetchImpl: vi.fn(), task, checkpoint: value => f.store().save(value), services: svc })
-  expect(result.continuation).toBe('waiting')
+  expect(result.continuation).toBe('needs_action')
   expect(task.generation).toBe('pending')
   expect(task.repair).toBeUndefined()
   expect(svc.send).toHaveBeenCalledOnce()
@@ -275,55 +276,47 @@ it('fills a missing display summary from the existing section without another mo
   expect(svc.saveAnnotations).not.toHaveBeenCalled()
 })
 
-it('reuses a linked throttling completion after two cold checkpoint failures without a third model request', async () => {
-  const f = fixture(), svc = services(), initial = newAnalysisTask(42), requestFiles = new Map<string, string>()
-  const paths = { profileDir: '/linked-receipts', join: (...parts: string[]) => parts.join('/'), filename: (path: string) => path.split('/').at(-1)! }
-  const requestStore = () => new TemporaryRequestStore({
-    makeDirectory: async () => {}, writeUTF8: async (path, text) => { requestFiles.set(path, text) }, readUTF8: async path => requestFiles.get(path)!,
-    getChildren: async path => [...new Set([...requestFiles.keys()].filter(file => file.startsWith(path + '/')).map(file => path + '/' + file.slice(path.length + 1).split('/')[0]))],
-  }, paths)
-  const headers = { 'x-jadense-temporary-protocol': '1', 'x-jadense-temporary-account': 'synthetic-linked-owner',
-    'x-jadense-temporary-durable': '1', 'x-jadense-response-format': '1' }
+it('sends a new /v1 request after rate limiting when a cold checkpoint drops the rotated identity', async () => {
+  const f = fixture(), svc = services(), initial = newAnalysisTask(42)
   const bodies: Record<string, unknown>[] = []
-  const fetchImpl = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
-    if (options?.method === 'HEAD') return new Response(null, { headers })
-    if (options?.method === 'POST') {
-      bodies.push(JSON.parse(String(options.body)))
-      if (bodies.length === 1) return Response.json({ error: 'Synthetic limit', code: 'RATE_LIMIT' }, { status: 429, headers })
-    }
-    return Response.json({ state: 'completed', complete: true, text: complete }, { headers })
+  const chat = (content: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+  const fetchImpl = vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+    expect(String(url)).not.toContain('/api/chat/temporary')
+    expect(options?.method).not.toBe('HEAD')
+    if (options?.method !== 'POST') throw new Error(`unexpected ${options?.method ?? 'GET'} ${url}`)
+    const body = JSON.parse(String(options.body))
+    bodies.push(body)
+    expect(body).not.toHaveProperty('previousRequestId')
+    expect(body.model).toBe('fixture')
+    expect(String(url)).toContain('/v1/chat/completions')
+    if (bodies.length === 1) return Response.json({ error: { message: 'Synthetic limit', code: 'RATE_LIMIT' } }, { status: 429, headers: { 'retry-after': '1' } })
+    return chat(complete)
   })
-  svc.send.mockImplementation(input => new ReliableTemporaryChatClient({ baseUrl: 'https://linked-analysis.test', token: 'synthetic',
-    selection: { kind: 'model', modelId: 'fixture' }, fetchImpl }, requestStore()).send(input))
   const run = (task: AnalysisTask) => {
     const store = f.store()
-    return runIndependentPaperAnalysis({ zotero: f.host, itemID: 42, signal: new AbortController().signal, fetchImpl, task, checkpoint: value => store.save(value), services: svc })
+    return runIndependentPaperAnalysis({ zotero: f.host, itemID: 42, signal: new AbortController().signal, fetchImpl, task, checkpoint: value => store.save(value),
+      services: { readPdf: svc.readPdf, validateSource: svc.validateSource, saveAnnotations: svc.saveAnnotations } })
   }
-  // A 被明确限流；文档更新请求身份前磁盘失败，冷启动只能看见原身份 A。
   const originalID = initial.requestID
   f.fail(task => task.requestID !== originalID)
   await expect(run(initial)).rejects.toMatchObject({ code: 'ANALYSIS_STORAGE' })
   const afterLimit = (await f.store().list())[0]
   expect(afterLimit.requestID).toBe(originalID)
-  // 可靠客户端将 A 关联到 B；B 已完成且回执落盘，但文档完成检查点再次失败。
   f.fail(task => task.generation === 'complete')
   await expect(run(afterLimit)).rejects.toMatchObject({ code: 'ANALYSIS_STORAGE' })
   const afterCompletion = (await f.store().list())[0]
   expect(afterCompletion).toMatchObject({ requestID: originalID, generation: 'pending' })
   expect(bodies).toHaveLength(2)
-  expect(bodies[1].previousRequestId).toBe(originalID)
-  expect(bodies[1].clientRequestId).not.toBe(originalID)
   f.fail(() => false)
   const result = await run(afterCompletion)
   expect(result.record.summary).toBe('Retained synthetic summary')
-  expect(bodies).toHaveLength(2)
+  expect(bodies).toHaveLength(3)
   expect(svc.readPdf).toHaveBeenCalledOnce()
   expect(svc.saveAnnotations).toHaveBeenCalledOnce()
 })
 
 it('separates cold PDF snapshot from hot checkpoints (<20 KB) and cancels all concurrent pending v3 operations on user stop', async () => {
   const f = fixture()
-  const cancel = vi.spyOn(ReliableTemporaryChatClient.prototype, 'cancelOperation').mockResolvedValue()
   const hotWrites: number[] = []
   let snapshotWrites = 0
   let snapshotRemoved = false
@@ -379,7 +372,8 @@ it('separates cold PDF snapshot from hot checkpoints (<20 KB) and cancels all co
   expect(snapshotWrites).toBe(1)
   expect(hotWrites.length).toBeGreaterThanOrEqual(3)
   expect(Math.max(...hotWrites)).toBeLessThan(20_000)
-  expect(cancel).toHaveBeenCalledTimes(2)
+  expect(svc.send.mock.calls.length).toBeGreaterThanOrEqual(2)
+  expect(svc.send.mock.calls.every(([input]) => input.signal?.aborted)).toBe(true)
 
   // 继续完成后自动清理冷快照文件
   svc.send.mockImplementation(async input => {
@@ -390,5 +384,44 @@ it('separates cold PDF snapshot from hot checkpoints (<20 KB) and cancels all co
   await runtime.start(42)
   expect(snapshotWrites).toBe(1)
   expect(snapshotRemoved).toBe(true)
+  await runtime.dispose()
+})
+
+it('continues a 402 summary with a new request and does not redo completed chunks', async () => {
+  const f = fixture(), svc = services(), task = newAnalysisTask(42)
+  Object.assign(task, { account: 'synthetic-owner', configuration: 'synthetic-model', route: 'jadense', generation: 'pending', snapshot: pdf, stage: 'generating' })
+  task.inputPlan = {
+    version: 3, inputTokens: 8000, outputTokens: 2000, prompts: [], results: [], level: 0,
+    chunks: [0, 1].map(index => ({
+      index, ranges: [{ start: index, end: index }], pageStart: index + 1, pageEnd: index + 1,
+      requestID: `chunk-${index}`, operationID: `chunk-${index}`, generation: 'complete' as const,
+      summary: `Chunk ${index} summary`, sections: [{ category: 'claim' as const, summary: `Evidence ${index}` }], annotations: [],
+    })),
+  }
+  await f.store().save(task)
+  const prompts: string[] = []
+  let summaryAttempts = 0
+  svc.send.mockImplementation(async input => {
+    const prompt = input.messages[0].text
+    prompts.push(prompt)
+    expect(input).not.toHaveProperty('previousRequestId')
+    if (!prompt.startsWith('Combine ALL')) throw new Error('completed chunks must not be sent again')
+    summaryAttempts += 1
+    if (summaryAttempts === 1) throw new RequestExecutionError('余额不足', 'failed', '', { code: 'POINTS_INSUFFICIENT', status: 402 })
+    return '{"summary":"Final global summary","sections":[],"annotations":[]}'
+  })
+  const runner: typeof runIndependentPaperAnalysis = input => runIndependentPaperAnalysis({ ...input, services: svc })
+  const runtime = new AnalysisRuntime(f.host, runner, { store: f.store(), context: f.context, retryDelay: 60_000 })
+  await runtime.start(42)
+  expect(runtime.get(42)).toMatchObject({ busy: false, error: true, resumable: true })
+  expect(summaryAttempts).toBe(1)
+  const paused = (await f.store().list()).find(row => row.id === task.id)
+  expect(paused?.inputPlan?.chunks?.every(chunk => chunk.generation === 'complete')).toBe(true)
+  expect(paused?.status).toBe('needs_action')
+  await runtime.start(42)
+  expect(summaryAttempts).toBe(2)
+  expect(prompts.every(prompt => prompt.startsWith('Combine ALL'))).toBe(true)
+  expect(runtime.records()[0]?.summary).toBe('Final global summary')
+  expect(runtime.get(42)).toMatchObject({ busy: false, error: false, resumable: false })
   await runtime.dispose()
 })

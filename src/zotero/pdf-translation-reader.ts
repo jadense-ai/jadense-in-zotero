@@ -283,16 +283,10 @@ ${READER_UI_THEME_CSS}
   let detachedScope: JdxSelect | undefined
   scope.setOptions(scopeOptions, translationMode)
   scope.onChange(value => { translationMode = value as PDFTranslationMode; detachedScope?.setValue(value) })
-  const confirmUnconfirmed = () => win.confirm(uiText('原 BYOK 请求可能仍在执行，重新请求可能重复计费。是否继续？', 'The original BYOK request may still be running. A new request may incur duplicate charges. Continue?'))
-  // 新任务同样可能重复调用未确认的 BYOK 请求；与既有显式重试复用相同确认。
-  const retranslate = () => { if (task?.unconfirmed && !confirmUnconfirmed()) return; savedTaskID = undefined; void start(true) }
+  const retranslate = () => { savedTaskID = undefined; void start(true) }
   const regenerate = button(uiText('按当前设置重新翻译', 'Translate again with current settings'), retranslate, 'regenerate')
   cleanups.push(wireReadingBudgetSettings(host, configGroup, ['pdf']))
   const retry = button(uiText('重试', 'Retry'), () => { if (task?.status === 'complete') void render(); else if (pdfTranslationNeedsRetranslation(task)) retranslate(); else if (task) jobs.retry(task.id); else void start() }, 'retry')
-  const retryUnknown = button(uiText('重新请求未确认段落', 'Request unconfirmed passages again'), () => {
-    if (task && confirmUnconfirmed()) jobs.retry(task.id, true)
-  }, 'retry-unconfirmed')
-  retryUnknown.hidden = true; configGroup.append(retryUnknown)
   const cancel = button(uiText('取消', 'Cancel'), () => { if (task) jobs.cancel(task.id); preparation.abort() }, 'cancel')
   const closeMenu = button(uiText('退出对照翻译', 'Exit PDF translation'), () => remove(), 'exit'); closeMenu.hidden = true
   const statusContent = element('div'); statusContent.className = 'jdx-pdf-status-content'; statusContent.setAttribute('role', 'status'); statusContent.tabIndex = 0
@@ -484,7 +478,6 @@ ${READER_UI_THEME_CSS}
     reflow.disabled = jobs.isActive(task.id)
     reflow.textContent = reflow.disabled && !reflow.hidden ? uiText('正在重新排版…', 'Reflowing…') : uiText('重新排版', 'Reflow translation')
     retry.textContent = needsRetranslation ? regenerate.textContent : uiText('重试', 'Retry')
-    retryUnknown.hidden = busy || !task.unconfirmed
     if (task.stage === 'finishing' && busy) cancel.disabled = true; else cancel.disabled = false
     taskAction.hidden = !busy && !resumeNeeded && mono.disabled
     taskAction.textContent = busy ? uiText('取消', 'Cancel') : resumeNeeded ? needsRetranslation ? retry.textContent : hasOutput ? uiText('补译', 'Resume') : uiText('重试', 'Retry') : uiText('保存译文', 'Save PDF')

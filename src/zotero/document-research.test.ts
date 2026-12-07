@@ -7,9 +7,7 @@ vi.mock('./model-catalog', async original => ({ ...await original<typeof import(
 vi.mock('./local-ocr', async () => ({ ensureLocalOCR: async () => {}, readOCRDocument: async (host: unknown, id: number, signal: AbortSignal) => (await import('./pdf-document')).readTextDocument(host as never, id, signal), stopLocalOCR: () => {} }))
 vi.mock('./translation-chunks', async importOriginal => ({ ...await importOriginal<typeof import('./translation-chunks')>(), OCR_EXTRACTION_VERSION: 4 }))
 vi.mock('@/chat/translation-queue', async importOriginal => ({ ...await importOriginal<typeof import('@/chat/translation-queue')>(), queueTranslation: async (_host: unknown, _key: string, _signal: unknown, run: () => Promise<unknown>) => run() }))
-// 本文件验证文档调度；全文翻译和参考文献 AI 共用可靠 temporary 传输，网络边界另有专项覆盖。
-vi.mock('@/chat/reliable-temporary-chat', async () => ({ ReliableTemporaryChatClient: (await import('@/chat/temporary-chat')).TemporaryChatClient }))
-vi.mock('@/chat/reliable-byok-chat', async () => ({ ReliableByokChatClient: (await import('@/chat/byok-chat')).ByokChatClient }))
+// 本文件验证文档调度；参考文献 AI 与翻译共用无状态 /v1 客户端。
 import { extractReferences, applyReferenceSuggestion, metadataMatches, parseReferenceFields, stripReferenceLabel } from "@/chat/reference-list"
 import { DocumentJobs, acceptTranslations, splitTranslationText, estimateTokens } from "./document-jobs"
 import { DocumentStore, type TaskIO, type TranslationPage } from "./document-store"
@@ -39,7 +37,10 @@ function memoryStore() {
   return { store: new DocumentStore(io, paths), reload: () => new DocumentStore(io, paths), files, io }
 }
 const configured = () => new Map<string, unknown>([["extensions.jadenseInZotero.token", browserAccount("synthetic-only")], ['extensions.jadenseInZotero.referenceAIEnabled', true], ['extensions.jadenseInZotero.autoFollowChatModel', false]])
-function response(value: unknown) { return new Response(`data: ${JSON.stringify({ type: "text-delta", delta: JSON.stringify(value) })}\n\ndata: ${JSON.stringify({ type: "finish" })}\n\n`, { status: 200 }) }
+function response(value: unknown) {
+  const content = JSON.stringify(value)
+  return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } })
+}
 
 
 
@@ -136,7 +137,7 @@ describe("complete PDF and reference evidence", () => {
   it('continues later batches after malformed JSON without repair requests', async () => {
     const fixture = host([['References', ...Array.from({ length: 17 }, (_, i) => `[${i + 1}] Unknown ${i}`)]], configured()), memory = memoryStore()
     const fetchImpl = vi.fn(async () => response({ items: [] }))
-    fetchImpl.mockResolvedValueOnce(new Response('data: {"type":"text-delta","delta":"not JSON"}\n\ndata: {"type":"finish"}\n\n'))
+    fetchImpl.mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"not JSON"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } }))
     const jobs = new DocumentJobs(fixture.zotero, fetchImpl, memory.store)
     const task = await jobs.start('references', 11); await jobs.idle()
     expect(fetchImpl).toHaveBeenCalledTimes(2); expect(task.completed).toBe(17)
@@ -172,7 +173,7 @@ describe("complete PDF and reference evidence", () => {
     const jobs = new DocumentJobs(fixture.zotero, fetchImpl, memory.store)
     const task = await jobs.start('references', 11); await jobs.idle()
     expect(fetchImpl).toHaveBeenCalledTimes(1); expect(task.completed).toBe(33)
-    expect(task.referenceAI?.pausedReason).toBe('积分不足')
+    expect(task.referenceAI?.pausedReason).toContain('余额不足'); expect(task.referenceAI?.pausedReason).not.toBe('积分不足')
     expect(task.referenceAI?.batches.map(batch => batch.entryIds.length)).toEqual([16, 16, 1])
     expect(task.referenceAI?.batches.every(batch => batch.status === 'failed')).toBe(true)
     jobs.dispose()

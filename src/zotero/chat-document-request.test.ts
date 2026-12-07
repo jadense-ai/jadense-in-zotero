@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { prepareDocumentRequest, chatDocumentCapacity } from './chat-document-request'
 import { documentChunks, documentTokenCost } from '@/chat/long-document-context'
-import { localChatMessages, temporaryChatMessages } from '@/chat/temporary-chat'
+import { localChatMessages } from '@/chat/text-chat'
 import type { ChatDocument } from './chat-documents'
 import type { ZoteroLike } from './runtime'
 import { saveChatDocumentMode } from './chat-document-policy'
@@ -59,7 +59,7 @@ describe('PDF request preparation', () => {
     expect(request.sources.every(source => !source.text)).toBe(true)
     const traced = await prepareDocumentRequest({ ...input, evidenceEnabled: true })
     expect(traced.evidence?.entries.length).toBeGreaterThan(0)
-    const tracedText = temporaryChatMessages(traced.messages, traced.sources).at(-1)!.parts[0].text!
+    const tracedText = localChatMessages(traced.messages, traced.sources).at(-1)!.content
     expect(tracedText).toContain('[[evidence:段落id]]')
     expect(tracedText.match(/来源 JSON：/gu)).toHaveLength(1)
     expect(tracedText).not.toMatch(/\[来源 (?:1\]|N，第 P 页\])/u)

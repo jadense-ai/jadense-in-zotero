@@ -1,6 +1,6 @@
 /** 合成宿主覆盖协议最小投影、目录身份与分类写入/撤销，不读取真实密钥或文献。 */
 import { describe, expect, it, vi } from 'vitest'
-import type { TemporaryChatSendInput } from '@/chat/temporary-chat'
+import type { TextChatSendInput } from '@/chat/text-chat'
 import { saveByokConfig, saveFeatureModelSelection } from './ai-settings'
 import { applyClassification, canUndoClassification, createClassificationModel, loadClassificationFolders, loadClassificationItems, recommendClassification, selectedClassificationIDs, undoClassification, type ClassificationRow } from './classification'
 import { initializeUiLocale } from './ui-preferences'
@@ -40,7 +40,7 @@ function fixture() {
 }
 const reply = (choice = 'collection_2', confidence: unknown = .7) => JSON.stringify({ choice, confidence, extra: true })
 const metadata = (prompt: string) => JSON.parse(prompt.split('\n')[1])
-const model = (send = vi.fn<(input: TemporaryChatSendInput) => Promise<string>>().mockResolvedValue(reply()), inputTokens = 10_000) => ({
+const model = (send = vi.fn<(input: TextChatSendInput) => Promise<string>>().mockResolvedValue(reply()), inputTokens = 10_000) => ({
   inputTokens, outputTokens: 2048, identity: 'fixture', client: { send },
 })
 
@@ -97,11 +97,7 @@ describe('text model classification', () => {
       Object.assign(host, { __jadenseAccountCredential: { pointer, credential: { mode: 'browser', token: 'synthetic', baseUrl } } })
       saveFeatureModelSelection(host, 'chat', { route: 'jadense', selection: { kind: 'model', modelId: 'jadense-fixture' } })
     }
-    const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      if (route === 'byok') return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reply() }, finish_reason: 'stop' }] })}\n\n`)
-      const headers = { 'x-jadense-temporary-protocol': '1', 'x-jadense-response-format': '1' }
-      return init?.method === 'HEAD' ? new Response(null, { headers }) : Response.json({ state: 'completed', complete: true, text: reply() }, { headers })
-    })
+    const fetcher = vi.fn(async () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reply() }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`))
     installRequestStorage()
     try {
       const snapshot = createClassificationModel(host, fetcher)
@@ -109,12 +105,14 @@ describe('text model classification', () => {
       await expect(recommendClassification(row.item, folders, snapshot)).resolves.toMatchObject({ target: { id: 2 } })
       const [url, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
       const body = JSON.parse(String(init?.body))
-      expect(url).toBe(route === 'byok' ? 'https://byok.example/v1/chat/completions' : 'http://127.0.0.1:9014/api/chat')
-      expect(route === 'byok' ? body.model : body.modelId).toBe(`${route}-fixture`)
+      expect(url).toBe(route === 'byok' ? 'https://byok.example/v1/chat/completions' : 'http://127.0.0.1:9014/v1/chat/completions')
+      expect(body.model).toBe(`${route}-fixture`)
+      expect(body).not.toHaveProperty('modelId')
+      expect(body).not.toHaveProperty('temporary')
       expect(body.messages).toHaveLength(1)
     } finally { vi.unstubAllGlobals() }
   })
-  it('does not dispatch an unconfirmed BYOK request again after reopening the preview', async () => {
+  it('dispatches again after a BYOK key rotation because there is no local execution fence', async () => {
     const { host, prepare } = fixture(), { row, folders } = await prepare()
     const byok = { protocol: 'openai-chat-completions' as const, baseUrl: 'https://byok.example/v1', apiKey: 'synthetic', model: 'byok-fixture', maxOutputTokens: 1024 }
     saveByokConfig(host, byok)
@@ -124,8 +122,8 @@ describe('text model classification', () => {
     try {
       await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow('模型请求失败')
       saveByokConfig(host, { ...byok, apiKey: 'new-synthetic-key' })
-      await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow('尚未确认')
-      expect(fetcher).toHaveBeenCalledOnce()
+      await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow('模型请求失败')
+      expect(fetcher).toHaveBeenCalledTimes(2)
     } finally { vi.unstubAllGlobals() }
   })
   it('accepts a fenced no-match and rejects malformed or invented choices without exposing provider errors', async () => {

@@ -3,6 +3,7 @@ import type { SourceID } from './sources'
 import { defaultSources, sourceInfo } from './sources'
 import type { PaperOrigin, FullText, PaperType } from './papers'
 import type { JadenseChatSelection } from '@/jadense/api'
+import { normalizeJadenseChatSelection } from '@/zotero/ai-settings'
 import { uiText as t } from '@/zotero/ui-preferences'
 export type Profile = { sources: SourceID[]; keywords: string[]; searchMode?: 'all' | 'any'; customDates: boolean; days: number; from: string; to: string; review: boolean; model: JadenseChatSelection; automatic: boolean; time: string; limit: number }
 export type Paper = { origins?: PaperOrigin[]; fullTexts?: FullText[]; itemType?: PaperType; oa?: 'open' | 'closed' | 'unknown'; pmid?: string; dateKind?: 'published' | 'submitted' | 'indexed'; datePrecision?: 'year' | 'month' | 'day' | 'time'; id: string; version: string; title: string; authors: string[]; abstract: string; published: string; updated: string; journal: string; doi: string; url: string; pdf: string }
@@ -47,8 +48,8 @@ export function normalizeProfile(value: unknown): Profile {
   const row = value && typeof value === 'object' ? value as Partial<Profile> : {}
   const model = row.model
   const selection: JadenseChatSelection = model?.kind === 'model' && typeof model.modelId === 'string'
-    ? { kind: 'model', modelId: model.modelId }
-    : model?.kind === 'auto' || isLegacyRadarRoute(model) ? { kind: 'auto' } : { kind: 'default' }
+    ? { kind: 'model', modelId: model.modelId, ...(typeof model.thinkingEffort === 'string' && model.thinkingEffort.trim() ? { thinkingEffort: model.thinkingEffort.trim() } : {}) }
+    : model?.kind === 'auto' || isLegacyRadarRoute(model) ? normalizeJadenseChatSelection({ kind: 'auto' }) : { kind: 'default' }
   return { sources: Array.isArray(row.sources) ? [...new Set(row.sources.filter((v): v is SourceID => typeof v === 'string'))] : ['arxiv'], keywords: [...new Set((Array.isArray(row.keywords) ? row.keywords : []).filter((v): v is string => typeof v === 'string').map(v => v.trim()).filter(Boolean))],
     searchMode: row.searchMode === 'all' ? 'all' : 'any', customDates: row.customDates === true, days: positive(row.days, DEFAULT_DAYS), from: typeof row.from === 'string' ? row.from : '', to: typeof row.to === 'string' ? row.to : '',
     review: row.review === true, model: selection,

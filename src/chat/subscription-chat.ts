@@ -8,7 +8,7 @@ import { ByokResponseError, consumeByokStream } from "./byok-chat"
 import { redactChatImageDataUrls, type ChatImageInput } from "./image-input"
 import { requestIssue } from "./request-feedback"
 import { responseFormatMessages, type ChatResponseFormat } from "./response-format"
-import { localChatMessages, type TemporaryChatClientOptions, type TemporaryChatSendInput } from "./temporary-chat"
+import { localChatMessages, type TextChatSendInput } from "./text-chat"
 import {
   OPENAI_CODEX_DEFAULT_INSTRUCTIONS,
   OPENAI_CODEX_ORIGINATOR,
@@ -33,7 +33,7 @@ export type SubscriptionAuthResolver = (options?: {
   signal?: AbortSignal
 }) => Promise<SubscriptionAuthToken>
 
-export type SubscriptionSendInput = TemporaryChatSendInput & {
+export type SubscriptionSendInput = TextChatSendInput & {
   /** 仅连接测试使用：已收到合法流但触发探针上限时仍证明连接可用。 */
   acceptTruncated?: boolean
 }
@@ -189,7 +189,7 @@ export class SubscriptionChatClient {
   constructor(options: {
     config: SubscriptionChatConfig
     resolveAuth: SubscriptionAuthResolver
-    fetchImpl?: TemporaryChatClientOptions["fetchImpl"]
+    fetchImpl?: typeof fetch
   }) {
     const model = options.config.model.trim()
     if (!model) {

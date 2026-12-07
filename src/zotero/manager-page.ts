@@ -39,7 +39,7 @@ import { mountChatComposer } from "./chat-composer-ui"
 import { bindChatEvidenceToggle } from './chat-evidence-settings'
 import { bindChatQuickCommands } from "./chat-quick-commands-ui"
 import { chatRuntime, friendlyChatError, type PreparedChat } from "./chat-runtime"
-import { ReliableByokChatClient as ByokChatClient } from '@/chat/reliable-byok-chat'
+import { ByokChatClient } from '@/chat/byok-chat'
 /**
  * Jadense Zotero 主工作台页面。
  * 上游由 bootstrap 打开独立 chrome 窗口，下游连接本地对话存储、Zotero 选择与攻玉扩展 API。

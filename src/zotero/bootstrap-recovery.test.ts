@@ -100,7 +100,7 @@ it('starts persisted recovery without delaying Reader registration and awaits sh
   expect(stopped).toBe(true)
 })
 
-it('silently warms temporary capability on startup when connected without degrading startup on failure', async () => {
+it('does not probe the removed temporary chat endpoint during startup', async () => {
   const fetchSpy = vi.fn(async () => new Response(null, { status: 503 }))
   const win = { document: { readyState: 'complete' }, navigator: { platform: 'test' }, fetch: fetchSpy }
   const prefs = new Map<string, unknown>([
@@ -116,8 +116,6 @@ it('silently warms temporary capability on startup when connected without degrad
   }
   vi.stubGlobal('Zotero', host)
   await boot.startup()
-  await vi.waitFor(() => {
-    expect(fetchSpy.mock.calls.some(([url, init]) => String(url) === 'https://jadense.cn/api/chat/temporary' && init?.method === 'HEAD')).toBe(true)
-  })
-  expect(host.debug).toHaveBeenCalledWith('[Jadense in Zotero] startup_complete')
+  await vi.waitFor(() => expect(host.debug).toHaveBeenCalledWith('[Jadense in Zotero] startup_complete'))
+  expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/chat/temporary'))).toBe(false)
 })

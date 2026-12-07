@@ -9,8 +9,7 @@ import { demoPapers, makeDemo, playDemo } from './demo'
 import { importPaper } from './import'
 import type { ZoteroLike } from '@/zotero/runtime'
 import { JadenseApiError, JadenseApiClient } from '@/jadense/api'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
-import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
+import { ByokChatClient } from '@/chat/byok-chat'
 import { saveByokModel, saveByokProvider } from '@/zotero/ai-settings'
 import { readRadarModel, saveRadarModel, radarSetupIssue, RADAR_MODEL_PREF } from './settings'
 import { parseReview, reviewResponseFormat, screeningResponseFormat } from './evaluation'
@@ -134,17 +133,15 @@ describe('demo',()=>{
 describe('Jadense text model radar', () => {
   function gateway() {
     const f = fixture()
-    const head = vi.fn(async () => new Response(null, { headers: { 'x-jadense-temporary-protocol': '1', 'x-jadense-temporary-account': 'owner' } }))
-    vi.stubGlobal('fetch', head)
     const catalog = vi.spyOn(JadenseApiClient.prototype, 'getChatModels').mockResolvedValue({
       options: [{ kind: 'model', modelId: 'text', displayName: 'Text', description: '', locked: false, sortOrder: 0, capabilities: ['text'] }],
       defaultSelection: { kind: 'model', modelId: 'text' },
     })
-    const send = vi.spyOn(ReliableTemporaryChatClient.prototype, 'send').mockImplementation(async input => {
+    const send = vi.spyOn(ByokChatClient.prototype, 'send').mockImplementation(async input => {
       if (input.responseFormat === screeningResponseFormat) return '{"accepted":true,"score":8}'
       return input.messages[0].text.startsWith('Translate') ? 'machine learning' : '基于标题与摘要：结果'
     })
-    return { ...f, head, catalog, send }
+    return { ...f, catalog, send }
   }
   it('uses the chosen text model for all stages and reuses completed results', async () => {
     const f = gateway(); await f.runtime.ready
@@ -157,7 +154,7 @@ describe('Jadense text model radar', () => {
     }
     expect(f.send).toHaveBeenCalledTimes(3)
     expect(f.send.mock.calls.map(([input]) => input.responseFormat)).toEqual([screeningResponseFormat, undefined, reviewResponseFormat])
-    expect(f.head).toHaveBeenCalledWith('https://jadense.cn/api/chat/temporary', expect.objectContaining({ method: 'HEAD' }))
+    expect(f.send.mock.calls.every(([input]) => !('durableExecution' in input))).toBe(true)
   })
   it('keeps separate judgments for each account, model, paper version, interest, and search mode', async () => {
     const f = gateway(); await f.runtime.ready
@@ -173,10 +170,9 @@ describe('Jadense text model radar', () => {
     session = await prepareSession(f.host, f.store, profile, signal)
     await session.judge(paper, profile, signal)
     f.prefs.set('extensions.jadenseInZotero.token', browserAccount('new-owner-token'))
-    f.head.mockImplementation(async () => new Response(null, { headers: { 'x-jadense-temporary-protocol': '1', 'x-jadense-temporary-account': 'other-owner' } }))
     session = await prepareSession(f.host, f.store, profile, signal)
     await session.judge(paper, profile, signal)
-    expect(f.send).toHaveBeenCalledTimes(6)
+    expect(f.send).toHaveBeenCalledTimes(5)
     expect(f.send.mock.calls[1][0].messages[0].text).toContain('EVERY interest')
     expect(f.send.mock.calls[0][0].messages[0].text).toContain('AT LEAST ONE interest')
   })
@@ -329,28 +325,28 @@ describe('radar settings and upgrades', () => {
     expect(f.session.judge).toHaveBeenCalledOnce()
     expect(f.store.state.runs[0]).toMatchObject({ status: 'stopped', candidates: [{ decision: 'pending' }, { decision: 'pending' }] })
   })
-  it.each(['standard', 'premium'])('migrates the legacy profile route %s to Auto', async routeTier => {
+  it.each(['standard', 'premium'])('migrates the legacy profile route %s to the default concrete model', async routeTier => {
     const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'route', routeTier } } }))
     await f.runtime.ready
-    expect(f.store.state.profile.model).toEqual({ kind: 'auto' })
-    const auto = { route: 'jadense', selection: { kind: 'auto' } }
-    expect(readRadarModel(f.host)).toEqual(auto)
-    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(JSON.stringify(auto))
+    const migrated = { kind: 'model', modelId: 'deepseek-v4-flash-vision-exp' }
+    expect(f.store.state.profile.model).toEqual(migrated)
+    const selection = { route: 'jadense', selection: migrated }
+    expect(readRadarModel(f.host)).toEqual(selection)
+    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(JSON.stringify(selection))
   })
   it('migrates the independent radar route ahead of the older profile model', async () => {
     const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'model', modelId: 'older-model' } } }))
     f.prefs.set(RADAR_MODEL_PREF, JSON.stringify({ route: 'jadense', selection: { kind: 'route', routeTier: 'premium' } }))
-    const auto = { route: 'jadense', selection: { kind: 'auto' } }
-    expect(readRadarModel(f.host)).toEqual(auto)
+    const migrated = { route: 'jadense', selection: { kind: 'model', modelId: 'deepseek-v4-flash-vision-exp' } }
+    expect(readRadarModel(f.host)).toEqual(migrated)
     await f.runtime.ready
-    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(JSON.stringify(auto))
+    expect(f.prefs.get(RADAR_MODEL_PREF)).toBe(JSON.stringify(migrated))
     saveRadarModel(f.host,{route:'byok',modelId:'own-model',thinkingEffort:'medium'})
     expect(readRadarModel(f.host)).toEqual({route:'byok',modelId:'own-model',thinkingEffort:'medium'})
   })
   it.each([
     { route: 'jadense', selection: { kind: 'default' } },
     { route: 'jadense', selection: { kind: 'model', modelId: 'chosen-model', thinkingEffort: 'low' } },
-    { route: 'jadense', selection: { kind: 'auto' } },
     { route: 'byok', modelId: 'own-model', thinkingEffort: 'medium' },
   ])('retains a current independent selection %j without rewriting it', async selection => {
     const f = fixture(JSON.stringify({ profile: { ...defaultProfile(), model: { kind: 'route', routeTier: 'premium' } } }))
@@ -378,46 +374,41 @@ describe('BYOK text model radar', () => {
     f.prefs.delete('extensions.jadenseInZotero.token')
     configureByok(f.host)
     saveRadarModel(f.host, { route: 'byok', modelId: 'own-model', thinkingEffort: 'high' })
-    const efforts: (string | undefined)[] = []
-    const send = vi.spyOn(ReliableByokChatClient.prototype, 'send').mockImplementation(async function(input) {
-      efforts.push((this as unknown as { config: { thinkingEffort?: string } }).config.thinkingEffort)
-      if (input.responseFormat === screeningResponseFormat) return '{"accepted":true,"score":0}'
-      return input.messages[0].text.startsWith('Translate') ? 'machine learning' : '{"text":"基于标题与摘要：测试评价"}'
+    const bodies: Array<{ reasoning_effort?: string; model?: string }> = []
+    const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body))
+      bodies.push(body)
+      const prompt = body.messages.map((message: { content?: string }) => message.content ?? '').join('\n')
+      const text = body.response_format?.json_schema?.name === screeningResponseFormat.name ? '{"accepted":true,"score":0}'
+        : prompt.startsWith('Translate') ? 'machine learning' : '{"text":"基于标题与摘要：测试评价"}'
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
     })
-    const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     const profile = { ...defaultProfile(), keywords: ['中文'], review: true }, signal = new AbortController().signal
     const session = await prepareSession(f.host, f.store, profile, signal)
     expect(await session.judge(demoPapers[0], profile, signal)).toEqual({ accepted: true, score: { value: 0, source: 'ai-screening' } })
     expect(await session.translate('中文', signal)).toBe('machine learning')
     expect((await session.review(demoPapers[0], signal, true)).text).toContain('测试评价')
-    expect(send).toHaveBeenCalledTimes(3)
-    expect(efforts).toEqual(['high', 'high', 'high'])
-    expect(fetcher).not.toHaveBeenCalled()
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(bodies.map(body => body.reasoning_effort)).toEqual(['high', 'high', 'high'])
+    expect(bodies.every(body => body.model === 'own-v1')).toBe(true)
     expect(JSON.stringify(f.store.state)).not.toContain('model-key')
   })
 
-  it('preserves an unconfirmed BYOK execution fence after credential renewal', async () => {
+  it('requests again after BYOK key rotation instead of blocking on an unconfirmed execution', async () => {
     const f = fixture(); await f.runtime.ready
     configureByok(f.host)
     saveRadarModel(f.host, { route: 'byok', modelId: 'own-model' })
-    const disk = new Map<string, string>()
-    vi.stubGlobal('PathUtils', { profileDir: 'fixture', join: (...parts: string[]) => parts.join('/'), filename: (value: string) => value.split('/').at(-1) })
-    vi.stubGlobal('IOUtils', {
-      makeDirectory: async () => {},
-      writeUTF8: async (path: string, text: string) => { disk.set(path, text) },
-      readUTF8: async (path: string) => disk.get(path),
-      getChildren: async (directory: string) => [...disk.keys()].filter(path => path.slice(0, path.lastIndexOf('/')) === directory),
-    })
     const fetcher = vi.fn(async () => { throw new Error('network disconnected') })
     vi.stubGlobal('fetch', fetcher)
     const signal = new AbortController().signal, profile = { ...defaultProfile(), keywords: ['learning'] }
     const session = await prepareSession(f.host, f.store, profile, signal)
-    await expect(session.judge(demoPapers[0], profile, signal)).rejects.toThrow()
+    await expect(session.judge(demoPapers[0], profile, signal)).rejects.toThrow('network disconnected')
     configureByok(f.host, 'new-key')
     const renewed = await prepareSession(f.host, f.store, profile, signal)
-    await expect(renewed.judge(demoPapers[0], profile, signal)).rejects.toMatchObject({ code: 'BYOK_EXECUTION_UNCONFIRMED' })
-    expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify([...disk])).not.toContain('model-key')
+    await expect(renewed.judge(demoPapers[0], profile, signal)).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(f.store.state)).not.toContain('model-key')
+    expect(JSON.stringify(f.store.state)).not.toContain('new-key')
   })
 })

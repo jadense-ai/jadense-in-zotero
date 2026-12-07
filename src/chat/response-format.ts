@@ -6,8 +6,6 @@ export type ChatResponseFormat = {
   /** 默认保持结构要求；只有显式 text 才允许无原生格式的兼容生成。 */
   fallback?: 'text'
 }
-export const RESPONSE_FORMAT_HEADER = 'x-jadense-response-format'
-export const RESPONSE_FORMAT_PROMPT_HEADER = 'x-jadense-response-format-prompt'
 
 /** 仅投影固定枚举和摘要；不能把服务端附加字段、正文或 Schema 带入本地诊断。 */
 export function structuredResponseReceipt(value: unknown, thinking?: unknown): Record<string, string> {

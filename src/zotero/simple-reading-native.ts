@@ -1,5 +1,5 @@
 /** 原生 Reader 私有 API 的能力边界；只调用宿主 SDT 缓存与阅读模式。 */
-import { requestHash } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import { pdfSource } from './pdf-translation-jobs'
 import { readingBlocks, type BoundReadingBlock } from './simple-reading-blocks'
 import type { ReadingIdentity } from './simple-reading-store'

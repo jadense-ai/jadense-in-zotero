@@ -43,7 +43,12 @@ export function translationServiceKey(address: string) {
 }
 export function translationSpeed(host: object, address: string): TranslationSpeed {
   let saved: Partial<TranslationSpeed> = {}
-  try { saved = JSON.parse(String(settingsPrefs(host as SpeedHost)?.get(TRANSLATION_SPEED_PREF, true) ?? '{}'))[translationServiceKey(address)] ?? {} } catch { /* 可选设置损坏回默认值。 */ }
+  try {
+    const all = JSON.parse(String(settingsPrefs(host as SpeedHost)?.get(TRANSLATION_SPEED_PREF, true) ?? '{}')) as Record<string, Partial<TranslationSpeed> | undefined>
+    const key = translationServiceKey(address)
+    // 攻玉迁移至 /v1 后，仍兼容读取用户此前按源域名保存的翻译速度设置。
+    saved = all[key] ?? (key.endsWith('/v1') ? all[key.slice(0, -3)] : undefined) ?? {}
+  } catch { /* 可选设置损坏回默认值。 */ }
   const valid = (value: unknown, fallback: number) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback
   return { concurrency: Math.min(8, valid(saved.concurrency, 2)), rpm: valid(saved.rpm, 20), batchTokens: valid(saved.batchTokens, 1600) }
 }

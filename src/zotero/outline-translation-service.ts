@@ -1,13 +1,11 @@
 import { translateMachineText } from '@/chat/machine-translation'
-import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
-import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
+import { createTextModelClient, modelServiceAddress } from './ai-client'
 import { responseFormatInstructions, type ChatResponseFormat } from '@/chat/response-format'
 import { translationLanguageLabel, type TranslationLanguages } from '@/chat/translation-languages'
 import { translationScheduler, translationSpeed } from '@/chat/translation-queue'
 import { featureModelState } from './ai-settings'
 import { textTokenCost, translationModelBudget } from './model-budget'
-import { readConnection, type ZoteroLike } from './runtime'
+import type { ZoteroLike } from './runtime'
 import { readTranslationInterface } from './translation-interface'
 import { uiText } from './ui-preferences'
 
@@ -92,16 +90,7 @@ function readTranslatedHeadings(output: string, batch: OutlineHeading[]) {
 async function translateAIHeadings(host: ZoteroLike, texts: string[], languages: TranslationLanguages, fetchImpl: typeof fetch, signal: AbortSignal) {
   const model = featureModelState(host, 'translation')
   if (!model.ready) throw new Error(model.issue)
-  const destination = model.route === 'jadense'
-    ? { route: model.route, connection: readConnection(host), selection: model.selection.selection }
-    : model.route === 'subscription'
-      ? { route: model.route, subscription: model.subscription! }
-      : { route: model.route, config: model.config! }
-  const address = destination.route === 'jadense'
-    ? destination.connection.baseUrl
-    : destination.route === 'subscription'
-      ? subscriptionServiceAddress(destination.subscription.provider)
-      : destination.config.baseUrl
+  const address = modelServiceAddress(host, model)
   const budget = translationModelBudget(host)
   const overhead = textTokenCost(outlinePrompt([], languages) + responseFormatInstructions(OUTLINE_FORMAT))
   const remaining = budget.contextWindow - overhead - Math.max(256, Math.ceil(budget.contextWindow * .02))
@@ -115,12 +104,7 @@ async function translateAIHeadings(host: ZoteroLike, texts: string[], languages:
     const inputTokens = Math.ceil(textTokenCost(JSON.stringify(batch)))
     const maxOutputTokens = Math.min(budget.maxOutputTokens, Math.floor(remaining - inputTokens), Math.max(256, inputTokens * 3 + 32))
     const output = await translationScheduler(host).run({ address, task, operation, fetchImpl, signal }, (network, requestSignal) => {
-      const client = destination.route === 'byok'
-        ? new ReliableByokChatClient({ config: destination.config, fetchImpl: network })
-        : destination.route === 'subscription'
-          ? createReliableSubscriptionChatClient(host, destination.subscription, network)
-          : new ReliableTemporaryChatClient({ ...destination.connection, selection: destination.selection, host, fetchImpl: network })
-      return client.send({
+      return createTextModelClient(host, model, { fetchImpl: network, maxOutputTokens }).send({
         signal: requestSignal, requireComplete: true, maxOutputTokens, responseFormat: OUTLINE_FORMAT,
         clientFeature: 'translation', clientOperation: 'selection_translation', clientRequestId: crypto.randomUUID(),
         conversationId: task, taskId: task, operationId: operation, chunkIndex: index + 1, chunkTotal: batches.length,

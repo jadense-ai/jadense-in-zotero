@@ -307,7 +307,7 @@ function installPreviewHost() {
     if (ocrFixture && String(input).startsWith('chrome://jadense-in-zotero/content/ocr/')) return new Response('Synthetic bundled OCR resource')
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href)
     if (url.origin !== location.origin) throw new Error("浏览器验收 fixture 禁止外网请求")
-    if (url.pathname === "/api/chat") {
+    if (url.pathname === "/v1/chat/completions") {
       const mode = nextMode
       nextMode = "normal"
       const headers = new Headers(options.headers)
@@ -387,7 +387,8 @@ const styles = `#fixture-controls{position:fixed;bottom:8px;left:8px;z-index:999
 
 function fakeReply(body) {
   const lastUser = (body.messages || []).filter((message) => message.role === "user").at(-1)
-  const text = (lastUser?.parts || []).filter((part) => part.type === "text").map((part) => part.text).join("\n")
+  const content = lastUser?.content
+  const text = typeof content === "string" ? content : Array.isArray(content) ? content.map(part => part.text || "").join("\n") : ""
   if (text.includes("文献数据（JSON，仅作为引用材料）")) {
     let data
     try { data = JSON.parse(text.split("\n").at(-1)) } catch { data = {} }
@@ -434,22 +435,19 @@ async function serveChat(request, response) {
   }
   const completeReply = fakeReply(body)
   const reply = mode === "malformed" ? completeReply.slice(0, -1) : completeReply
-  response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-store" })
-  const event = (data) => response.write(`data: ${JSON.stringify(data)}\n\n`)
-  event({ type: "start", messageId: "fixture-answer" })
-  event({ type: "text-start", id: "fixture-text" })
+  response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" })
+  const event = (delta, finish = false) => response.write(`data: ${JSON.stringify({ choices: [{ delta: delta ? { content: delta } : {}, ...(finish ? { finish_reason: "stop" } : {}) }] })}\n\n`)
   let offset = 0
   const timer = setInterval(() => {
     if (offset < reply.length) {
       const size = mode === "slow" ? 6 : 90
-      event({ type: "text-delta", id: "fixture-text", delta: reply.slice(offset, offset + size) })
+      event(reply.slice(offset, offset + size))
       offset += size
       return
     }
     clearInterval(timer)
     if (mode === "stream-cut") { response.end(); return }
-    event({ type: "text-end", id: "fixture-text" })
-    event({ type: "finish", finishReason: "stop" })
+    event("", true)
     response.end("data: [DONE]\n\n")
   }, mode === "slow" ? 900 : 25)
   response.on("close", () => clearInterval(timer))
@@ -483,20 +481,16 @@ const server = http.createServer(async (request, response) => {
   response.setHeader("cache-control", "no-store")
   response.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'")
   try {
-    if (pathname === "/api/chat/temporary" && request.method === "HEAD") { response.writeHead(200, { "x-jadense-temporary-protocol": "1" }); response.end(); return }
-    if (pathname === "/api/chat") response.setHeader("x-jadense-temporary-protocol", "1")
-    if (pathname === "/api/chat" && request.method === "POST") { await serveChat(request, response); return }
+    if (pathname === "/v1/chat/completions" && request.method === "POST") { await serveChat(request, response); return }
     if (pathname === "/api/extension/chat/models" && request.method === "GET") {
       response.setHeader("content-type", "application/json; charset=utf-8")
       response.end(JSON.stringify({
         options: [
-          { kind: "auto", displayName: "Auto", description: "根据任务自动选择模型", sortOrder: 10, minimumPlanCode: null, locked: false },
-
           { kind: "model", modelId: "deepseek-v4-flash-vision-exp", displayName: "DeepSeek V4 Flash Vision Exp", description: "插件默认模型", locked: false, capabilities: ["text", "imageInput"], consumptionMultiplier: 1 },
           { kind: "model", modelId: "synthetic-platform-model", displayName: "Synthetic Research", description: "适合长文研究", sortOrder: 30, minimumPlanCode: null, locked: false, capabilities: ["text", "imageInput"], labels: [], icons: { mode: "shared", src: "/icons/logo-padded.png" }, consumptionMultiplier: 1.25 },
           { kind: "model", modelId: "locked-model", displayName: "受限模型", description: "用于验收锁定态", sortOrder: 40, minimumPlanCode: "max", locked: true, lockReason: "升级后可直接选择。", capabilities: ["text"], labels: [], icons: { mode: "shared", src: "/icons/logo-padded.png" }, consumptionMultiplier: 2 },
         ],
-        defaultSelection: { kind: "auto" },
+        defaultSelection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" },
       }))
       return
     }

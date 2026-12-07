@@ -86,11 +86,8 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
   Zotero.Prefs.set('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify(ai ? { kind: 'ai', service: 'google' } : { kind: 'machine', service: 'google' }), true)
   let requests = 0, failedID = '', injectFailure = Boolean(config?.pdfPartial)
   main.fetch = async (url, options) => {
-    if (ai && /\/api\/chat\/temporary$/u.test(String(url)) && options?.method === 'HEAD') {
-      starts.push(Date.now()); return new main.Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
-    }
-    if (ai && /\/api\/chat$/u.test(String(url)) && options?.method === 'POST') {
-      const body = JSON.parse(options.body), text = body.messages.map(message => message.text ?? message.content ?? message.parts?.map(part => part.text ?? '').join('') ?? '').join('\n')
+    if (ai && /\/v1\/chat\/completions$/u.test(String(url)) && options?.method === 'POST') {
+      const body = JSON.parse(options.body), text = body.messages.map(message => typeof message.content === 'string' ? message.content : Array.isArray(message.content) ? message.content.map(part => part.text ?? '').join('') : message.text ?? '').join('\n')
       requests++; starts.push(Date.now()); active++; peak = Math.max(peak, active)
       let translated
       const translate = source => source.split(/(<[^>]+>|\{[^}]+\}|⟦[^⟧]+⟧)/u).map(part => /^(<|\{|⟦)/u.test(part) ? part : part.replace(/[A-Za-z][A-Za-z ,.]+/gu, '科学研究保留证据。')).join('')
@@ -105,7 +102,7 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
         if (!mixedStarted) { mixedStarted = true; mixed.push(Zotero.__jadenseDocumentJobs.start('translation', reader.itemID).then(() => Zotero.__jadenseDocumentJobs.idle())) }
       } else translated = translate(/<passage>\n([\s\S]*?)\n<\/passage>/u.exec(text)?.[1] ?? text)
       await new Promise(resolve => main.setTimeout(resolve, 5000)); active--
-      return new main.Response(`data: ${JSON.stringify({ type: 'text-delta', delta: translated })}\n\ndata: {"type":"finish"}\n\n`, { headers: { 'content-type': 'text/event-stream', 'x-jadense-temporary-protocol': '1' } })
+      return new main.Response(`data: ${JSON.stringify({ choices: [{ delta: { content: translated }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
     }
     if (!String(url).startsWith('https://translate.google.com/m?')) return previous.call(main, url, options)
     requests++

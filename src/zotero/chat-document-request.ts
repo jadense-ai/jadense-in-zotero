@@ -1,11 +1,11 @@
 /** 普通 Chat 的发送前文档准备：容量包括历史、来源、图片与输出预留，正文不经过来源快照截断。 */
 import { buildSourceContext, type ChatSource } from '@/chat/research-context'
 import { buildLongDocumentContext, documentBudgetCost, documentTokenCost, type DocumentReading } from '@/chat/long-document-context'
-import type { TemporaryChatMessage } from '@/chat/temporary-chat'
+import type { TextChatMessage } from '@/chat/text-chat'
 import { chatDocuments, type ChatDocument } from './chat-documents'
 import { type AiFeature, type FeatureModelSelection } from './ai-settings'
 import type { ZoteroLike } from './runtime'
-import { requestHash } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import { validateDocument, type DocumentHost } from './pdf-document'
 import { readChatDocumentMode } from './chat-document-policy'
 import { modelRequestBudget } from './model-budget'
@@ -19,13 +19,13 @@ export function chatDocumentCapacity(host: ZoteroLike, feature: AiFeature, selec
 }
 
 export async function prepareDocumentRequest(input: {
-  host: ZoteroLike; feature: AiFeature; sources: readonly ChatSource[]; messages: TemporaryChatMessage[]; imageCount: number
+  host: ZoteroLike; feature: AiFeature; sources: readonly ChatSource[]; messages: TextChatMessage[]; imageCount: number
   signal: AbortSignal; modelIdentity: string; progress(text: string): void
   evidenceEnabled?: boolean
   capacity?: ReturnType<typeof chatDocumentCapacity>
   update(source: ChatSource): void
   generate(prompt: string, requestId: string, conversationId: string): Promise<string>
-}): Promise<{ messages: TemporaryChatMessage[]; sources: ChatSource[]; reading?: DocumentReading; evidence?: ChatEvidence }> {
+}): Promise<{ messages: TextChatMessage[]; sources: ChatSource[]; reading?: DocumentReading; evidence?: ChatEvidence }> {
   const sources = input.sources.map(source => ({ ...source }))
   const cache = chatDocuments(input.host), documents: ChatDocument[] = [], numbers: number[] = []
   for (const [index, source] of sources.entries()) {
@@ -47,7 +47,7 @@ export async function prepareDocumentRequest(input: {
   const imageBudget = input.imageCount * 4096
   // 按 JSON 数组的精确组成累加，只序列化每条消息一次；删除最早轮次无需反复重建全数组。
   const separator = textTokenCost(',')
-  const weight = (message: TemporaryChatMessage) => textTokenCost(JSON.stringify({ role: message.role, content: message.text }))
+  const weight = (message: TextChatMessage) => textTokenCost(JSON.stringify({ role: message.role, content: message.text }))
   const weights = allMessages.map(weight)
   let historyWeight = textTokenCost('[]') + separator * (allMessages.length - 1) + weights.reduce((a, b) => a + b, 0)
   let first = 0

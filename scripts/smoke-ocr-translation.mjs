@@ -80,7 +80,7 @@ export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitF
   const failed = await jobs.start('translation', reader.itemID, true, { extractionID: extraction.id }); await jobs.idle()
   assert(failed.status === 'error' && failed.issue?.code === 'POINTS_INSUFFICIENT', 'Points failure was not retained')
   const notices = doc.querySelectorAll(`[data-diagnostic-id="${failed.issue.id}"]`)
-  assert(notices.length === 1 && notices[0].textContent.includes('积分不足'), 'Points toast missing or duplicated')
+  assert(notices.length === 1 && notices[0].textContent.includes('余额不足'), 'Points toast missing or duplicated')
   await screenshot('ocr-points-toast', main)
   const account = [...notices[0].querySelectorAll('button')].find(button => /账户|Account/u.test(button.textContent)); account.click()
   const accountManager = await waitFor(() => findManager(), 'points account manager')

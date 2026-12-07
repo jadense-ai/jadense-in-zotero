@@ -258,14 +258,20 @@ describe("independent paper analysis", () => {
   })
   it.each([{ kind: "default" }, { kind: "model", modelId: "analysis-model" }, { kind: "auto" }] as const)("dispatches the exact Jadense analysis selection $kind", async selection => {
     const { zotero } = fakeZotero({ token: "synthetic-token", analysisModel: { route: "jadense", selection } })
-    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(
-      `data: ${JSON.stringify({ type: "text-delta", delta: structured() })}\n\ndata: {"type":"finish"}\n\n`, { status: 200 }))
+    const content = structured()
+    const fetchImpl = vi.fn(async () => new Response(
+      `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } }))
     await runIndependentPaperAnalysis({ zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
       services: { readPdf: async () => snapshot(), saveAnnotations: async () => emptySaved() } })
-    const body = JSON.parse(String(fetchImpl.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body))
-    expect(body.clientContext).toEqual({ version: expect.any(String), feature: "analysis" })
-    expect(body).toMatchObject(selection.kind === "auto" ? { selection: { kind: "auto" } } : { modelId: selection.kind === "model" ? "analysis-model" : "deepseek-v4-flash-vision-exp" })
-    expect(body).not.toHaveProperty(selection.kind === "auto" ? "modelId" : "routeTier")
+    const call = fetchImpl.mock.calls.find(([, init]) => init?.method === "POST")
+    expect(String(call?.[0])).toContain("/v1/chat/completions")
+    const body = JSON.parse(String(call?.[1]?.body))
+    expect(body.model).toBe(selection.kind === "model" ? "analysis-model" : "deepseek-v4-flash-vision-exp")
+    expect(body.messages[0].content).toEqual(expect.any(String))
+    expect(body).not.toHaveProperty("modelId")
+    expect(body).not.toHaveProperty("clientContext")
+    expect(body).not.toHaveProperty("selection")
   })
 
   it("backs up readable analysis before writing annotations and updates the same record without touching Chat", async () => {
@@ -516,26 +522,4 @@ describe("independent paper analysis", () => {
     expect(appendHistory).not.toHaveBeenCalled()
     expect(saveAnnotations).not.toHaveBeenCalled()
   })
-})
-
-// 模拟能力端点与本地磁盘，保留真实新版客户端的 SSE/终态判断；恢复幂等由专用测试覆盖。
-vi.mock('@/chat/reliable-temporary-chat', async () => {
-  const actual = await vi.importActual<typeof import('@/chat/reliable-temporary-chat')>('@/chat/reliable-temporary-chat')
-  return { ReliableTemporaryChatClient: class extends actual.ReliableTemporaryChatClient {
-    constructor(options: ConstructorParameters<typeof actual.ReliableTemporaryChatClient>[0]) {
-      super({ ...options, fetchImpl: async (url, init) => {
-        if (init?.method === 'HEAD') return new Response(null, { headers: { 'x-jadense-temporary-protocol': '1' } })
-        const response = await options.fetchImpl!(url, init)
-        response.headers.set('x-jadense-temporary-protocol', '1')
-        if (response.ok) response.headers.set('content-type', 'text/event-stream')
-        return response
-      } }, { list: async () => [], save: async () => {} } as never)
-    }
-  } }
-})
-vi.mock('@/chat/reliable-byok-chat', async () => {
-  const actual = await vi.importActual<typeof import('@/chat/reliable-byok-chat')>('@/chat/reliable-byok-chat')
-  return { ReliableByokChatClient: class extends actual.ReliableByokChatClient {
-    constructor(options: ConstructorParameters<typeof actual.ReliableByokChatClient>[0]) { super(options, { list: async () => [], save: async () => {} } as never) }
-  } }
 })

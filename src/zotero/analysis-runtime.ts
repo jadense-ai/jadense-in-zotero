@@ -1,9 +1,8 @@
 import { settingsPrefs } from "./settings-store"
 /** 解析任务归插件所有：持久检查点驱动恢复，视图仅订阅；关闭窗口不终止任务。 */
 import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
-import { requestHash } from '@/chat/temporary-request-store'
-import { resolveTemporaryAccount } from '@/chat/temporary-account'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
+import { requestHash } from '@/chat/request-hash'
+import { textModelSemanticIdentity } from './ai-client'
 import { requestIssue, requestIssueSummary } from '@/chat/request-feedback'
 import { runIndependentPaperAnalysis, paperAnalysisModelState } from './paper-analysis-runner'
 import { AnalysisTaskStore, AnalysisStorageError, newAnalysisTask, type AnalysisTask } from './analysis-task-store'
@@ -19,25 +18,9 @@ import { readAnalysisReferencesEnabled } from './analysis-settings'
 import { FEATURE_MODEL_PREF_KEYS, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, AI_MODEL_SETTINGS_PREF_KEY } from './ai-settings'
 import { allSubscriptionPrefKeys, readSubscriptionProviderState } from './subscription-credential'
 
-type Context = { account: string; configuration: string; route: 'jadense' | 'byok' | 'subscription' }
+type Context = { account: string; configuration: string; route: 'jadense' | 'byok' | 'subscription'; acceptableConfigurations?: string[]; acceptableAccounts?: string[] }
 type TaskStoreContract = Pick<AnalysisTaskStore, 'list' | 'save'> & Partial<Pick<AnalysisTaskStore, 'readSnapshot' | 'saveSnapshot'>>
 type RuntimeOptions = { store?: TaskStoreContract; context?: (signal: AbortSignal) => Promise<Context>; retryDelay?: number }
-
-function pendingOperationIDs(task: AnalysisTask): string[] {
-  const ops = new Set<string>()
-  if (task.inputPlan?.version === 3) {
-    for (const chunk of task.inputPlan.chunks ?? []) {
-      if (chunk.generation === 'pending') ops.add(chunk.operationID)
-    }
-    if (task.inputPlan.summaryRequest?.generation === 'pending') {
-      ops.add(task.inputPlan.summaryRequest.operationID)
-    }
-  }
-  if (!ops.size && task.generation === 'pending') {
-    ops.add(task.operationID ?? task.id)
-  }
-  return [...ops]
-}
 
 function issueMessage(issue: ReturnType<typeof requestIssue>) {
   if (issue.code === 'ANALYSIS_STORAGE') return new AnalysisStorageError().message
@@ -63,20 +46,30 @@ function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | '
       : task.status === 'needs_action' ? deliveryError || issueMessage(task.issue ?? {}) : uiText('正在准备文献解析…', 'Preparing analysis…'),
   }
 }
-/** 不保存密钥；同账号令牌轮换由服务端身份摘要确认，语义配置变化不得改写待执行任务。 */
-async function analysisContext(host: ZoteroLike, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Context> {
+/** 不保存密钥。语义配置变化才拒绝续跑；攻玉旧账户摘要无法再探测，配置一致即可继续。 */
+async function analysisContext(host: ZoteroLike, _fetchImpl: typeof fetch, signal: AbortSignal): Promise<Context> {
+  signal.throwIfAborted()
   const model = paperAnalysisModelState(host)
   if (!model.ready) throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
+  const identity = textModelSemanticIdentity(host, model)
+  const configuration = await requestHash(JSON.stringify(identity))
   const connection = readConnection(host), config = model.config, subscription = model.subscription
-  const semantic = { selection: model.selection, ...(config ? { protocol: config.protocol, baseUrl: config.baseUrl,
+  const legacySemantic = { selection: model.selection, ...(config ? { protocol: config.protocol, baseUrl: config.baseUrl,
     model: config.model, maxOutputTokens: config.maxOutputTokens, thinkingEffort: config.thinkingEffort }
     : subscription ? { subscriptionProvider: subscription.provider, model: subscription.model, thinkingEffort: subscription.thinkingEffort }
       : { origin: connection.baseUrl }) }
-  const account = model.selection.route === 'jadense' ? (await resolveTemporaryAccount({ ...connection, host, fetchImpl, signal })).account
-    : model.selection.route === 'subscription'
-      ? await requestHash(JSON.stringify({ subscriptionProvider: subscription!.provider, account: readSubscriptionProviderState(host, subscription!.provider).account?.accountId ?? 'default', model: model.selection }))
-      : await requestHash(JSON.stringify({ provider: config!.baseUrl, protocol: config!.protocol, model: model.selection }))
-  return { account, configuration: await requestHash(JSON.stringify(semantic)), route: model.selection.route }
+  const account = await requestHash(JSON.stringify({ route: identity.route, baseUrl: identity.baseUrl, protocol: identity.protocol, model: identity.model }))
+  const acceptableAccounts = [account]
+  if (model.route === 'subscription' && subscription) {
+    acceptableAccounts.push(await requestHash(JSON.stringify({ subscriptionProvider: subscription.provider, account: readSubscriptionProviderState(host, subscription.provider).account?.accountId ?? 'default', model: model.selection })))
+  } else if (model.route === 'byok' && config) {
+    acceptableAccounts.push(await requestHash(JSON.stringify({ provider: config.baseUrl, protocol: config.protocol, model: model.selection })))
+  }
+  return {
+    account, configuration, route: model.selection.route,
+    acceptableConfigurations: [configuration, await requestHash(JSON.stringify(legacySemantic))],
+    acceptableAccounts,
+  }
 }
 
 const MAX_RETAINED_RECORDS = 24
@@ -91,7 +84,6 @@ export class AnalysisRuntime {
   private observers: unknown[] = []
   private stopHistorySubscription?: () => void
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
-  private cancellations = new Map<string, Promise<void>>()
   private disposed = false
   private restarting = new Set<number>()
   private store: TaskStoreContract
@@ -189,15 +181,6 @@ export class AnalysisRuntime {
       if (reason === 'user') task.resumeRequested = false
       clearTimeout(this.timers.get(task.id)); this.timers.delete(task.id)
       void this.save(task)
-      const operations = reason === 'user' && task.route === 'jadense' ? pendingOperationIDs(task) : []
-      if (operations.length) {
-        const connection = readConnection(this.host)
-        const client = new ReliableTemporaryChatClient({ ...connection, host: this.host, fetchImpl: this.network() })
-        const cancel = Promise.allSettled(operations.map(opID => client.cancelOperation(task.id, opID))).then(() => {
-          // 取消回执不确定时保持用户暂停，显式继续先核对原执行。
-        }).finally(() => { this.cancellations.delete(task.id) })
-        this.cancellations.set(task.id, cancel)
-      }
     }
     if (controller) { markDiagnosticAbort(controller.signal, reason === 'user' ? 'user_stop' : 'parent_cancel'); controller.abort(reason) }
     const view = this.get(itemID)
@@ -235,7 +218,6 @@ export class AnalysisRuntime {
       await this.ready
       const task = this.taskFor(itemID) ?? newAnalysisTask(itemID)
       this.tasks.set(task.id, task)
-      await this.cancellations.get(task.id)
       if (controller.signal.aborted) {
         task.pauseReason = controller.signal.reason === 'shutdown' || controller.signal.reason === 'configuration' ? controller.signal.reason : 'user'
         task.status = task.pauseReason === 'user' ? 'paused' : 'waiting'
@@ -274,10 +256,16 @@ export class AnalysisRuntime {
       if (task.generation !== 'complete') {
         const context = await analysisStage(signal, uiText('检查解析配置', 'Checking analysis configuration'), 30_000,
           child => this.options.context?.(child) ?? analysisContext(this.host, this.network(), child))
-        if (task.account && (task.account !== context.account || task.configuration !== context.configuration)) {
+        const configurations = context.acceptableConfigurations ?? [context.configuration]
+        const accounts = context.acceptableAccounts ?? [context.account]
+        const configurationChanged = Boolean(task.configuration && !configurations.includes(task.configuration))
+        const accountChanged = Boolean(task.account && task.route !== 'jadense' && !accounts.includes(task.account))
+        if (configurationChanged || accountChanged) {
           throw Object.assign(new Error('Analysis configuration changed'), { code: 'CONFIG_CHANGED' })
         }
-        Object.assign(task, context)
+        task.account = context.account
+        task.configuration = context.configuration
+        task.route = context.route
       }
       if (!(await this.save(task))) throw new AnalysisStorageError()
       signal.throwIfAborted()
@@ -345,12 +333,11 @@ export class AnalysisRuntime {
           const seconds = Number(retryAfter), until = Number.isFinite(seconds) ? Date.now() + Math.max(0, seconds) * 1000 : Date.parse(retryAfter)
           if (Number.isFinite(until)) task.retryAt = until
         }
-        const hasPendingWork = task.generation === 'pending'
-          || (task.inputPlan?.version === 3 && (task.inputPlan.chunks?.some(c => c.generation === 'pending') || task.inputPlan.summaryRequest?.generation === 'pending'))
         const retryable = error instanceof AnalysisStorageError || task.issue.status === 429 || (task.issue.status ?? 0) >= 500
           || ['ANALYSIS_TIMEOUT', 'RECOVERY_PENDING', 'NETWORK_ERROR', 'STREAM_EARLY_EOF', 'STREAM_FAILED', 'STREAM_INCOMPLETE'].includes(task.issue.code ?? '')
           || (error as { name?: string })?.name === 'TypeError'
-        task.status = retryable && !(task.route !== 'jadense' && hasPendingWork && !(error instanceof AnalysisStorageError) && task.issue.status !== 429) ? 'waiting' : 'needs_action'
+        const terminal = [400, 401, 402, 403, 404, 422].includes(task.issue.status ?? 0)
+        task.status = retryable && !terminal ? 'waiting' : 'needs_action'
       }
     } finally {
       if (!(await this.save(task)) && task.status === 'complete') { task.status = 'waiting'; task.issue = { code: 'ANALYSIS_STORAGE' } }
@@ -367,7 +354,7 @@ export class AnalysisRuntime {
     for (const id of this.observers) settingsPrefs(this.host)?.unregisterObserver?.(id)
     this.stopHistorySubscription?.()
     this.listeners.clear()
-    await Promise.allSettled([...this.active.values(), ...this.cancellations.values()])
+    await Promise.allSettled([...this.active.values()])
     await Promise.allSettled([...this.tasks.values()].map(task => this.save(task)))
   }
 }

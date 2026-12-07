@@ -5,7 +5,7 @@ import type { ZoteroLike } from '@/zotero/runtime'
 import type { JadenseChatSelection, JadenseChatModelCatalog } from '@/jadense/api'
 import { isSubscriptionProviderId, type SubscriptionProviderId } from '@/chat/openai-subscription'
 import { readConnection } from '@/zotero/runtime'
-import { readByokConfigForModel, readSubscriptionConfigForSelection, type FeatureModelSelection } from '@/zotero/ai-settings'
+import { normalizeJadenseChatSelection, readByokConfigForModel, readSubscriptionConfigForSelection, type FeatureModelSelection } from '@/zotero/ai-settings'
 import { allSubscriptionPrefKeys } from '@/zotero/subscription-credential'
 import { bindModelSelectToast, buildFeatureModelSelectOptions, configureModelThinking, jadenseChatModelSelectionIssue, shouldRefreshModelCatalog } from '@/zotero/ai-model-select'
 import { jadenseAiClient } from '@/zotero/jadense-ai'
@@ -35,7 +35,7 @@ function parseSelection(value: unknown): RadarModelSelection | undefined {
   if (row.route !== 'jadense') return
   const model = row.selection as Record<string, unknown> | undefined
   if (model?.kind === 'model' && typeof model.modelId === 'string' && model.modelId.trim()) return { route: 'jadense', selection: { kind: 'model', modelId: model.modelId.trim(), ...(typeof model.thinkingEffort === 'string' && model.thinkingEffort.trim() ? { thinkingEffort: model.thinkingEffort.trim() } : {}) } }
-  if (model?.kind === 'auto' || isLegacyRadarRoute(model)) return { route: 'jadense', selection: { kind: 'auto' } }
+  if (model?.kind === 'auto' || isLegacyRadarRoute(model)) return { route: 'jadense', selection: normalizeJadenseChatSelection({ kind: 'auto' }) }
   return { route: 'jadense', selection: { kind: 'default' } }
 }
 
@@ -53,8 +53,9 @@ export function initializeRadarModel(host: ZoteroLike, legacy: JadenseChatSelect
       return
     }
     const saved = JSON.parse(String(raw)) as { route?: unknown; selection?: unknown } | null
-    if (saved?.route === 'jadense' && isLegacyRadarRoute(saved.selection)) {
-      void Promise.resolve(saveRadarModel(host, { route: 'jadense', selection: { kind: 'auto' } })).catch(() => {})
+    const selection = saved?.selection as { kind?: unknown } | undefined
+    if (saved?.route === 'jadense' && (isLegacyRadarRoute(saved.selection) || selection?.kind === 'auto')) {
+      void Promise.resolve(saveRadarModel(host, { route: 'jadense', selection: normalizeJadenseChatSelection({ kind: 'auto' }) })).catch(() => {})
     }
   } catch { /* 偏好写入失败时仍可在读取时识别旧路由。 */ }
 }
@@ -79,7 +80,7 @@ export function radarModelFromKey(value: string): RadarModelSelection {
     if (isSubscriptionProviderId(provider) && modelId) return { route: 'subscription', provider, modelId }
   }
   if (value.startsWith('model:')) return { route: 'jadense', selection: { kind: 'model', modelId: value.slice(6) } }
-  if (value === 'auto') return { route: 'jadense', selection: { kind: 'auto' } }
+  if (value === 'auto') return { route: 'jadense', selection: normalizeJadenseChatSelection({ kind: 'auto' }) }
   return { route: 'jadense', selection: { kind: 'default' } }
 }
 

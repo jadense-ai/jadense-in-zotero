@@ -229,10 +229,6 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   })
   const linkedButton = action(doc, uiText('同步滚动', 'Sync scroll'), () => { linked = !linked; linkedButton.setAttribute('aria-pressed', String(linked)); if (linked) syncPages(activeSide) }); linkedButton.setAttribute('aria-pressed', 'true'); linkedButton.hidden = true; toolbar.append(linkedButton)
   const translate = action(doc, uiText('翻译', 'Translate'), () => { void start(false) }), retranslate = action(doc, uiText('重新翻译', 'Retranslate'), () => { void start(true) }), cancel = action(doc, uiText('取消', 'Cancel'), () => { if (task) jobs.cancel(task.id) })
-  const retryUnknown = action(doc, uiText('重新请求未确认段落', 'Request unconfirmed passages again'), () => {
-    if (win.confirm(uiText('原 BYOK 请求可能仍在执行，重新请求可能重复计费。是否继续？', 'The original BYOK request may still be running. A new request may incur duplicate charges. Continue?'))) void start(false, true)
-  })
-  retryUnknown.hidden = true; settings.append(retryUnknown)
   translate.classList.add('jdx-simple-task'); cancel.classList.add('jdx-simple-task')
   retranslate.hidden = true; cancel.hidden = true; translate.disabled = true
   toolbar.append(translate, cancel); navigation.append(linkedButton); settings.append(retranslate)
@@ -266,7 +262,6 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     originalLanguage.setAttribute('aria-pressed', String(!showTranslation))
     translatedLanguage.setAttribute('aria-pressed', String(showTranslation)); translatedLanguage.disabled = count === 0
     detach.disabled = false; retranslate.hidden = !task || busy
-    retryUnknown.hidden = busy || task?.issue?.code !== 'BYOK_EXECUTION_UNCONFIRMED'
     translate.textContent = busy ? uiText('正在翻译', 'Translating') : count ? uiText('仅补译', 'Translate missing') : uiText('翻译', 'Translate')
     translate.title = translate.textContent
     translate.hidden = busy; translate.disabled ||= count === native.blocks.length
@@ -314,7 +309,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   }
   const progressTimer = win.setInterval(() => { if (busy) render() }, 1000)
   cleanups.push(() => win.clearInterval(progressTimer))
-  async function start(fresh: boolean, allowUnconfirmedRetry = false) {
+  async function start(fresh: boolean) {
     if (!ready || busy || disposed) return
     starting = true; busy = true; translate.disabled = true; retranslate.disabled = true
     render()
@@ -326,7 +321,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
       if (origin.fingerprint !== native.identity.fingerprint) throw new Error(uiText('原文件已变化，请关闭并重新打开简阅。', 'The source file changed. Close and reopen reading mode.'))
       const transport = await readingTransport(host)
       if (disposed) return
-      task = await jobs.start(native.identity, languages, native.blocks.map(({ id, text, pairs }) => ({ id, text, pairs })), transport, () => mirror ? visibleReadingBlocks(bound.map(block => ({ ...block, element: mirror!.root.querySelector<HTMLElement>(`[data-ref-path="${block.id}"]`) ?? block.element }))) : new Set<string>(), fresh, fresh ? undefined : task?.id, allowUnconfirmedRetry)
+      task = await jobs.start(native.identity, languages, native.blocks.map(({ id, text, pairs }) => ({ id, text, pairs })), transport, () => mirror ? visibleReadingBlocks(bound.map(block => ({ ...block, element: mirror!.root.querySelector<HTMLElement>(`[data-ref-path="${block.id}"]`) ?? block.element }))) : new Set<string>(), fresh, fresh ? undefined : task?.id)
       if (disposed) return
       if (fresh) { await buildMirror(); applied = new Map() }
       starting = false; render()

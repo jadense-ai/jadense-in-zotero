@@ -1,14 +1,12 @@
 /** 文献分类边界：原生条目 → 最小元数据 → 文本模型推荐 → 用户预览 → 原生收藏夹写入。 */
-import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
-import { createReliableSubscriptionChatClient } from './ai-client'
+import { createTextModelClient, textModelSemanticIdentity } from './ai-client'
 import { requestIssue } from '@/chat/request-feedback'
 import { responseFormatInstructions, type ChatResponseFormat } from '@/chat/response-format'
-import { requestHash } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import { fitTextContext, textTokenCost } from '@/chat/token-budget'
 import { featureModelState } from './ai-settings'
 import { readModelLimits } from './model-budget'
-import { readConnection, type ZoteroLike } from './runtime'
+import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 
 type NativeItem = {
@@ -80,29 +78,17 @@ type ClassificationModel = {
   inputTokens: number
   outputTokens: number
   identity: unknown
-  client: Pick<ReliableByokChatClient, 'send'>
+  client: { send: ReturnType<typeof createTextModelClient>["send"] }
 }
 
 export function createClassificationModel(host: ZoteroLike, fetchImpl?: typeof fetch): ClassificationModel {
-  const model = featureModelState(host, 'chat')
+  const model = featureModelState(host, "chat")
   if (!model.ready) throw new Error(model.issue)
-  const limits = readModelLimits(host, 'chat', { selection: model.selection, structured: true })
+  const limits = readModelLimits(host, "chat", { selection: model.selection, structured: true })
   const outputTokens = Math.min(2048, limits.outputLimit, Math.floor(limits.contextWindow / 4))
   const inputTokens = limits.contextWindow - limits.safetyTokens - 512 - outputTokens
-  if (model.route === 'byok') {
-    const config = model.config!
-    const { protocol, baseUrl, model: modelName, thinkingEffort, maxOutputTokens } = config
-    const client = new ReliableByokChatClient({ config, fetchImpl })
-    return { inputTokens, outputTokens, identity: ['byok', protocol, baseUrl, modelName, thinkingEffort, maxOutputTokens], client }
-  }
-  if (model.route === 'subscription') {
-    const subscription = model.subscription!
-    const client = createReliableSubscriptionChatClient(host, subscription, fetchImpl)
-    return { inputTokens, outputTokens, identity: ['subscription', subscription.provider, subscription.model, subscription.thinkingEffort], client }
-  }
-  const connection = readConnection(host)
-  const client = new ReliableTemporaryChatClient({ ...connection, selection: model.selection.selection, fetchImpl, host })
-  return { inputTokens, outputTokens, identity: ['jadense', connection.baseUrl, model.selection.selection], client }
+  const client = createTextModelClient(host, model, { fetchImpl, maxOutputTokens: outputTokens })
+  return { inputTokens, outputTokens, identity: textModelSemanticIdentity(host, model), client }
 }
 
 function classificationPrompt(paper: PaperMetadata, candidates: Candidate[]) {
@@ -153,8 +139,7 @@ async function requestClassification(model: ClassificationModel, item: Classific
   } catch (error) {
     if (signal?.aborted) throw stopped()
     if (controller.signal.aborted) throw new Error(uiText('模型请求超时，请重新生成。', 'The model request timed out. Generate the preview again.'))
-    const { status, code } = requestIssue(error)
-    if (code === 'BYOK_EXECUTION_UNCONFIRMED') throw new Error(uiText('上一次模型请求结果尚未确认，请先核对提供商。', 'The previous model request is unconfirmed. Check with the provider.'))
+    const { status } = requestIssue(error)
     const hint = uiText('模型请求失败，请检查模型设置和网络后重试。', 'The model request failed. Check model settings and your connection, then try again.')
     throw new Error(status ? `HTTP ${status} · ${hint}` : hint)
   } finally {

@@ -1,6 +1,5 @@
 import { authorizeJadenseAccount, startAccountAuthorizationRuntime, stopAccountAuthorizationRuntime } from "./zotero/account-authorization"
 import { cancelAllSubscriptionAuthorizations } from "./zotero/subscription-auth"
-import { temporaryAccountCapability } from "./chat/temporary-account"
 import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
 import { startSettingsRuntime, stopSettingsRuntime } from '@/zotero/settings-runtime'
@@ -257,24 +256,6 @@ function warmFavoriteFoldersCache() {
   }
 }
 
-// 启动后静默预热临时对话能力探针，复用宿主共享缓存；离线或失败静默忽略，不阻塞启动。
-function warmTemporaryCapability() {
-  try {
-    const connection = readConnection(Zotero)
-    if (!connection.token) return
-    const win = mainWindow()
-    const fetchImpl = win?.fetch?.bind(win)
-    void Promise.resolve(temporaryAccountCapability({
-      baseUrl: connection.baseUrl,
-      token: connection.token,
-      host: Zotero,
-      fetchImpl,
-    })).catch(() => undefined)
-  } catch {
-    // 预热失败静默忽略，不阻塞启动状态。
-  }
-}
-
 function openManager(section: ManagerSection = "chat", action?: ReaderAction, focusChatModel = false) {
   const win = mainWindow()
   if (!win) {
@@ -507,7 +488,6 @@ async function startup(data: BootstrapData = {}) {
   await step('smoke', async () => { await probeLocalizationForSmoke(); if (active()) openManagerForSmoke() })
   if (!active()) { trace.end('cancelled'); return }
   warmFavoriteFoldersCache()
-  warmTemporaryCapability()
   await step('optional', () => startOptionalFeatures(Zotero))
   trace.event(degraded ? 'startup_degraded' : 'startup_complete'); trace.end(degraded ? 'error' : 'success')
   log(degraded ? 'startup_degraded' : 'startup_complete'); log('started')

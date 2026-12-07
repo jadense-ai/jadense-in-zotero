@@ -1,12 +1,9 @@
 import { settingsPrefs } from "./settings-store"
 import { requestIssue, canRepairExecution, executionResult, RequestProgressTracker, type RequestProgress, type RequestProgressListener } from '@/chat/request-feedback'
 /** PDF 翻译任务：来源指纹 -> 串行排版 -> 原子产物；与重排文本全文翻译分开存储。 */
-import { requestHash } from '@/chat/temporary-request-store'
+import { requestHash } from '@/chat/request-hash'
 import { retryPDFTranslation, pdfRecoveryDelay, type PDFRetryState } from './pdf-translation-retry'
-import { resolveTemporaryAccount } from '@/chat/temporary-account'
-import { ReliableByokChatClient } from '@/chat/reliable-byok-chat'
-import { ReliableTemporaryChatClient } from '@/chat/reliable-temporary-chat'
-import { createReliableSubscriptionChatClient, subscriptionServiceAddress } from './ai-client'
+import { createTextModelClient, modelServiceAddress, subscriptionServiceAddress, textModelSemanticIdentity } from './ai-client'
 import { allSubscriptionPrefKeys } from './subscription-credential'
 import { translateMachineText } from '@/chat/machine-translation'
 import { readConnection, type ZoteroLike } from './runtime'
@@ -53,7 +50,6 @@ export type PDFTranslationTask = {
   createdAt?: string; service?: string; completed?: number; total?: number; legacy?: boolean; summary?: Record<string, unknown>
   budget?: { batchTokens: number; contextWindow: number; maxOutputTokens?: number; sourceTokens: number; policy?: 'context-v1' | 'context-v2' }
   retrying?: Record<string, PDFRetryState>
-  unconfirmed?: boolean
   failureCounts?: Record<string, number>; diagnosticId?: string
   formulaPolicy?: 'math-fonts-v1'
 }
@@ -87,19 +83,49 @@ function networkFor(host: ZoteroLike) {
   return network
 }
 
-/** 译文身份绑定可信账户和模型语义，凭据轮换不改变；旧任务保留原磁盘身份。 */
-async function settings(host: ZoteroLike, signal?: AbortSignal, localOnly = false) {
+type PDFTranslationSettings = Awaited<ReturnType<typeof settings>>
+
+/** 译文身份只比较模型语义。令牌和 API Key 不进入指纹，重连或轮换密钥不拆开已有缓存。 */
+async function settings(host: ZoteroLike) {
   const translation = readTranslationInterface(host, 'document'), model = featureModelState(host, 'fullTranslation'), connection = readConnection(host)
-  const previous = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? model.config : model.route === 'subscription' ? model.subscription : { baseUrl: connection.baseUrl, token: connection.token } })
-  let account: string | undefined, verified = false
-  if (!localOnly && translation.kind === 'ai' && model.route === 'jadense' && model.ready) {
-    const identity = await resolveTemporaryAccount({ baseUrl: connection.baseUrl, token: connection.token, host, fetchImpl: networkFor(host), signal })
-    account = identity.account; verified = identity.verified
+  if (translation.kind === 'machine') {
+    const fingerprint = await requestHash(JSON.stringify(translation))
+    return { translation, model, connection, fingerprint, legacyFingerprints: [fingerprint], service: translation.service }
   }
-  const byok = model.route === 'byok' && model.config ? { protocol: model.config.protocol, baseUrl: model.config.baseUrl, model: model.config.model, maxOutputTokens: model.config.maxOutputTokens, thinkingEffort: model.config.thinkingEffort } : undefined
-  const subscription = model.route === 'subscription' && model.subscription ? { provider: model.subscription.provider, model: model.subscription.model, thinkingEffort: model.subscription.thinkingEffort } : undefined
-  const snapshot = JSON.stringify(translation.kind === 'machine' ? translation : { translation: { kind: 'ai' }, selection: model.selection, config: model.route === 'byok' ? byok : model.route === 'subscription' ? subscription : { baseUrl: connection.baseUrl, account } })
-  return { translation, model, connection, account, verified, fingerprint: await requestHash(snapshot), previousFingerprint: await requestHash(previous) }
+  const semantic = textModelSemanticIdentity(host, model)
+  const fingerprint = await requestHash(JSON.stringify(semantic))
+  const legacyBodies: unknown[] = []
+  if (model.route === 'byok' && model.config) {
+    const byok = { protocol: model.config.protocol, baseUrl: model.config.baseUrl, model: model.config.model, maxOutputTokens: model.config.maxOutputTokens, thinkingEffort: model.config.thinkingEffort }
+    legacyBodies.push({ translation: { kind: 'ai' }, selection: model.selection, config: byok }, { translation: { kind: 'ai' }, selection: model.selection, config: model.config })
+  } else if (model.route === 'subscription' && model.subscription) {
+    const subscription = { provider: model.subscription.provider, model: model.subscription.model, thinkingEffort: model.subscription.thinkingEffort }
+    legacyBodies.push({ translation: { kind: 'ai' }, selection: model.selection, config: subscription }, { translation: { kind: 'ai' }, selection: model.selection, config: model.subscription })
+  } else {
+    legacyBodies.push({ translation: { kind: 'ai' }, selection: model.selection, config: { baseUrl: connection.baseUrl, token: connection.token } })
+  }
+  const legacyFingerprints = [...new Set([fingerprint, ...await Promise.all(legacyBodies.map(body => requestHash(JSON.stringify(body))))])]
+  let service = ''
+  if (model.ready) {
+    try { service = modelServiceAddress(host, model) } catch { service = '' }
+  }
+  if (!service) {
+    service = model.route === 'subscription' && model.subscription
+      ? subscriptionServiceAddress(model.subscription.provider)
+      : model.route === 'byok' ? model.config?.baseUrl ?? '' : `${connection.baseUrl.replace(/\/+$/g, '')}/v1`
+  }
+  return { translation, model, connection, fingerprint, legacyFingerprints, service }
+}
+
+/** 新语义指纹优先；旧 BYOK、订阅和已记录账户的攻玉任务仍可续上，不重算已译段落。 */
+async function samePDFConfiguration(task: PDFTranslationTask, config: PDFTranslationSettings) {
+  const current = task.semanticConfiguration ?? task.configuration
+  if (current === config.fingerprint || config.legacyFingerprints.includes(current) || config.legacyFingerprints.includes(task.configuration)) return true
+  if (task.account && config.model.route === 'jadense') {
+    const legacy = await requestHash(JSON.stringify({ translation: { kind: 'ai' }, selection: config.model.selection, config: { baseUrl: config.connection.baseUrl, account: task.account } }))
+    return legacy === current || legacy === task.configuration
+  }
+  return false
 }
 
 /** 有界串行队列：取消排队项不会启动引擎；结束一个任务才允许下一个占用模型。 */
@@ -126,7 +152,6 @@ export class PDFTranslationJobs {
   private recoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private writes = new Map<string, Promise<void>>()
   private runs = new Map<string, Promise<void>>()
-  private cancellations = new Map<string, Promise<void>>()
   private credentialObservers: unknown[] = []
   private credentialChecks = new Set<Promise<void>>()
   private credentialRevision = 0
@@ -159,11 +184,11 @@ export class PDFTranslationJobs {
   private async resumeCredentialTasks() {
     const revision = this.credentialRevision
     for (const task of this.tasks.values()) {
-      if (this.stopped || task.desiredState !== 'running' || !task.blockedReason || task.blockedReason === 'source' || this.controllers.has(task.id) || task.unconfirmed) continue
+      if (this.stopped || task.desiredState !== 'running' || !task.blockedReason || task.blockedReason === 'source' || this.controllers.has(task.id)) continue
       const config = await settings(this.host)
       if (this.stopped || revision !== this.credentialRevision) return
-      // 不能以新 token 的存在代替账户归属确认；旧服务端无稳定身份时保留手动恢复。
-      if (!config.verified || !task.account || task.account !== config.account || task.semanticConfiguration !== config.fingerprint) continue
+      if (config.translation.kind === 'ai' && !config.model.ready) continue
+      if (!(await samePDFConfiguration(task, config))) continue
       if (task.desiredState !== 'running' || this.controllers.has(task.id)) continue
       task.blockedReason = undefined; task.error = undefined; task.completion = undefined
       task.status = 'queued'; task.stage = 'queued'
@@ -275,7 +300,7 @@ export class PDFTranslationJobs {
   }
   private async startTask(itemID: number, mode: PDFTranslationMode, fresh: boolean) {
     const origin = await pdfSource(this.host, itemID), config = await settings(this.host), languages = await readArticleTranslationLanguages(this.host, itemID)
-    const service = translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.model.route === 'byok' ? config.model.config?.baseUrl ?? '' : config.connection.baseUrl)
+    const service = translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.service)
     if (config.translation.kind === 'ai') await refreshTranslationLimits(this.host)
     const budget = pdfTranslationBudget(this.host)
     const baseIdentity = [origin.source.libraryID, origin.source.itemKey, origin.fingerprint, config.fingerprint, languages, PDF_ENGINE]
@@ -283,7 +308,7 @@ export class PDFTranslationJobs {
     const formulaPolicy = 'math-fonts-v1' as const
     const id = await requestHash(JSON.stringify([...baseIdentity, strategy, budget, mode, formulaPolicy, ...(fresh ? [crypto.randomUUID()] : [])]))
     if (this.tasks.has(id)) return this.tasks.get(id)!
-    let task: PDFTranslationTask = { id, version: 1, createdAt: new Date().toISOString(), engine: PDF_ENGINE, source: origin.source, fingerprint: origin.fingerprint, configuration: config.fingerprint, account: config.account, semanticConfiguration: config.fingerprint, desiredState: 'running', phase: 'translate', machine: config.translation.kind === 'machine', languages, service, mode, strategy, formulaPolicy, budget, status: 'queued', stage: 'queued', percent: 0, pages: 0, skipped: [] }
+    let task: PDFTranslationTask = { id, version: 1, createdAt: new Date().toISOString(), engine: PDF_ENGINE, source: origin.source, fingerprint: origin.fingerprint, configuration: config.fingerprint, semanticConfiguration: config.fingerprint, desiredState: 'running', phase: 'translate', machine: config.translation.kind === 'machine', languages, service, mode, strategy, formulaPolicy, budget, status: 'queued', stage: 'queued', percent: 0, pages: 0, skipped: [] }
     try {
       const saved = JSON.parse(await pdfPlatform().IOUtils.readUTF8(pdfPlatform().PathUtils.join(pdfTaskDirectory(id, this.host), 'task.json')))
       if (saved.id === id && saved.fingerprint === origin.fingerprint && saved.configuration === config.fingerprint && saved.engine === PDF_ENGINE) {
@@ -359,12 +384,12 @@ export class PDFTranslationJobs {
   private outputPath(task: PDFTranslationTask, kind: 'mono' | 'dual') {
     return pdfPlatform().PathUtils.join(pdfTaskDirectory(task.id, this.host), `${task.artifact ? task.artifact.revision + '-' : ''}${kind}.pdf`)
   }
-  retry(id: string, allowUnconfirmedRetry = false) {
+  retry(id: string) {
     assertStorageIdle(this.host, 'pdf'); const task = this.tasks.get(id)
     if (task && !this.controllers.has(id) && !this.stopped) {
       clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id)
       task.desiredState = 'running'; task.recovery = undefined; task.completion = undefined; task.status = 'queued'; task.error = undefined
-      this.dispatch(task, allowUnconfirmedRetry, true)
+      this.dispatch(task, true)
     }
   }
   cancel(id: string) {
@@ -375,17 +400,6 @@ export class PDFTranslationJobs {
       clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id)
       if (!this.controllers.has(id)) task.status = 'cancelled'
       void this.save(task).catch(error => { task.error = error.message; this.emit() })
-      // 明确用户停止才取消服务端执行；关闭宿主保留执行与恢复身份。
-      const translation = readTranslationInterface(this.host, 'document'), model = featureModelState(this.host, 'fullTranslation')
-      if (translation.kind === 'ai' && model.route === 'jadense') {
-        const connection = readConnection(this.host)
-        if (!this.cancellations.has(id)) {
-          const cancellation = new ReliableTemporaryChatClient({ baseUrl: connection.baseUrl, token: connection.token, host: this.host, fetchImpl: networkFor(this.host) })
-            .cancelOperation(`pdf-${task.id}`).catch(() => { task.error = uiText('已停止本地任务，远端停止结果尚未确认；不会自动重新请求。', 'Local work stopped; remote cancellation is unconfirmed. Requests will not be resent automatically.'); this.emit() })
-            .finally(() => { if (this.cancellations.get(id) === cancellation) this.cancellations.delete(id) })
-          this.cancellations.set(id, cancellation)
-        }
-      }
     }
     const request = this.requests.get(id)
     if (request) {
@@ -408,18 +422,16 @@ export class PDFTranslationJobs {
     for (const request of this.requests.values()) request.abort()
     for (const controller of this.controllers.values()) controller.abort()
     this.observers.clear()
-    return Promise.allSettled([...this.runs.values(), ...this.writes.values(), ...this.cancellations.values(), ...this.credentialChecks]).then(() => {})
+    return Promise.allSettled([...this.runs.values(), ...this.writes.values(), ...this.credentialChecks]).then(() => {})
   }
   prepare(signal: AbortSignal, progress: PDFEngineProgress, repair = false, archive?: string) { assertStorageIdle(this.host, 'pdf'); this.storageOperations++; return this.queue.enqueue(signal, () => preparePDFEngine(this.host, signal, progress, repair, archive)).finally(() => { this.storageOperations-- }) }
   checkEngine(signal: AbortSignal, progress: PDFEngineProgress) { assertStorageIdle(this.host, 'pdf'); this.storageOperations++; return this.queue.enqueue(signal, () => checkPDFEngine(this.host, signal, progress)).finally(() => { this.storageOperations-- }) }
-  private dispatch(task: PDFTranslationTask, allowUnconfirmedRetry = false, retryExhausted = false) {
+  private dispatch(task: PDFTranslationTask, retryExhausted = false) {
     if (this.stopped || this.controllers.has(task.id) || task.desiredState === 'paused') return
     const controller = new AbortController(); this.controllers.set(task.id, controller)
     let recoveryError: unknown
     let needsAction = false
     const run = this.queue.enqueue(controller.signal, async () => {
-      // 等上一次明确停止的 DELETE 完成，再由请求日志 GET 原执行；不得与继续派发竞争。
-      await this.cancellations.get(task.id)
       checkCancelled(controller.signal)
       if (task.completion) {
         task.status = task.completion; task.stage = task.status; task.recovery = undefined
@@ -429,7 +441,7 @@ export class PDFTranslationJobs {
       }
       task.status = 'running'; task.legacy = false; task.percent = 0; task.retrying = {}; task.failureCounts = {}; task.diagnosticId = undefined; await this.save(task)
       const renderOnly = task.phase === 'render'
-      const admission = await settings(this.host, controller.signal, renderOnly)
+      const admission = await settings(this.host)
       // 旧任务的批次/付费请求身份不能套用新组批策略；成果仍可独立读取。
       if (!renderOnly && admission.translation.kind === 'ai' && task.strategy !== PDF_ADAPTER) throw new Error(uiText('翻译策略已更新，请重新点击对照翻译开始新任务；旧成果仍可阅读。', 'Translation strategy changed. Start a new parallel translation; existing results remain readable.'))
       if (!renderOnly && admission.translation.kind === 'ai' && !admission.model.ready) { task.blockedReason = 'credentials'; throw new Error(admission.model.issue) }
@@ -437,26 +449,23 @@ export class PDFTranslationJobs {
         task.stage = stage; task.percent = Number(detail?.total) > 0 ? Number(detail?.bytes) / Number(detail?.total) * 100 : 0; this.emit()
       })
       await validateDocument(this.host, task.source)
-      const origin = await pdfSource(this.host, task.source.itemID), config = await settings(this.host, controller.signal, renderOnly)
-      const compatible = task.semanticConfiguration ? config.fingerprint === task.semanticConfiguration
-        : config.fingerprint === task.configuration || config.previousFingerprint === task.configuration
+      const origin = await pdfSource(this.host, task.source.itemID), config = await settings(this.host)
+      const compatible = await samePDFConfiguration(task, config)
       if (origin.fingerprint !== task.fingerprint) throw changedPDFSource(task)
-      if (!renderOnly && (!compatible || task.account && task.account !== config.account)) {
+      if (!renderOnly && !compatible) {
         task.blockedReason = 'configuration'
         throw Object.assign(new Error(uiText('账户或翻译配置与此任务不一致。请选择“按当前设置重新翻译”创建新任务；已有成果仍保留。', 'The account or translation settings differ from this task. Choose “Translate again with current settings” to create a new task; existing results are retained.')), { code: 'PDF_CONFIGURATION_CHANGED' })
       }
       task.blockedReason = undefined
-      if (!renderOnly) { task.semanticConfiguration = config.fingerprint; task.account = config.account; task.machine = config.translation.kind === 'machine' }
+      if (!renderOnly) { task.semanticConfiguration = config.fingerprint; task.machine = config.translation.kind === 'machine' }
       await this.save(task)
       if (!renderOnly && config.translation.kind === 'ai' && !config.model.ready) throw new Error(config.model.issue)
       const win = this.host.getMainWindow?.()
       if (!win) throw new Error('Zotero window unavailable')
-      task.service ??= translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.model.route === 'byok' ? config.model.config?.baseUrl ?? '' : config.model.route === 'subscription' ? subscriptionServiceAddress(config.model.subscription!.provider) : config.connection.baseUrl)
+      task.service ??= translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.service)
       const network = networkFor(this.host)!
       let stopDispatch = false
       const progressTracker = new RequestProgressTracker()
-      const authorized = new Set<string>()
-      task.unconfirmed = false
       let artifactCandidate: PDFArtifact | undefined
       const stageTimes: Record<string, number> = {}, before = task.service ? translationScheduler(this.host).snapshot(task.service) : undefined
       let phase = 'parse', phaseStarted = Date.now()
@@ -533,7 +542,7 @@ export class PDFTranslationJobs {
           task.requestProgress = progressTracker.update(messageID, progress)
           if (previous?.stage !== progress.stage || Date.now() - lastProgress > 500) { lastProgress = Date.now(); this.emit() }
         }
-        onProgress({ stage: message.previousOperationId ? 'repairing' : 'queued', receivedCharacters: 0 })
+        onProgress({ stage: 'queued', receivedCharacters: 0 })
         let requestFailed = false
         let requestBegan: number | undefined
         const remainingTime = () => {
@@ -551,30 +560,16 @@ export class PDFTranslationJobs {
               text = await translationScheduler(this.host).run({ address: task.service!, task: task.id, operation: messageID, signal: request.signal, totalTimeoutMs: remainingTime(), fetchImpl: network }, async (fetchImpl, signal) => {
                 requestBegan ??= Date.now()
                 if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' })
-                const client = model.route === 'byok'
-                  ? new ReliableByokChatClient({ config: model.config!, fetchImpl })
-                  : model.route === 'subscription'
-                    ? createReliableSubscriptionChatClient(this.host, model.subscription!, fetchImpl)
-                    : new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: model.selection.selection, fetchImpl, host: this.host })
-                const allow = allowUnconfirmedRetry && !authorized.has(messageID); authorized.add(messageID)
-                return client.send({ ...(budget.policy === 'context-v2' ? { maxOutputTokens: budget.maxOutputTokens } : {}), durableExecution: true, allowUnconfirmedRetry: allow, onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: crypto.randomUUID(), conversationId: `pdf-${task.id}`, taskId: `pdf-${task.id}`, operationId: String(message.id),
-                  previousOperationId: typeof message.previousOperationId === 'string' ? message.previousOperationId : undefined,
-                  messages: [{ id: crypto.randomUUID(), role: 'user', text: String(prompt) }], signal, requireComplete: true, reuseCompletedOperation: true })
+                const client = createTextModelClient(this.host, model, { fetchImpl, ...(budget.policy === 'context-v2' && budget.maxOutputTokens ? { maxOutputTokens: budget.maxOutputTokens } : {}) })
+                return client.send({ ...(budget.policy === 'context-v2' && budget.maxOutputTokens ? { maxOutputTokens: budget.maxOutputTokens } : {}), onProgress, clientFeature: 'translation', clientOperation: 'full_translation', clientRequestId: crypto.randomUUID(), conversationId: `pdf-${task.id}`, taskId: `pdf-${task.id}`, operationId: String(message.id),
+                  messages: [{ id: crypto.randomUUID(), role: 'user', text: String(prompt) }], signal, requireComplete: true })
               })
             }
             return text
           }
           const text = await retryPDFTranslation({
-            route: config.translation.kind === 'machine' ? 'machine' : config.model.route === 'jadense' ? 'jadense' : 'byok',
             signal: request.signal,
             run: async () => { if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' }); return run() },
-            recover: async error => translationScheduler(this.host).run({ address: task.service!, task: task.id, operation: messageID, signal: request.signal, totalTimeoutMs: remainingTime(), fetchImpl: network }, async (fetchImpl, signal) => {
-              if (stopDispatch) throw Object.assign(new Error('Translation dispatch stopped'), { code: 'DISPATCH_STOPPED' })
-              const client = new ReliableTemporaryChatClient({ baseUrl: config.connection.baseUrl, token: config.connection.token, selection: config.model.route === 'jadense' ? config.model.selection.selection : undefined, fetchImpl, host: this.host })
-              const pending = (await client.pending()).find(row => row.body.temporaryConversationId === `pdf-${task.id}` && row.body.operationId === message.id)
-              if (!pending) throw error
-              return client.recover(pending, { signal, onProgress })
-            }),
             progress: state => { task.retrying ??= {}; if (state) task.retrying[messageID] = state; else delete task.retrying[messageID]; this.emit() },
           })
           onProgress({ stage: 'validating', receivedCharacters: text.length })
@@ -584,14 +579,7 @@ export class PDFTranslationJobs {
           checkCancelled(controller.signal)
           if (request.signal.aborted) return { id: message.id, error: { code: 'CANCELLED', stop: true } }
           // 停止意图可能尚未落盘；自动恢复读到远端 cancelled 必须暂停，仅本次明确继续可补缺。
-          const remotelyCancelled = executionResult(error).state === 'cancelled'
-          if (remotelyCancelled && !retryExhausted) {
-            task.desiredState = 'paused'; task.recovery = undefined; needsAction = true
-            request.abort()
-            return { id: message.id, error: { code: 'CANCELLED', stop: true } }
-          }
-          // 已确认的 partial/failed 正文交给本地逐段解析；不重放未确认请求。
-          if (canRepairExecution(error) || remotelyCancelled) {
+          if (canRepairExecution(error)) {
             recordSummary('partial_output_received', { total: 1 })
             const text = executionResult(error).text
             return text.trim() ? { id: message.id, text } : { id: message.id, error: { code: 'OUTPUT_FAILED', stop: false } }
@@ -600,7 +588,6 @@ export class PDFTranslationJobs {
           if (failure.status === 401 || failure.status === 403) task.blockedReason = 'credentials'
           if (pdfRecoveryDelay(error) !== undefined) recoveryError ??= error
           else if (failure.stop && failure.code !== 'DISPATCH_STOPPED') needsAction = true
-          task.unconfirmed ||= failure.code === 'BYOK_EXECUTION_UNCONFIRMED' || failure.code === 'SUBSCRIPTION_EXECUTION_UNCONFIRMED'
           // 其他批次因首错停止属于控制流，不再记录成新的 Provider 故障。
           if (failure.code === 'DISPATCH_STOPPED') return { id: message.id, error: failure }
           stopDispatch ||= failure.stop

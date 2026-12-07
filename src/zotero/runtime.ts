@@ -114,10 +114,6 @@ export type ZoteroLike = {
   __jadenseFavoriteFoldersRuntime?: ReturnType<typeof createFavoriteFoldersRuntime>
   __jadenseModelCatalogCache?: { identity: string; catalog?: JadenseChatModelCatalog; fetchedAt?: number; failedAt?: number; pending?: Promise<void> }
   __jadenseAiModelCatalogs?: { identity: string; catalog: JadenseChatModelCatalog }
-  __jadenseTemporaryAccountCache?: {
-    resolved: Map<string, { account: string; verified: boolean; headers: Headers; expires: number }>
-    inflight: Map<string, Promise<{ account: string; verified: boolean; headers: Headers; expires: number }>>
-  }
   Prefs?: {
     // Zotero.Prefs.get/set 的第二个参数 global=true 表示键是完整 pref 路径；
     // 缺省时 Zotero 会把键解析到 extensions.zotero. 分支下。

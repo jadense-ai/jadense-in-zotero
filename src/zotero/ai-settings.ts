@@ -242,27 +242,30 @@ export function saveAiRoute(zotero: ZoteroLike, route: AiRoute) {
 const DEFAULT_JADENSE_MODEL = { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } as const
 
 /** 缺省与旧版账号默认选择统一到具体模型；是否已连接仍由功能运行状态判断。 */
-export function normalizeJadenseChatSelection(value: unknown): Exclude<JadenseChatSelection, { kind: "default" }> {
+export function normalizeJadenseChatSelection(value: unknown, catalog?: JadenseChatModelCatalog | null): { kind: "model"; modelId: string; thinkingEffort?: string } {
+  const fallback = () => {
+    const selected = catalog?.defaultSelection
+    return selected?.kind === "model" && selected.modelId.trim() ? { kind: "model" as const, modelId: selected.modelId.trim() } : DEFAULT_JADENSE_MODEL
+  }
   if (!value || typeof value !== "object" || Array.isArray(value)) return DEFAULT_JADENSE_MODEL
   const row = value as Record<string, unknown>
   const modelId = text(row.modelId)
-  if (row.kind === "auto" || row.kind === "route") return { kind: "auto" }
+  if (row.kind === "auto" || row.kind === "route" || row.kind === "default") return fallback()
   if (row.kind === "model" && modelId) return { kind: "model", modelId, ...(text(row.thinkingEffort) ? { thinkingEffort: text(row.thinkingEffort) } : {}) }
   return DEFAULT_JADENSE_MODEL
 }
 
-/** 读取旧偏好用于功能迁移，保留具体选择并替换已移除的账号默认选项。 */
 export function readJadenseChatSelection(zotero: ZoteroLike): JadenseChatSelection {
   try {
     const raw = prefString(zotero, JADENSE_CHAT_MODEL_PREF_KEY)
-    return raw ? normalizeJadenseChatSelection(JSON.parse(raw)) : DEFAULT_JADENSE_MODEL
+    return raw ? normalizeJadenseChatSelection(JSON.parse(raw), currentModelCatalog(zotero)) : DEFAULT_JADENSE_MODEL
   } catch {
     return DEFAULT_JADENSE_MODEL
   }
 }
 
 export function saveJadenseChatSelection(zotero: ZoteroLike, selection: JadenseChatSelection) {
-  const normalized = normalizeJadenseChatSelection(selection)
+  const normalized = normalizeJadenseChatSelection(selection, currentModelCatalog(zotero))
   const storage = settingsPrefs(zotero)
   if (storage?.managed(JADENSE_CHAT_MODEL_PREF_KEY)) {
     return Promise.resolve(storage.set(JADENSE_CHAT_MODEL_PREF_KEY, JSON.stringify(normalized))).then(() => normalized)
@@ -280,26 +283,23 @@ export function saveAutoFollowChatModel(zotero: ZoteroLike, enabled: boolean) {
   return changeAiModelSettings(zotero, settings => ({ ...settings, followChatModel: enabled }), enabled)
 }
 
-export function jadenseChatSelectionKey(selection: JadenseChatSelection) {
-  const normalized = normalizeJadenseChatSelection(selection)
-  return normalized.kind === "auto" ? "auto" : `model:${normalized.modelId}`
+export function jadenseChatSelectionKey(selection: JadenseChatSelection, catalog?: JadenseChatModelCatalog | null) {
+  return `model:${normalizeJadenseChatSelection(selection, catalog).modelId}`
 }
 
-export function jadenseChatSelectionFromKey(value: string): JadenseChatSelection {
+export function jadenseChatSelectionFromKey(value: string, catalog?: JadenseChatModelCatalog | null): JadenseChatSelection {
   const [kind, ...parts] = value.split(":")
   const id = parts.join(":").trim()
-  if (kind === "auto") return { kind: "auto" }
   if (kind === "model" && id) return { kind, modelId: id }
-  return DEFAULT_JADENSE_MODEL
+  return normalizeJadenseChatSelection(kind === "auto" || kind === "route" ? { kind: "auto" } : value, catalog)
 }
 
-export function normalizeFeatureModelSelection(value: unknown): FeatureModelSelection | null {
+export function normalizeFeatureModelSelection(value: unknown, catalog?: JadenseChatModelCatalog | null): FeatureModelSelection | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const row = value as Record<string, unknown>
   if (row.route === "jadense") {
     if (row.selection === undefined) return { route: "jadense" }
-    const selection = normalizeJadenseChatSelection(row.selection)
-    return { route: "jadense", selection }
+    return { route: "jadense", selection: normalizeJadenseChatSelection(row.selection, catalog) }
   }
   if (row.route === "subscription") {
     if (!isSubscriptionProviderId(row.provider)) return null
@@ -320,7 +320,7 @@ export function normalizeFeatureModelSelection(value: unknown): FeatureModelSele
 export const LEGACY_TRANSLATION_MODEL_PREF = "extensions.jadenseInZotero.translationModel"
 
 function storedFeatureModelSelection(zotero: ZoteroLike, feature: AiFeature) {
-  try { return normalizeFeatureModelSelection(JSON.parse(prefString(zotero, FEATURE_MODEL_PREF_KEYS[feature]) || String(zotero.Prefs?.get(FEATURE_MODEL_PREF_KEYS[feature], true) ?? '') || ((feature === "translation" || feature === "fullTranslation") ? prefString(zotero, LEGACY_TRANSLATION_MODEL_PREF) : ""))) }
+  try { return normalizeFeatureModelSelection(JSON.parse(prefString(zotero, FEATURE_MODEL_PREF_KEYS[feature]) || String(zotero.Prefs?.get(FEATURE_MODEL_PREF_KEYS[feature], true) ?? '') || ((feature === "translation" || feature === "fullTranslation") ? prefString(zotero, LEGACY_TRANSLATION_MODEL_PREF) : "")), currentModelCatalog(zotero)) }
   catch { return null }
 }
 
@@ -378,7 +378,7 @@ function legacyAiModelSettings(zotero: ZoteroLike): AiModelSettings {
     const fallback = legacy && hasLegacyChatSelection && inherited.route === "jadense" && feature !== "chat" && feature !== "figure"
       ? { route: "jadense" as const }
       : inherited
-    selections[feature] = stored ?? normalizeFeatureModelSelection(fallback)!
+    selections[feature] = stored ?? normalizeFeatureModelSelection(fallback, currentModelCatalog(zotero))!
   }
   const followChatModel = settingsPrefs(zotero)?.get(AUTO_FOLLOW_CHAT_MODEL_PREF_KEY) !== false
   const configured = (value: FeatureModelSelection | null | undefined) => value && (value.route === 'byok' || value.route === 'subscription' || value.selection) ? value : undefined
@@ -394,7 +394,7 @@ function parseAiModelSettings(zotero: ZoteroLike, saved: unknown): AiModelSettin
     if (!row || row.version !== 1 || !row.models || typeof row.models !== 'object') return
     const fallback = legacyAiModelSettings(zotero)
     return { version: 1, followChatModel: row.followChatModel !== false, ...(row.chatDefaultMigration0610 === true ? { chatDefaultMigration0610: true as const } : {}), models: Object.fromEntries(
-      (['chat', 'translation', 'analysis', 'figure'] as const).map(feature => [feature, normalizeFeatureModelSelection(row.models[feature]) ?? fallback.models[feature]]),
+      (['chat', 'translation', 'analysis', 'figure'] as const).map(feature => [feature, normalizeFeatureModelSelection(row.models[feature], currentModelCatalog(zotero)) ?? fallback.models[feature]]),
     ) as AiModelSettings['models'] }
   } catch { return }
 }
@@ -499,11 +499,9 @@ export function featureModelDescription(host: ZoteroLike, feature: AiFeature) {
     return `${providerLabel} · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('模型默认', 'Model default')}`
   }
   if (!value.selection) return uiText('未选择模型', 'No model selected')
-  if (value.selection.kind === 'auto') return `Auto · ${uiText('使用所选模型的默认值', 'Model default')}`
   if (value.selection.kind !== 'model') return uiText('模型默认', 'Model default')
-  const catalog = currentModelCatalog(host)
   const effort = value.selection.thinkingEffort ?? uiText('模型默认', 'Model default')
-  return `${value.selection.modelId} · ${uiText('已选', 'Selected')} ${effort}${catalog?.thinkingContractVersion === 1 ? '' : ' · ' + uiText('服务端尚未确认支持思考设置', 'Server thinking support unconfirmed')}`
+  return `${value.selection.modelId} · ${uiText('已选', 'Selected')} ${effort}`
 }
 
 export function readFeatureModelSelection(zotero: ZoteroLike, feature: AiFeature): FeatureModelSelection {
@@ -517,7 +515,7 @@ export function effectiveFeatureModelSelection(zotero: ZoteroLike, feature: AiFe
 
 /** 选择只写所属功能；不改变 BYOK 编辑器当前项或其他功能。 */
 export function saveFeatureModelSelection(zotero: ZoteroLike, feature: AiFeature, selection: FeatureModelSelection, catalog = currentModelCatalog(zotero), expectedSelectionKey?: string) {
-  let normalized = normalizeFeatureModelSelection(selection)
+  let normalized = normalizeFeatureModelSelection(selection, catalog)
   // 目的地完整性：不能把不完整的显式选择默认成另一个提供商。
   if (!normalized || (normalized.route === "byok" && !normalized.modelId)) throw new Error(uiText("BYOK 模型不能为空。", "Select a BYOK model."))
   if (normalized.route === "subscription" && !normalized.modelId) throw new Error(uiText("订阅模型不能为空。", "Select a subscription model."))

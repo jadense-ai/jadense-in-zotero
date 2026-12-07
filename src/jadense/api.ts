@@ -64,12 +64,15 @@ type JadenseChatModelOptionBase = {
   sortOrder?: number
 }
 
+export type JadenseModelProtocol = "chat_completions" | "responses" | "messages"
+
 export type JadenseChatModelOption =
   | (JadenseChatModelOptionBase & { kind: "auto" })
   | (JadenseChatModelOptionBase & {
       kind: "model"
       modelId: string
       capabilities: string[]
+      supportedProtocols?: JadenseModelProtocol[]
       consumptionMultiplier?: number
       baseConsumptionMultiplier?: number
       sourceMultiplier?: number
@@ -192,9 +195,17 @@ function stringList(value: unknown) {
 function parseChatSelection(value: unknown): JadenseChatModelCatalog["defaultSelection"] {
   const row = objectValue(value)
   const modelId = nonEmptyText(row?.modelId)
-  if (row?.kind === "auto") return { kind: "auto" }
+  if (row?.kind === "auto") return null
   if (row?.kind === "model" && modelId) return { kind: "model", modelId }
   return null
+}
+
+
+const MODEL_PROTOCOLS = ["chat_completions", "responses", "messages"] as const
+function supportedProtocols(value: unknown): Array<typeof MODEL_PROTOCOLS[number]> | undefined {
+  if (!Array.isArray(value)) return undefined
+  const protocols = [...new Set(value.filter((item): item is typeof MODEL_PROTOCOLS[number] => typeof item === "string" && (MODEL_PROTOCOLS as readonly string[]).includes(item)))]
+  return protocols.length ? protocols : undefined
 }
 
 function parseChatModelOption(value: unknown): JadenseChatModelOption | null {
@@ -229,6 +240,7 @@ function parseChatModelOption(value: unknown): JadenseChatModelOption | null {
     ...(finiteNumber(row.sourceMultiplier) !== null ? { sourceMultiplier: finiteNumber(row.sourceMultiplier)! } : {}),
     ...(typeof row.sourcePricePrefix === "string" && row.sourcePricePrefix.trim() ? { sourcePricePrefix: row.sourcePricePrefix.trim() } : {}),
     ...(finiteNumber(row.baseConsumptionMultiplier) !== null ? { baseConsumptionMultiplier: finiteNumber(row.baseConsumptionMultiplier)! } : {}),
+    ...(supportedProtocols(row.supportedProtocols) ? { supportedProtocols: supportedProtocols(row.supportedProtocols) } : {}),
   }
 }
 
