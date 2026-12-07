@@ -14,9 +14,9 @@ The settings display the installation directory—`jadense-pdf-translation/` ins
 
 ## Manual download and offline import (Windows x64)
 
-On a connected computer, open the [v0.8.3 release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.3) and download `jadense-in-zotero-v0.8.3-windows-x64-offline.zip`. Transfer it to the Windows x64 computer and **extract only the outer ZIP**.
+On a connected computer, open the [v0.8.4 release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4) and download `jadense-in-zotero-v0.8.4-windows-x64-offline.zip`. Transfer it to the Windows x64 computer and **extract only the outer ZIP**.
 
-1. Install `jadense-in-zotero-v0.8.3.xpi` from the extracted folder, then restart Zotero.
+1. Install `jadense-in-zotero-v0.8.4.xpi` from the extracted folder, then restart Zotero.
 2. Open **Settings → External dependencies → Layout parsing engine → Import offline package** and select `jadense-pdf-engine-*.zip` from that folder. Leave this engine ZIP compressed.
 3. Wait for **PDF translation engine ready**. Original PDFs and saved `tasks/` results are preserved.
 

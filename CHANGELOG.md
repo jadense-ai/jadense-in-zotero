@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 0.8.4 — 2026-12-07
+
+- 攻玉文本生成改用标准 `/v1` 接口，与自带 API Key 共用模型调用入口；聊天、翻译、文献解析、分类与发现前沿使用一致的模型和思考档位配置。
+- 攻玉模型选择器只展示具体模型，旧版 Auto 和路线选择自动迁移；保留已选具体模型、思考档位及并发、RPM 和组批容量设置。
+- 翻译和解析中断后按本地已完成内容续作；余额不足或权限受限时停止并保留已完成分块，处理后可手动继续补足缺失内容，解析汇总失败无需重做已完成分块。重连账号或轮换密钥不再使已有任务内容失效。
+- 区分授权失效、余额不足和模型权限限制的提示，限流重试遵守服务端等待时间；停止任务或关闭窗口会中止本机请求。
+
+- Jadense text generation now uses standard `/v1` endpoints and shares its client with BYOK, keeping model and thinking settings consistent across chat, translation, paper analysis, classification, and Frontier Radar.
+- The Jadense model picker lists concrete models and migrates legacy Auto and route selections while preserving specific models, thinking effort, concurrency, RPM, and batching settings.
+- Translation and analysis resume from locally completed content. Balance and permission errors stop work while preserving completed chunks; after resolving the issue, manually continue to fill missing content without repeating completed analysis chunks. Reconnecting or rotating keys no longer invalidates task content.
+- Errors distinguish expired authorization, insufficient balance, and model access restrictions. Rate-limit retries honor the server's wait time, and stopping a task or closing its window aborts the local request.
+
 ## 0.8.3 — 2026-12-07
 
 - 划词翻译浮窗改用紧凑双行标题：标题行显示生成进度，语言选择与「重新翻译 / 停止」合并为一行；完成后可直接重新翻译。
