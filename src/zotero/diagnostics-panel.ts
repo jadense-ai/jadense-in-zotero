@@ -77,8 +77,10 @@ export function wireDiagnosticsPanel(doc: Document, host: ZoteroLike | null, nav
   if (!menu || !version || !parent) return
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className = '') => element(doc, tag, className, text)
   const button = (label: string, run: () => void) => action(doc, label, run)
-  const entry = button(uiText('错误诊断','Error diagnostics'), () => { menu.hidden = true; navigate(); render(); heading.focus() })
-  entry.id = 'jadense-help-diagnostics'; entry.setAttribute('role','menuitem'); menu.append(entry)
+  const entry = el('button', uiText('错误诊断', 'Error diagnostics'))
+  entry.type = 'button'; entry.id = 'jadense-help-diagnostics'; entry.setAttribute('role', 'menuitem')
+  entry.addEventListener('click', () => { menu.hidden = true; navigate(); render(); heading.focus() })
+  menu.append(entry)
   const panel = el('section', undefined, 'jdx-manager-section jdx-diagnostics')
   panel.id = 'jadense-manager-section-diagnostics'; panel.hidden = true
   const heading = el('h2', uiText('错误诊断', 'Error diagnostics')); heading.tabIndex = -1

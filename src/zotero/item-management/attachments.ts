@@ -9,6 +9,7 @@ import type { ZoteroLike } from '../runtime'
 import { uiText } from '../ui-preferences'
 import { AttachmentReceiptStore, type AttachmentReceipt } from './attachments-receipts'
 import { ItemManagementHost, type ItemManagementWindow } from './host'
+import { assertZoteroField, assertZoteroCreators, assertZoteroAttachmentSize } from '../sync-limits'
 
 type NativeItem = {
   id: number; key: string; libraryID: number; itemTypeID: number; parentItemID?: number | null
@@ -333,6 +334,8 @@ export class AttachmentManagement {
       const parent = await this.matchTarget(row, ref)
       await this.load([parent])
       await this.checkFile(preview.file)
+      assertZoteroAttachmentSize(preview.file.size)
+      assertZoteroField('title', preview.file.name.replace(/\.pdf$/iu, '') || 'PDF')
       const receipt = this.newReceipt('copy', preview.file, parent)
       await this.write(receipt, signal, async startWrite => {
         const { io, paths, staging } = this.receipts.files()
@@ -390,15 +393,20 @@ export class AttachmentManagement {
     const set = (name: string, value: string) => {
       const base = fields.getID(name)
       const id = base && (fields.isValidForType(base, parent.itemTypeID) ? base : fields.getFieldIDFromTypeAndBase?.(parent.itemTypeID, base))
-      if (id && value && fields.isValidForType(id, parent.itemTypeID)) parent.setField(id, value)
+      if (id && value && fields.isValidForType(id, parent.itemTypeID)) {
+        assertZoteroField(name, value)
+        parent.setField(id, value)
+      }
     }
     set('title', title)
     for (const name of managedFields) if (candidate?.fields[name]) set(name, candidate.fields[name]!)
     const author = host.CreatorTypes?.getID('author')
     if (author && host.CreatorTypes?.isValidForItemType(author, parent.itemTypeID) && candidate?.authors?.length) {
-      parent.setCreators?.(candidate.authors.map(author => 'literal' in author
+      const creators = candidate.authors.map(author => 'literal' in author
         ? { creatorType: 'author', lastName: author.literal, fieldMode: 1 }
-        : { creatorType: 'author', firstName: author.given ?? '', lastName: author.family, fieldMode: 0 }))
+        : { creatorType: 'author', firstName: author.given ?? '', lastName: author.family, fieldMode: 0 }) as Parameters<NonNullable<NativeItem['setCreators']>>[0]
+      assertZoteroCreators(creators)
+      parent.setCreators?.(creators)
     }
     return parent
   }

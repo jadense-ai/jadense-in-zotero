@@ -1,5 +1,6 @@
 import { reportProgress, requestError, requestIssue, requestIssueSummary, canRepairExecution, executionResult, RequestProgressTracker, type RequestProgressListener } from '@/chat/request-feedback'
 import { traceRequest, markDiagnosticAbort } from './diagnostics'
+import { expiredTaskIDs, TaskReaders } from './task-retention'
 /** 可见块优先的有限并发任务；显式 start 才调用服务，打开/历史只读缓存。 */
 import { requestHash } from '@/chat/request-hash'
 import { createTextModelClient, modelServiceAddress, textModelSemanticIdentity } from './ai-client'
@@ -88,6 +89,8 @@ export class SimpleReadingJobs {
   private running = new Map<string, AbortController>()
   private starts = new Map<string, Promise<ReadingTask>>()
   private observers = new Set<() => void>()
+  private readers = new TaskReaders()
+  private deleting = new Set<string>()
   constructor(private store = new SimpleReadingStore()) {}
   list() { return [...this.tasks.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
   get(id: string) { return this.tasks.get(id) }
@@ -98,11 +101,35 @@ export class SimpleReadingJobs {
   cancel(id: string) { const controller = this.running.get(id); markDiagnosticAbort(controller?.signal, 'user_stop'); controller?.abort() }
   stop() { for (const controller of this.running.values()) controller.abort(); this.observers.clear() }
   active(id: string) { return this.running.has(id) }
+  retain(id: string) {
+    if (this.deleting.has(id)) throw new Error(uiText('正在删除此简阅版本。', 'This reading version is being deleted.'))
+    const release = this.readers.retain(id)
+    this.emit()
+    return () => { release(); this.emit() }
+  }
+  canDelete(id: string) { return this.tasks.has(id) && !this.running.has(id) && !this.starts.size && !this.readers.has(id) && !this.deleting.has(id) }
+  async delete(id: string) {
+    if (!this.canDelete(id)) throw new Error(uiText('请先停止翻译并关闭此版本的简阅窗口，再删除。', 'Stop translation and close readers of this version before deleting it.'))
+    this.deleting.add(id)
+    try { await this.store.delete(id); this.tasks.delete(id) }
+    finally { this.deleting.delete(id); this.emit() }
+  }
+  async prune() {
+    const latest = new Set<string>(), seen = new Set<string>()
+    for (const task of this.list()) {
+      const key = task.source.libraryID + ':' + task.source.itemKey
+      if (Object.keys(task.outputs).length && !seen.has(key)) { seen.add(key); latest.add(task.id) }
+    }
+    for (const id of expiredTaskIDs(this.list(), task => !['complete', 'cancelled'].includes(task.status) || !this.canDelete(task.id) || latest.has(task.id))) {
+      if (this.canDelete(id)) await this.delete(id)
+    }
+  }
   private async save(task: ReadingTask) {
     try { await this.store.save(task); task.storageWarning = false } catch { task.storageWarning = true; this.emit(); throw new Error(uiText('简阅结果未能保存，请复制已有译文后重试。', 'Reading results could not be saved. Copy existing text and retry.')) }
     this.emit()
   }
   async start(identity: ReadingIdentity, languages: TranslationLanguages, blocks: ReadingBlock[], transport: ReadingTransport, visible: () => Set<string>, fresh = false, savedID?: string): Promise<ReadingTask> {
+    if (this.deleting.size) throw new Error(uiText('正在清理简阅记录，请稍后重试。', 'Reading cleanup is in progress. Retry shortly.'))
     const key = await readingIdentityKey(identity, languages)
     const pending = this.starts.get(key); if (pending) return pending
     const start = (async () => {

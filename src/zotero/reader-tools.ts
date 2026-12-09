@@ -1,4 +1,5 @@
 import { settingsPrefs } from "./settings-store"
+import { assertZoteroAnnotation, ZoteroSyncLimitError, ZOTERO_SYNC_LIMITS } from './sync-limits'
 import { createJadenseBrandIcon as brandIcon } from './jadense-brand'
 import { requestStageLabel, type RequestProgress, type RequestProgressListener } from '@/chat/request-feedback'
 import { lifecycleTrace } from './lifecycle-diagnostics'
@@ -604,7 +605,8 @@ export async function readPdfForAnalysis(
 }
 
 function annotationIdentity(text: string, pageIndex: number, category: string): string {
-  return JSON.stringify([pageIndex, category, text.normalize("NFC").replace(/\s+/g, " ").trim()])
+  const savedText = text.length <= ZOTERO_SYNC_LIMITS.annotationTextCharacters ? text : Array.from(text).slice(0, ZOTERO_SYNC_LIMITS.annotationTextCharacters).join('')
+  return JSON.stringify([pageIndex, category, savedText.normalize("NFC").replace(/\s+/g, " ").trim()])
 }
 
 function escapeComment(text: string): string {
@@ -803,27 +805,37 @@ export async function saveAnalysisAnnotations(
             break
           }
           try {
+            const annotation = {
+              text: item.passage.text,
+              pageLabel: item.passage.pageLabel || String(item.passage.pageIndex + 1),
+              position: { pageIndex: item.passage.pageIndex, rects: item.passage.position.rects.map(rect => [...rect]) },
+              tags: [{ name: `${AI_TAG}/${item.category.id}` }, { name: item.category.label }],
+            }
+            const textCharacters = Array.from(annotation.text)
+            const clippedText = textCharacters.length > ZOTERO_SYNC_LIMITS.annotationTextCharacters
+            if (clippedText) {
+              annotation.text = textCharacters.slice(0, ZOTERO_SYNC_LIMITS.annotationTextCharacters).join('')
+            }
+            assertZoteroAnnotation(annotation)
             // 已发起保存的同一原句/分类在本轮不重试：抛错也可能已经持久化，不能盲目新增副本。
             existing.add(item.identity)
             await zotero.Annotations.saveFromJSON(current, {
+              ...annotation,
               key: item.key,
               type: "highlight",
-              text: item.passage.text,
               comment: escapeComment(`【${item.category.label}】\n${item.comment}`),
               color: item.category.color,
-              pageLabel: item.passage.pageLabel || String(item.passage.pageIndex + 1),
               sortIndex: item.passage.sortIndex,
-              position: { pageIndex: item.passage.pageIndex, rects: item.passage.position.rects.map((rect) => [...rect]) },
-              tags: [{ name: `${AI_TAG}/${item.category.id}` }, { name: item.category.label }],
             })
             result.created++
+            if (clippedText) result.warnings.push(uiText(`第 ${item.passage.pageIndex + 1} 页批注的选中原文超过 7,500 字符，仅将前 7,500 字符保存到原生批注；完整原文保留在解析来源中。`, `The annotation source on page ${item.passage.pageIndex + 1} exceeds 7,500 characters. Only the first 7,500 characters were saved in the native annotation; the full source remains in the analysis input.`))
             if (options.ledger?.[item.identity]) {
               options.ledger[item.identity].status = "saved"
               savedDirty = true
             }
-          } catch {
+          } catch (error) {
             result.failed++
-            result.warnings.push(uiText(`第 ${item.passage.pageIndex + 1} 页的「${item.category.label}」批注未确认保存；请先检查 PDF 中的批注再重试。`, `A “${item.category.id}” annotation on page ${item.passage.pageIndex + 1} could not be confirmed as saved. Check the PDF annotations before retrying.`))
+            result.warnings.push(error instanceof ZoteroSyncLimitError ? error.message : uiText(`第 ${item.passage.pageIndex + 1} 页的「${item.category.label}」批注未确认保存；请先检查 PDF 中的批注再重试。`, `A “${item.category.id}” annotation on page ${item.passage.pageIndex + 1} could not be confirmed as saved. Check the PDF annotations before retrying.`))
           }
           result.unprocessed--
           writtenSinceYield++

@@ -20,6 +20,7 @@ afterEach(() => {
   disposals.splice(0).forEach(dispose => dispose())
   initializeUiLocale({ locale: 'zh-CN' })
   vi.clearAllMocks()
+  vi.useRealTimers()
 })
 
 /** 用隔离 DOM 挂载真实解析界面，仅替换无关引用任务和运行调度。 */
@@ -157,6 +158,31 @@ describe('analysis warning visibility', () => {
     expect(banner.dataset.kind).toBe('error')
     expect(banner.querySelector('.jdx-analysis-status-title')?.textContent).toBe('解析未完成')
     expect(banner.querySelector<HTMLElement>('.jdx-analysis-run-actions')?.hidden).toBe(false)
+  })
+
+  it.each(['zh-CN', 'en-US'])('shows structured activity timing without repeating it to screen readers in %s', locale => {
+    vi.useFakeTimers()
+    initializeUiLocale({ locale })
+    const fixture = record([]), { root, workspace } = mount(fixture)
+    const now = Date.now()
+    workspace.setRun({
+      source: fixture.source, busy: true, message: '', createdAt: fixture.createdAt,
+      activity: {
+        stage: 'reasoning', startedAt: now - 40_000, noTextDeadlineAt: now + 260_000,
+        lastActivityAt: now - 31_000,
+      },
+    })
+    const banner = root.querySelector<HTMLElement>('.jdx-detail-run')!
+    const description = banner.querySelector<HTMLElement>('.jdx-analysis-status-description')!
+    const timing = banner.querySelector<HTMLElement>('.jdx-analysis-status-timing')!
+    expect(description.textContent).toBe(locale === 'zh-CN' ? '暂未收到新事件' : 'No new events')
+    expect(timing.getAttribute('aria-hidden')).toBe('true')
+    expect(timing.textContent).toMatch(locale === 'zh-CN' ? /已等待 40 秒.*上限 5 分 00 秒.*最后事件 31 秒前/ : /Waiting 40s.*limit 5m 00s.*Last event 31s ago/)
+    const before = timing.textContent
+    vi.advanceTimersByTime(1_000)
+    expect(description.textContent).toBe(locale === 'zh-CN' ? '暂未收到新事件' : 'No new events')
+    expect(timing.textContent).not.toBe(before)
+    expect(banner.querySelector('[role=status]')?.getAttribute('aria-atomic')).toBe('true')
   })
 
   it.each(['zh-CN', 'en-US'])('only starts a new analysis after explicit confirmation in %s', locale => {

@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 0.8.5 — 2026-12-09
+
+- 工作台与 PDF 阅读器统一聊天消息样式，生成状态和中断提示更清楚；长对话在滚动时按需显示复杂历史消息，降低内存占用。工作台「帮助」中的「错误诊断」与其他选项统一靠左。
+- 文献解析连续 5 分钟没有收到可用结果文本时会停止等待，已完成分块保留，可手动继续，无须从头重做。
+- 定时导出、PDF 上传恢复、大纲待下载和发现前沿改用本机数据库保存，并在写入前检查 Zotero 字段和附件大小；本机保存不代表云端同步完成。
+- PDF 对照翻译和简阅可单独删除历史版本，不影响已导出的副本；旧版本清理会保留最新可读成果、未完成任务及当前正在阅读的版本。
+
+- Chat uses a consistent layout in the workbench and PDF reader, with clearer generation and interruption states. Long chats use less memory, and Error Diagnostics now aligns with the other Help items.
+- Paper analysis stops waiting after five minutes without usable result text. Completed chunks are kept so you can resume without starting over.
+- Scheduled exports, PDF upload recovery, pending outlines, and Frontier Radar use a local database. Zotero field and attachment limits are checked before saving.
+- Delete individual PDF translation and Simple Reading versions without removing exported copies. Cleanup keeps the latest readable result and protects unfinished and open versions.
+
 ## 0.8.4 — 2026-12-07
 
 - 攻玉文本生成改用标准 `/v1` 接口，与自带 API Key 共用模型调用入口；聊天、翻译、文献解析、分类与发现前沿使用一致的模型和思考档位配置。

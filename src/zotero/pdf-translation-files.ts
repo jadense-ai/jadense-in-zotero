@@ -9,6 +9,7 @@ import { translationLanguageDisplayLabel } from '@/chat/translation-languages'
 import { action, badge, element, notice } from './ui/controls'
 import { createChevron } from './ui/chevron'
 import { uiText } from './ui-preferences'
+import { cleanLocalCache } from './cache-retention'
 
 export function pdfFileStatus(task: PDFTranslationTask) {
   if (task.status === 'waiting') return uiText('等待自动恢复', 'Waiting to resume')
@@ -19,19 +20,36 @@ export function pdfFileStatus(task: PDFTranslationTask) {
 /** 以完整附件身份过滤；异步动作失败仅在本页显示。 */
 export function mountPDFTranslationFiles(root: HTMLElement, host: ZoteroLike, source: DocumentIdentity, selectedID?: string) {
   const doc = root.ownerDocument, jobs = pdfTranslationJobs(host), status = notice(doc), list = element(doc, 'div')
-  root.append(status, list)
+  root.append(element(doc, 'p', 'jdx-literature-meta', uiText('每篇最新成果和未完成任务保留；其他已结束版本最多保留 180 天、200 条。删除版本会移除其本地 PDF 和缓存。', 'The latest result for each paper and unfinished tasks are retained. Other finished versions are kept for up to 180 days or 200 records. Deleting a version removes its local PDFs and cache.')), status, list)
+  const clearCaches = action(doc, uiText('清理云 OCR 和大纲缓存', 'Clear cloud OCR and outline caches'), () => {
+    if (!doc.defaultView?.confirm(uiText('清理所有文献的本地云 OCR 和大纲缓存？之后使用时可能需要重新识别或翻译。', 'Clear local cloud OCR and outline caches for all papers? Later use may require recognition or translation again.'))) return
+    void perform(clearCaches, async () => {
+      await cleanLocalCache('jadense-cloud-ocr', undefined, true)
+      await cleanLocalCache('jadense-pdf-outlines', undefined, true)
+      const cacheHost = host as ZoteroLike & { __jadenseCloudCache?: Map<string, unknown> }
+      cacheHost.__jadenseCloudCache?.clear()
+      status.textContent = uiText('本地缓存已清理。', 'Local caches cleared.')
+    })
+  })
+  root.append(clearCaches)
   let disposed = false, signature = '', busy = false, selectedVisible = false
   const perform = async (button: HTMLButtonElement, work: () => Promise<unknown>) => {
     if (busy) return
     const enabled = Array.from(list.querySelectorAll<HTMLButtonElement>('button')).filter(control => !control.disabled)
     busy = true; button.disabled = true; enabled.forEach(control => { control.disabled = true }); status.textContent = ''
     try { await work() } catch (error) { if (!disposed) status.textContent = error instanceof Error ? error.message : String(error) }
-    finally { busy = false; if (!disposed) { enabled.forEach(control => { control.disabled = false }); refresh() } }
+    finally {
+      busy = false
+      if (!disposed) {
+        button.disabled = false; enabled.forEach(control => { control.disabled = false }); refresh()
+        if (!button.isConnected) (list.querySelector<HTMLButtonElement>('button') ?? clearCaches).focus()
+      }
+    }
   }
   function refresh() {
     if (disposed || busy) return
     const tasks = jobs.list().filter(task => sameAttachment(task.source, source))
-    const next = JSON.stringify(tasks.map(task => [task.id, task.status, task.error, task.pages, task.createdAt, task.artifact?.revision]))
+    const next = JSON.stringify(tasks.map(task => [task.id, task.status, task.error, task.pages, task.createdAt, task.artifact?.revision, jobs.canDelete(task.id)]))
     if (next === signature) return
     signature = next; list.replaceChildren()
     for (const task of tasks) {
@@ -51,13 +69,23 @@ export function mountPDFTranslationFiles(root: HTMLElement, host: ZoteroLike, so
       const controls = element(doc, 'div', 'jdx-actions')
       const original = action(doc, uiText('打开原文 PDF', 'Open original PDF'), () => { void perform(original, () => openOriginalPDF(host, task.source)) })
       const open = action(doc, uiText('打开双语对照阅读', 'Open bilingual PDF'), () => { void perform(open, () => openSavedPDFTranslation(host, task.id)) }, 'primary')
+      original.dataset.pdfFileAction = 'original'; open.dataset.pdfFileAction = 'open'
       controls.append(open, original)
+      const remove = action(doc, uiText('删除此版本', 'Delete version'), () => {
+        if (!doc.defaultView?.confirm(uiText('删除此版本的本地 PDF 和翻译缓存？已导出的文件将保留。', 'Delete the local PDFs and translation cache for this version? Exported copies will be retained.'))) return
+        void perform(remove, async () => { await jobs.delete(task.id); signature = ''; refresh(); list.querySelector<HTMLButtonElement>('button')?.focus() })
+      })
+      remove.disabled = !jobs.canDelete(task.id)
+      remove.dataset.pdfFileAction = 'delete'
+      if (remove.disabled) remove.title = uiText('请先暂停任务并关闭此版本的阅读窗口。', 'Pause the task and close readers of this version first.')
+      controls.append(remove)
       const exports = element(doc, 'details', 'jdx-pdf-exports'), trigger = element(doc, 'summary', '', uiText('导出 PDF', 'Export PDF'))
       trigger.append(createChevron(doc, 'jdx-export-chevron', 'down', 14))
       const exportOptions = element(doc, 'div', 'jdx-pdf-export-options')
       exports.append(trigger, exportOptions)
       for (const [kind, label] of [['mono', uiText('导出译文 PDF', 'Export translated PDF')], ['dual', uiText('导出双语 PDF', 'Export bilingual PDF')]] as const) {
         const save = action(doc, label, () => { exports.open = false; trigger.focus(); void perform(save, () => jobs.export(task.id, kind, doc.defaultView!)) })
+        save.dataset.pdfFileAction = 'export-' + kind
         save.disabled = !jobs.hasOutput(task); exportOptions.append(save)
       }
       exports.addEventListener('keydown', event => {
@@ -72,5 +100,6 @@ export function mountPDFTranslationFiles(root: HTMLElement, host: ZoteroLike, so
     if (current && !selectedVisible) { current.scrollIntoView?.({ block: 'nearest' }); selectedVisible = true }
   }
   refresh()
-  return { refresh, remove() { disposed = true } }
+  const unsubscribe = jobs.subscribe(refresh)
+  return { refresh, remove() { disposed = true; unsubscribe() } }
 }

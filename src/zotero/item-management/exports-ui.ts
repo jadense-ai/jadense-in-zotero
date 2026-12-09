@@ -20,6 +20,7 @@ const messages: Record<ExportErrorCode, [string, string]> = {
   'output-invalid': ['无法使用这个位置。请选择有效的本地文件。', 'This location is unavailable. Choose a valid local file.'],
   write: ['导出写入失败。检查文件权限和可用空间。', 'Export could not write the file. Check permissions and free space.'],
   storage: ['无法保存持续导出设置。手动导出仍可使用。', 'Recurring export settings could not be saved. One-time export is still available.'],
+  limit: ['导出任务达到上限（100 个任务、每任务 50,000 条范围记录或 4 MiB）。请缩小范围或移除旧任务。', 'Export limit reached (100 jobs, 50,000 scope references or 4 MiB per job). Reduce the scope or remove old jobs.'],
   interrupted: ['上次写入中断。请确认目标文件后恢复任务。', 'The last write was interrupted. Review the output file before resuming.'],
   'install-invalid': ['请选择有效的 Zotero 导出转换器。', 'Choose a valid Zotero export translator.'],
   'install-replaced': ['Zotero 中已有相同 ID 或文件名的转换器。', 'Zotero already has a translator with that ID or filename.'],
@@ -79,6 +80,8 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
   schedule.onChange(value => { timeLabel.hidden = value !== 'daily' })
   const jobs = element(doc, 'div')
   jobs.id = 'item-management-export-jobs'
+  const recoveryNotice = element(doc, 'p', 'jdx-im-note')
+  recoveryNotice.setAttribute('role', 'status')
   const converterReview = element(doc, 'div', 'jdx-im-confirm')
   converterReview.hidden = true
   const converterTools = element(doc, 'details', 'jdx-im-batch')
@@ -184,6 +187,8 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
   }
 
   function renderJobs() {
+    recoveryNotice.textContent = service.recoveryIssues ? uiText(`有 ${service.recoveryIssues} 条导出记录无法恢复。其他任务仍可使用；原始坏记录已保留供诊断。`, `${service.recoveryIssues} export records could not be restored. Other jobs remain available; damaged records are retained for diagnosis.`) : ''
+    recoveryNotice.hidden = !service.recoveryIssues
     const focus = (doc.activeElement as HTMLElement | null)?.dataset.exportAction
     const list = service.jobs().map(job => {
       const row = element(doc, 'section', 'jdx-im-batch')
@@ -201,25 +206,20 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
       }))
       run.disabled = busy || service.isRunning(job.id) || !service.canSchedule
       const toggle = job.enabled
-        ? jobsAction(job, 'toggle', uiText('暂停', 'Pause'), () => {
-          try { service.pauseJob(job.id) } catch (error) { displayStatus(showError((error as { code?: string })?.code), 'error') }
-        })
+        ? jobsAction(job, 'toggle', uiText('暂停', 'Pause'), () => execute(() => service.pauseJob(job.id)))
         : jobsAction(job, 'toggle', uiText('重新选择文件并恢复…', 'Choose file and resume…'), () => execute(async () => {
           await service.resumeJob(win, job.id)
           const current = service.jobs().find(value => value.id === job.id)
           displayStatus(current?.error ? showError(current.error) : '', current?.error ? 'error' : undefined)
         }))
       toggle.disabled = !service.canSchedule || (!job.enabled && (busy || service.isRunning(job.id)))
-      const remove = jobsAction(job, 'remove', uiText('移除任务', 'Remove task'), () => {
-        try { service.removeJob(job.id); addJob.focus() }
-        catch (error) { displayStatus(showError((error as { code?: string })?.code), 'error') }
-      })
+      const remove = jobsAction(job, 'remove', uiText('移除任务', 'Remove task'), () => execute(async () => { await service.removeJob(job.id); addJob.focus() }))
       remove.disabled = !service.canSchedule
       actions.append(run, toggle, remove)
       row.append(actions)
       return row
     })
-    jobs.replaceChildren(...list)
+    jobs.replaceChildren(recoveryNotice, ...list)
     if (focus) Array.from(jobs.querySelectorAll('button')).find(button => button.dataset.exportAction === focus)?.focus()
   }
 

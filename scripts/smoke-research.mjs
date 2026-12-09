@@ -19,6 +19,7 @@ import { verifyReaderChat } from "./smoke-reader-chat.mjs"
 import { verifyEvidence } from './smoke-evidence.mjs'
 import { verifyChatFiles } from './smoke-chat-files.mjs'
 import { longPdfFixture, verifyLongPdf, verifyLongPdfRestart } from './smoke-long-pdf.mjs'
+import { verifyDocumentPerformance } from './smoke-document-performance.mjs'
 import { verifyMachineTranslation } from './smoke-machine-translation.mjs'
 import { verifyOCRTranslation } from './smoke-ocr-translation.mjs'
 import { verifyCloudOCR } from './smoke-cloud-ocr.mjs'
@@ -541,6 +542,14 @@ async function startStub(selectionOnly = false, evidenceOnly = false) {
         const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"))
         if (JADENSE_TEXT_MODELS.has(payload.model)) { await serveJadenseText(response, payload, requests, server, selectionOnly); return }
         const prompt = typeof payload.messages?.at(-1)?.content === "string" ? payload.messages.at(-1).content : ""
+        if (payload.model === 'synthetic-document-performance') {
+          const markers = prompt.match(/⟦F\d+⟧|!\[[^\]\n]*\]\(jdx-asset:image-\d+\)/gu) ?? []
+          const output = 'SYNTHETIC_TRANSLATION_OUTPUT 合成译文。' + markers.join(' ')
+          requests.push({ kind: 'document-performance-translation' })
+          response.writeHead(200, { 'content-type': 'text/event-stream' })
+          response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: output }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`)
+          return
+        }
         if (payload.model === 'synthetic-long-pdf') {
           const final = prompt.includes('覆盖信息：')
           if (final && !prompt.includes('TAIL_UNIQUE_FACT = 7391')) throw new Error('Long PDF final request lost tail-page evidence')
@@ -1127,6 +1136,11 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       readerDoc.querySelector('.jadense-reader-brand').click()
       manager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'Evidence Manager')
       await verifyEvidence({ Zotero, reader, manager, assert, waitFor, screenshot, report })
+      report.state = 'passed'; report.stage = 'complete'; await persist(); return
+    }
+    if (config.documentPerformanceOnly) {
+      await stage('document-performance')
+      await verifyDocumentPerformance({ Zotero, reader, config, assert, report })
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
     if (config.longPdfOnly) {
@@ -3305,6 +3319,7 @@ async function writeCompanion(extensionsDir, config) {
     verifyEvidence.toString(),
     verifyChatFiles.toString(),
     verifyLongPdf.toString(),
+    verifyDocumentPerformance.toString(),
     verifyLongPdfRestart.toString(),
     verifyMachineTranslation.toString(),
     verifyOCRTranslation.toString(),
@@ -3448,7 +3463,7 @@ async function main() {
     const companionConfig = {
       simpleReadingOnly: argv.includes('--simple-reading-only'),
       simpleReadingInterruptionOnly: argv.includes('--simple-reading-interruption-only'), closeBeforePanel: argv.includes('--simple-reading-close-before-panel'), closeDelayMs: Number(argValue(argv, '--simple-reading-close-delay-ms') ?? 0), secondPdfPath,
-      longPdfOnly: argv.includes('--long-pdf-only'), longPdfPath,
+      longPdfOnly: argv.includes('--long-pdf-only'), longPdfPath, documentPerformanceOnly: argv.includes('--document-performance-only'),
       evidenceOnly: argv.includes('--evidence-only'),
       wordBytes: argv.includes('--chat-files-only') ? Array.from(await wordFixture.generateAsync({ type: 'uint8array' })) : undefined,
       pluginID, profileDir, dataDir, pdfPath, referencePdfPath, translationPdfPath, reportPath, origin: stub.origin, upgradeXpi,

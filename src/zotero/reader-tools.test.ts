@@ -317,6 +317,28 @@ describe("append-only native analysis annotations", () => {
     expect(fixture.annotationItems[0]).toBe(manual)
   })
 
+  it('reports OCR annotation text clipping, preserves the source, and deduplicates the saved prefix', async () => {
+    const fixture = host(), snapshot = await readPdfForAnalysis(fixture.zotero, 11)
+    snapshot.passages[0].text = '😀'.repeat(7501)
+    const result = await saveAnalysisAnnotations(fixture.zotero, snapshot, [suggestion(snapshot)])
+    expect(result.created).toBe(1)
+    expect(result.warnings.join(' ')).toContain('7,500')
+    expect(fixture.saveFromJSON.mock.calls[0][1].text).toBe('😀'.repeat(7500))
+    expect(snapshot.passages[0].text).toBe('😀'.repeat(7501))
+    expect((await saveAnalysisAnnotations(fixture.zotero, snapshot, [suggestion(snapshot)])).skipped).toBe(1)
+    expect(fixture.saveFromJSON).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['pageLabel', 'position'] as const)('rejects an oversized annotation %s before native saving', async field => {
+    const fixture = host(), snapshot = await readPdfForAnalysis(fixture.zotero, 11)
+    if (field === 'pageLabel') snapshot.passages[0].pageLabel = '中'.repeat(17)
+    else snapshot.passages[0].position.rects = Array.from({ length: 10_000 }, () => [1, 2, 3, 4])
+    const result = await saveAnalysisAnnotations(fixture.zotero, snapshot, [suggestion(snapshot)])
+    expect(result.failed).toBe(1)
+    expect(result.warnings.join(' ')).toContain(field)
+    expect(fixture.saveFromJSON).not.toHaveBeenCalled()
+  })
+
   it("revalidates attachment ownership, editability and file version before writing", async () => {
     for (const change of ["key", "libraryID", "editable", "file"] as const) {
       const fixture = host()

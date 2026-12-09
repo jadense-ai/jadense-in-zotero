@@ -3,7 +3,7 @@ import { settingsPrefs } from "./settings-store"
 import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
 import { requestHash } from '@/chat/request-hash'
 import { textModelSemanticIdentity } from './ai-client'
-import { requestIssue, requestIssueSummary } from '@/chat/request-feedback'
+import { requestIssue, requestIssueSummary, type RequestProgress } from '@/chat/request-feedback'
 import { runIndependentPaperAnalysis, paperAnalysisModelState } from './paper-analysis-runner'
 import { AnalysisTaskStore, AnalysisStorageError, newAnalysisTask, type AnalysisTask } from './analysis-task-store'
 import { analysisHistoryStore, stopAnalysisHistoryStore } from './analysis-history-store'
@@ -17,6 +17,7 @@ import { analysisStage } from './analysis-stage'
 import { readAnalysisReferencesEnabled } from './analysis-settings'
 import { FEATURE_MODEL_PREF_KEYS, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, AI_MODEL_SETTINGS_PREF_KEY } from './ai-settings'
 import { allSubscriptionPrefKeys, readSubscriptionProviderState } from './subscription-credential'
+import { isAnalysisTerminalCode } from './analysis-generation'
 
 type Context = { account: string; configuration: string; route: 'jadense' | 'byok' | 'subscription'; acceptableConfigurations?: string[]; acceptableAccounts?: string[] }
 type TaskStoreContract = Pick<AnalysisTaskStore, 'list' | 'save'> & Partial<Pick<AnalysisTaskStore, 'readSnapshot' | 'saveSnapshot'>>
@@ -24,7 +25,22 @@ type RuntimeOptions = { store?: TaskStoreContract; context?: (signal: AbortSigna
 
 function issueMessage(issue: ReturnType<typeof requestIssue>) {
   if (issue.code === 'ANALYSIS_STORAGE') return new AnalysisStorageError().message
-  if (issue.code === 'ANALYSIS_TIMEOUT') return uiText('解析阶段暂未完成，稍后自动继续；已有内容保留。', 'Analysis timed out. It will continue automatically; existing work is retained.')
+  if (issue.code === 'ANALYSIS_NO_TEXT') return uiText(
+    '模型持续思考 5 分钟仍未返回正文，已停止等待；检查点已保留。请调整思考档位或更换模型后继续解析。继续会发起新请求，可能产生费用。',
+    'The model reasoned for 5 minutes without returning text, so waiting stopped. The checkpoint is retained. Adjust thinking effort or switch models before continuing. Continuing starts a new request and may incur charges.',
+  )
+  if (issue.code === 'ANALYSIS_TIMEOUT') return uiText(
+    '本次模型操作已超过等待时限，已停止等待；检查点已保留。继续会发起新请求，可能产生费用。',
+    'This model operation exceeded its time limit and was stopped. The checkpoint is retained. Continuing starts a new request and may incur charges.',
+  )
+  if (issue.code === 'REASONING_ONLY') return uiText(
+    '模型只返回了思考，没有返回正文，已停止等待；检查点已保留。请调整思考档位或更换模型后继续解析。继续会发起新请求，可能产生费用。',
+    'The model returned reasoning but no text, so waiting stopped. The checkpoint is retained. Adjust thinking effort or switch models before continuing. Continuing starts a new request and may incur charges.',
+  )
+  if (issue.code === 'EMPTY_OUTPUT') return uiText(
+    '模型没有返回正文，已停止等待；检查点已保留。请调整模型设置后继续解析。继续会发起新请求，可能产生费用。',
+    'The model returned no text, so waiting stopped. The checkpoint is retained. Adjust the model settings before continuing. Continuing starts a new request and may incur charges.',
+  )
   if (issue.code === 'CONFIG_CHANGED') return uiText('请恢复本任务原账号与模型配置后继续，已完成内容保留。', 'Restore this task’s account and model settings to continue. Completed work is retained.')
   if (issue.code === 'ANALYSIS_SOURCE_CHANGED') return uiText('原 PDF 已更改或不可用；已保存解析仍可阅读。', 'The source PDF changed or is unavailable. Saved analysis remains readable.')
   if (issue.code === 'ANALYSIS_PERMISSION') return uiText('当前文库不可编辑；恢复权限后可继续补写批注。', 'The library is not editable. Restore permission to continue saving annotations.')
@@ -84,6 +100,8 @@ export class AnalysisRuntime {
   private observers: unknown[] = []
   private stopHistorySubscription?: () => void
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private activityTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  private activityEmittedAt = new Map<number, number>()
   private disposed = false
   private restarting = new Set<number>()
   private store: TaskStoreContract
@@ -97,6 +115,12 @@ export class AnalysisRuntime {
       : this.store.list()
     this.ready = initialTasks.then(rows => {
       for (const task of rows) {
+        const active = ['queued', 'running', 'waiting'].includes(task.status)
+        const exhausted = task.status === 'waiting' && (task.retries ?? 0) >= 2
+        if (active && (isAnalysisTerminalCode(task.issue?.code) || exhausted)) {
+          task.status = 'needs_action'
+          delete task.retryAt
+        }
         this.tasks.set(task.id, task)
         if (task.record) this.rememberRetained(task.record)
         if (task.status !== 'abandoned' && !this.runs.has(task.itemID)) this.show(task)
@@ -153,6 +177,32 @@ export class AnalysisRuntime {
   unsaved(id: string) { return Boolean([...this.tasks.values()].find(task => task.record?.id === id)?.storageWarning) }
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   private emit() { for (const fn of this.listeners) { try { fn() } catch { /* 展示失败不影响执行。 */ } } }
+  private setActivity(itemID: number, activity: RequestProgress | undefined) {
+    const view = this.runs.get(itemID)
+    if (!view) return
+    if (activity) view.activity = activity
+    else delete view.activity
+    const timer = this.activityTimers.get(itemID)
+    if (!activity) {
+      if (timer) clearTimeout(timer)
+      this.activityTimers.delete(itemID)
+      this.activityEmittedAt.delete(itemID)
+      this.emit()
+      return
+    }
+    if (timer) return
+    const delay = Math.max(0, 200 - (Date.now() - (this.activityEmittedAt.get(itemID) ?? 0)))
+    if (!delay) {
+      this.activityEmittedAt.set(itemID, Date.now())
+      this.emit()
+      return
+    }
+    this.activityTimers.set(itemID, setTimeout(() => {
+      this.activityTimers.delete(itemID)
+      this.activityEmittedAt.set(itemID, Date.now())
+      this.emit()
+    }, delay))
+  }
   private taskFor(itemID: number) {
     return [...this.tasks.values()].filter(task => task.itemID === itemID && task.status !== 'complete' && task.status !== 'abandoned').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   }
@@ -184,7 +234,12 @@ export class AnalysisRuntime {
     }
     if (controller) { markDiagnosticAbort(controller.signal, reason === 'user' ? 'user_stop' : 'parent_cancel'); controller.abort(reason) }
     const view = this.get(itemID)
-    if (view) { view.message = uiText('已暂停，保留已收到的内容。', 'Paused; received content is retained.'); view.resumable = true; this.emit() }
+    if (view) {
+      this.setActivity(itemID, undefined)
+      view.message = uiText('已暂停，保留已收到的内容。', 'Paused; received content is retained.')
+      view.resumable = true
+      this.emit()
+    }
   }
   /** 用户明确重新解析：旧检查点留作历史，持久放弃后才允许新的收费身份。运行中须先停止。 */
   async restart(itemID: number) {
@@ -225,7 +280,27 @@ export class AnalysisRuntime {
       }
       // 恢复轮询不能授予新收费操作；只有用户继续可承接已确认取消或余额拒绝的执行。
       if (!automatic && (task.pauseReason === 'user' || task.status === 'needs_action')) task.resumeRequested = true
+      if (!automatic) {
+        const terminalIssue = isAnalysisTerminalCode(task.issue?.code)
+        task.retries = 0
+        delete task.retryAt
+        delete task.issue
+        if (terminalIssue) {
+          task.previousRequestID = task.requestID
+          task.requestID = crypto.randomUUID()
+          task.operationID = `${task.id}:resume:${task.requestID}`
+          const singleChunk = task.inputPlan?.version === 3 && task.inputPlan.chunks?.length === 1
+            ? task.inputPlan.chunks[0] : undefined
+          if (singleChunk) {
+            singleChunk.previousRequestID = task.previousRequestID
+            singleChunk.requestID = task.requestID
+            singleChunk.operationID = task.operationID
+            singleChunk.generation = 'new'
+          }
+        }
+      }
       delete task.pauseReason
+      this.setActivity(itemID, undefined)
       await this.execute(task, controller)
     } finally { this.controllers.delete(itemID) }
     })()
@@ -314,6 +389,7 @@ export class AnalysisRuntime {
         },
         onProgress: message => { if (!signal.aborted) { view.message = message; this.emit() } },
         onRetry: retrying => { view.retrying = retrying; this.emit() },
+        onActivity: activity => { if (!signal.aborted) this.setActivity(task.itemID, activity) },
       })
       task.record = result.record; this.rememberRetained(result.record); view.source = result.record.source
       if (!signal.aborted) {
@@ -333,15 +409,18 @@ export class AnalysisRuntime {
           const seconds = Number(retryAfter), until = Number.isFinite(seconds) ? Date.now() + Math.max(0, seconds) * 1000 : Date.parse(retryAfter)
           if (Number.isFinite(until)) task.retryAt = until
         }
-        const retryable = error instanceof AnalysisStorageError || task.issue.status === 429 || (task.issue.status ?? 0) >= 500
-          || ['ANALYSIS_TIMEOUT', 'RECOVERY_PENDING', 'NETWORK_ERROR', 'STREAM_EARLY_EOF', 'STREAM_FAILED', 'STREAM_INCOMPLETE'].includes(task.issue.code ?? '')
+        const terminal = isAnalysisTerminalCode(task.issue.code) || [400, 401, 402, 403, 404, 422].includes(task.issue.status ?? 0)
+        const retryable = !terminal && (error instanceof AnalysisStorageError || task.issue.status === 429 || (task.issue.status ?? 0) >= 500
+          || ['RECOVERY_PENDING', 'NETWORK_ERROR', 'STREAM_EARLY_EOF', 'STREAM_FAILED', 'STREAM_INCOMPLETE'].includes(task.issue.code ?? '')
           || (error as { name?: string })?.name === 'TypeError'
-        const terminal = [400, 401, 402, 403, 404, 422].includes(task.issue.status ?? 0)
-        task.status = retryable && !terminal ? 'waiting' : 'needs_action'
+        )
+        const exhausted = (task.retries ?? 0) >= 2
+        task.status = retryable && !exhausted ? 'waiting' : 'needs_action'
       }
     } finally {
       if (!(await this.save(task)) && task.status === 'complete') { task.status = 'waiting'; task.issue = { code: 'ANALYSIS_STORAGE' } }
       Object.assign(view, analysisViewState(task))
+      if (task.status !== 'running') this.setActivity(task.itemID, undefined)
       if (task.status === 'waiting' && !this.disposed) { task.retries = (task.retries ?? 0) + 1; this.schedule(task) }
       this.emit()
     }
@@ -350,6 +429,9 @@ export class AnalysisRuntime {
     this.disposed = true
     for (const timer of this.timers.values()) clearTimeout(timer)
     this.timers.clear()
+    for (const timer of this.activityTimers.values()) clearTimeout(timer)
+    this.activityTimers.clear()
+    this.activityEmittedAt.clear()
     for (const id of this.controllers.keys()) this.stop(id, 'shutdown')
     for (const id of this.observers) settingsPrefs(this.host)?.unregisterObserver?.(id)
     this.stopHistorySubscription?.()

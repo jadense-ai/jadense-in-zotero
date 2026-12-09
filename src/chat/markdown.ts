@@ -9,6 +9,18 @@ import { uiText } from '@/zotero/ui-preferences'
 
 const markdown = new MarkdownIt({ html: false, xhtmlOut: true, breaks: true, linkify: true })
 
+type EvidenceEntry = ChatEvidence["entries"][number]
+function evidenceEntry(environment: unknown, id: string) {
+  const env = environment as { chatEvidence?: ChatEvidence; evidenceById?: Map<string, EvidenceEntry> }
+  if (!env.chatEvidence) return undefined
+  if (!env.evidenceById) {
+    const byId = new Map<string, EvidenceEntry>()
+    for (const entry of env.chatEvidence.entries) if (!byId.has(entry.id)) byId.set(entry.id, entry)
+    env.evidenceById = byId
+  }
+  return env.evidenceById.get(id)
+}
+
 // 只有消息拥有本地索引时才赋予定位能力；代码块和普通外链不会进入此规则。
 markdown.inline.ruler.before('link', 'evidence', (state, silent) => {
   if (silent || !state.env?.chatEvidence || state.linkLevel > 0 || !state.src.startsWith('[[evidence:', state.pos)) return false
@@ -32,14 +44,14 @@ markdown.inline.ruler.after('link', 'legacy_evidence_page', (state, silent) => {
   const label = legacyPageBeforeEvidence.exec(state.src.slice(state.pos, state.posMax))
   if (!label) return false
   const page = label[1].trim()
-  const entry = evidence.entries.find(entry => entry.id === label[2])
+  const entry = evidenceEntry(state.env, label[2])
   if (!entry || (page !== entry.pageLabel && !printedPageNumber.test(page.normalize('NFKC')))) return false
   state.pos += label[0].length
   return true
 })
 
 markdown.renderer.rules.evidence = (tokens, index, _options, env) => {
-  const entry = (env?.chatEvidence as ChatEvidence | undefined)?.entries.find(row => row.id === tokens[index].content)
+  const entry = env && evidenceEntry(env, tokens[index].content)
   const escape = markdown.utils.escapeHtml
   if (!entry) return `<span class="jdx-evidence-unavailable" title="${escape(uiText('没有可核验的本地原文位置', 'No verifiable local passage is available'))}">${escape(uiText('来源不可用', 'Source unavailable'))}</span>`
   const numbers = env!.evidenceNumbers as Map<string, number>
@@ -49,16 +61,40 @@ markdown.renderer.rules.evidence = (tokens, index, _options, env) => {
   return `<span class="jdx-evidence-link" data-evidence-id="${escape(entry.id)}" data-evidence-number="${number}" aria-label="${escape(label)}">${number}</span>`
 }
 
+// Streaming reparses earlier formulas on each update. Cache only successful,
+// deterministic MathML; bound both entries and retained source/output size.
+const mathCache = new Map<string, string>()
+const maxMathCacheUnits = 512 * 1024
+let mathCacheUnits = 0
 function mathHtml(source: string, displayMode: boolean) {
+  const input = source.trim()
+  const key = (displayMode ? 'D' : 'I') + input
+  const cached = mathCache.get(key)
+  if (cached !== undefined) {
+    mathCache.delete(key)
+    mathCache.set(key, cached)
+    return cached
+  }
   try {
-    const rendered = katex.renderToString(source.trim(), {
+    const rendered = katex.renderToString(input, {
       displayMode,
       output: "mathml",
       strict: "ignore",
       throwOnError: true,
       trust: false,
     })
-    return displayMode ? `<div class="katex-display">${rendered}</div>` : rendered
+    const html = displayMode ? `<div class="katex-display">${rendered}</div>` : rendered
+    const size = key.length + html.length
+    if (size <= maxMathCacheUnits) {
+      while (mathCache.size >= 256 || mathCacheUnits + size > maxMathCacheUnits) {
+        const oldest = mathCache.keys().next().value!
+        mathCacheUnits -= oldest.length + mathCache.get(oldest)!.length
+        mathCache.delete(oldest)
+      }
+      mathCache.set(key, html)
+      mathCacheUnits += size
+    }
+    return html
   } catch {
     return `<code class="jdx-math-error">${markdown.utils.escapeHtml(source)}</code>`
   }
@@ -210,8 +246,10 @@ export function updateChatMarkdown(target: HTMLElement, text: string, documentAs
     template.content.append(paragraph)
   }
   // Gecko 的特权 HTML 解析器会移除 form/button；先解析无行为占位，再用本地索引创建按钮。
-  if (chatEvidence) for (const span of Array.from(template.content.querySelectorAll<HTMLElement>('span[data-evidence-id]'))) {
-    if (!chatEvidence.entries.some(entry => entry.id === span.dataset.evidenceId)) continue
+  const placeholders = chatEvidence && template.content.querySelectorAll<HTMLElement>('span[data-evidence-id]')
+  const ids = placeholders && placeholders.length && chatEvidence ? new Set(chatEvidence.entries.map(entry => entry.id)) : undefined
+  if (ids && placeholders) for (const span of Array.from(placeholders)) {
+    if (!ids.has(span.dataset.evidenceId ?? "")) continue
     const button = target.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'button')
     for (const attribute of Array.from(span.attributes)) button.setAttribute(attribute.name, attribute.value)
     button.setAttribute('type', 'button'); button.textContent = span.textContent

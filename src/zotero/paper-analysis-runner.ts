@@ -35,9 +35,9 @@ import {
   type ZoteroReaderHost,
 } from "./reader-tools"
 import type { ZoteroLike } from "./runtime"
-import { analysisStage } from './analysis-stage'
-import { generateAnalysis } from './analysis-generation'
-import { canRepairExecution, executionResult, requestIssue, requestActivityText, RequestExecutionError } from '@/chat/request-feedback'
+import { analysisStage, type StageProgressKind } from './analysis-stage'
+import { generateAnalysis, isAnalysisTerminalCode } from './analysis-generation'
+import { canRepairExecution, executionResult, requestIssue, requestActivityText, RequestExecutionError, type RequestProgress } from '@/chat/request-feedback'
 import { AnalysisStorageError, readTaskSnapshot, saveTaskSnapshot, type AnalysisTask } from './analysis-task-store'
 import { refreshModelCatalog } from './model-catalog'
 import { modelRequestBudget } from './model-budget'
@@ -138,14 +138,14 @@ function buildRecordSource(zotero: PaperAnalysisZotero, snapshot: PdfAnalysisSna
 
 function stopsAnalysis(error: unknown) {
   const issue = requestIssue(error)
-  return [400, 401, 402, 403, 404, 422].includes(issue.status ?? 0)
+  return isAnalysisTerminalCode(issue.code) || [400, 401, 402, 403, 404, 422].includes(issue.status ?? 0)
     || ['AI_NOT_CONFIGURED', 'POINTS_INSUFFICIENT', 'INSUFFICIENT_BALANCE', 'UNAUTHORIZED', 'FORBIDDEN'].includes(issue.code ?? '')
 }
 
 function isFatalMapError(error: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || error instanceof AnalysisStorageError) return true
   const issue = requestIssue(error)
-  if ([401, 402, 403].includes(issue.status ?? 0)) return true
+  if (isAnalysisTerminalCode(issue.code) || [401, 402, 403].includes(issue.status ?? 0)) return true
   return ['AI_NOT_CONFIGURED', 'POINTS_INSUFFICIENT', 'INSUFFICIENT_BALANCE', 'UNAUTHORIZED', 'FORBIDDEN'].includes(issue.code ?? '')
 }
 
@@ -176,6 +176,7 @@ export async function runIndependentPaperAnalysis(input: {
   onProgress?: (message: string) => void
   onPartialRecord?: (record: PaperAnalysisRecord) => void
   onRetry?: (retrying: boolean) => void
+  onActivity?: (activity: RequestProgress | undefined) => void
   recordID?: string
   createdAt?: string
   referenceTaskID?: string
@@ -189,6 +190,8 @@ export async function runIndependentPaperAnalysis(input: {
   const mayRepair = (error: unknown) => canRepairExecution(error)
     || task?.resumeRequested === true && (executionResult(error).state === 'cancelled'
       || executionResult(error).state === 'failed' && requestIssue(error).status === 402)
+  const terminalGeneration = (error: unknown) => isAnalysisTerminalCode(requestIssue(error).code)
+    || ['partial', 'failed', 'cancelled'].includes(executionResult(error).state)
 
   let persistChain = Promise.resolve()
   const persist = async () => {
@@ -286,6 +289,18 @@ export async function runIndependentPaperAnalysis(input: {
   let generationError: unknown
   let lastCheckpoint = 0
   let streamCheckpoint = Promise.resolve()
+  const activeActivities = new Map<number, { serial: number; activity: RequestProgress }>()
+  let activitySlot = 0, activitySerial = 0
+  const activityReporter = () => {
+    const slot = ++activitySlot
+    return (activity: RequestProgress | undefined) => {
+      if (activity) activeActivities.set(slot, { serial: ++activitySerial, activity })
+      else activeActivities.delete(slot)
+      let latest: { serial: number; activity: RequestProgress } | undefined
+      for (const row of activeActivities.values()) if (!latest || row.serial > latest.serial) latest = row
+      try { input.onActivity?.(latest?.activity) } catch { /* 状态展示不能影响解析请求。 */ }
+    }
+  }
 
   const useLocalSummary = (complete = true) => {
     const summary = plan && localAnalysisSummary(plan, snapshot.passages)
@@ -346,6 +361,17 @@ export async function runIndependentPaperAnalysis(input: {
               delete chunk.degradedWarning
             }
           }
+          if (plan.summaryRequest?.generation === 'terminal') {
+            if (plan.summaryRequest.requestID === task.requestID) {
+              task.previousRequestID = task.requestID
+              task.requestID = crypto.randomUUID()
+              task.operationID = `${task.id}:resume:${task.requestID}`
+            }
+            plan.summaryRequest.previousRequestID = plan.summaryRequest.requestID
+            plan.summaryRequest.requestID = task.requestID
+            plan.summaryRequest.operationID = task.operationID ?? `${task.id}:summary-v3:resume`
+            plan.summaryRequest.generation = 'new'
+          }
           task.resumeRequested = false
           await persist()
         }
@@ -365,7 +391,7 @@ export async function runIndependentPaperAnalysis(input: {
             promptText: string,
             isRepair: boolean,
           ): Promise<string> => {
-            const makeInput = (signal: AbortSignal, progress: () => void): TextChatSendInput => ({
+            const makeInput = (signal: AbortSignal, progress: (kind?: StageProgressKind, state?: RequestProgress) => void): TextChatSendInput => ({
               clientFeature: "analysis",
               clientRequestId: chunk.requestID,
               conversationId: requestID,
@@ -379,7 +405,9 @@ export async function runIndependentPaperAnalysis(input: {
               ...(!isRepair ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
               onProgress: state => {
                 if (signal.aborted || generationFinished) return
-                if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
+                if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) {
+                  progress((state.receivedCharacters ?? 0) > 0 ? 'output' : 'activity', state)
+                }
                 const message = requestActivityText(state)
                 if (message && Date.now() - lastProgress >= 1200) {
                   lastProgress = Date.now()
@@ -388,7 +416,7 @@ export async function runIndependentPaperAnalysis(input: {
               },
               onTextDelta: (_delta, accumulatedText) => {
                 if (generationFinished || (signal.aborted && !input.signal.aborted)) return
-                progress()
+                progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
                 if (!signal.aborted && Date.now() - lastProgress >= 1000) {
                   lastProgress = Date.now()
                   notify(input.onProgress, uiText(
@@ -403,6 +431,7 @@ export async function runIndependentPaperAnalysis(input: {
               send: (signal, progress) => services.send(makeInput(signal, progress), model),
               onProgress: message => notify(input.onProgress, message),
               onRetry: input.onRetry,
+              onActivity: activityReporter(),
               onThrottleRetry: async () => {
                 chunk.previousRequestID = chunk.requestID
                 chunk.requestID = crypto.randomUUID()
@@ -468,9 +497,7 @@ export async function runIndependentPaperAnalysis(input: {
               } catch (firstErr) {
                 if (isFatalMapError(firstErr, input.signal)) {
                   chunk.issue = requestIssue(firstErr)
-                  if (['partial', 'failed', 'cancelled'].includes(executionResult(firstErr).state)) {
-                    chunk.generation = 'terminal'
-                  }
+                  if (terminalGeneration(firstErr)) chunk.generation = 'terminal'
                   fatalError ??= firstErr
                   mapAbort.abort(firstErr)
                   await persist().catch(() => undefined)
@@ -532,9 +559,7 @@ export async function runIndependentPaperAnalysis(input: {
                     finalErr = repairErr
                     if (isFatalMapError(repairErr, input.signal)) {
                       chunk.issue = requestIssue(repairErr)
-                      if (['partial', 'failed', 'cancelled'].includes(executionResult(repairErr).state)) {
-                        chunk.generation = 'terminal'
-                      }
+                      if (terminalGeneration(repairErr)) chunk.generation = 'terminal'
                       fatalError ??= repairErr
                       mapAbort.abort(repairErr)
                       await persist().catch(() => undefined)
@@ -566,7 +591,19 @@ export async function runIndependentPaperAnalysis(input: {
         }
 
         if (fatalError) {
-          if (fatalError instanceof AnalysisStorageError || stopsAnalysis(fatalError)) throw fatalError
+          if (fatalError instanceof AnalysisStorageError || stopsAnalysis(fatalError)) {
+            retainCompletedChunksV3(plan)
+            if (terminalGeneration(fatalError)) {
+              for (const chunk of chunks) if (chunk.generation !== 'complete') chunk.generation = 'terminal'
+            }
+            if (task) {
+              task.response = response
+              task.issue = requestIssue(fatalError)
+              if (terminalGeneration(fatalError)) task.generation = 'terminal'
+            }
+            await persist().catch(() => undefined)
+            throw fatalError
+          }
           retainCompletedChunksV3(plan)
           const hasCompletedSome = chunks.some(c => c.generation === 'complete')
           if (!hasCompletedSome) throw fatalError
@@ -574,9 +611,7 @@ export async function runIndependentPaperAnalysis(input: {
           if (task) {
             task.response = response
             task.issue = requestIssue(fatalError)
-            if (['partial', 'failed', 'cancelled'].includes(executionResult(fatalError).state)) {
-              task.generation = 'terminal'
-            }
+            if (terminalGeneration(fatalError)) task.generation = 'terminal'
           }
           generationError = fatalError
           generationWarning = input.signal.aborted
@@ -625,7 +660,7 @@ export async function runIndependentPaperAnalysis(input: {
               notify(input.onProgress, uiText('正在汇总全篇结构化总结…', 'Synthesizing full-paper summary…'))
 
               try {
-                const makeReduceInput = (signal: AbortSignal, progress: () => void): TextChatSendInput => ({
+                const makeReduceInput = (signal: AbortSignal, progress: (kind?: StageProgressKind, state?: RequestProgress) => void): TextChatSendInput => ({
                   clientFeature: "analysis",
                   clientRequestId: plan!.summaryRequest!.requestID,
                   conversationId: requestID,
@@ -639,13 +674,17 @@ export async function runIndependentPaperAnalysis(input: {
                   responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT,
                   onProgress: state => {
                     if (signal.aborted || generationFinished) return
-                    if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
+                    if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) {
+                      progress((state.receivedCharacters ?? 0) > 0 ? 'output' : 'activity', state)
+                    }
                     const message = requestActivityText(state)
                     if (message) notify(input.onProgress, message)
                   },
                   onTextDelta: (_delta, accumulatedText) => {
                     if (generationFinished || (signal.aborted && !input.signal.aborted)) return
-                    if (accumulatedText.length > partialText.length) progress()
+                    if (accumulatedText.length > partialText.length) {
+                      progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
+                    }
                     partialText = accumulatedText.slice(0, 256_000)
                     if (task && Date.now() - lastCheckpoint >= STREAM_CHECKPOINT_INTERVAL_MS) {
                       lastCheckpoint = Date.now()
@@ -660,6 +699,7 @@ export async function runIndependentPaperAnalysis(input: {
                   send: (signal, progress) => services.send(makeReduceInput(signal, progress), model),
                   onProgress: message => notify(input.onProgress, message),
                   onRetry: input.onRetry,
+                  onActivity: activityReporter(),
                   onThrottleRetry: async () => {
                     plan!.summaryRequest!.previousRequestID = plan!.summaryRequest!.requestID
                     plan!.summaryRequest!.requestID = crypto.randomUUID()
@@ -686,7 +726,10 @@ export async function runIndependentPaperAnalysis(input: {
                   }
                 }
               } catch (reduceErr) {
-                if (reduceErr instanceof AnalysisStorageError || stopsAnalysis(reduceErr)) throw reduceErr
+                if (reduceErr instanceof AnalysisStorageError || stopsAnalysis(reduceErr)) {
+                  if (isAnalysisTerminalCode(requestIssue(reduceErr).code)) plan.summaryRequest.generation = 'terminal'
+                  throw reduceErr
+                }
                 if (!input.signal.aborted && useLocalSummary()) {
                   plan.summaryExecution = {
                     requestID: plan.summaryRequest.requestID,
@@ -739,7 +782,7 @@ export async function runIndependentPaperAnalysis(input: {
             if (plan?.version === 3 && plan.chunks?.[0]) plan.chunks[0].generation = 'pending'
             await persist()
           }
-          const request = (signal: AbortSignal, progress: () => void): TextChatSendInput => ({
+          const request = (signal: AbortSignal, progress: (kind?: StageProgressKind, state?: RequestProgress) => void): TextChatSendInput => ({
             clientFeature: "analysis",
             clientRequestId: task?.requestID ?? taskId("analysis-request"),
             conversationId: requestID,
@@ -755,13 +798,17 @@ export async function runIndependentPaperAnalysis(input: {
               : {}),
             onProgress: state => {
               if (signal.aborted || generationFinished) return
-              if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) progress()
+              if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) {
+                progress((state.receivedCharacters ?? 0) > 0 ? 'output' : 'activity', state)
+              }
               const message = requestActivityText(state)
               if (message) notify(input.onProgress, message)
             },
             onTextDelta: (_delta, accumulatedText) => {
               if (generationFinished || (signal.aborted && !input.signal.aborted)) return
-              if (accumulatedText.length > partialText.length) progress()
+              if (accumulatedText.length > partialText.length) {
+                progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
+              }
               partialText = accumulatedText.slice(0, 256_000)
               if (task) {
                 task.response = partialText
@@ -786,6 +833,7 @@ export async function runIndependentPaperAnalysis(input: {
             },
             onProgress: message => notify(input.onProgress, message),
             onRetry: input.onRetry,
+            onActivity: activityReporter(),
             onThrottleRetry: task ? async () => {
               task.previousRequestID = task.requestID
               task.requestID = crypto.randomUUID()
@@ -854,7 +902,7 @@ export async function runIndependentPaperAnalysis(input: {
     if (stopsAnalysis(error) && !executionResult(error).text.trim() && !partialText.trim() && !(task && mayRepair(error))) {
       if (task) {
         task.issue = requestIssue(error)
-        if (['partial', 'failed', 'cancelled'].includes(executionResult(error).state)) task.generation = 'terminal'
+        if (terminalGeneration(error)) task.generation = 'terminal'
       }
       await persist().catch(() => undefined)
       throw error
@@ -878,7 +926,7 @@ export async function runIndependentPaperAnalysis(input: {
       response ||= partialText
       if (task) {
         task.response = response; task.issue = requestIssue(error)
-        if (['partial', 'failed', 'cancelled'].includes(executionResult(error).state)) task.generation = 'terminal'
+        if (terminalGeneration(error)) task.generation = 'terminal'
       }
       if (!response.trim() && !(task && mayRepair(error))) { await streamCheckpoint; await persist(); throw error }
       generationWarning = input.signal.aborted
@@ -952,7 +1000,8 @@ export async function runIndependentPaperAnalysis(input: {
   if (!writePending) {
     let continuation: PaperAnalysisRunResult['continuation']
     if (task && generationWarning) {
-      if (!isMultiChunkV3 && !input.signal.aborted && mayRepair(generationError) && (task.repair?.attempt ?? 0) < 2) {
+      if (!isMultiChunkV3 && !input.signal.aborted && !isAnalysisTerminalCode(requestIssue(generationError).code)
+        && mayRepair(generationError) && (task.repair?.attempt ?? 0) < 2) {
         task.repair = { attempt: (task.repair?.attempt ?? 0) + 1, retained: mergeAnalysisResponses(task.repair?.retained ?? '', response, snapshot) }
         task.previousRequestID = task.requestID
         task.requestID = crypto.randomUUID()

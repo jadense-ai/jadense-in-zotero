@@ -11,6 +11,7 @@ import {
   MAX_ANALYSIS_NOTES_LENGTH,
   MAX_PAPER_ANALYSIS_RECORDS,
   appendPaperAnalysisRecord,
+  fitPaperAnalysisHistory,
   dedupeAndSortPaperAnalysisRecords,
   normalizePaperAnalysisRecord,
   projectPaperAnalysisIndexRecord,
@@ -434,7 +435,7 @@ export class AnalysisHistoryStore {
     )
     if (!this.hasFileStorage()) {
       const prefs = this.host.Prefs as PaperAnalysisHistoryPreferenceStore | undefined
-      if (prefs?.set) prefs.set(PAPER_ANALYSIS_HISTORY_PREF_KEY, JSON.stringify({ version: 1, records: valid }))
+      if (prefs?.set) prefs.set(PAPER_ANALYSIS_HISTORY_PREF_KEY, JSON.stringify(fitPaperAnalysisHistory(valid)))
       this.emit()
       return
     }

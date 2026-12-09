@@ -170,7 +170,7 @@ export function dedupeAndSortPaperAnalysisRecords<T extends { id: string; create
     .slice(0, limit)
 }
 
-function fitHistory(records: PaperAnalysisRecord[]): PaperAnalysisHistory {
+export function fitPaperAnalysisHistory(records: PaperAnalysisRecord[]): PaperAnalysisHistory {
   const candidates = dedupeAndSortPaperAnalysisRecords(records, MAX_PAPER_ANALYSIS_RECORDS)
   const fitted: PaperAnalysisRecord[] = []
   let usedBytes = utf8ByteLength('{"version":1,"records":[]}')
@@ -206,7 +206,7 @@ export function readRawPaperAnalysisPreferenceRecords(preferences: PaperAnalysis
 }
 
 export function readPaperAnalysisHistory(preferences: PaperAnalysisHistoryPreferenceStore): PaperAnalysisHistory {
-  return fitHistory(readRawPaperAnalysisPreferenceRecords(preferences))
+  return fitPaperAnalysisHistory(readRawPaperAnalysisPreferenceRecords(preferences))
 }
 
 export function appendPaperAnalysisRecord(
@@ -215,7 +215,7 @@ export function appendPaperAnalysisRecord(
 ): PaperAnalysisRecord {
   const record = normalizeRecord(input)
   if (!record) throw new Error(uiText("解析记录缺少有效的附件身份、标题或总结。", "The analysis record is missing a valid attachment identity, title, or summary."))
-  const next = fitHistory([record, ...readPaperAnalysisHistory(preferences).records])
+  const next = fitPaperAnalysisHistory([record, ...readPaperAnalysisHistory(preferences).records])
   preferences.set(PAPER_ANALYSIS_HISTORY_PREF_KEY, JSON.stringify(next))
   return record
 }

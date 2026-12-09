@@ -33,6 +33,7 @@ import { documentIssue, notifyDocumentIssue } from './document-notices'
 import { retryAt, TranslationRateLimitError } from '@/chat/translation-queue'
 import { refreshModelCatalog } from './model-catalog'
 import { modelRequestBudget } from './model-budget'
+import { expiredTaskIDs, TaskReaders } from './task-retention'
 
 export function estimateTokens(text: string) { return Math.ceil([...text].reduce((n, c) => n + (c.charCodeAt(0) < 128 ? 1 / 3 : 1.5), 0)) }
 export function splitTranslationText(text: string, budget: number): string[] {
@@ -99,11 +100,13 @@ export class DocumentJobs {
   private verifier: ReferenceVerifier
   private stopped = false
   readonly ready: Promise<void>
+  private readers = new TaskReaders()
+  private deleting = new Set<string>()
   activity = ""
   constructor(readonly host: ZoteroLike, readonly fetchImpl: typeof fetch, store = new DocumentStore()) {
     this.store = store
     this.verifier = new ReferenceVerifier(host as unknown as ReferenceHost, fetchImpl)
-    this.ready = store.list().then(rows => { for (const task of rows) { if (task.status === "running") task.status = "paused"; this.tasks.set(task.id, task) } this.emit() })
+    this.ready = store.list().then(async rows => { for (const task of rows) { if (task.status === "running") task.status = "paused"; this.tasks.set(task.id, task) } await this.prune(); this.emit() })
     try {
     const referenceObserver = settingsPrefs(host)?.registerObserver?.(REFERENCE_AI_PREF, () => {
       if (!referenceAIEnabled(host)) for (const [id, phase] of this.referencePhases) if (phase === 'identifying') this.skipReferenceAI(id)
@@ -139,6 +142,21 @@ export class DocumentJobs {
   private emit() { for (const fn of this.listeners) { try { fn() } catch { /* UI 故障不改变任务。 */ } } }
   list(kind?: DocumentTask["kind"]) { return [...this.tasks.values()].reverse().filter(task => !kind || task.kind === kind).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
   get(id: string) { return this.tasks.get(id) }
+  retain(id: string) {
+    if (this.deleting.has(id)) throw new Error(uiText('正在删除此全文记录。', 'This full translation is being deleted.'))
+    return this.readers.retain(id)
+  }
+  async prune() {
+    const newest = new Set<string>(), sources = new Set<string>()
+    for (const task of this.list('translation')) {
+      const key = task.source.libraryID + ':' + task.source.itemKey
+      if (task.completed > 0 && !sources.has(key)) { sources.add(key); newest.add(task.id) }
+    }
+    for (const id of expiredTaskIDs(this.list(), task => task.kind !== 'translation' || task.status !== 'complete'
+      || Boolean(task.storageWarning || this.controllers.has(task.id) || this.readers.has(task.id) || newest.has(task.id)))) {
+      try { await this.delete(id) } catch { /* 可选清理失败保留记录，不阻止阅读。 */ }
+    }
+  }
   translationPhase(id: string) { const progress = this.requestProgress.get(id); return progress ? `${requestStageLabel(progress.stage)} · ${Math.floor((Date.now() - progress.startedAt) / 1000)}s · ${uiText('已接收正文', 'Text received')} ${progress.receivedCharacters ?? 0} · ${this.tasks.get(id)?.completed ?? 0}/${this.tasks.get(id)?.total ?? 0}` : this.phases.get(id) }
   translationSpeed(id: string) {
     const task = this.get(id)
@@ -630,7 +648,13 @@ export class DocumentJobs {
     })
     this.imports = operation; return await operation
   }
-  async delete(id: string) { if (this.list('translation').some(task => task.extractionID === id)) return; this.pause(id); await this.tail; await this.store.delete(id); this.tasks.delete(id); this.readingCache.delete(id); this.drafts.delete(id); this.emit() }
+  async delete(id: string) {
+    if (this.readers.has(id) || this.deleting.has(id)) throw new Error(uiText('请先关闭此版本的全文阅读窗口，再删除。', 'Close readers of this full translation before deleting it.'))
+    if (this.list('translation').some(task => task.extractionID === id)) return
+    this.deleting.add(id)
+    try { this.pause(id); await this.tail; await this.store.delete(id); this.tasks.delete(id); this.readingCache.delete(id); this.drafts.delete(id); this.emit() }
+    finally { this.deleting.delete(id) }
+  }
   async copy(id: string) {
     const task = this.tasks.get(id); if (!task) return ""
     if (task.kind === 'extraction') return (await this.store.extraction(id))?.markdown ?? ''

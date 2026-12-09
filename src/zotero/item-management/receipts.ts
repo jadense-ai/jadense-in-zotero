@@ -10,7 +10,7 @@ export type ReceiptChange = {
 
 const statuses = ['pending', 'applied', 'unchanged', 'skipped', 'failed', 'review', 'reviewed', 'cancelled', 'repreview'] as const
 const reasons = ['missing', 'read-only', 'type-changed', 'field-changed', 'context-changed', 'unsupported-field',
-  'unsaved-edits', 'save-failed', 'storage-unavailable', 'unconfirmed', 'cancelled', 'citation-key-owner', 'citation-key-used'] as const
+  'unsaved-edits', 'save-failed', 'storage-unavailable', 'unconfirmed', 'cancelled', 'citation-key-owner', 'citation-key-used', 'sync-limit'] as const
 
 export type WriteReason = typeof reasons[number]
 export type ItemWriteResult = {

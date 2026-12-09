@@ -1,8 +1,9 @@
-/* global ChromeUtils, Services */
+/* global ChromeUtils, Services, fixtureAPI */
 export async function verifyItemManagementFollowup({ Zotero, assert, stage, waitFor, report }) {
   const main = Zotero.getMainWindow()
   const libraryID = Zotero.Libraries.userLibraryID
   const settings = 'extensions.jadenseInZotero.itemManagement.'
+  const prefs = fixtureAPI().settingsPrefs(Zotero)
   const originalNotice = Zotero.ProgressWindow
   const originalFetch = main.fetch
   const windows = () => Array.from(Services.wm.getEnumerator(null)).filter(win => !win.closed && win.JadenseItemManagement?.controller)
@@ -46,16 +47,16 @@ export async function verifyItemManagementFollowup({ Zotero, assert, stage, wait
     const article = await create(title)
     await Zotero.Promise.delay(1050)
     assert(notices === 0, 'Local import notices started before opt-in')
-    Zotero.Prefs.set(settings + 'importHints', true, true)
+    await prefs.set(settings + 'importHints', true, true)
     await create('合成待檢查條目一')
     await create('合成待檢查條目二')
     await waitFor(() => notices === 1, 'aggregated local import notice')
     assert(!article.getField('DOI'), 'Import notice changed a bibliographic field')
-    Zotero.Prefs.clear(settings + 'importHints', true)
+    await prefs.clear(settings + 'importHints', true)
     report.checks.push('default-off-debounced-local-import-hint')
 
     await stage('item-management-chinese-candidate')
-    Zotero.Prefs.set(settings + 'rules', JSON.stringify({
+    await prefs.set(settings + 'rules', JSON.stringify({
       version: 1, rules: { journalArticle: { required: ['DOI'], doi: false, language: false } },
     }), true)
     const win = await open(article)
@@ -131,8 +132,8 @@ export async function verifyItemManagementFollowup({ Zotero, assert, stage, wait
   } finally {
     main.fetch = originalFetch
     Zotero.ProgressWindow = originalNotice
-    Zotero.Prefs.clear(settings + 'importHints', true)
-    Zotero.Prefs.clear(settings + 'rules', true)
+    await prefs.clear(settings + 'importHints', true)
+    await prefs.clear(settings + 'rules', true)
     for (const win of windows()) win.close()
   }
 }

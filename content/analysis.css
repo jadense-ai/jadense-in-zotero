@@ -122,6 +122,8 @@
 .jdx-analysis-workspace .jdx-analysis-detail .jdx-detail-run>.jdx-notice { flex:none; max-height:24vh; overflow:auto; margin:0; padding:0; color:var(--jdx-text); }
 .jdx-analysis-status-title { display:block; margin-bottom:5px; font-size:calc(13px * var(--jdx-font-scale,1)); font-weight:600; line-height:1.5; }
 .jdx-analysis-status-description { display:block; color:var(--jdx-muted); font-size:calc(12px * var(--jdx-font-scale,1)); line-height:1.7; }
+.jdx-analysis-status-timing { display:block; margin-top:5px; color:var(--jdx-muted); font-size:calc(11px * var(--jdx-font-scale,1)); line-height:1.6; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.jdx-analysis-status-timing:empty { display:none; }
 .jdx-analysis-run-actions { display:flex; flex:none; flex-wrap:wrap; align-items:stretch; gap:8px; min-width:0; padding-top:12px; border-top:1px solid var(--jdx-line); }
 .jdx-detail-run>.jdx-notice[hidden]+.jdx-analysis-run-actions { padding-top:0; border-top:0; }
 .jdx-analysis-workspace .jdx-analysis-detail .jdx-analysis-run-actions>.jdx-button {

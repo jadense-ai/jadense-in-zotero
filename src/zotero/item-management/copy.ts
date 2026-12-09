@@ -62,6 +62,7 @@ const writeReasons: Record<WriteReason, Translation> = {
   'unsupported-field': ['条目类型不支持此字段', 'The item type does not support this field'],
   'unsaved-edits': ['请先保存 Zotero 中的编辑', 'Save the changes in Zotero first'],
   'save-failed': ['Zotero 未能保存条目', 'Zotero could not save the item'],
+  'sync-limit': ['字段超过 Zotero 同步上限（65,535 UTF-8 字节），请缩短后重试', 'A field exceeds Zotero’s sync limit (65,535 UTF-8 bytes). Shorten it and retry'],
   'storage-unavailable': ['无法保存批次回执', 'The batch receipt could not be saved'],
   unconfirmed: ['请打开条目核对当前值', 'Open the item to review its current values'],
   cancelled: ['已停止处理剩余条目', 'The remaining items were cancelled'],

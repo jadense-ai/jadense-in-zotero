@@ -4,6 +4,7 @@ import { ACCOUNT_TOKEN_PREF, accountDataOwner, readAccountCredential, type Accou
 import { uiText } from "./ui-preferences"
 import { JadenseApiClient, JadenseApiError, type JadenseChatModelCatalog, type JadenseFavoriteFolder, type JadenseZoteroImportResult } from "@/jadense/api"
 import { PdfUploadAttempts, pdfUploadScope, pdfUploadInputFingerprint } from "@/sync/pdf-upload-attempts"
+import { assertZoteroField, assertZoteroName, assertZoteroCreators, assertZoteroTags } from './sync-limits'
 import { uploadFileSha256, uploadRequestId } from "@/sync/pdf-upload-platform"
 import {
   jadenseFavoriteToZoteroDraft,
@@ -827,6 +828,12 @@ async function hasPdfAttachmentMetadata(zotero: ZoteroLike, item: unknown): Prom
 
 async function createZoteroItem(zotero: ZoteroLike, draft: ZoteroItemDraft): Promise<ZoteroItemRef> {
   if (!zotero.Item) throw new Error("Zotero.Item API is unavailable.")
+  for (const [field, value] of Object.entries({ title: draft.title, date: draft.date, publicationTitle: draft.publicationTitle,
+    DOI: draft.doi, url: draft.url, abstractNote: draft.abstractNote, extra: draft.extra })) {
+    if (value) assertZoteroField(field, value)
+  }
+  assertZoteroCreators(draft.creators)
+  assertZoteroTags(draft.tags)
   const item = new zotero.Item(draft.itemType)
   if (zotero.Libraries?.userLibraryID !== undefined) {
     item.libraryID = zotero.Libraries.userLibraryID
@@ -916,6 +923,7 @@ async function resolveCollection(zotero: ZoteroLike, ref: ZoteroCollectionRef) {
 
 async function createZoteroCollection(zotero: ZoteroLike, name: string): Promise<ZoteroCollectionRef | null> {
   if (!zotero.Collection) return null
+  assertZoteroName('collection.name', name)
   const collection = new zotero.Collection()
   if (zotero.Libraries?.userLibraryID !== undefined) {
     collection.libraryID = zotero.Libraries.userLibraryID
@@ -1114,6 +1122,7 @@ async function uploadPdfForEntry(input: {
   if (!input.includePdf) return { status: "not_requested" as const, reason: "未请求上传 PDF。" }
 
   const attempts = new PdfUploadAttempts(input.zotero)
+  await attempts.ready
   const connection = readConnection(input.zotero)
   const identity = readAccountCredential(input.zotero, connection.baseUrl)?.identity
   const scopeKey = pdfUploadScope(uploadOwner(connection, identity), input.importItem.clientItemId, input.folderId)
@@ -1130,6 +1139,7 @@ async function uploadPdfForEntry(input: {
     const attempt = attempts.begin({scopeKey,folderId:input.folderId,inputFingerprint,filename,sha256,size,attachmentIdentity,
       ...(!attachment && previous?.assetFileId ? {assetFileId:previous.assetFileId,retryAssociationOnly:previous.retryAssociationOnly} : {}),
     },()=>uploadRequestId(input.zotero.getMainWindow?.() ?? globalThis))
+    await attempts.flush()
     const result = await input.client.importFavoritePdf({
       folderIds: [input.folderId],
       item: input.importItem,
@@ -1147,6 +1157,7 @@ async function uploadPdfForEntry(input: {
       throw new Error(uiText("攻玉未返回目标收藏夹的关联回执，重试将继续原请求。", "Jadense did not return the target folder receipt. Retry continues the original request."))
     }
     attempts.finish(scopeKey)
+    await attempts.flush()
     if (result.conflicts?.length) return { status: "failed",error: result.conflicts.map(conflict => conflict.message).join(" "),assetFileId:result.assetFileId ?? undefined,retryAssociationOnly:false }
     // 新导入必须明确创建成功；已有条目由独立附加文件操作处理。
     if (!delivered) {
@@ -1168,7 +1179,7 @@ async function uploadPdfForEntry(input: {
         ? uiText("请在「连接攻玉」中授权收藏夹写入权限以继续上传 PDF。", "Authorize favorites access in Connect Jadense to upload PDFs.")
         : message,
     }
-  } finally { attempts.unlock(scopeKey) }
+  } finally { await attempts.flush(); attempts.unlock(scopeKey) }
 }
 
 function notifyUploadProgress(onProgress: ((progress: ZoteroUploadProgress) => void) | undefined, progress: ZoteroUploadProgress) {

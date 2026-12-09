@@ -6,7 +6,19 @@ export type ThinkingReceipt = {
   version?: number; requestedThinkingEffort?: string; preparedThinkingEffort?: string; effectiveThinkingEffort?: string
   thinkingSource?: string; adjustmentReason?: string; requestContractHash?: string; modelId?: string
 }
-export type RequestProgress = { stage: RequestStage; receivedCharacters?: number; thinking?: ThinkingReceipt; operationId?: string; firstTextAt?: number; lastActivityAt?: number }
+export type RequestProgress = {
+  stage: RequestStage
+  receivedCharacters?: number
+  thinking?: ThinkingReceipt
+  operationId?: string
+  startedAt?: number
+  deadlineAt?: number
+  noTextDeadlineAt?: number
+  firstTextAt?: number
+  lastActivityAt?: number
+  attempt?: number
+  maxAttempts?: number
+}
 export type RequestProgressListener = (progress: RequestProgress) => void
 export type RequestIssue = {
   code?: string; stage?: string; status?: number; requestId?: string; executionId?: string; diagnosticId?: string
@@ -36,7 +48,7 @@ export class RequestProgressTracker {
   update(id: string, progress: RequestProgress) {
     const now = Date.now(), previous = this.rows.get(id)
     const receivedCharacters = Math.max(previous?.receivedCharacters ?? 0, progress.receivedCharacters ?? 0)
-    const firstTextAt = previous?.firstTextAt ?? (receivedCharacters ? now : undefined)
+    const firstTextAt = progress.firstTextAt ?? previous?.firstTextAt ?? (receivedCharacters ? now : undefined)
     this.rows.set(id, { ...previous, ...progress, operationId: id, receivedCharacters, firstTextAt,
       lastActivityAt: progress.lastActivityAt ?? now, stageStartedAt: previous?.stage === progress.stage ? previous.stageStartedAt : now })
     return this.snapshot()
@@ -51,11 +63,51 @@ export class RequestProgressTracker {
   }
 }
 
+export type RequestActivityPresentation = { text: string; timing?: string }
+
+function activityDuration(ms: number) {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  const minutes = Math.floor(seconds / 60)
+  const remainder = seconds % 60
+  return minutes
+    ? uiText(`${minutes} 分 ${String(remainder).padStart(2, '0')} 秒`, `${minutes}m ${String(remainder).padStart(2, '0')}s`)
+    : uiText(`${remainder} 秒`, `${remainder}s`)
+}
+
+/** 文案与视觉计时分离；计时片段可放在 aria-hidden 节点中，避免读屏每秒播报。 */
+export function requestActivityPresentation(progress: RequestProgress, now = Date.now()): RequestActivityPresentation {
+  const silentMs = progress.lastActivityAt === undefined ? 0 : now - progress.lastActivityAt
+  const text = silentMs >= 30_000
+    ? uiText('暂未收到新事件', 'No new events')
+    : progress.stage === 'reasoning'
+      ? progress.receivedCharacters ? uiText('持续收到思考', 'Receiving reasoning') : uiText('持续收到思考，尚未收到正文', 'Receiving reasoning; waiting for text')
+      : progress.stage === 'receiving' ? uiText('正在接收正文', 'Receiving text')
+      : progress.stage === 'recovering' ? uiText('正在查询原请求结果', 'Checking the original request') : ''
+  const limitAt = progress.firstTextAt === undefined ? progress.noTextDeadlineAt ?? progress.deadlineAt : progress.deadlineAt
+  const timingParts = [
+    progress.startedAt !== undefined && limitAt !== undefined
+      ? uiText(
+          `已等待 ${activityDuration(now - progress.startedAt)} / 上限 ${activityDuration(limitAt - progress.startedAt)}`,
+          `Waiting ${activityDuration(now - progress.startedAt)} / limit ${activityDuration(limitAt - progress.startedAt)}`,
+        )
+      : '',
+    (progress.receivedCharacters ?? 0) > 0
+      ? uiText(`已收到 ${(progress.receivedCharacters ?? 0).toLocaleString()} 字符`, `${(progress.receivedCharacters ?? 0).toLocaleString()} characters received`)
+      : '',
+    progress.lastActivityAt !== undefined
+      ? uiText(`最后事件 ${activityDuration(silentMs)}前`, `Last event ${activityDuration(silentMs)} ago`)
+      : '',
+  ].filter(Boolean)
+  const timing = timingParts.length ? timingParts.join(' · ') : undefined
+  return { text, ...(timing ? { timing } : {}) }
+}
+
 export function requestActivityText(progress: RequestProgress, now = Date.now()) {
-  if (progress.lastActivityAt && now - progress.lastActivityAt >= 30_000)
-    return uiText(`暂未收到新事件 · ${Math.floor((now - progress.lastActivityAt) / 1000)}s`, `No new events · ${Math.floor((now - progress.lastActivityAt) / 1000)}s`)
-  return progress.stage === 'reasoning' ? (progress.receivedCharacters ? uiText('持续收到思考', 'Receiving reasoning') : uiText('持续收到思考，尚未收到正文', 'Receiving reasoning; waiting for text'))
-    : progress.stage === 'recovering' ? uiText('正在查询原请求结果', 'Checking the original request') : ''
+  const { text, timing } = requestActivityPresentation(progress, now)
+  const silentMs = progress.lastActivityAt === undefined ? 0 : now - progress.lastActivityAt
+  const staleAge = silentMs >= 30_000 ? `${Math.floor(silentMs / 1000)}s` : ''
+  return [text && staleAge ? `${text} · ${staleAge}` : text, progress.startedAt === undefined ? '' : timing]
+    .filter(Boolean).join(' · ')
 }
 const identifier = (value: unknown): string | undefined => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,160}$/u.test(value)
   && !/^(?:Bearer|sk-|eyJ)/iu.test(value) ? value : undefined

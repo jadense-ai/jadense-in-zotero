@@ -4,6 +4,7 @@ import { checkCancelled } from "./pdf-document"
 import { uiText } from "./ui-preferences"
 import { searchNativeDOI, type DOITranslationHost } from "./doi-search"
 import { crossrefCore, crossrefRows } from "@/item-management/providers/records"
+import { assertZoteroField, assertZoteroCreators } from './sync-limits'
 
 type NativeItem = { id: number; key: string; libraryID: number; deleted?: boolean; getField?(key: string): unknown; setField(key: string, value: string): void; setCreators(value: unknown[]): void; setCollections?(ids: number[]): void; saveTx(): Promise<unknown> }
 export type ReferenceHost = DOITranslationHost & {
@@ -113,12 +114,17 @@ export async function importReference(host: ReferenceHost, entry: ReferenceEntry
   }
   if (entry.importUncertain) throw new Error(uiText("上次写入结果未确认，请先在 Zotero 检查；不会自动重试写入。", "The previous write is uncertain. Check Zotero before retrying."))
   const supported = ["journalArticle", "book", "bookSection", "conferencePaper", "report", "thesis", "webpage", "preprint"]
+  for (const [field, value] of Object.entries({ title: metadata.title, DOI: metadata.doi, date: metadata.year, url: metadata.url, publicationTitle: metadata.publicationTitle })) {
+    if (value) assertZoteroField(field, value)
+  }
+  const creators = metadata.authors.map(name => { const [lastName, ...first] = name.split(','); return { lastName: lastName.trim(), firstName: first.join(',').trim(), creatorType: 'author' } })
+  assertZoteroCreators(creators)
   const item = new host.Item(supported.includes(metadata.itemType || "") ? metadata.itemType! : "journalArticle")
   item.libraryID = libraryID
   item.setField("title", metadata.title); if (metadata.doi) item.setField("DOI", metadata.doi); item.setField("date", metadata.year)
   if (metadata.url) item.setField("url", metadata.url)
   if (metadata.publicationTitle && (!metadata.itemType || metadata.itemType === "journalArticle")) item.setField("publicationTitle", metadata.publicationTitle)
-  item.setCreators(metadata.authors.map(name => { const [lastName, ...first] = name.split(","); return { lastName: lastName.trim(), firstName: first.join(",").trim(), creatorType: "author" } }))
+  item.setCreators(creators)
   if (collectionID !== undefined) item.setCollections?.([collectionID])
   entry.importUncertain = true
   await beforeWrite?.()

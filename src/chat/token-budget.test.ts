@@ -1,6 +1,6 @@
 /** 可选材料按问题选择当前请求片段，完整正文仍由上游存储保留。 */
 import { describe, expect, it } from 'vitest'
-import { fitTextContext, textTokenCost } from './token-budget'
+import { fitTextContext, jsonStringTokenCost, textTokenCost } from './token-budget'
 
 describe('optional text context', () => {
   it('estimates English, Chinese, digits, JSON and surrogate pairs accurately with exact additivity', () => {
@@ -25,6 +25,27 @@ describe('optional text context', () => {
 
   it('keeps complete material when it fits', () => {
     expect(fitTextContext('Complete source 原文。', 900)).toEqual({ text: 'Complete source 原文。', limited: false })
+  })
+
+  it('matches serialized JSON costs for every BMP code unit, escaped controls and surrogate pairs', () => {
+    for (let code = 0; code <= 0xffff; code++) {
+      const text = `prefix${String.fromCharCode(code)}suffix`
+      const expected = textTokenCost(JSON.stringify(text))
+      if (jsonStringTokenCost(text) !== expected) throw new Error(`Incorrect JSON weight for U+${code.toString(16)}`)
+    }
+    for (const text of ['', '"\\\b\t\n\f\r\0', '科学 😀 𠀀', '\ud800\ud800\udc00\udc00', '\u2028\u2029']) {
+      expect(jsonStringTokenCost(text)).toBe(textTokenCost(JSON.stringify(text)))
+    }
+  })
+
+  it('keeps JSON escaping and Unicode intact under small serialized budgets', () => {
+    const text = 'Quoted "evidence"\\\n科学 😀 \ud800 lone \udc00 \0 '.repeat(900)
+    for (const budget of [0, 63, 64, 128, 512]) {
+      const result = fitTextContext(text, budget, '科学 evidence')
+      expect(result.limited).toBe(true)
+      if (result.text) expect(textTokenCost(JSON.stringify(result.text))).toBeLessThanOrEqual(budget)
+      expect(result.text).not.toMatch(/\ud83d(?!\ude00)|(?<!\ud83d)\ude00/u)
+    }
   })
 
   it.each([

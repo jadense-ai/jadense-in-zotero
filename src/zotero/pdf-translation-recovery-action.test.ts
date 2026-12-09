@@ -10,6 +10,7 @@ import type { ZoteroLike } from './runtime'
 const jobs = vi.hoisted(() => ({
   get: vi.fn(), openOrStart: vi.fn(), start: vi.fn(), retry: vi.fn(),
   hasOutput: vi.fn(() => true), isActive: vi.fn(() => false),
+  retain: vi.fn(() => () => {}),
   subscribe: vi.fn(() => () => {}), speed: vi.fn(), bytes: vi.fn(), export: vi.fn(),
 }))
 vi.mock('./pdf-translation-jobs', () => ({ pdfTranslationJobs: () => jobs }))

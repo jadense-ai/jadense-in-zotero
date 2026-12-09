@@ -20,6 +20,7 @@ import { uiText } from './ui-preferences'
 import { diagnostics } from './diagnostics'
 import { documentIssue } from './document-notices'
 import { readPDFTranslationMode, readPDFCoverage, pdfProviderFailure, type PDFTranslationMode, type PDFCoverage, type PDFArtifact } from './pdf-translation-policy'
+import { expiredTaskIDs, TaskReaders } from './task-retention'
 
 /** 汇总旁记不能阻断 PDF 翻译，也不能把统计写成失败事件。 */
 function recordSummary(stage: string, translation: Record<string, number>) {
@@ -156,6 +157,9 @@ export class PDFTranslationJobs {
   private credentialChecks = new Set<Promise<void>>()
   private credentialRevision = 0
   private initialization?: Promise<void>
+  private readers = new TaskReaders()
+  private deleting = new Set<string>()
+  private pruning?: Promise<void>
   constructor(private host: ZoteroLike) {
     for (const [key, global] of [
       ['extensions.jadenseInZotero.token', false],
@@ -202,6 +206,7 @@ export class PDFTranslationJobs {
   private async restoreActive() {
     if (this.stopped) return
     await this.loadHistory()
+    await this.prune()
     for (const task of this.tasks.values()) {
       if (task.desiredState !== 'running' || task.status === 'complete' || task.status === 'error' || task.status === 'partial') continue
       task.status = 'waiting'
@@ -265,6 +270,50 @@ export class PDFTranslationJobs {
     } finally { this.storageReaders-- }
   }
   isActive(id: string) { return this.controllers.has(id) }
+  retain(id: string) {
+    if (this.deleting.has(id)) throw new Error(uiText('正在删除此翻译记录，请稍后重试。', 'This translation is being deleted. Retry shortly.'))
+    const release = this.readers.retain(id)
+    this.emit()
+    return () => { release(); this.emit() }
+  }
+  canDelete(id: string) {
+    const task = this.tasks.get(id)
+    return Boolean(task && !this.stopped && !this.controllers.has(id) && !this.starts.size && !this.readers.has(id) && !this.deleting.has(id) && (task.desiredState !== 'running' || task.status === 'complete' || task.status === 'partial' || task.status === 'error') && !this.writes.has(id) && !this.storageReaders && !this.storageOperations)
+  }
+  async delete(id: string) {
+    assertStorageIdle(this.host, 'pdf')
+    if (!this.canDelete(id)) throw new Error(uiText('请先暂停任务并关闭此版本的阅读窗口，再删除。', 'Pause the task and close readers of this version before deleting it.'))
+    this.deleting.add(id); this.storageOperations++
+    try {
+      const { IOUtils: io, PathUtils: paths } = pdfPlatform()
+      const directory = pdfTaskDirectory(id, this.host)
+      const expected = paths.join(pdfRuntimeRoot(this.host), 'tasks', id)
+      if (directory !== expected) throw new Error('Invalid PDF task directory')
+      if (io.stat && await io.exists(directory)) {
+        for (const path of [paths.join(pdfRuntimeRoot(this.host), 'tasks'), directory]) {
+          if ((await io.stat(path, { followSymlinks: false })).type !== 'directory') throw new Error('Invalid PDF task directory')
+        }
+      }
+      await io.remove(directory, { recursive: true, ignoreAbsent: true })
+      clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id)
+      this.tasks.delete(id)
+    } finally { this.storageOperations--; this.deleting.delete(id); this.emit() }
+  }
+  prune() {
+    if (this.pruning) return this.pruning
+    const newest = new Set<string>(), sources = new Set<string>()
+    for (const task of this.list()) {
+      const source = task.source.libraryID + ':' + task.source.itemKey
+      if (this.hasOutput(task) && !sources.has(source)) { sources.add(source); newest.add(task.id) }
+    }
+    const expired = expiredTaskIDs(this.list(), task => !['complete', 'cancelled'].includes(task.status) || !this.canDelete(task.id) || newest.has(task.id))
+    return this.pruning = (async () => {
+      for (const id of expired) {
+        if (!this.canDelete(id)) continue
+        try { await this.delete(id) } catch (error) { diagnostics()?.record('pdf-translation', 'cleanup_failed', error) }
+      }
+    })().finally(() => { this.pruning = undefined })
+  }
   speed(id: string): TranslationSnapshot | undefined { const service = this.tasks.get(id)?.service; return service ? translationScheduler(this.host).snapshot(service) : undefined }
   private async save(task: PDFTranslationTask) {
     const payload = JSON.stringify(task)
@@ -292,6 +341,7 @@ export class PDFTranslationJobs {
   }
   start(itemID: number, mode = readPDFTranslationMode(this.host), fresh = false): Promise<PDFTranslationTask> {
     assertStorageIdle(this.host, 'pdf')
+    if (this.deleting.size) return Promise.reject(new Error(uiText('正在清理翻译记录，请稍后重试。', 'Translation cleanup is in progress. Retry shortly.')))
     const key = `${itemID}:${mode}:${fresh}`
     const pending = this.starts.get(key)
     if (pending) return pending
@@ -386,6 +436,7 @@ export class PDFTranslationJobs {
   }
   retry(id: string) {
     assertStorageIdle(this.host, 'pdf'); const task = this.tasks.get(id)
+    if (this.deleting.has(id)) return
     if (task && !this.controllers.has(id) && !this.stopped) {
       clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id)
       task.desiredState = 'running'; task.recovery = undefined; task.completion = undefined; task.status = 'queued'; task.error = undefined
@@ -393,6 +444,7 @@ export class PDFTranslationJobs {
     }
   }
   cancel(id: string) {
+    if (this.deleting.has(id)) return
     if (this.reflows.has(id)) { this.controllers.get(id)?.abort(); return }
     const task = this.tasks.get(id)
     if (task) {
@@ -422,7 +474,7 @@ export class PDFTranslationJobs {
     for (const request of this.requests.values()) request.abort()
     for (const controller of this.controllers.values()) controller.abort()
     this.observers.clear()
-    return Promise.allSettled([...this.runs.values(), ...this.writes.values(), ...this.credentialChecks]).then(() => {})
+    return Promise.allSettled([...this.runs.values(), ...this.writes.values(), ...this.credentialChecks, this.pruning]).then(() => {})
   }
   prepare(signal: AbortSignal, progress: PDFEngineProgress, repair = false, archive?: string) { assertStorageIdle(this.host, 'pdf'); this.storageOperations++; return this.queue.enqueue(signal, () => preparePDFEngine(this.host, signal, progress, repair, archive)).finally(() => { this.storageOperations-- }) }
   checkEngine(signal: AbortSignal, progress: PDFEngineProgress) { assertStorageIdle(this.host, 'pdf'); this.storageOperations++; return this.queue.enqueue(signal, () => checkPDFEngine(this.host, signal, progress)).finally(() => { this.storageOperations-- }) }

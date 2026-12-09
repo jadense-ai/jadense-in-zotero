@@ -61,6 +61,11 @@ export class SimpleReadingStore {
     }
     return tasks.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
+  async delete(id: string) {
+    const file = this.file(id)
+    await this.tails.get(id)
+    await this.platform.IOUtils.remove(file, { ignoreAbsent: true })
+  }
 }
 
 /** 内容摘要已匹配仍逐块校验缓存，以容纳单个损坏块并补译。 */

@@ -8,6 +8,10 @@ vi.mock('./chat-message-ui', () => ({
   renderMessage: (_elements: unknown, _host: unknown, message: LocalChatMessage, old?: HTMLElement) => {
     const node = old ?? document.createElement('article')
     node.dataset.messageId = message.id; node.textContent = message.text
+    if (message.id === 'large') {
+      node.append(...Array.from({ length: 100 }, () => document.createElement('span')))
+      node.getBoundingClientRect = () => ({ height: 320 }) as DOMRect
+    }
     return node
   },
 }))
@@ -71,4 +75,46 @@ it('limits quick title searches, ignores superseded results and reuses the same 
   expect(quick.hasMore).toBe(true)
   store.listRevision++; quick.read('xy'); expect(list).toHaveBeenCalledTimes(3)
   quick.close()
+})
+
+it('releases heavy offscreen descendants with measured height and restores on visibility or keyboard focus', () => {
+  let notify!: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void
+  const observe = vi.fn()
+  const unobserve = vi.fn()
+  const disconnect = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: typeof notify) { notify = callback }
+    observe = observe; unobserve = unobserve; disconnect = disconnect
+  })
+  try {
+    const row: LocalChatMessage = { id: 'large', text: 'x'.repeat(160), role: 'assistant', status: 'complete', createdAt: '' }
+    const session: LocalChatSession = { id: 'test', title: 'test', createdAt: '', updatedAt: '', sources: [], messages: [row] }
+    const messageList = document.createElement('div')
+    document.body.append(messageList)
+    const pager = new ChatTranscriptWindow({} as never, {}, { messageList, chatLatest: document.createElement('button'), chatStatus: document.createElement('span') }, () => undefined, error => { throw error })
+    pager.render(session)
+    const node = messageList.firstElementChild as HTMLElement
+    expect(observe).toHaveBeenCalledWith(node)
+    const control = document.createElement('button')
+    node.append(control)
+    control.focus()
+    notify([{ target: node, isIntersecting: false }])
+    expect(node.contains(control)).toBe(true)
+    control.blur()
+    notify([{ target: node, isIntersecting: false }])
+    expect(node.childNodes.length).toBe(0)
+    expect(node.style.minHeight).toBe('320px')
+    pager.render(session)
+    expect(messageList.firstElementChild).toBe(node)
+    notify([{ target: node, isIntersecting: true }])
+    const restored = messageList.firstElementChild as HTMLElement
+    expect(restored).toBe(node)
+    expect(restored.textContent).toBe(row.text)
+    notify([{ target: restored, isIntersecting: false }])
+    restored.focus()
+    expect(document.activeElement).toBe(messageList.firstElementChild)
+    expect(document.activeElement?.textContent).toBe(row.text)
+    pager.reset('')
+    expect(disconnect).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllGlobals() }
 })

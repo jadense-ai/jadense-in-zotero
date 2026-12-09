@@ -1,4 +1,4 @@
-/* global smokeChatSnapshot */
+/* global smokeChatSnapshot, configureSmokeByok */
 /** 长 PDF 的真实 XPI 验收：生成合成 PDF，使用生产 ChatRuntime 和本机模型 stub。 */
 /* global IOUtils, PathUtils */
 export function longPdfFixture(count = 81) {
@@ -20,10 +20,7 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   const doc = manager.document
   doc.getElementById('jadense-quick-start-close')?.click()
   doc.getElementById('jadense-manager-nav-chat').click()
-  Zotero.Prefs.set('extensions.jadenseInZotero.byokConfig', JSON.stringify({ version: 2, activeProviderId: 'long-provider', activeModelId: 'long-model',
-    providers: [{ id: 'long-provider', name: 'Local stub', protocol: 'openai-chat-completions', baseUrl: config.origin + '/v1', apiKey: config.token }],
-    models: [{ id: 'long-model', providerId: 'long-provider', name: 'Long PDF stub', model: 'synthetic-long-pdf', contextWindow: 16384, maxOutputTokens: 4096 }] }))
-  Zotero.Prefs.set('extensions.jadenseInZotero.chatModel', JSON.stringify({ route: 'byok', modelId: 'long-model' }))
+  const prefs = await configureSmokeByok(Zotero, config, 'synthetic-long-pdf')
   const attachment = await Zotero.Attachments.importFromFile({ file: config.longPdfPath, libraryID: Zotero.Libraries.userLibraryID, contentType: 'application/pdf' })
   const reader = await Zotero.Reader.open(attachment.id); await reader._initPromise
   const runtime = await waitFor(() => Zotero.__jadenseChatRuntime, 'shared chat runtime')
@@ -46,6 +43,8 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   const tail = JSON.parse(await IOUtils.readUTF8(PathUtils.join(root, 'page-80.json')))
   assert(tail.paragraphs.some(row => row.text.includes('7391')), 'Native page 81 cache lost the unique fact')
   // 保留真实提取、历史和原生写入，仅替换模型响应，验证标签及无坐标 OCR 回退。
+  // 单条批注夹具使用单次抽样协议；分块覆盖由独立解析专项验证。
+  await prefs.set('extensions.jadenseInZotero.analysisMode', 'sampled', true)
   const analysis = await waitFor(() => Zotero.__jadenseAnalysisRuntime, 'analysis runtime')
   const analyze = () => analysis.run({ zotero: Zotero, itemID: attachment.id, signal: new manager.AbortController().signal, fetchImpl: manager.fetch.bind(manager), services: {
     send: async request => {
@@ -57,17 +56,18 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   assert(traditional.annotations.created === 1, 'Traditional extraction did not create a native annotation')
   const annotation = attachment.getAnnotations().find(row => row.annotationComment?.includes('Synthetic evidence note'))
   assert(annotation && !annotation.getTags().some(row => row.tag === 'Jadense AI') && annotation.getTags().some(row => row.tag === 'Jadense AI/claim'), 'Native category tags or standalone tag removal failed')
-  Zotero.Prefs.set('extensions.jadenseInZotero.documentOCR', true, true)
-  Zotero.Prefs.set('extensions.jadenseInZotero.ocrEngine', 'siliconflow', true)
+  await prefs.set('extensions.jadenseInZotero.analysisOCR', true, true)
+  await prefs.set('extensions.jadenseInZotero.ocrEngine', 'siliconflow', true)
   try {
     const fallback = await analyze()
     assert(fallback.annotations.skipped === 1 && fallback.annotations.created === 0, 'Fallback lost annotation deduplication')
     assert(fallback.record.warnings.some(row => /有效位置|usable positions/u.test(row)), 'OCR fallback warning was not retained')
   } finally {
-    Zotero.Prefs.set('extensions.jadenseInZotero.documentOCR', false, true)
-    Zotero.Prefs.clear('extensions.jadenseInZotero.ocrEngine', true)
+    await prefs.set('extensions.jadenseInZotero.analysisOCR', false, true)
+    await prefs.clear('extensions.jadenseInZotero.ocrEngine', true)
   }
   report.checks.push('native-analysis-category-tags', 'native-analysis-ocr-fallback-warning', 'native-analysis-category-deduplication')
+  await prefs.clear('extensions.jadenseInZotero.analysisMode', true)
   const send = async () => {
     await runtime.send({ sessionID, prompt: '第 81 页的 TAIL_UNIQUE_FACT 是多少？' })
     assert((await session()).messages.at(-1)?.text.includes('7391'), `Tail-page answer failed: ${runtime.status}`)
@@ -76,7 +76,7 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   await send()
   const defaultState = JSON.parse(await IOUtils.readUTF8(PathUtils.join(root, 'chat.json')))
   assert(!Object.values(defaultState.summaries).some(row => row.text), 'Default long-PDF chat unexpectedly summarized the document')
-  Zotero.Prefs.set('extensions.jadenseInZotero.chatLongDocumentMode', 'summarize')
+  await prefs.set('extensions.jadenseInZotero.chatLongDocumentMode', 'summarize')
   await send()
   const summaryState = JSON.parse(await IOUtils.readUTF8(PathUtils.join(root, 'chat.json')))
   assert(Object.values(summaryState.summaries).some(row => row.text), 'Explicit long-document summary was not saved')
@@ -84,7 +84,7 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   doc.getElementById('jadense-quick-start-close')?.click()
   assert(!doc.getElementById('jadense-chat-source-summary')?.textContent.includes('无可读正文'), 'Cached PDF incorrectly displayed as unreadable')
   await screenshot('long-pdf-reading-coverage', manager)
-  Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
+  await prefs.set('extensions.jadenseInZotero.theme', 'light', true)
   await Zotero.Promise.delay(200)
   await screenshot('long-pdf-reading-coverage-light', manager)
   report.checks.push('native-81-page-extraction', 'native-tail-page-cache', 'native-long-pdf-budgeted-request', 'native-default-long-pdf-no-summary', 'native-opt-in-summary-cache', 'native-followup-tail-evidence', 'native-chat-without-reading-disclosure')

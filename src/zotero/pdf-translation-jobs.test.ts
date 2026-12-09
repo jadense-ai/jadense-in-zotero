@@ -65,6 +65,36 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
+it('protects a completed PDF version across multiple readers and deletes its generated directory after release', async () => {
+  const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
+  await vi.waitFor(() => expect(jobs.isActive(task.id)).toBe(false))
+  const io = (globalThis as unknown as { IOUtils: { remove?: unknown; stat?: unknown } }).IOUtils
+  const removed = vi.fn(async (directory: string) => { for (const file of [...files.keys()]) if (file.startsWith(directory + '/')) files.delete(file) })
+  Object.assign(io, { remove: removed, stat: async () => ({ type: 'directory' }) })
+  const first = jobs.retain(task.id), second = jobs.retain(task.id)
+  await expect(jobs.delete(task.id)).rejects.toThrow()
+  first()
+  expect(jobs.canDelete(task.id)).toBe(false)
+  second()
+  await jobs.delete(task.id)
+  expect(jobs.get(task.id)).toBeUndefined()
+  expect(removed).toHaveBeenCalledWith(pdfTaskDirectory(task.id), { recursive: true, ignoreAbsent: true })
+  expect([...files.keys()].some(path => path.startsWith(pdfTaskDirectory(task.id) + '/'))).toBe(false)
+  await jobs.stop()
+})
+
+it('rejects a translation task directory replaced by a symlink', async () => {
+  const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
+  await vi.waitFor(() => expect(jobs.isActive(task.id)).toBe(false))
+  const remove = vi.fn()
+  Object.assign((globalThis as unknown as { IOUtils: object }).IOUtils, { remove,
+    stat: async (path: string) => ({ type: path === pdfTaskDirectory(task.id) ? 'symlink' : 'directory' }) })
+  await expect(jobs.delete(task.id)).rejects.toThrow('Invalid PDF task directory')
+  expect(remove).not.toHaveBeenCalled()
+  expect(jobs.get(task.id)).toBe(task)
+  await jobs.stop()
+})
+
 it('dispatches PDF worker text to the saved free service without an AI account', async () => {
   service = 'mymemory'
   const finish = vi.mocked(runPDFWorker).getMockImplementation()!

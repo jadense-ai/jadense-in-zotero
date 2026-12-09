@@ -55,6 +55,31 @@ Windows 11 x64、Zotero 10.0.8。离线演示从无凭据的新 profile 回放 3
 
 固定上述构建时间时，完整 XPI 的 SHA-256 为 `075a3572879f61fa0156f010ad31bb33fc0dbc4b5741b16a6fdd4e58810d17cd`。可通过 `node scripts/smoke-frontier-radar.mjs <Zotero可执行文件> <XPI>` 复验内置演示。
 
+### 性能验证
+
+在修改前记录基线，修改后在同一台机器、同一 Node 版本下比较；测量时暂停其他测试和构建：
+
+```powershell
+pnpm run benchmark --output reports/performance/before.json
+pnpm run benchmark --baseline reports/performance/before.json --output reports/performance/after.json
+```
+
+也可用 `--ref HEAD` 读取当前提交中的 `src/` 源码并记录基线，无需切换工作区；依赖仍使用当前安装的锁定版本，因此仅用于依赖未变的源码比较。
+
+基准覆盖合成附件上下文、长文分块与证据选择、翻译分片和阅读投影、元数据合并与匹配。每项预热三次后采样五次，在计时外执行垃圾回收，报告中位耗时。完整输出用保留共享对象引用的序列化结果核对 SHA-256，避免重复复制页面导致测量失真；输出不同则比较失败。可用 `--case long-document-context` 单独测量，或用 `--samples 9` 增加采样。报告留在忽略的 `reports/performance/`，临时运行包位于 `build/performance/`；打包不包含它们。
+
+报告同时记录实际耗时和进程 CPU 时间；后台负载造成实际耗时明显波动时，应检查采样范围和 CPU 时间，避免将系统调度差异算作代码收益。这些数据衡量指定大数据场景的本地计算，不包含网络、模型生成、OCR、PDF 引擎和宿主渲染时间，不能作为所有功能端到端加速的承诺。
+
+这组路径的原生专项使用隔离 profile 与本机合成模型响应：
+
+```powershell
+node scripts/smoke-research.mjs <Zotero可执行文件> --long-pdf-only --documents-only
+node scripts/smoke-research.mjs <Zotero可执行文件> --document-performance-only --documents-only
+node scripts/smoke-research.mjs <Zotero可执行文件> --item-management-metadata-only
+```
+
+长文专项覆盖 81 页提取、尾页证据、摘要缓存、冷启动复用及原生批注标签和去重。翻译专项通过已安装 XPI 的任务接口检查连续切片、跨页坐标、完整译文及阅读位置持久化。元数据专项检查中文匹配、按类型规则、引文键冲突和撤销。合成模型配置通过正常设置与凭据保存接口写入测试 profile。
+
 ## 当前 GitHub 自动化
 
 涉及代码、依赖或 CI 配置的改动会执行测试、lint 与构建。仅修改 Markdown 或 `docs/images/` 配图时跳过完整构建。标签与手动运行会执行完整构建。

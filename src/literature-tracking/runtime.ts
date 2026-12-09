@@ -14,6 +14,7 @@ import { modelRequestBudget, textTokenCost } from '@/zotero/model-budget'
 import { fitTextContext } from '@/chat/token-budget'
 import { responseFormatInstructions, type ChatResponseFormat } from '@/chat/response-format'
 import { TrackingStore } from './store'
+import { localRecords } from '@/zotero/local-records'
 import { due, localDay, normalizeProfile, normalizeScore, profileSources, range, type Profile, type Run, type Paper, type Judgment, type PaperReview } from './model'
 import { parseScreening, screeningInstructions, screeningResponseFormat, parseReview, reviewInstructions, reviewResponseFormat } from './evaluation'
 import { searchRelease } from './release-search'
@@ -131,7 +132,7 @@ export class TrackingRuntime {
   private starting = false
   private connection = ''
   private dependencies: Dependencies
-  constructor(readonly host: ZoteroLike, readonly store = new TrackingStore(), dependencies?: Partial<Dependencies>) {
+  constructor(readonly host: ZoteroLike, readonly store = new TrackingStore(undefined, undefined, localRecords(host)), dependencies?: Partial<Dependencies>) {
     this.dependencies = { prepare: (profile, signal) => prepareSession(host, store, profile, signal), search: searchRelease, now: () => new Date(), ...dependencies }
     this.ready = store.load(modeEnabled(host) ? 'jadense' : 'generic').then(() => { initializeRadarModel(host, store.state.profile.model); this.emit() })
   }

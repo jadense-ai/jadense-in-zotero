@@ -192,6 +192,26 @@ it('deduplicates one PDF, isolates another, and retains results despite optional
   expect(runtime.get(1)?.busy).toBe(false)
   unsubscribe(); runtime.dispose()
 })
+it('keeps structured activity in the live view without writing it to the task checkpoint', async () => {
+  let finish!: () => void
+  const gate = new Promise<void>(resolve => { finish = resolve })
+  const persistent = options()
+  const run = vi.fn<typeof runIndependentPaperAnalysis>(async input => {
+    input.onActivity?.({
+      stage: 'reasoning', startedAt: Date.now() - 1_000, deadlineAt: Date.now() + 899_000,
+      noTextDeadlineAt: Date.now() + 299_000, lastActivityAt: Date.now(),
+    })
+    await gate
+    return result(input.itemID)
+  })
+  const runtime = new AnalysisRuntime({ Prefs: { get: () => true } }, run, persistent)
+  const running = runtime.start(42)
+  await vi.waitFor(() => expect(runtime.get(42)?.activity).toMatchObject({ stage: 'reasoning' }))
+  finish(); await running
+  expect(runtime.get(42)?.activity).toBeUndefined()
+  expect((await persistent.store.list())[0]).not.toHaveProperty('activity')
+  await runtime.dispose()
+})
 it('stops an unresponsive source read and never dispatches its late result', async () => {
   let finish!: (value: never) => void
   vi.mocked(collectSourceForItem).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -205,7 +225,7 @@ it('stops an unresponsive source read and never dispatches its late result', asy
   expect(run).not.toHaveBeenCalled()
   runtime.dispose()
 })
-it('terminates a stalled preparation with a visible error instead of spinning forever', async () => {
+it('turns a stalled preparation timeout into manual continuation instead of spinning forever', async () => {
   vi.useFakeTimers()
   try {
     vi.mocked(collectSourceForItem).mockImplementationOnce(() => new Promise(() => {}))
@@ -213,12 +233,114 @@ it('terminates a stalled preparation with a visible error instead of spinning fo
     const runtime = new AnalysisRuntime({ Prefs: { get: () => true } }, run, options())
     void runtime.start(1)
     await vi.advanceTimersByTimeAsync(120_001)
-    expect(runtime.get(1)).toMatchObject({ busy: false, error: false, retrying: true, resumable: true })
-    expect(runtime.get(1)?.message).toMatch(/自动继续|timed out/)
+    expect(runtime.get(1)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+    expect(runtime.get(1)?.message).toMatch(/超过等待时限|exceeded its time limit/)
     expect(run).not.toHaveBeenCalled()
     runtime.dispose()
   } finally { vi.useRealTimers() }
 })
+
+it.each(['ANALYSIS_NO_TEXT', 'ANALYSIS_TIMEOUT', 'REASONING_ONLY', 'EMPTY_OUTPUT'] as const)(
+  'requires explicit continuation for terminal %s without scheduling another request',
+  async code => {
+    vi.useFakeTimers()
+    const persistent = options()
+    const run = vi.fn<typeof runIndependentPaperAnalysis>().mockRejectedValue(Object.assign(new Error('Synthetic terminal response'), { code }))
+    const runtime = new AnalysisRuntime({ Prefs: { get: () => true } }, run, { ...persistent, retryDelay: 60_000 })
+    try {
+      await runtime.start(42)
+      expect(run).toHaveBeenCalledOnce()
+      expect(runtime.get(42)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+      expect((await persistent.store.list())[0]).toMatchObject({ status: 'needs_action', issue: { code }, retries: 0 })
+      await vi.advanceTimersByTimeAsync(60_001)
+      expect(run).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      await runtime.dispose()
+      vi.useRealTimers()
+    }
+  },
+)
+
+it('rotates the paid request identity once when a terminal task is manually continued', async () => {
+  const persistent = options(), old = newAnalysisTask(42)
+  Object.assign(old, {
+    status: 'needs_action', generation: 'terminal', operationID: `${old.id}:old-operation`, retries: 2,
+    issue: { code: 'ANALYSIS_NO_TEXT', stage: 'stream' },
+  })
+  await persistent.store.save(old)
+  const run = vi.fn<typeof runIndependentPaperAnalysis>(async input => result(input.itemID))
+  const runtime = new AnalysisRuntime({}, run, persistent)
+  try {
+    await runtime.start(42)
+    expect(run).toHaveBeenCalledOnce()
+    const next = run.mock.calls[0][0].task!
+    expect(next.requestID).not.toBe(old.requestID)
+    expect(next.previousRequestID).toBe(old.requestID)
+    expect(next.operationID).toMatch(new RegExp(`^${old.id}:resume:`))
+    expect(next.retries).toBe(0)
+    expect(next.issue).toBeUndefined()
+  } finally {
+    await runtime.dispose()
+  }
+})
+
+it('stops automatic recovery after two retries and hands control back to the user', async () => {
+  vi.useFakeTimers()
+  const persistent = options()
+  const run = vi.fn<typeof runIndependentPaperAnalysis>().mockRejectedValue({ name: 'TypeError' })
+  const runtime = new AnalysisRuntime({}, run, { ...persistent, retryDelay: 10 })
+  try {
+    await runtime.start(42)
+    expect(run).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(11)
+    expect(run).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(11)
+    expect(run).toHaveBeenCalledTimes(3)
+    expect(runtime.get(42)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+    expect((await persistent.store.list())[0]).toMatchObject({ status: 'needs_action', retries: 2 })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(run).toHaveBeenCalledTimes(3)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    await runtime.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it('does not auto-resume terminal or exhausted tasks after a cold load', async () => {
+  vi.useFakeTimers()
+  const persistent = options()
+  const terminal = newAnalysisTask(1)
+  Object.assign(terminal, {
+    status: 'waiting',
+    issue: { code: 'ANALYSIS_NO_TEXT', stage: 'stream' },
+    retries: 0,
+    retryAt: Date.now() + 1_000,
+  })
+  const exhausted = newAnalysisTask(2)
+  Object.assign(exhausted, {
+    status: 'waiting',
+    issue: { code: 'NETWORK_ERROR', stage: 'dispatch' },
+    retries: 2,
+    retryAt: Date.now() + 1_000,
+  })
+  await persistent.store.save(terminal)
+  await persistent.store.save(exhausted)
+  const run = vi.fn<typeof runIndependentPaperAnalysis>()
+  const runtime = new AnalysisRuntime({}, run, { ...persistent, retryDelay: 10 })
+  try {
+    await runtime.restore()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(run).not.toHaveBeenCalled()
+    expect(runtime.get(1)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+    expect(runtime.get(2)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+  } finally {
+    await runtime.dispose()
+    vi.useRealTimers()
+  }
+})
+
 it('retains a failed final history update and exposes provider failure without throwing into reader UI', async () => {
   const runtime = new AnalysisRuntime({ Prefs: { get: () => true } }, async input => ({ ...result(input.itemID), historySaved: true, historyError: 'Final update failed' }), options())
   await runtime.start(1)

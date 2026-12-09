@@ -73,7 +73,24 @@ async function environment(raw?: string) {
 }
 
 describe('profile chat database', () => {
-  it('reads the raw v1 without clipping, retries an interrupted import and preserves the exact original', async () => {
+  it('cleans an already migrated legacy copy after backing it up without resurrecting deleted conversations', async () => {
+    const raw = JSON.stringify({ version: 1, activeSessionId: 'old', sessions: [session('old')] }), env = await environment(raw)
+    const first = env.start()
+    await first.ready(); await first.remove(['old']); await first.close()
+    const db = await env.open()
+    await db.execute("DELETE FROM metadata WHERE name='v1-import-digest'")
+    await db.close()
+    env.prefs.set(LOCAL_CHAT_PREF_KEY, raw)
+    const second = env.start()
+    await second.ready()
+    expect((await second.list({ scope: 'all' })).items).toEqual([])
+    expect(env.prefs.has(LOCAL_CHAT_PREF_KEY)).toBe(false)
+    await second.close()
+    const check = await env.open()
+    expect((await check.execute("SELECT value FROM metadata WHERE name='v1-import-legacy-backup'"))[0].getResultByName('value')).toBe(raw)
+    await check.close()
+  })
+  it('reads v1 without clipping, preserves it through failure and clears the verified committed copy', async () => {
     const sessions = Array.from({ length: 25 }, (_, i) => ({
       ...session('chat' + i),
       messages:
@@ -98,7 +115,7 @@ describe('profile chat database', () => {
     const restart = env.start()
     await restart.ready()
     expect((await restart.list({ scope: 'all', limit: 30 })).items).toHaveLength(24)
-    expect(env.prefs.get(LOCAL_CHAT_PREF_KEY)).toBe(raw)
+    expect(env.prefs.get(LOCAL_CHAT_PREF_KEY)).toBeUndefined()
     await restart.close()
   })
   it('keeps unknown and malformed legacy data untouched while initialization is retried', async () => {

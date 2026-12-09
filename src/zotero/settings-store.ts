@@ -224,6 +224,7 @@ class SettingsStore {
         await this.cleanupLegacySecure(migration, values.get(migration.key))
       }
       this.cleanupLegacyAccountToken(values)
+      this.cleanupLegacySettings(values, completed)
       const changed = new Set([...this.values.keys(), ...values.keys()])
       this.connection = opened
       this.values = values
@@ -273,6 +274,28 @@ class SettingsStore {
           prefs.set(key, authorizationRequired, global)
         }
       } catch { /* 老配置中的裸令牌只在初始化时尝试清除。 */ }
+    }
+  }
+
+  private cleanupLegacySettings(values: Map<string, SettingsValue>, completed: Set<string>) {
+    const prefs = this.host.Prefs
+    if (!prefs?.clear) return
+    const keys = new Set<string>()
+    for (const [marker, group] of Object.entries(settingsGroups)) {
+      if (!completed.has(marker)) continue
+      for (const suffix of [...group.global, ...group.relative]) keys.add(SETTINGS_PREFIX + suffix)
+    }
+    for (const key of values.keys()) if (isDynamicSettingsKey(key)) keys.add(key)
+    for (const key of keys) {
+      // 只清理仍与已提交值等价的副本；未知或被并发更新的旧数据保留。
+      const persisted = values.get(key)
+      if (persisted === undefined || this.migrations.has(key) || key === SETTINGS_PREFIX + 'token') continue
+      for (const global of [false, true]) {
+        try {
+          const raw = legacyValue(prefs, key, global)
+          if (raw !== undefined && legacySettingsValue(key, raw) === persisted) prefs.clear(key, global)
+        } catch { /* 下次启动重试，不影响已提交配置。 */ }
+      }
     }
   }
 

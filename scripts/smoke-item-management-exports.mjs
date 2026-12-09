@@ -3,6 +3,15 @@
 export async function verifyItemManagementExports({ Zotero, assert, waitFor, report }) {
   const service = Zotero.__jadenseItemExports
   assert(service?.canSchedule, 'The item export service is unavailable')
+  const boundaryPref = 'extensions.jadenseInZotero.syntheticStorageBoundary'
+  try {
+    Zotero.Prefs.set(boundaryPref, 'x'.repeat(1_048_576), true)
+    assert(Zotero.Prefs.get(boundaryPref, true).length === 1_048_576, 'The exact 1 MiB preference boundary was not preserved')
+    let rejected = false
+    try { Zotero.Prefs.set(boundaryPref, 'x'.repeat(1_048_577), true) } catch { rejected = true }
+    assert(rejected && Zotero.Prefs.get(boundaryPref, true).length === 1_048_576, 'An oversized preference was not rejected with the old value intact')
+    report.checks.push('native-gecko-pref-byte-boundary')
+  } finally { Zotero.Prefs.clear(boundaryPref, true) }
   const main = Zotero.getMainWindow()
   const translator = (await service.listTranslators()).find(format => format.label === 'BibTeX')
   assert(translator?.id, 'Zotero did not provide its installed BibTeX translator')
@@ -39,12 +48,20 @@ export async function verifyItemManagementExports({ Zotero, assert, waitFor, rep
   let job
   let styleAdded = false
   try {
+    let limitCode
+    try { await service.register(window, { kind: 'items', refs: Array(50_001).fill(scope.refs[0]) }, translator.id) }
+    catch (error) { limitCode = error.code }
+    assert(limitCode === 'limit', 'An oversized export scope was not rejected before file selection')
+    report.checks.push('native-export-scope-preflight-limit')
     assert(await service.exportOnce(window, scope, translator.id), 'The native manual export was cancelled')
     const result = await IOUtils.readUTF8(manual)
     assert(result.includes('@article{') && hasTitle(result, 'Jadense Export Fixture'), 'The manual export did not use the selected native translator')
     target = recurring
     job = await service.register(window, scope, translator.id)
     assert(job?.enabled && hasTitle(await IOUtils.readUTF8(recurring), 'Jadense Export Fixture'), 'The recurring output was not enabled')
+    const localRecords = Zotero.__jadenseLocalRecords
+    assert(localRecords?.status === 'ready' && localRecords.entries('item-exports').some(([id, record]) => id === job.id && record.outputPath === recurring), 'The recurring export was not committed to the profile database')
+    assert(!Zotero.Prefs.get('extensions.jadenseInZotero.itemExportJobs', true), 'The recurring exporter still writes its collection to a preference')
     article.setField('title', 'Jadense Export Updated Fixture')
     await article.saveTx()
     await waitFor(async () => hasTitle(await IOUtils.readUTF8(recurring), 'Jadense Export Updated Fixture'), 'native item notification to update the export')
@@ -53,7 +70,7 @@ export async function verifyItemManagementExports({ Zotero, assert, waitFor, rep
     await article.saveTx()
     await waitFor(() => service.jobs().find(row => row.id === job.id)?.error === 'output-changed', 'recurring export to pause after an external change')
     assert(await IOUtils.readUTF8(recurring) === 'Synthetic external file edit', 'The export overwrote an external file edit')
-    report.checks.push('native-selected-translator-export', 'native-event-driven-export', 'export-preserves-external-file-edit')
+    report.checks.push('native-selected-translator-export', 'native-event-driven-export', 'export-preserves-external-file-edit', 'native-export-sqlite-persistence')
 
     const translatorDefinition = {
       translatorID: '5ce00276-cfd2-4278-8ff7-a05697a8d444', translatorType: 2,
@@ -102,7 +119,7 @@ export async function verifyItemManagementExports({ Zotero, assert, waitFor, rep
     assert(!Zotero.Styles.get(styleID), 'Native Zotero did not remove the selected style')
     report.checks.push('native-csl-install-export-remove')
   } finally {
-    if (job) service.removeJob(job.id)
+    if (job) await service.removeJob(job.id)
     if (styleAdded) await service.styles.remove(window, styleID)
   }
 }

@@ -57,6 +57,15 @@
 }
 
 .jdx-chat-message[data-role="assistant"] { max-width: 100%; width: 100%; }
+/* A turn has a stable byline, document body, optional result, and action row. */
+.jdx-chat-turn-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; color: var(--jdx-muted); font-size: calc(12px * var(--jdx-font-scale,1)); line-height: 1.5; }
+.jdx-chat-turn-author { font-weight: 600; }
+.jdx-chat-message[data-role="user"] .jdx-chat-turn-header { justify-content: flex-end; }
+.jdx-chat-turn-activity { display: inline-flex; align-items: center; gap: 6px; }
+.jdx-chat-turn-activity[hidden] { display: none; }
+.jdx-chat-turn-activity::before { content: ""; width: .5em; height: .5em; border-radius: 50%; background: currentColor; }
+.jdx-chat-message[data-role="assistant"][data-status="complete"]:not([data-research="true"]) .jdx-chat-message-body { padding-block: 2px; }
+.jdx-chat-message-actions button:focus-visible { outline: 2px solid var(--jdx-green); outline-offset: 2px; }
 .jdx-chat-message-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding-top: 4px; }
 .jdx-chat-message[data-role="user"] .jdx-chat-message-actions { justify-content: flex-end; }
 .jdx-chat-message-actions button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--jdx-muted); font-size: calc(11px * var(--jdx-font-scale,1)); cursor: pointer; }

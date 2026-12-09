@@ -6,6 +6,7 @@ import { cloudOCRConfig, ocrEngine, requireCloudOCR, type CloudOCRConfig } from 
 import { recognizeImage, mineruRecognize, CloudOCRError, type CloudPage, type CloudIO, OCR_IMAGE_LIMIT } from './cloud-ocr-client'
 import { readTextDocument, validateDocument, checkCancelled, type DocumentHost, type DocumentPage, type PdfRect, type PdfTextDocument } from './pdf-document'
 import { ensureLocalOCR, readOCRDocument, readOCRSelection, waitForOCR, type OCRSelectionRegion } from './local-ocr'
+import { cleanLocalCache } from './cache-retention'
 
 type Platform = { IOUtils?: { read(path: string): Promise<Uint8Array>; readUTF8(path: string): Promise<string>; writeUTF8(path: string, text: string, options: { tmpPath: string }): Promise<unknown>; makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown> }; PathUtils?: { profileDir: string; join(...parts: string[]): string } }
 type CacheEntry = { page?: DocumentPage; batchID?: string }
@@ -29,10 +30,12 @@ class OCRCache {
   }
   async write(key: string, value: CacheEntry) {
     this.memory.set(key, value)
+    while (this.memory.size > 2000) this.memory.delete(this.memory.keys().next().value!)
     try {
       const { IOUtils, PathUtils } = globalThis as Platform, dir = PathUtils!.join(PathUtils!.profileDir, 'jadense-cloud-ocr'), path = PathUtils!.join(dir, `${key}.json`)
       await IOUtils!.makeDirectory(dir, { ignoreExisting: true })
       await IOUtils!.writeUTF8(path, JSON.stringify(value), { tmpPath: `${path}.tmp` })
+      void cleanLocalCache('jadense-cloud-ocr').catch(() => {})
     } catch { /* 会话缓存继续保留；正文最终存储仍报告持久化故障。 */ }
   }
 }

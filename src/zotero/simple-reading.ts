@@ -253,9 +253,18 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   popovers.forEach(([toggle], index) => toggle.addEventListener('click', () => bindings.forEach((binding, other) => { if (index !== other) binding.close() })))
   cleanups.push(...bindings.map(binding => binding.remove))
 
+  let retainedTaskID: string | undefined, releaseTask = () => {}
+  cleanups.push(() => releaseTask())
+  const retainTask = () => {
+    if (task?.id === retainedTaskID) return
+    retainedTaskID = task?.id
+    const release = task ? jobs.retain(task.id) : () => {}
+    releaseTask(); releaseTask = release
+  }
   const render = () => {
     if (disposed || !ready) return
     if (task) task = jobs.get(task.id) ?? task
+    retainTask()
     busy = starting || Boolean(task && jobs.active(task.id)); translate.disabled = busy; retranslate.disabled = busy; cancel.hidden = !busy; cancel.disabled = starting
     const outputs = task ? usableReadingOutputs(task, native.blocks) : {}, count = Object.keys(outputs).length
     const showTranslation = language === 'translated' && count > 0
@@ -485,6 +494,6 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     if (disposed) return
     task = savedID ? jobs.get(savedID) : jobs.find(native.identity, languages)
     if (savedID && (!task || !sameReadingSource(task, native.identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('此译文与当前原文件或 SDT 结构不匹配，未套用旧译文。', 'This translation does not match the current file or SDT structure. It was not applied.'))
-    ready = true; cleanups.push(jobs.subscribe(render)); render()
+    retainTask(); ready = true; cleanups.push(jobs.subscribe(render)); render()
   } catch (error) { await close(); throw error }
 }

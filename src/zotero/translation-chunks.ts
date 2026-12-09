@@ -19,21 +19,31 @@ export function translationCapacity(host: ZoteroLike) {
 
 /** 优先采用容量最后 20% 中的句界/空白；没有边界则按 Unicode 字符切开。 */
 export function capacitySlices(text: string, limit: number, measure: (text: string) => number): Array<{ text: string; start: number; end: number }> {
-  const units = text.match(/!\[[^\]\n]*\]\(jdx-asset:image-\d+\)|⟦F\d+⟧|[^]/gu) ?? []
+  const atom = /!\[[^\]\n]*\]\(jdx-asset:image-\d+\)|⟦F\d+⟧/uy
   const result = []
-  let start = 0, offset = 0
-  while (start < units.length) {
+  let start = 0
+  while (start < text.length) {
     let end = start, cost = 0, boundary = start
-    while (end < units.length && cost + measure(units[end]) <= limit) {
-      cost += measure(units[end]); end++
-      if (cost >= limit * .8 && /[\s。！？.!?]/u.test(units[end - 1])) boundary = end
+    let oversizedImageEnd = start
+    while (end < text.length) {
+      const code = text.codePointAt(end)!
+      let length = code > 0xffff ? 2 : 1
+      if (code === 0x21 || code === 0x27e6) {
+        atom.lastIndex = end
+        const match = atom.exec(text)
+        if (match) length = match[0].length
+      }
+      const unit = text.slice(end, end + length), weight = measure(unit)
+      if (end === start && unit.startsWith('![')) oversizedImageEnd = end + length
+      if (!(cost + weight <= limit)) break
+      cost += weight; end += length
+      if (cost >= limit * .8 && /[\s。！？.!?]/u.test(unit)) boundary = end
     }
-    if (end === start && /^!\[/u.test(units[start])) end++ // 图片引用不发送给 Provider，始终作为完整原子保留。
+    if (end === start && oversizedImageEnd > start) end = oversizedImageEnd // 图片引用不发送给 Provider，始终作为完整原子保留。
     if (end === start) throw new Error('Translation capacity cannot fit one source unit')
-    const stop = end === units.length ? end : boundary > start ? boundary : end
-    const part = units.slice(start, stop).join('')
-    result.push({ text: part, start: offset, end: offset + part.length })
-    offset += part.length; start = stop
+    const stop = end === text.length ? end : boundary > start ? boundary : end
+    result.push({ text: text.slice(start, stop), start, end: stop })
+    start = stop
   }
   return result
 }
@@ -50,8 +60,12 @@ export function chunkTranslationDocument(document: PdfTextDocument & { markdown?
   }
   const pages: TranslationPage[] = document.pages.map(page => ({ ...page, lines: [], paragraphs: [], pieces: [], translations: {} }))
   // 独立提取成果以保存的 Markdown 为正文权威；块数据只提供原文位置。
+  let firstSource = 0
   for (const [index, slice] of capacitySlices(document.markdown ?? text, limit, measure).entries()) {
-    const sources = originals.filter(row => row.start < slice.end && row.end > slice.start)
+    // 分片和来源均按字符区间递增，只扫描当前相交段落。
+    while (firstSource < originals.length && originals[firstSource].end <= slice.start) firstSource++
+    const sources: typeof originals = []
+    for (let source = firstSource; source < originals.length && originals[source].start < slice.end; source++) sources.push(originals[source])
     const first = sources[0]?.paragraph ?? originals.at(-1)?.paragraph
     if (!first) continue
     const byPage = new Map<number, NonNullable<PdfParagraph['locations']>[number]>()

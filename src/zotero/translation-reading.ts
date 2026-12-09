@@ -11,14 +11,27 @@ export type TranslationReadingRow = {
 }
 export type TranslationReadingPosition = { blockID: string; offset: number }
 
+function piecesByParagraph(page: TranslationPage) {
+  const groups = new Map<string, TranslationPage['pieces']>()
+  for (const piece of page.pieces) {
+    let group = groups.get(piece.paragraphID)
+    if (!group) { group = []; groups.set(piece.paragraphID, group) }
+    group.push(piece)
+  }
+  return groups
+}
+
 /** 索引可随时从已持久化的原段落重建；标题不会被当作额外生成任务。 */
 export function buildTranslationReadingIndex(pages: TranslationPage[]): TranslationReadingIndex {
   let section = ""
-  const blocks = pages.flatMap(page => page.paragraphs.map(paragraph => {
-    if (paragraph.heading) section = paragraph.text
-    return { id: paragraph.id, pageIndex: page.pageIndex, paragraphID: paragraph.id,
-      pieceIDs: page.pieces.filter(piece => piece.paragraphID === paragraph.id).map(piece => piece.id), section }
-  }))
+  const blocks = pages.flatMap(page => {
+    const pieces = piecesByParagraph(page)
+    return page.paragraphs.map(paragraph => {
+      if (paragraph.heading) section = paragraph.text
+      return { id: paragraph.id, pageIndex: page.pageIndex, paragraphID: paragraph.id,
+        pieceIDs: (pieces.get(paragraph.id) ?? []).map(piece => piece.id), section }
+    })
+  })
   return { version: 1, blocks }
 }
 
@@ -39,16 +52,25 @@ export function translationReadingRows(pages: Array<TranslationPage | null>, sav
     && saved.blocks.every((block, i) => block.id === rebuilt.blocks[i].id && block.pageIndex === rebuilt.blocks[i].pageIndex && block.paragraphID === rebuilt.blocks[i].paragraphID)
     ? saved : rebuilt
   const rows: TranslationReadingRow[] = []
+  const blocksByPage = new Map<number, TranslationReadingBlock[]>()
+  for (const block of index.blocks) {
+    let blocks = blocksByPage.get(block.pageIndex)
+    if (!blocks) { blocks = []; blocksByPage.set(block.pageIndex, blocks) }
+    blocks.push(block)
+  }
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
     const page = pages[pageIndex]
     if (!page || page.warning && !page.paragraphs.length) {
       rows.push({ block: { id: `missing-page-${pageIndex}`, pageIndex, paragraphID: "", pieceIDs: [], section: "" }, missing: true })
       continue
     }
-    for (const block of index.blocks.filter(block => block.pageIndex === pageIndex)) {
-      const paragraph = page.paragraphs.find(value => value.id === block.paragraphID)
+    const paragraphs = new Map<string, PdfParagraph>()
+    for (const paragraph of page.paragraphs) if (!paragraphs.has(paragraph.id)) paragraphs.set(paragraph.id, paragraph)
+    const pagePieces = piecesByParagraph(page)
+    for (const block of blocksByPage.get(pageIndex) ?? []) {
+      const paragraph = paragraphs.get(block.paragraphID)
       // 从页面真实片段推导完成状态，忽略索引中未知或过期的可选片段字段。
-      const pieces = page.pieces.filter(piece => piece.paragraphID === block.paragraphID)
+      const pieces = pagePieces.get(block.paragraphID) ?? []
       const complete = pieces.length > 0 && pieces.every(piece => typeof page.translations[piece.id] === "string" && page.translations[piece.id].trim())
       rows.push({ block, paragraph, page, ...(complete ? { text: joinTranslationPieces(pieces.map(piece => page.translations[piece.id])) } : {}) })
     }

@@ -11,7 +11,7 @@ export function mountSimpleReadingHistory(root: HTMLElement, host: ZoteroLike, s
   const jobs = simpleReadingJobs(host), doc = root.ownerDocument, status = element(doc, 'p'), list = element(doc, 'div')
   status.setAttribute('role', 'status')
   const open = (id: string) => { void openSavedSimpleReading(host, source, id).catch(error => { status.textContent = error instanceof Error ? error.message : uiText('无法打开简阅。', 'Could not open reading mode.') }) }
-  root.append(status, list)
+  root.append(element(doc, 'p', 'jdx-literature-meta', uiText('每篇最新译文和未完成任务保留；其他已结束版本最多保留 180 天、200 条。', 'The latest translation for each paper and unfinished tasks are retained. Other finished versions are kept for up to 180 days or 200 records.')), status, list)
   let disposed = false
   const refresh = () => {
     if (disposed) return
@@ -26,6 +26,16 @@ export function mountSimpleReadingHistory(root: HTMLElement, host: ZoteroLike, s
       const date = new Date(task.createdAt).toLocaleString()
       version.setAttribute('aria-label', uiText(`打开${version.textContent}简阅译文，${date}`, `Open ${version.textContent} reading translation, ${date}`))
       heading.append(version, element(doc, 'time', '', date))
+      const remove = action(doc, uiText('删除此版本', 'Delete version'), () => {
+        if (!doc.defaultView?.confirm(uiText('删除此版本的本地简阅译文和缓存？', 'Delete the local reading translation and cache for this version?'))) return
+        remove.disabled = true
+        void jobs.delete(task.id).then(() => { if (!disposed) { refresh(); list.querySelector<HTMLButtonElement>('button')?.focus() } }, error => {
+          if (!disposed) { status.textContent = error instanceof Error ? error.message : String(error); refresh() }
+        })
+      })
+      remove.disabled = !jobs.canDelete(task.id)
+      if (remove.disabled) remove.title = uiText('请先停止翻译并关闭此版本的简阅窗口。', 'Stop translation and close readers of this version first.')
+      heading.append(remove)
       row.append(heading, element(doc, 'p', 'jdx-literature-meta', uiText(`已译 ${count}/${task.total} 个内容块`, `${count}/${task.total} blocks translated`)))
       list.append(row)
     }
@@ -33,7 +43,7 @@ export function mountSimpleReadingHistory(root: HTMLElement, host: ZoteroLike, s
   const unsubscribe = jobs.subscribe(refresh)
   async function load() {
     status.replaceChildren()
-    try { await jobs.load() } catch {
+    try { await jobs.load(); await jobs.prune() } catch {
       if (disposed) return
       if (!list.querySelector('article')) list.replaceChildren()
       status.append(doc.createTextNode(uiText('暂时无法读取简阅译文。', 'Reading translations could not be loaded.')), action(doc, uiText('重试读取', 'Retry loading'), () => { void load() }))

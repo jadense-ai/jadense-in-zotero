@@ -135,4 +135,24 @@ describe('long PDF context', () => {
     await buildLongDocumentContext(f.input)
     expect(f.generate.mock.calls[0].slice(1)).toEqual([firstRequest, firstConversation])
   })
+
+  it('applies exact serialized budgets to escaped evidence and refreshes request-local projections', async () => {
+    const f = fixture(81, 8000)
+    f.input.evidenceEnabled = true
+    for (const page of f.document.pages) page.paragraphs[0].text += '\n"Quoted evidence" \\ 科学 😀 \0 \ud800'
+    const first = await buildLongDocumentContext(f.input)
+    const exactBudget = documentTokenCost(first.context)
+    expect(exactBudget).toBeGreaterThanOrEqual(6000)
+    const exact = await buildLongDocumentContext({ ...f.input, budget: exactBudget })
+    expect(exact.context).toBe(first.context)
+    const smaller = await buildLongDocumentContext({ ...f.input, budget: exactBudget - 1 })
+    expect(documentTokenCost(smaller.context)).toBeLessThanOrEqual(exactBudget - 1)
+    expect(smaller.context).not.toBe(first.context)
+    f.document.pages[80].paragraphs[0].text = 'TAIL_UNIQUE_FACT = 8402. Updated evidence.'
+    const updated = await buildLongDocumentContext(f.input)
+    expect(updated.context).toContain('8402')
+    expect(updated.context).not.toContain('7391')
+    expect(updated.evidence?.entries.some(entry => entry.pageIndex === 80 && entry.quote.includes('8402'))).toBe(true)
+    expect(f.generate).not.toHaveBeenCalled()
+  })
 })

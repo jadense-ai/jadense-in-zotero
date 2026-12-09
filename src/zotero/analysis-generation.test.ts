@@ -5,22 +5,79 @@ import { analysisStage } from './analysis-stage'
 
 afterEach(() => vi.useRealTimers())
 
-it('retries a stalled generation boundedly and clears retry state on completion', async () => {
+it('stops a stalled generation without automatically dispatching another request', async () => {
   vi.useFakeTimers()
   let attemptSignal!: AbortSignal
-  let calls = 0
   const send = vi.fn((signal: AbortSignal) => {
-    calls += 1
-    if (calls === 1) { attemptSignal = signal; return new Promise<string>(() => {}) }
-    return Promise.resolve('Retried summary')
+    attemptSignal = signal
+    return new Promise<string>(() => {})
   })
   const onRetry = vi.fn()
-  const result = generateAnalysis({ signal: new AbortController().signal, send, onRetry })
+  const result = generateAnalysis({ signal: new AbortController().signal, send, onRetry }).catch(error => error)
   await vi.advanceTimersByTimeAsync(182_001)
-  expect(await result).toBe('Retried summary')
-  expect(send).toHaveBeenCalledTimes(2)
+  expect(await result).toMatchObject({ code: 'ANALYSIS_TIMEOUT' })
+  expect(send).toHaveBeenCalledOnce()
   expect(attemptSignal.aborted).toBe(true)
-  expect(onRetry.mock.calls).toEqual([[true], [false]])
+  expect(onRetry.mock.calls).toEqual([[false]])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('stops after five minutes without text even while reasoning heartbeats continue', async () => {
+  vi.useFakeTimers()
+  let attemptSignal!: AbortSignal, heartbeat!: () => void
+  const send = vi.fn((signal: AbortSignal, progress: (kind?: 'activity' | 'output') => void) => {
+    attemptSignal = signal
+    heartbeat = progress
+    return new Promise<string>(() => {})
+  })
+  const result = generateAnalysis({ signal: new AbortController().signal, send }).catch(error => error)
+  for (let elapsed = 0; elapsed < 300_000; elapsed += 30_000) {
+    await vi.advanceTimersByTimeAsync(30_000)
+    heartbeat()
+  }
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await result).toMatchObject({ code: 'ANALYSIS_NO_TEXT' })
+  expect(send).toHaveBeenCalledOnce()
+  expect(attemptSignal.aborted).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('clears the no-text deadline after output while retaining the shared operation deadline', async () => {
+  vi.useFakeTimers()
+  let attemptSignal!: AbortSignal
+  const send = vi.fn((signal: AbortSignal, progress: (kind?: 'activity' | 'output') => void) => {
+    attemptSignal = signal
+    const startedAt = Date.now()
+    const heartbeat = setInterval(() => progress(Date.now() - startedAt >= 240_000 ? 'output' : 'activity'), 30_000)
+    signal.addEventListener('abort', () => clearInterval(heartbeat), { once: true })
+    return new Promise<string>(() => {})
+  })
+  const result = generateAnalysis({ signal: new AbortController().signal, send }).catch(error => error)
+  await vi.advanceTimersByTimeAsync(899_999)
+  expect(attemptSignal.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(2)
+  expect(await result).toMatchObject({ code: 'ANALYSIS_TIMEOUT' })
+  expect(send).toHaveBeenCalledOnce()
+  expect(attemptSignal.aborted).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('does not restart the no-text and operation budgets when a transient error retries', async () => {
+  vi.useFakeTimers()
+  let progress!: (kind?: 'activity' | 'output') => void
+  const send = vi.fn(async (_signal: AbortSignal, report: (kind?: 'activity' | 'output') => void) => {
+    progress = report
+    if (send.mock.calls.length === 1) throw Object.assign(new Error('Synthetic upstream failure'), { status: 503 })
+    return await new Promise<string>((_resolve, reject) => {
+      const heartbeat = setInterval(() => report('activity'), 30_000)
+      _signal.addEventListener('abort', () => { clearInterval(heartbeat); reject(new DOMException('Aborted', 'AbortError')) }, { once: true })
+    })
+  })
+  const result = generateAnalysis({ signal: new AbortController().signal, send }).catch(error => error)
+  await vi.advanceTimersByTimeAsync(300_001)
+  progress('activity')
+  expect(await result).toMatchObject({ code: 'ANALYSIS_NO_TEXT' })
+  expect(send).toHaveBeenCalledTimes(2)
   expect(vi.getTimerCount()).toBe(0)
 })
 

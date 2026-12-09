@@ -20,9 +20,9 @@ vi.mock('./document-jobs', () => ({ documentJobs: () => ({
   ready: Promise.resolve(), list: (kind?: string) => !kind || kind === 'extraction' ? [data.markdown] : [], get: () => data.markdown,
   subscribe: () => () => {}, store: { extraction: async () => ({ markdown: 'Original text from B', assets: [] }), assets: async () => ({}) },
 }) }))
-vi.mock('./simple-reading-jobs', () => ({ simpleReadingJobs: () => ({ list: () => data.simple, load: data.readSimple, subscribe: () => () => {} }) }))
+vi.mock('./simple-reading-jobs', () => ({ simpleReadingJobs: () => ({ list: () => data.simple, load: data.readSimple, prune: async () => {}, canDelete: () => true, subscribe: () => () => {} }) }))
 vi.mock('./pdf-translation-jobs', () => ({ pdfTranslationJobs: () => ({ list: data.listPDFs, loadHistory: data.readPDFs, subscribe: () => () => {},
-  hasOutput: () => true, isActive: () => false, export: data.exportPDF, retry: data.retryPDF }) }))
+  hasOutput: () => true, isActive: () => false, canDelete: () => true, export: data.exportPDF, retry: data.retryPDF }) }))
 vi.mock('./simple-reading', () => ({ openSavedSimpleReading: data.open }))
 
 function mount(host: ZoteroLike = {}) {

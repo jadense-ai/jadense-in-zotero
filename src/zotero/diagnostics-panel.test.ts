@@ -15,7 +15,11 @@ it('keeps the focused record when new events arrive and copies only that record'
   const store = diagnostics(host)!
   try {
     wireDiagnosticsPanel(doc, host, () => { doc.getElementById('jadense-manager-section-diagnostics')!.hidden = false }, () => {})
-    doc.getElementById('jadense-help-diagnostics')!.click()
+    const entry = doc.querySelector<HTMLButtonElement>('#jadense-help-menu [role="menuitem"]')!
+    expect(entry.id).toBe('jadense-help-diagnostics')
+    expect(entry.type).toBe('button')
+    expect(entry.classList.contains('jdx-button')).toBe(false)
+    entry.click()
     const visibleEmpty = () => doc.querySelector<HTMLElement>('.jdx-diagnostic-empty:not([hidden])')
     expect(visibleEmpty()?.textContent).toContain('No diagnostic records on this device')
     store.start({ feature: 'chat' }).end()

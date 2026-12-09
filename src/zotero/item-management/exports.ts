@@ -5,6 +5,8 @@ import { ItemStyleLibrary } from './exports-styles'
 import { ItemExportTranslators, type ConverterReview } from './exports-translators'
 import { ItemManagementHost } from './host'
 import { collectCollectionItems, resolveCollectionScope, type CollectionScopeRef } from './scope'
+import { localRecords } from '../local-records'
+import { utf8Bytes } from '../sync-limits'
 
 export type ExportScope = { kind: 'items'; refs: readonly ItemRef[] } |
   { kind: 'collections'; refs: readonly CollectionScopeRef[]; includeChildren: boolean; snapshot?: readonly ItemRef[] }
@@ -36,10 +38,12 @@ type InstanceOptions = {
 }
 
 export const ITEM_EXPORT_JOBS_PREF = 'extensions.jadenseInZotero.itemExportJobs'
+export const EXPORT_LIMITS = { jobs: 100, scopeRefs: 50_000, jobBytes: 4 * 1024 ** 2, fallbackBytes: 768_000 } as const
+const namespace = 'item-exports'
 const changeDelay = 1200
 const movementEvents = new Set(['add', 'modify', 'remove', 'delete', 'trash', 'move'])
 const errors = new Set<unknown>(['platform', 'scope', 'empty', 'dirty', 'translator', 'translator-changed', 'output-changed',
-  'output-in-use', 'output-invalid', 'write', 'storage', 'interrupted', 'install-invalid', 'install-replaced'])
+  'output-in-use', 'output-invalid', 'write', 'storage', 'limit', 'interrupted', 'install-invalid', 'install-replaced'])
 const digestPattern = /^[\da-f]{64}$/
 const localTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const idNumber = (value: unknown) => Number.isSafeInteger(value) && Number(value) > 0
@@ -49,6 +53,7 @@ const validSchedule = (value: ExportSchedule) => value?.kind === 'changes' ||
 
 function copyScope(scope: ExportScope, scheduled = false): ExportScope {
   if (!scope || !scope.refs?.length || !Array.isArray(scope.refs)) throw new ItemExportError('empty')
+  if (scope.refs.length > EXPORT_LIMITS.scopeRefs || (scope.kind === 'collections' && (scope.snapshot?.length ?? 0) > EXPORT_LIMITS.scopeRefs && !scheduled)) throw new ItemExportError('limit')
   if (scope.kind === 'items') {
     const unique = new Map<string, ItemRef>()
     for (const ref of scope.refs) {
@@ -102,6 +107,8 @@ function nextDaily(now: number, time: string, lastRun?: number) {
 }
 
 export class ItemExportService {
+  readonly ready: Promise<void>
+  recoveryIssues = 0
   private readonly host: ExportHost
   private readonly files: ItemExportFiles
   private readonly translators: ItemExportTranslators
@@ -119,6 +126,9 @@ export class ItemExportService {
   private queue: Promise<unknown> = Promise.resolve()
   private stopped = false
   private corrupt = false
+  private restored = false
+  private readonly cancelled = new Set<string>()
+  private recordWrites: Promise<void> = Promise.resolve()
 
   constructor(zotero: ZoteroLike, options: InstanceOptions = {}) {
     this.host = zotero
@@ -129,14 +139,17 @@ export class ItemExportService {
     this.readCollection = options.readCollection ?? resolveCollectionScope
     this.collectCollections = options.collectCollections ?? collectCollectionItems
     this.now = options.now ?? Date.now
-    this.restore()
-    for (const job of this.records.values()) {
-      if (job.enabled && job.schedule.kind === 'changes') this.changesDue.set(job.id, this.now() + changeDelay)
-    }
-    this.arm()
+    this.ready = this.restore().then(() => {
+      this.restored = true
+      for (const job of this.records.values()) {
+        if (job.enabled && job.schedule.kind === 'changes') this.changesDue.set(job.id, this.now() + changeDelay)
+      }
+      this.publish()
+      this.arm()
+    })
   }
 
-  get canSchedule() { return !this.stopped && !this.corrupt && this.files.available && !!this.host.Prefs?.set }
+  get canSchedule() { return this.restored && !this.stopped && !this.corrupt && this.files.available && (localRecords(this.host)?.status === 'ready' || !localRecords(this.host) && !!this.host.Prefs?.set) }
 
   listTranslators() { return this.translators.list() }
 
@@ -181,6 +194,7 @@ export class ItemExportService {
   }
 
   async register(win: Window, scope: ExportScope, translatorID: string, schedule: ExportSchedule = { kind: 'changes' }): Promise<ExportJob | undefined> {
+    await this.ready
     if (!this.canSchedule) throw new ItemExportError('storage')
     const frozen = copyScope(scope, true)
     if (!validSchedule(schedule)) throw new ItemExportError('scope')
@@ -196,7 +210,8 @@ export class ItemExportService {
         translatorSignature: await this.translators.signature(format.id),
         outputPath: target.path, expectedOutput: target.digest, schedule: frequency, enabled: true, pending: false,
       }
-      this.replaceRecord(job)
+      if (this.records.size >= EXPORT_LIMITS.jobs) throw new ItemExportError('limit')
+      await this.replaceRecord(job)
       return job
     })
     await this.runJob(job.id)
@@ -204,6 +219,7 @@ export class ItemExportService {
   }
 
   async resumeJob(win: Window, id: string) {
+    await this.ready
     const job = this.records.get(id)
     if (!job || job.enabled || this.running.has(id) || !this.canSchedule) return
     const format = await this.format(job.translatorID)
@@ -212,30 +228,37 @@ export class ItemExportService {
     await this.enqueue(async () => {
       if (this.records.get(id) !== job || win.closed) throw new ItemExportError('interrupted')
       this.checkOutput(target.path, id)
-      this.replaceRecord({ ...job, outputPath: target.path, expectedOutput: target.digest, translatorLabel: format.label,
+      this.cancelled.delete(id)
+      await this.replaceRecord({ ...job, outputPath: target.path, expectedOutput: target.digest, translatorLabel: format.label,
         translatorSignature: await this.translators.signature(format.id), enabled: true, pending: false, error: undefined })
     })
     await this.runJob(id)
   }
 
-  pauseJob(id: string) {
+  async pauseJob(id: string) {
+    this.cancelled.add(id)
+    await this.ready
     const job = this.records.get(id)
     if (!job?.enabled) return
     this.changesDue.delete(id)
-    this.replaceRecord({ ...job, enabled: false, pending: false, error: job.pending ? 'interrupted' : job.error })
+    await this.replaceRecord({ ...job, enabled: false, pending: false, error: job.pending ? 'interrupted' : job.error })
   }
 
-  removeJob(id: string) {
+  async removeJob(id: string) {
+    this.cancelled.add(id)
+    await this.ready
     if (!this.records.has(id)) return
     this.changesDue.delete(id)
-    this.save(new Map([...this.records].filter(([jobID]) => jobID !== id)))
+    await this.persistRecord(id)
   }
 
-  runJob(id: string) {
+  runJob(id: string): Promise<void> {
+    if (!this.restored) return this.ready.then(() => this.runJob(id))
     const existing = this.running.get(id)
     if (existing) return existing
     const job = this.records.get(id)
     if (!job || !this.canSchedule) return Promise.resolve()
+    this.cancelled.delete(id)
     this.changesDue.delete(id)
     const run = this.enqueue(() => this.exportJob(job)).finally(() => {
       this.running.delete(id)
@@ -267,7 +290,9 @@ export class ItemExportService {
     this.listeners.clear()
     this.arm()
     await this.styles.stop()
+    await this.ready
     await this.queue
+    await this.recordWrites
   }
 
   private async format(id: string) {
@@ -314,56 +339,85 @@ export class ItemExportService {
     try {
       const items = await this.resolve(initial.scope, true)
       const text = await this.translators.render(initial.translatorID, items, initial.translatorSignature)
-      if (this.stopped || this.records.get(initial.id) !== current) return
+      if (this.stopped || this.cancelled.has(initial.id) || this.records.get(initial.id) !== current) return
       current = { ...initial, pending: true, error: undefined }
-      this.replaceRecord(current)
+      await this.replaceRecord(current)
       const digest = await this.files.replace(current.outputPath, text, current.expectedOutput,
-        () => !this.stopped && this.records.get(initial.id) === current)
+        () => !this.stopped && !this.cancelled.has(initial.id) && this.records.get(initial.id) === current)
       if (this.records.get(initial.id) === current) {
-        this.replaceRecord({ ...current, pending: false, expectedOutput: digest, lastRun: this.now(), itemCount: items.length })
+        await this.replaceRecord({ ...current, pending: false, expectedOutput: digest, lastRun: this.now(), itemCount: items.length })
       }
     } catch (error) {
       if (this.records.get(initial.id) === current) {
-        this.replaceRecord({ ...initial, pending: false, enabled: false, error: error instanceof ItemExportError ? error.code : 'write' })
+        await this.replaceRecord({ ...initial, pending: false, enabled: false, error: error instanceof ItemExportError ? error.code : 'write' })
       }
     }
   }
 
-  private restore() {
+  private recover(payload: unknown) {
+    const value = payload as { version?: number; jobs?: ExportJob[] }
+    if (value?.version !== 1 || !Array.isArray(value.jobs)) throw new ItemExportError('storage')
+    const outputs = new Set<string>(), records = new Map<string, ExportJob>()
+    for (const candidate of value.jobs) {
+      try {
+        const job = recoverJob(candidate, this.files), path = exportPathKey(job.outputPath)
+        if (records.has(job.id) || outputs.has(path) || records.size >= EXPORT_LIMITS.jobs || utf8Bytes(JSON.stringify(job)) > EXPORT_LIMITS.jobBytes) throw new ItemExportError('limit')
+        records.set(job.id, job)
+        outputs.add(path)
+      } catch { this.recoveryIssues++ }
+    }
+    return records
+  }
+
+  private async restore() {
     try {
+      const store = localRecords(this.host)
+      if (store) {
+        await store.migrate(namespace, ITEM_EXPORT_JOBS_PREF, value => ({ entries: [...this.recover(value)], rejected: this.recoveryIssues }))
+        this.recoveryIssues = Math.max(this.recoveryIssues, store.issues.filter(issue => issue.namespace === namespace).reduce((sum, issue) => sum + issue.count, 0))
+        const recovered = this.recover({ version: 1, jobs: store.entries(namespace).map(([, job]) => job) })
+        for (const [id, job] of recovered) this.records.set(id, job)
+        return
+      }
       const raw = this.host.Prefs?.get(ITEM_EXPORT_JOBS_PREF, true)
       if (raw === undefined || raw === '' || raw === null) return
       if (typeof raw !== 'string') throw new ItemExportError('storage')
-      const payload = JSON.parse(raw) as { version: number; jobs: ExportJob[] }
-      if (payload?.version !== 1 || !Array.isArray(payload.jobs)) throw new ItemExportError('storage')
-      const outputs = new Set<string>()
-      for (const value of payload.jobs) {
-        const job = recoverJob(value, this.files), path = exportPathKey(job.outputPath)
-        if (this.records.has(job.id) || outputs.has(path)) throw new ItemExportError('storage')
-        this.records.set(job.id, job)
-        outputs.add(path)
-      }
+      for (const [id, job] of this.recover(JSON.parse(raw))) this.records.set(id, job)
     } catch {
       this.corrupt = true
       this.records.clear()
     }
   }
 
-  private replaceRecord(job: ExportJob) { this.save(new Map(this.records).set(job.id, job)) }
+  private replaceRecord(job: ExportJob) { return this.persistRecord(job.id, job) }
 
-  private save(records: Map<string, ExportJob>) {
-    if (!this.canSchedule || !this.host.Prefs?.set) throw new ItemExportError('storage')
-    try { this.host.Prefs.set(ITEM_EXPORT_JOBS_PREF, JSON.stringify({ version: 1, jobs: [...records.values()] }), true) }
-    catch {
-      this.corrupt = true
-      this.arm()
+  private persistRecord(id: string, job?: ExportJob) {
+    const next = this.recordWrites.then(async () => {
+      if (!this.canSchedule) throw new ItemExportError('storage')
+      const store = localRecords(this.host)
+      if (job && utf8Bytes(JSON.stringify(job)) > EXPORT_LIMITS.jobBytes) throw new ItemExportError('limit')
+      try {
+        if (store) {
+          if (job) await store.set(namespace, id, job)
+          else await store.remove(namespace, id)
+        } else {
+          const records = new Map(this.records)
+          if (job) records.set(id, job)
+          else records.delete(id)
+          const value = JSON.stringify({ version: 1, jobs: [...records.values()] })
+          if (utf8Bytes(value) > EXPORT_LIMITS.fallbackBytes) throw new ItemExportError('limit')
+          this.host.Prefs!.set(ITEM_EXPORT_JOBS_PREF, value, true)
+        }
+      } catch (error) {
+        throw error instanceof ItemExportError ? error : new ItemExportError('storage')
+      }
+      if (job) this.records.set(id, job)
+      else { this.records.delete(id); this.cancelled.delete(id) }
       this.publish()
-      throw new ItemExportError('storage')
-    }
-    this.records.clear()
-    for (const [id, job] of records) this.records.set(id, job)
-    this.publish()
-    this.arm()
+      this.arm()
+    })
+    this.recordWrites = next.catch(() => {})
+    return next
   }
 
   private arm() {

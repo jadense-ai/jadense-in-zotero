@@ -114,7 +114,8 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   const create = (tag: string, className = "") => { const node = document.createElementNS("http://www.w3.org/1999/xhtml", tag) as HTMLElement; node.className = className; return node }
 
   const wrapper = existing ?? create("article", "jdx-chat-message")
-  if (!existing) {
+  const initialize = !wrapper.firstChild
+  if (initialize) {
     wrapper.dataset.messageId = message.id
     wrapper.dataset.role = message.role
     const actions = create("div", "jdx-chat-message-actions")
@@ -138,7 +139,18 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
     actions.append(plain)
     actions.setAttribute("role", "group")
     actions.setAttribute("aria-label", uiText("消息操作", "Message actions"))
-    wrapper.append(create("div", "jdx-chat-message-body"))
+    const header = create("header", "jdx-chat-turn-header")
+    const author = create("span", "jdx-chat-turn-author")
+    author.textContent = message.role === "user" ? uiText("你", "You") : "Jadense"
+    wrapper.setAttribute("aria-label", author.textContent)
+    header.append(author)
+    if (message.role === "assistant") {
+      const activity = create("span", "jdx-chat-turn-activity")
+      activity.textContent = uiText("正在回复", "Responding")
+      activity.hidden = true
+      header.append(activity)
+    }
+    wrapper.append(header, create("div", "jdx-chat-message-body"))
     if (message.file) renderFileMessage(wrapper, message.file)
     if (message.image) {
       const attachment = create("div", "jdx-chat-message-image")
@@ -178,17 +190,20 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   const evidenceKey = JSON.stringify(evidence)
   const researchKey = JSON.stringify(message.research)
   const stopped = message.status === 'failed' && (message.interrupted === true || /^(已停止|对话已中止|Generation stopped\.|Chat was stopped\.)/.test(message.text))
-  if (wrapper.dataset.stopped === String(stopped) && renderedResearch.get(wrapper) === researchKey && renderedMessageText.get(wrapper) === message.text && wrapper.dataset.status === message.status && renderedEvidence.get(wrapper) === evidenceKey) return wrapper
+  if (!initialize && wrapper.dataset.stopped === String(stopped) && renderedResearch.get(wrapper) === researchKey && renderedMessageText.get(wrapper) === message.text && wrapper.dataset.status === message.status && renderedEvidence.get(wrapper) === evidenceKey) return wrapper
   const body = wrapper.querySelector<HTMLElement>(".jdx-chat-message-body")!
   const isAnalysis = message.role === "assistant" && message.status === "complete"
     && renderAnalysisBody(body, message, elements, zotero)
   wrapper.dataset.research = String(isAnalysis)
   wrapper.dataset.status = message.status
   wrapper.dataset.stopped = String(stopped)
-  body.hidden = stopped && !message.text
+  const activity = wrapper.querySelector<HTMLElement>(".jdx-chat-turn-activity")
+  const responding = Boolean(activity && message.status === "streaming")
+  if (activity && activity.hidden === responding) activity.hidden = !responding
+  body.hidden = !message.text && (stopped || responding)
   body.classList.toggle("jdx-markdown", !isAnalysis)
   if (!isAnalysis) {
-    updateChatMarkdown(body, message.text || (message.status === "streaming" ? uiText("正在处理…", "Working…") : ""), undefined, evidence)
+    updateChatMarkdown(body, message.text, undefined, evidence)
   }
   updateEvidenceInteractions(wrapper, zotero, elements.chatStatus, evidence)
   renderEvidenceSources(wrapper, evidence, message.status === 'complete')

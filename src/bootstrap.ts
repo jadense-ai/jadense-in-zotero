@@ -4,6 +4,8 @@ import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
 import { startSettingsRuntime, stopSettingsRuntime } from '@/zotero/settings-runtime'
 import { initializeSettingsStore, stopSettingsStore } from '@/zotero/settings-store'
+import { initializeLocalRecords, localRecords, stopLocalRecords } from '@/zotero/local-records'
+import { PdfUploadAttempts } from '@/sync/pdf-upload-attempts'
 import { migrateTranslationConfiguration } from './zotero/translation-config-migration'
 import { byokSettingsMigration, migrateChatDefault0610 } from './zotero/ai-settings'
 import { lifecycleTrace } from './zotero/lifecycle-diagnostics'
@@ -411,7 +413,12 @@ async function startup(data: BootstrapData = {}) {
   await step('locale', () => { initializeUiLocale(Zotero); loadLocalizationIntoOpenWindows() })
   await step('settings_runtime', () => { startAccountAuthorizationRuntime(Zotero); startSettingsRuntime(Zotero) })
   await step('item_management', () => { startItemManagement(Zotero) })
-  await step('item_exports', () => { startItemExports(Zotero) })
+  await step('local_records', async () => {
+    await initializeLocalRecords(Zotero)
+    if (localRecords(Zotero)?.status !== 'ready') throw new Error('LOCAL_RECORDS_UNAVAILABLE')
+    await new PdfUploadAttempts(Zotero).ready
+  })
+  await step('item_exports', () => startItemExports(Zotero).ready)
   await step('menus', () => { registerMenus(); if (!registeredMenuIDs.length) throw new Error('Menus unavailable') })
   await step('preferences', async () => {
     const id = await registerPreferencesPane(Zotero, pluginContext)
@@ -516,6 +523,8 @@ async function shutdown() {
     ['panel', () => { const id = registeredSyncPanelID; registeredSyncPanelID = null; unregisterSyncPanel(Zotero, id, pluginContext.pluginID) }],
     ['settings_runtime', () => stopSettingsRuntime(Zotero)],
     ['settings_storage', () => stopSettingsStore(Zotero)],
+    ['pdf_upload_recovery', () => new PdfUploadAttempts(Zotero).flush()],
+    ['local_records', () => stopLocalRecords(Zotero)],
     ['chrome', () => { const handle = registeredChromeContent; registeredChromeContent = null; unregisterChromeContent(handle) }],
   ]
   let failed = false

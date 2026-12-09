@@ -3,6 +3,7 @@ import { ItemManagementHost, type NativeSnapshot } from './host'
 import { ItemReceiptStore, unresolved, type BatchReceipt, type ItemWriteResult, type ReceiptChange, type WriteReason } from './receipts'
 import { CITATION_KEY_RULE, type CitationKeyProposal } from '@/item-management/citation-keys'
 import type { CitationKeyAccess } from './citation-keys'
+import { assertZoteroField } from '../sync-limits'
 
 export type ItemWrite = { snapshot: ItemSnapshot; changes: readonly FieldChange[] }
 export type WriteOptions = { signal?: AbortSignal; onProgress?: (done: number, total: number) => void }
@@ -38,6 +39,8 @@ function check(entry: WriteEntry, current?: NativeSnapshot): Outcome | undefined
   }
   if (changes.some(change => valueOf(current.snapshot, change.field) !== change.before)) return skipped('field-changed')
   if (entry.snapshot && !sameContext(entry.snapshot, current.snapshot)) return skipped('context-changed')
+  try { for (const change of changes) assertZoteroField(change.field, change.after) }
+  catch { return skipped('sync-limit') }
 }
 
 function failed(reason: WriteReason, changes: ReceiptChange[] = []): Outcome {

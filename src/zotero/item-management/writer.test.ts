@@ -97,6 +97,14 @@ function write(snapshot: ItemSnapshot, updates: Partial<Record<ManagedField, str
   }) }
 }
 
+it('rejects a field above the UTF-8 sync limit before any native mutation or save', async () => {
+  const f = fixture(), one = f.items[0], writer = f.writer(), snapshot = (await f.host.snapshot(ref(one)))!
+  const result = await writer.apply([write(snapshot, { publicationTitle: '中'.repeat(21_846) })])
+  expect(result.results[0]).toMatchObject({ status: 'skipped', reason: 'sync-limit', canUndo: false })
+  expect(one.setField).not.toHaveBeenCalled()
+  expect(one.save).not.toHaveBeenCalled()
+})
+
 it('freezes the command selection and reads supported native fields and author roles without writing', async () => {
   const one = item(1)
   const feed = { ...item(2), isFeedItem: true }

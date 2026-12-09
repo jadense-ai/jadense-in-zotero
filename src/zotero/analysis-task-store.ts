@@ -9,6 +9,7 @@ import type { RequestIssue } from '@/chat/request-feedback'
 import type { PdfAnalysisSnapshot, AnalysisAnnotationLedger } from './reader-tools'
 import { uiText } from './ui-preferences'
 import type { AnalysisInputPlan } from './analysis-input'
+import { expiredTaskIDs } from './task-retention'
 
 export type AnalysisTask = {
   version: 1; id: string; itemID: number; createdAt: string
@@ -206,6 +207,18 @@ export class AnalysisTaskStore {
         } catch { /* 一个损坏文件不阻断其他任务。 */ }
       }
     } catch { /* 首次使用尚无目录；创建身份前仍必须验证实际写入。 */ }
+    if (this.io?.remove) {
+      const expired = expiredTaskIDs([...tasks.values()], task => !['complete', 'abandoned'].includes(task.status)
+        || Boolean(task.storageWarning || task.deliveryError || this.writes.has(task.id) || this.snapshotWrites.has(task.id))
+        || Object.values(task.annotations).some(row => row.status !== 'saved'))
+      for (const id of expired) {
+        try {
+          await this.io.remove(this.path(id))
+          await this.deleteSnapshot(id)
+          tasks.delete(id); this.cache.delete(id)
+        } catch { /* 保留原记录，下次扫描重试。 */ }
+      }
+    }
     return [...tasks.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 }

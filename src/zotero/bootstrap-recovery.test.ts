@@ -16,6 +16,10 @@ vi.mock('./settings-store', async importOriginal => ({
   ...await importOriginal<typeof import('./settings-store')>(),
   initializeSettingsStore: vi.fn(async () => 'ready'),
 }))
+vi.mock('./local-records', () => ({
+  initializeLocalRecords: async () => {}, stopLocalRecords: async () => {},
+  localRecords: () => ({ status: 'ready', migrate: async () => {}, entries: () => [], set: async () => {}, remove: async () => {} }),
+}))
 // 保留帮助模块的公开链接常量，让入门引导依赖使用真实导出；仅隔离安装版本查询。
 vi.mock('./manager-help', async importOriginal => ({
   ...await importOriginal<typeof import('./manager-help')>(),

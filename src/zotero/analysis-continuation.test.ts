@@ -425,3 +425,41 @@ it('continues a 402 summary with a new request and does not redo completed chunk
   expect(runtime.get(42)).toMatchObject({ busy: false, error: false, resumable: false })
   await runtime.dispose()
 })
+
+it('stops a no-text chunk, preserves completed chunks, and continues only unfinished work with a new identity', async () => {
+  const f = fixture(), svc = services(), task = newAnalysisTask(42)
+  Object.assign(task, { account: 'synthetic-owner', configuration: 'synthetic-model', route: 'jadense', generation: 'pending', snapshot: pdf, stage: 'generating' })
+  task.inputPlan = {
+    version: 3, inputTokens: 8000, outputTokens: 2000, prompts: [], results: [], level: 0,
+    chunks: [0, 1].map(index => ({
+      index, ranges: [{ start: index, end: index }], pageStart: index + 1, pageEnd: index + 1,
+      requestID: `chunk-${index}`, operationID: `chunk-${index}`,
+      generation: index === 0 ? 'complete' as const : 'new' as const,
+      ...(index === 0 ? { summary: 'Completed first chunk', sections: [{ category: 'claim' as const, summary: 'Existing finding' }], annotations: [] } : {}),
+    })),
+  }
+  await f.store().save(task)
+  const sent: TextChatSendInput[] = []
+  svc.send.mockImplementation(async input => {
+    sent.push(input)
+    if (sent.length === 1) throw Object.assign(new Error('Synthetic reasoning-only timeout'), { code: 'ANALYSIS_NO_TEXT', stage: 'stream' })
+    if (input.messages[0].text.startsWith('Combine ALL')) return '{"summary":"Final global summary","sections":[],"annotations":[]}'
+    return '{"summary":"Completed second chunk","sections":[],"annotations":[]}'
+  })
+  const runtime = new AnalysisRuntime(f.host, input => runIndependentPaperAnalysis({ ...input, services: svc }), { store: f.store(), context: f.context })
+  try {
+    await runtime.start(42)
+    expect(runtime.get(42)).toMatchObject({ error: true, retrying: false, resumable: true })
+    expect((await f.store().list())[0]?.inputPlan?.chunks?.map(chunk => chunk.generation)).toEqual(['complete', 'terminal'])
+    expect(sent).toHaveLength(1)
+    const failedRequestID = sent[0].clientRequestId
+    await runtime.start(42)
+    expect(sent).toHaveLength(3)
+    expect(sent[1].clientRequestId).not.toBe(failedRequestID)
+    expect(sent[1].operationId).toContain(':resume:')
+    expect(sent[2].messages[0].text.startsWith('Combine ALL')).toBe(true)
+    expect(runtime.get(42)).toMatchObject({ busy: false, error: false, resumable: false })
+  } finally {
+    await runtime.dispose()
+  }
+})

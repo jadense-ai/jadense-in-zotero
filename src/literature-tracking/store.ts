@@ -22,32 +22,70 @@ export class TrackingStore {
   writable = true
   private unreadable = false
   private queue: Promise<boolean> = Promise.resolve(true)
-  constructor(private io = (globalThis as unknown as { IOUtils?: IO }).IOUtils, private paths = (globalThis as unknown as { PathUtils?: Paths }).PathUtils) {}
+  private saved = new Map<string, string>()
+  constructor(private io = (globalThis as unknown as { IOUtils?: IO }).IOUtils, private paths = (globalThis as unknown as { PathUtils?: Paths }).PathUtils, private records?: import('@/zotero/local-records').LocalRecords) {}
   private path() { return this.paths?.join(this.paths.profileDir, 'jadense-literature-tracking.json') ?? '' }
+  private entries(state: SavedState): Array<[string, unknown]> {
+    return [['state', { version: 2, profile: state.profile, schedule: state.schedule }],
+      ...state.runs.map(run => ['run:' + run.id, run] as [string, unknown]),
+      ...Object.entries(state.cache).map(([id, value]) => ['cache:' + id, value] as [string, unknown]),
+      ...Object.entries(state.imports).map(([id, value]) => ['import:' + id, value] as [string, unknown])]
+  }
+  private readState(value: SavedState, legacyMode: Run['mode']) {
+    if (!value || typeof value !== 'object') throw new Error('Invalid radar state')
+    this.state.profile = normalizeProfile(value.profile)
+    const legacy = value.profile as typeof value.profile & { sourceSelectionConfirmed?: boolean }
+    if (value.version !== 2 && legacyMode === 'generic' && legacy?.sourceSelectionConfirmed !== true) this.state.profile.sources = ['arxiv']
+    this.state.runs = (Array.isArray(value.runs) ? value.runs : []).map(readRun).filter((v: Run | null): v is Run => v !== null)
+    this.state.schedule.day = typeof value.schedule?.day === 'string' ? value.schedule.day : ''
+    this.state.imports = value.imports && typeof value.imports === 'object' ? value.imports : {}
+    this.state.cache = Object.fromEntries(Object.entries(value.cache ?? {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+  }
   async load(legacyMode: Run['mode'] = 'jadense') {
     try {
-      const value = JSON.parse(await this.io!.readUTF8(this.path()))
-      this.state.profile = normalizeProfile(value.profile)
-      // 固定旧档案实际使用的范围，升级后切换模式或模型不扩大检索范围。
-      if (value.version !== 2 && legacyMode === 'generic' && value.profile?.sourceSelectionConfirmed !== true) {
-        this.state.profile.sources = ['arxiv']
-      }
-      this.state.runs = (Array.isArray(value.runs) ? value.runs : []).map(readRun).filter((v: Run | null): v is Run => v !== null)
-      this.state.schedule.day = typeof value.schedule?.day === 'string' ? value.schedule.day : ''
-      this.state.imports = value.imports && typeof value.imports === 'object' ? value.imports : {}
-      this.state.cache = Object.fromEntries(Object.entries(value.cache ?? {}).filter(([,v]) => typeof v === 'string')) as Record<string, string>
+      if (this.records) {
+        await this.records.migrateSource('literature-tracking', async () => {
+          try { return await this.io!.readUTF8(this.path()) }
+          catch (error) { if ((error as { name?: string }).name === 'NotFoundError' || (error as { code?: string }).code === 'ENOENT') return undefined; throw error }
+        }, value => {
+          const legacy = value as SavedState
+          this.readState(legacy, legacyMode)
+          return { entries: this.entries(this.state), rejected: (Array.isArray(legacy.runs) ? legacy.runs.length : 0) - this.state.runs.length }
+        })
+        const entries = this.records.entries('literature-tracking'), data = new Map(entries)
+        for (const [id, value] of entries) this.saved.set(id, JSON.stringify(value))
+        const header = data.get('state') as Partial<SavedState> | undefined
+        if (!header && (entries.length || this.records.issues.some(issue => issue.namespace === 'literature-tracking'))) throw new Error('Radar settings unavailable')
+        this.readState({ version: 2, profile: header?.profile ?? defaultProfile(), schedule: header?.schedule ?? { day: '' },
+          runs: entries.filter(([id]) => id.startsWith('run:')).map(([, value]) => value) as Run[],
+          cache: Object.fromEntries(entries.filter(([id]) => id.startsWith('cache:')).map(([id, value]) => [id.slice(6), value])) as SavedState['cache'],
+          imports: Object.fromEntries(entries.filter(([id]) => id.startsWith('import:')).map(([id, value]) => [id.slice(7), value])) as SavedState['imports'],
+        }, legacyMode)
+      } else this.readState(JSON.parse(await this.io!.readUTF8(this.path())), legacyMode)
     } catch (error) {
       const e = error as { name?: string; code?: string }
-      // 已存在但损坏/无权限的文件不能用空历史覆盖，也不能重置调度围栏。
       this.unreadable = e.name !== 'NotFoundError' && e.code !== 'ENOENT'
     }
     await this.save()
   }
   save() {
-    const payload = JSON.stringify(this.state)
+    const snapshot = this.records ? this.entries(this.state).map(([id, value]) => [id, JSON.stringify(value)] as const) : undefined
+    const payload = snapshot ? undefined : JSON.stringify(this.state)
     this.queue = this.queue.then(async () => {
-      try { if (this.unreadable || !this.io || !this.path()) throw new Error('storage'); await this.io.writeUTF8(this.path(), payload, { tmpPath: `${this.path()}.tmp` }); this.writable = true; return true }
-      catch { this.writable = false; return false }
+      try {
+        if (this.unreadable) throw new Error('storage')
+        if (this.records && snapshot) {
+          const desired = new Map(snapshot), changes: Array<[string, unknown]> = snapshot.filter(([id, text]) => this.saved.get(id) !== text).map(([id, text]) => [id, JSON.parse(text)])
+          for (const id of this.saved.keys()) if (!desired.has(id)) changes.push([id, undefined])
+          if (changes.length) await this.records.commit('literature-tracking', changes)
+          this.saved = desired
+        } else {
+          if (!this.io || !this.path()) throw new Error('storage')
+          await this.io.writeUTF8(this.path(), payload!, { tmpPath: this.path() + '.tmp' })
+        }
+        this.writable = true
+        return true
+      } catch { this.writable = false; return false }
     })
     return this.queue
   }

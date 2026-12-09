@@ -3,6 +3,7 @@ import { updateChatMarkdown } from "@/chat/markdown"
 import { parseResearchPresentation } from "@/chat/research-presentation"
 import type { PaperAnalysisRecord, PaperAnalysisSource } from "@/chat/paper-analysis-history"
 import { analysisWarningsForDisplay } from "@/chat/paper-analysis-warnings"
+import { requestActivityPresentation, type RequestProgress } from "@/chat/request-feedback"
 import { analysisPapers, paperKey, type AnalysisPaper } from "./analysis-workspace-model"
 import { documentJobs } from "./document-jobs"
 import type { DocumentTask } from "./document-store"
@@ -15,7 +16,7 @@ import { analysisRuntime } from './analysis-runtime'
 import { readAnalysisNoteOrigins } from './analysis-note-origins'
 
 export type AnalysisDetailTab = "summary" | "notes" | "references"
-export type AnalysisRunView = { source: PaperAnalysisSource; message: string; busy: boolean; resumable?: boolean; error?: boolean; retrying?: boolean; references?: ReferencePreparation; referenceTaskID?: string; createdAt: string }
+export type AnalysisRunView = { source: PaperAnalysisSource; message: string; busy: boolean; resumable?: boolean; error?: boolean; retrying?: boolean; references?: ReferencePreparation; referenceTaskID?: string; activity?: RequestProgress; createdAt: string }
 const timeText = (value: string) => new Date(value).toLocaleString(getUiLocale(), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
 const metadataText = (source: PaperAnalysisSource) => [source.authors.join("、"), source.date || source.year, source.publicationTitle].filter(Boolean).join(" · ")
 /** 翻译固定展示标题，不改写已保存的模型正文或笔记备份。 */
@@ -54,12 +55,22 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   const runs = new Map<string, AnalysisRunView>(), papers = new Map<string, AnalysisPaper>()
   const openedSources = new Map<string, PaperAnalysisSource>()
   const rows = new Map<string, { root: HTMLElement; title: HTMLButtonElement; meta: HTMLElement; preview: HTMLElement; state: HTMLElement; date: HTMLElement }>()
-  type Detail = { root: HTMLElement; title: HTMLElement; meta: HTMLElement; date: HTMLElement; warning: HTMLElement; status: HTMLElement; statusTitle: HTMLElement; statusDescription: HTMLElement; actions: HTMLElement; stop: HTMLButtonElement; resume: HTMLButtonElement; restart: HTMLButtonElement; readingTools: HTMLElement; retained: HTMLElement; retainedText: HTMLElement; summary: HTMLElement; notes: HTMLElement; loadOrigins?(): void; tabs: HTMLButtonElement[]; panels: HTMLElement[]; active: AnalysisDetailTab; scrolls: number[]; signature: string; reference: ReturnType<typeof mountReferenceDetails>; cleanup(): void }
+  type Detail = { root: HTMLElement; title: HTMLElement; meta: HTMLElement; date: HTMLElement; warning: HTMLElement; status: HTMLElement; statusTitle: HTMLElement; statusDescription: HTMLElement; statusTiming: HTMLElement; actions: HTMLElement; stop: HTMLButtonElement; resume: HTMLButtonElement; restart: HTMLButtonElement; readingTools: HTMLElement; retained: HTMLElement; retainedText: HTMLElement; summary: HTMLElement; notes: HTMLElement; loadOrigins?(): void; tabs: HTMLButtonElement[]; panels: HTMLElement[]; active: AnalysisDetailTab; scrolls: number[]; signature: string; reference: ReturnType<typeof mountReferenceDetails>; cleanup(): void }
   const details = new Map<string, Detail>()
   let selected: string | undefined, savedScroll = 0, disposed = false, detailSequence = 0
   const labels: Record<AnalysisDetailTab, string> = { summary: uiText("解析总结", "Summary"), notes: uiText("解析笔记", "Analysis notes"), references: uiText("参考文献", "References") }
   const tabNames = Object.keys(labels) as AnalysisDetailTab[]
   const message = notice(doc)
+  const activityStatus = (run: AnalysisRunView | undefined, referencesRunning: boolean) => {
+    const presentation = run?.activity && (run.busy || run.retrying) ? requestActivityPresentation(run.activity) : undefined
+    return {
+      text: presentation?.text || run?.message
+        || (referencesRunning
+          ? uiText('已有解析结果可继续阅读，参考文献正在后台整理。', 'You can read the saved analysis while references are prepared in the background.')
+          : uiText('已有内容会保留，可继续阅读。', 'Existing content is retained and remains readable.')),
+      timing: presentation?.timing ?? '',
+    }
+  }
   root.append(message)
   async function openSource(source: PaperAnalysisSource, target = message) {
     try { target.textContent = await options.openSource(source) ? "" : uiText("原 PDF 不可用；已保存的解析仍可阅读。", "The original PDF is unavailable. Saved analysis remains readable.") }
@@ -141,8 +152,11 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     const title = element(doc, "h2"), meta = element(doc, "p", "jdx-detail-metadata"), date = element(doc, "p", "jdx-detail-date")
     hero.append(eyebrow, title, meta, date)
     const run = element(doc, "div", "jdx-detail-run"), status = notice(doc), stop = action(doc, uiText("停止本次解析", "Stop analysis"), () => { reference.pause(); options.stop(papers.get(key)!.source) })
-    const statusTitle = element(doc, 'strong', 'jdx-analysis-status-title'), statusDescription = element(doc, 'span', 'jdx-analysis-status-description')
-    status.setAttribute('aria-atomic', 'true'); status.append(statusTitle, statusDescription)
+    const statusTitle = element(doc, 'strong', 'jdx-analysis-status-title')
+    const statusDescription = element(doc, 'span', 'jdx-analysis-status-description')
+    const statusTiming = element(doc, 'span', 'jdx-analysis-status-timing')
+    statusTiming.setAttribute('aria-hidden', 'true')
+    status.setAttribute('aria-atomic', 'true'); status.append(statusTitle, statusDescription, statusTiming)
     actionIcon(backButton, "back"); actionIcon(nav.lastElementChild as HTMLButtonElement, "open"); actionIcon(stop, "stop")
     const resume = action(doc, uiText('继续解析', 'Continue analysis'), () => { void analysisRuntime(host).start(papers.get(key)!.source.itemID) })
     actionIcon(resume, 'play'); resume.classList.add('jdx-button-primary')
@@ -182,7 +196,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     if (options.embedded) { nav.hidden = true; hero.hidden = true }
     if (options.hideTabs) { tablist.hidden = true; panels.forEach(panel => { panel.removeAttribute("role"); panel.removeAttribute("aria-labelledby") }) }
     const reference = mountReferenceDetails(panels[2], host, paper.source, task => { options.onReferenceTask(paper.source, task); refresh() })
-    const detail: Detail = { root: container, title, meta, date, warning, status, statusTitle, statusDescription, actions, stop, resume, restart, readingTools, retained, retainedText, summary, notes, tabs, panels, active: "summary", scrolls: [0, 0, 0], signature: "", reference, cleanup: () => {} }
+    const detail: Detail = { root: container, title, meta, date, warning, status, statusTitle, statusDescription, statusTiming, actions, stop, resume, restart, readingTools, retained, retainedText, summary, notes, tabs, panels, active: "summary", scrolls: [0, 0, 0], signature: "", reference, cleanup: () => {} }
     const cleanup = bindTabs(tabs, i => selectTab(detail, tabNames[i]))
     detail.cleanup = () => { cleanup(); reference.remove() }
     details.set(key, detail); root.append(container); container.hidden = true; selectTab(detail, "summary", false)
@@ -199,7 +213,9 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     const working = Boolean(run?.busy || run?.retrying || referencesRunning)
     const showStatus = working || Boolean(run?.error || run?.resumable)
     detail.statusTitle.textContent = run?.busy || run?.retrying ? uiText('正在解析', 'Analysis in progress') : referencesRunning ? uiText('正在整理参考文献', 'Preparing references') : run?.error ? uiText('解析未完成', 'Analysis incomplete') : run?.resumable ? uiText('解析已暂停', 'Analysis paused') : ''
-    detail.statusDescription.textContent = showStatus ? run?.message || (referencesRunning ? uiText('已有解析结果可继续阅读，参考文献正在后台整理。', 'You can read the saved analysis while references are prepared in the background.') : uiText('已有内容会保留，可继续阅读。', 'Existing content is retained and remains readable.')) : ''
+    const status = activityStatus(run, referencesRunning)
+    detail.statusDescription.textContent = showStatus ? status.text : ''
+    detail.statusTiming.textContent = showStatus ? status.timing : ''
     detail.status.dataset.kind = run?.error ? 'error' : working ? 'running' : 'neutral'
     detail.status.parentElement!.dataset.kind = detail.status.dataset.kind
     detail.stop.hidden = !working
@@ -240,6 +256,17 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     }
     const reference = options.referenceTaskID ? jobs.get(options.referenceTaskID) : paper.references
     detail.reference.update(reference && paperKey(reference.source) === paperKey(paper.source) ? reference : paper.references, run?.references)
+  }
+  /** 每秒只刷新选中详情的计时片段；语义文案仅在阶段或正文状态变化时更新。 */
+  function refreshStatusClock() {
+    if (disposed || !selected) return
+    const run = runs.get(selected), paper = papers.get(selected), detail = details.get(selected)
+    if (!run || !paper || !detail) return
+    const referencesRunning = Boolean(run.references?.running || paper.references?.status === 'running')
+    if (!(run.busy || run.retrying || referencesRunning)) return
+    const status = activityStatus(run, referencesRunning)
+    if (detail.statusDescription.textContent !== status.text) detail.statusDescription.textContent = status.text
+    if (detail.statusTiming.textContent !== status.timing) detail.statusTiming.textContent = status.timing
   }
   function refresh() {
     if (disposed) return
@@ -295,11 +322,17 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   const history = analysisHistoryStore(host)
   const stop = jobs.subscribe(refresh)
   const stopHistory = history.subscribe(refresh)
+  const statusClock = doc.defaultView?.setInterval(refreshStatusClock, 1000)
   void jobs.ready.then(refresh)
   void history.ready.then(refresh)
   return {
     refresh, open, back,
     setRun(run: AnalysisRunView) { runs.set(paperKey(run.source), run); refresh() },
-    remove() { disposed = true; stop(); stopHistory(); for (const detail of details.values()) detail.cleanup() },
+    remove() {
+      disposed = true
+      if (statusClock !== undefined) doc.defaultView?.clearInterval(statusClock)
+      stop(); stopHistory()
+      for (const detail of details.values()) detail.cleanup()
+    },
   }
 }

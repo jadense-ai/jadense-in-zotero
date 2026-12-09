@@ -6,7 +6,7 @@ import { initializeUiLocale } from './ui-preferences'
 import type { ZoteroLike } from './runtime'
 
 const jobs = vi.hoisted(() => ({ get: vi.fn(), openOrStart: vi.fn(), start: vi.fn(), retry: vi.fn(), hasOutput: vi.fn(),
-  isActive: () => false, subscribe: () => () => {}, bytes: async () => new Uint8Array([1]) }))
+  isActive: () => false, retain: () => () => {}, subscribe: () => () => {}, bytes: async () => new Uint8Array([1]) }))
 vi.mock('./pdf-translation-jobs', () => ({ pdfTranslationJobs: () => jobs }))
 vi.mock('./translation-budget-settings', () => ({ wireReadingBudgetSettings: () => () => {} }))
 

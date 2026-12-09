@@ -79,6 +79,7 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
   onReplace?(id: string): void; onHistory?(): void; readerDocument?: Document
 } = {}) {
   const doc = root.ownerDocument, win = doc.defaultView, jobs = documentJobs(host)
+  const releaseTask = jobs.retain(taskID)
   installTranslationReadingStyles(doc)
   if (!doc.getElementById('jdx-translation-controls-css')) {
     const link = element(doc, 'link'); link.id = 'jdx-translation-controls-css'; link.rel = 'stylesheet'; link.href = 'chrome://jadense-in-zotero/content/ui.css'
@@ -317,6 +318,7 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
     try { savePosition() } catch { /* 窗口已销毁时保留最后一次正常滚动锚点。 */ }
     for (const id of observers) settingsPrefs(host)?.unregisterObserver?.(id)
     stopTheme(); resize?.disconnect()
+    releaseTask()
     if (saveTimer !== undefined) win?.clearTimeout(saveTimer)
     doc.removeEventListener("pointerdown", outside); root.removeEventListener("keydown", onKey)
   }

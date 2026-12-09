@@ -4,6 +4,7 @@ import type { Paper, Receipt } from './model'
 import { identities, origins, normalizeDOI, sourceLabel } from './papers'
 import { downloadPaperPDF } from './download'
 import { uiText as t } from '@/zotero/ui-preferences'
+import { assertZoteroField, assertZoteroCreators } from '@/zotero/sync-limits'
 type Item = { id: number; key: string; libraryID: number; deleted?: boolean; getField(name: string): unknown; setField(name: string, value: string): void; setCreators(value: unknown[]): void; setCollections(ids: number[]): void; getCollections(): number[]; addToCollection(id: number): void; getAttachments(): number[]; attachmentContentType?: string; saveTx(): Promise<unknown> }
 export type ImportHost = {
   Libraries: { userLibraryID: number; get(id: number): { editable: boolean; filesEditable?: boolean } | undefined; getAll(): { libraryID: number; name: string; editable: boolean }[] }
@@ -47,14 +48,17 @@ async function writePaper(host: ImportHost, paper: Paper, receipt: Receipt, coll
   if (!item) {
     if (receipt.uncertain) throw new Error(t('上次写入未确认，请先检查 Zotero 文库', 'Previous write unconfirmed; check Zotero'))
     item = new host.Item(paper.itemType??'preprint'); item.libraryID = receipt.libraryID
-    item.setField('title',paper.title);item.setField('abstractNote',paper.abstract);item.setField('url',paper.url);item.setField('date',paper.published.slice(0,10))
+    const set = (field: string, value: string) => { assertZoteroField(field, value); item!.setField(field, value) }
+    set('title',paper.title);set('abstractNote',paper.abstract);set('url',paper.url);set('date',paper.published.slice(0,10))
     const kind=paper.itemType??'preprint'
-    if(kind==='preprint'){item.setField('repository',sourceLabel(paper));item.setField('archiveID',origins(paper)[0].id)}
-    if(kind==='journalArticle'&&paper.journal)item.setField('publicationTitle',paper.journal)
-    if(kind==='conferencePaper'&&paper.journal)item.setField('proceedingsTitle',paper.journal)
-    item.setField('extra',[...(arxiv?[`arXiv: ${arxiv}`]:[]),...keys.map(k=>`Jadense source: ${k}`),...(paper.journal&&kind!=='journalArticle'&&kind!=='conferencePaper'?[`Journal reference: ${paper.journal}`]:[])].join('\n'))
-    if (paper.doi) { if(['journalArticle','conferencePaper','preprint','report'].includes(kind))item.setField('DOI',paper.doi);else item.setField('extra',`${item.getField('extra')}\nDOI: ${paper.doi}`) }
-    item.setCreators(paper.authors.map(name => { return { creatorType: 'author', lastName: name, fieldMode: 1 } }))
+    if(kind==='preprint'){set('repository',sourceLabel(paper));set('archiveID',origins(paper)[0].id)}
+    if(kind==='journalArticle'&&paper.journal)set('publicationTitle',paper.journal)
+    if(kind==='conferencePaper'&&paper.journal)set('proceedingsTitle',paper.journal)
+    set('extra',[...(arxiv?[`arXiv: ${arxiv}`]:[]),...keys.map(k=>`Jadense source: ${k}`),...(paper.journal&&kind!=='journalArticle'&&kind!=='conferencePaper'?[`Journal reference: ${paper.journal}`]:[])].join('\n'))
+    if (paper.doi) { if(['journalArticle','conferencePaper','preprint','report'].includes(kind))set('DOI',paper.doi);else set('extra',`${item.getField('extra')}\nDOI: ${paper.doi}`) }
+    const creators = paper.authors.map(name => ({ creatorType: 'author', lastName: name, fieldMode: 1 }))
+    assertZoteroCreators(creators)
+    item.setCreators(creators)
     if (collectionID !== undefined) item.setCollections([collectionID])
     receipt.uncertain = true
     if (!await persist()) { receipt.uncertain = false; throw new Error(t('无法记录导入操作，未写入文库', 'Cannot record import; library unchanged')) }

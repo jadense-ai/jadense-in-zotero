@@ -29,7 +29,7 @@ const receiptStatusText = (status: AttachmentReceipt['status']) => ({
   'undo-pending': uiText('撤销待核对', 'Undo needs review'), undone: uiText('已撤销', 'Undone'),
   verify: uiText('待核对', 'Needs review'), reviewed: uiText('已核对', 'Reviewed'), failed: uiText('未应用', 'Not applied'),
 })[status]
-const failureText = (error: unknown) => ({
+const failureText = (error: unknown) => (error as { code?: string })?.code === 'ZOTERO_SYNC_LIMIT' && error instanceof Error ? error.message : ({
   'attachment-preview-expired': uiText('条目、权限或预览已变化。请重新预览。', 'The item, permissions, or preview changed. Preview the files again.'),
   'attachment-parent-exists': uiText('同库已有同一条目。请重新预览并选择已有父条目。', 'This item already exists in the library. Preview again and select the existing item.'),
   'attachment-file-changed': uiText('PDF 已变化。请重新预览文件。', 'The PDF changed. Preview the file again.'),
@@ -228,7 +228,7 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
       detail = uiText(`将使用 ${query.providers.map(providerText).join('、')} 查找 ${sent}。PDF 内容和路径留在本机。`,
         `Look up ${sent} using ${query.providers.map(providerText).join(', ')}. The PDF and its path stay on this device.`)
     } else detail = !row.ref
-      ? uiText('将 PDF 复制为所选条目的附件。原文件保留。', 'Copy the PDF as an attachment to the selected item. The original file is kept.')
+      ? uiText('将 PDF 复制为所选条目的本地附件。原文件保留；其他设备可用性由 Zotero 文件同步和账号配额决定。', 'Copy the PDF as a local attachment to the selected item. The original file is kept; availability on other devices depends on Zotero file sync and account quota.')
       : action.choice.kind === 'new'
         ? uiText('将新建父条目并挂接现有 PDF。附件所在收藏夹会保留到父条目。', 'Create a parent item and attach this PDF. The parent inherits the attachment’s collections.')
         : uiText('将独立 PDF 挂到所选条目。附件所在收藏夹也会添加到父条目。', 'Attach the standalone PDF to the selected item. Its collections will also be added to the parent.')
@@ -268,6 +268,7 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
     }
     if (row.problem === 'read-error') body.append(element(doc, 'p', 'jdx-im-note', uiText('首页文字不可用，当前证据仅来自文件名。', 'First-page text is unavailable. This preview uses the filename.')))
     if (result) {
+      if (result.operation === 'copy' && result.status === 'applied') body.append(element(doc, 'p', 'jdx-im-note', uiText('本地附件已保存。云端上传状态请查看 Zotero 同步；配额不足不会撤销本地文件。', 'The local attachment is saved. Check Zotero sync for cloud upload status; quota errors do not remove the local file.')))
       body.append(button(uiText('查看回执', 'View receipt'), () => selectTab(2), { key: `receipt:${row.id}` }))
       return item
     }

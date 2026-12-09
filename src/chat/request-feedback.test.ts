@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { ByokChatClient, consumeByokStream } from './byok-chat'
 import { readJadenseApiError } from '@/jadense/api'
-import { requestIssue, requestIssueSummary, RequestProgressTracker, type RequestProgress } from './request-feedback'
+import { requestActivityPresentation, requestActivityText, requestIssue, requestIssueSummary, RequestProgressTracker, type RequestProgress } from './request-feedback'
+import { getUiLocale, initializeUiLocale } from '@/zotero/ui-preferences'
 
 it('aggregates concurrent operations without resetting counts or double-counting replays', () => {
   const tracker = new RequestProgressTracker()
@@ -48,6 +49,38 @@ describe('translation request feedback', () => {
   it('does not let an optional progress observer break translation, and keeps BYOK stream errors', async () => {
     await expect(consumeByokStream(sse([chat('ok', 'stop'), done]), 'openai-chat-completions', 'synthetic-key', undefined, true, false, undefined, () => { throw new Error('closed window') })).resolves.toBe('ok')
     await expect(consumeByokStream(sse(['data: {"error":{"code":"invalid_effort","message":"synthetic-key is rejected"}}\n\n']), 'openai-chat-completions', 'synthetic-key', undefined, true)).rejects.toMatchObject({ code: 'invalid_effort', stage: 'provider_stream' })
+  })
+})
+
+describe('analysis activity presentation', () => {
+  it.each([
+    ['zh-CN', '暂未收到新事件', '已等待 31 秒 / 上限 5 分 00 秒 · 已收到 1,234 字符 · 最后事件 31 秒前'],
+    ['en-US', 'No new events', 'Waiting 31s / limit 5m 00s · 1,234 characters received · Last event 31s ago'],
+  ] as const)('separates semantic text from the visual timer in %s', (locale, text, timing) => {
+    const previous = getUiLocale()
+    initializeUiLocale({ locale })
+    try {
+      const now = Date.now()
+      const progress: RequestProgress = {
+        stage: 'reasoning', receivedCharacters: 1_234, startedAt: now - 31_000,
+        noTextDeadlineAt: now + 269_000, lastActivityAt: now - 31_000,
+      }
+      const presentation = requestActivityPresentation(progress, now)
+      expect(presentation).toEqual({ text, timing })
+      expect(requestActivityText(progress, now)).toContain(text)
+      expect(requestActivityText(progress, now)).toContain('31')
+      expect(JSON.stringify(presentation)).not.toContain('PRIVATE')
+    } finally {
+      initializeUiLocale({ locale: previous })
+    }
+  })
+
+  it('switches to the no-new-events message exactly at thirty seconds', () => {
+    const now = Date.now()
+    expect(requestActivityPresentation({ stage: 'reasoning', lastActivityAt: now - 29_999 }, now).text)
+      .toMatch(/持续收到思考|Receiving reasoning/)
+    expect(requestActivityPresentation({ stage: 'reasoning', lastActivityAt: now - 30_000 }, now).text)
+      .toMatch(/暂未收到新事件|No new events/)
   })
 })
 

@@ -96,6 +96,13 @@ function makeRecord(index: number, overrides: Partial<PaperAnalysisRecord> = {})
 }
 
 describe('AnalysisHistoryStore', () => {
+  it('also bounds bulk replacement by UTF-8 bytes when file storage is unavailable', async () => {
+    const prefs = makePrefs(), store = new AnalysisHistoryStore({ Prefs: prefs.Prefs })
+    expect(store.hasFileStorage()).toBe(false)
+    await store.replaceAll(Array.from({ length: 200 }, (_, i) => makeRecord(i, { notes: '中'.repeat(96_000) })))
+    expect(new TextEncoder().encode(String(prefs.values.get(PAPER_ANALYSIS_HISTORY_PREF_KEY))).byteLength).toBeLessThanOrEqual(768_000)
+    await store.dispose()
+  })
   it('generates collision-free, path-traversal-safe file keys for arbitrary legacy IDs', async () => {
     const traversal = await analysisRecordFileKey('../../etc/passwd')
     const slash = await analysisRecordFileKey('paper/1')

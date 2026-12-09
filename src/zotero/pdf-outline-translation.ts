@@ -5,6 +5,10 @@ import { readPDFOutline } from './pdf-outline-source'
 import type { ZoteroLike } from './runtime'
 import { readArticleTranslationLanguages } from './translation-settings'
 import { uiText } from './ui-preferences'
+import { localRecords } from './local-records'
+import { utf8Bytes } from './sync-limits'
+import { cleanLocalCache } from './cache-retention'
+import { diagnostics } from './diagnostics'
 
 export type OutlineTitle = { title: string; items: OutlineTitle[] }
 export interface OutlineTranslations { key: string; titles: string[] }
@@ -66,6 +70,21 @@ type Storage = {
 
 const DEFAULT_LANGUAGES = { sourceLanguage: 'auto', targetLanguage: 'zh-CN' }
 const PENDING_DOWNLOADS_PREF = 'extensions.jadenseInZotero.outlinePendingDownloads'
+export const OUTLINE_PENDING_RETENTION = { count: 1000, ageMs: 30 * 86400_000, fallbackBytes: 768_000 } as const
+const pendingNamespace = 'outline-pending-downloads'
+type WaitingDownload = { identity: string; updatedAt: number }
+
+function decodeWaitingDownloads(value: unknown) {
+  if (!Array.isArray(value)) throw new Error('Invalid outline download queue')
+  const entries: Array<[string, WaitingDownload]> = []
+  let rejected = 0
+  for (const row of value) {
+    if (Array.isArray(row) && Number.isSafeInteger(row[0]) && row[0] > 0 && typeof row[1] === 'string' && /^[1-9]\d*-[a-z0-9]{8}$/iu.test(row[1])) {
+      entries.push([String(row[0]), { identity: row[1], updatedAt: Date.now() }])
+    } else rejected++
+  }
+  return { entries, rejected }
+}
 
 function outlineRows(outline: OutlineTitle[]) {
   const rows: Array<[title: string, childCount: number]> = []
@@ -114,6 +133,7 @@ class OutlineCache {
       const path = paths.join(directory, `${key}.json`)
       await io.writeUTF8(path, JSON.stringify({ version: 1, titles }), { tmpPath: `${path}.tmp` })
       this.unsaved.delete(key)
+      void cleanLocalCache('jadense-pdf-outlines').catch(() => {})
     } catch {
       if (!allowMemoryFallback) throw new OutlineTranslationEditError('storage')
     }
@@ -121,10 +141,16 @@ class OutlineCache {
 }
 
 export class PDFOutlineTranslation implements OutlineTranslationRuntime {
+  readonly ready: Promise<void>
+  persistent = true
   private readonly cache = new OutlineCache()
   private readonly listeners = new Map<number, Set<() => void>>()
   private readonly jobs = new Map<number, Job>()
   private readonly newItems = new Map<number, string | null>()
+  private readonly waitingSince = new Map<number, number>()
+  private initialized = false
+  private pendingWrites = Promise.resolve()
+  private pendingSaved = new Map<string, string>()
   private readonly stopMode: () => void
   private observer?: string
   private stopped = false
@@ -133,7 +159,7 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
   private network?: { win: Window; fetch: typeof fetch }
 
   constructor(private readonly host: OutlineHost, pluginID: string) {
-    this.loadWaitingDownloads()
+    this.ready = this.loadWaitingDownloads().then(() => { this.initialized = true })
     this.stopMode = observeOutlineTranslationMode(host, () => this.applyMode())
     try {
       this.observer = host.Notifier?.registerObserver({ notify: this.notify }, ['item', 'file'], `${pluginID}-outline-translation`)
@@ -144,12 +170,31 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
     if (readOutlineTranslationMode(this.host) !== 'manual') return
     const hadWaitingDownloads = Array.from(this.newItems.values()).some(Boolean)
     this.newItems.clear()
+    this.waitingSince.clear()
     if (hadWaitingDownloads) this.saveWaitingDownloads()
     for (const job of this.jobs.values()) if (!job.requested) job.controller.abort()
   }
 
-  private loadWaitingDownloads() {
+  private async loadWaitingDownloads() {
     try {
+      const store = localRecords(this.host)
+      if (store) {
+        await store.migrate(pendingNamespace, PENDING_DOWNLOADS_PREF, decodeWaitingDownloads)
+        for (const [id, raw] of store.entries(pendingNamespace)) {
+          const row = raw as WaitingDownload
+          this.pendingSaved.set(id, JSON.stringify(row))
+          const itemID = Number(id)
+          if (!Number.isSafeInteger(itemID) || itemID < 1 || !row || typeof row.identity !== 'string' || !/^[1-9]\d*-[a-z0-9]{8}$/iu.test(row.identity) || !Number.isFinite(row.updatedAt)) {
+            store.issue(pendingNamespace, 'invalid-record'); continue
+          }
+          if (readOutlineTranslationMode(this.host) === 'automatic' && row.updatedAt >= Date.now() - OUTLINE_PENDING_RETENTION.ageMs) {
+            this.newItems.set(itemID, row.identity)
+            this.waitingSince.set(itemID, row.updatedAt)
+          }
+        }
+        this.saveWaitingDownloads()
+        return
+      }
       const entries: unknown = JSON.parse(String(this.host.Prefs?.get(PENDING_DOWNLOADS_PREF, true) ?? '[]'))
       if (!Array.isArray(entries) || !entries.length) return
       if (readOutlineTranslationMode(this.host) !== 'automatic') {
@@ -159,24 +204,48 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
       for (const row of entries) {
         if (Array.isArray(row) && Number.isSafeInteger(row[0]) && row[0] > 0 && typeof row[1] === 'string' && /^[1-9]\d*-[a-z0-9]{8}$/iu.test(row[1])) {
           this.newItems.set(row[0], row[1])
+          this.waitingSince.set(row[0], Date.now())
         }
       }
-    } catch { /* 无历史记录也能监听后续导入。 */ }
+    } catch { this.persistent = false }
   }
 
   private saveWaitingDownloads() {
-    const entries = Array.from(this.newItems).filter(([, identity]) => identity !== null)
-    try { this.host.Prefs?.set(PENDING_DOWNLOADS_PREF, JSON.stringify(entries), true) } catch { /* 本会话仍可跟踪尚未下载的附件。 */ }
+    const retained = Array.from(this.newItems).filter(([id, identity]) => identity !== null && (this.waitingSince.get(id) ?? Date.now()) >= Date.now() - OUTLINE_PENDING_RETENTION.ageMs)
+      .sort(([a], [b]) => (this.waitingSince.get(b) ?? 0) - (this.waitingSince.get(a) ?? 0)).slice(0, OUTLINE_PENDING_RETENTION.count)
+    const ids = new Set(retained.map(([id]) => id))
+    for (const [id, identity] of this.newItems) if (identity !== null && !ids.has(id)) { this.newItems.delete(id); this.waitingSince.delete(id) }
+    const store = localRecords(this.host)
+    if (!store) {
+      try {
+        const value = JSON.stringify(retained)
+        if (utf8Bytes(value) > OUTLINE_PENDING_RETENTION.fallbackBytes) throw new Error('Outline queue limit')
+        this.host.Prefs?.set(PENDING_DOWNLOADS_PREF, value, true)
+        this.persistent = Boolean(this.host.Prefs?.set)
+      } catch { this.persistent = false }
+      return
+    }
+    const snapshot = new Map(retained.map(([id, identity]) => [String(id), JSON.stringify({ identity, updatedAt: this.waitingSince.get(id) ?? Date.now() })]))
+    this.pendingWrites = this.pendingWrites.then(async () => {
+      await this.ready
+      for (const [id, value] of snapshot) if (this.pendingSaved.get(id) !== value) { await store.set(pendingNamespace, id, JSON.parse(value)); this.pendingSaved.set(id, value) }
+      for (const id of [...this.pendingSaved.keys()]) if (!snapshot.has(id)) { await store.remove(pendingNamespace, id); this.pendingSaved.delete(id) }
+      this.persistent = true
+    }).catch(error => { this.persistent = false; diagnostics()?.record('outline-translation', 'recovery_save_failed', error) })
   }
+
+  async flush() { await this.ready; await this.pendingWrites }
 
   private forgetImport(itemID: number) {
     const waiting = this.newItems.get(itemID)
     this.newItems.delete(itemID)
+    this.waitingSince.delete(itemID)
     if (waiting) this.saveWaitingDownloads()
   }
 
   private notify = (event: string, type: string, ids: number[]) => {
     if (this.stopped) return
+    if (!this.initialized) { void this.ready.then(() => this.notify(event, type, ids)); return }
     if (type === 'item' && (event === 'delete' || event === 'trash')) {
       for (const id of ids) {
         this.forgetImport(id)
@@ -303,6 +372,7 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
   }
 
   private async run(itemID: number, job: Job): Promise<OutlineTranslations | null> {
+    await this.ready
     const { signal } = job.controller
     signal.throwIfAborted()
     if (!job.requested && readOutlineTranslationMode(this.host) !== 'automatic') return null
@@ -320,6 +390,7 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
       if (path || job.requested) this.forgetImport(itemID)
       else if (waiting !== sourceIdentity) {
         this.newItems.set(itemID, sourceIdentity)
+        this.waitingSince.set(itemID, Date.now())
         this.saveWaitingDownloads()
       }
       if (path && !job.requested) {
@@ -358,9 +429,12 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
   dispose() {
     if (this.stopped) return
     this.stopped = true
+    // 最后一个已捕获快照必须先入数据库队列，才能释放宿主存储。
+    void this.flush()
     for (const job of this.jobs.values()) job.controller.abort()
     this.jobs.clear()
     this.newItems.clear()
+    this.waitingSince.clear()
     this.listeners.clear()
     this.stopMode()
     try { if (this.observer !== undefined) this.host.Notifier?.unregisterObserver(this.observer) } catch { /* 宿主可能已关闭。 */ }

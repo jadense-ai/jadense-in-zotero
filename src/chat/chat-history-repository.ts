@@ -27,6 +27,7 @@ import { localMessageBodies, type LegacyBodyCache } from './local-message-bodies
 import { uiText } from '@/zotero/ui-preferences'
 import type { ZoteroLike } from '@/zotero/runtime'
 import { pruneDeletedChatAssets } from '@/zotero/chat-asset-cleanup'
+import { requestHash } from './request-hash'
 
 type Work = (store: HistoryDatabase) => Promise<void>
 export type OpenHistoryConnection = () => Promise<HistoryConnection>
@@ -140,6 +141,8 @@ export class ChatHistory {
           }
         }
         const history = inspection?.state
+        const legacyDigest = typeof raw === 'string' && raw.trim() ? await requestHash(raw) : ''
+        let incompleteBodies = false
         const live = (this.host as ZoteroLike & { __jadenseMessageBodiesV1?: LegacyBodyCache })
           .__jadenseMessageBodiesV1
         if (history && live) {
@@ -153,11 +156,17 @@ export class ChatHistory {
           if (history) {
             for (const session of history.sessions) {
               await db.create(session)
-              for (const entry of session.messages)
-                await db.saveMessage(session.id, await localMessageBodies.importLegacy(entry, live), true)
+              for (const entry of session.messages) {
+                const imported = await localMessageBodies.importLegacy(entry, live)
+                incompleteBodies ||= Boolean(entry.textRef && imported.textRef)
+                await db.saveMessage(session.id, imported, true)
+              }
               const sources: ChatSource[] = []
-              for (const source of session.sources)
-                sources.push(await localMessageBodies.importLegacy(source, live))
+              for (const source of session.sources) {
+                const imported = await localMessageBodies.importLegacy(source, live)
+                incompleteBodies ||= Boolean(source.textRef && imported.textRef)
+                sources.push(imported)
+              }
               await db.saveSources(session.id, sources, true)
               for (const [table, expected] of [
                 ['messages', session.messages],
@@ -180,9 +189,35 @@ export class ChatHistory {
               await db.setMeta('migration-warning', JSON.stringify(inspection.skipped))
           }
           await db.setMeta('v1-import', '1')
+          if (legacyDigest && inspection && !incompleteBodies && !migrationWarning(inspection.skipped)) await db.setMeta('v1-import-digest', legacyDigest)
         })
       }
       const warning = await db.meta('migration-warning')
+      let digest = await db.meta('v1-import-digest')
+      const legacy = this.prefs.get(LOCAL_CHAT_PREF_KEY)
+      if (!warning && !digest && typeof legacy === 'string' && legacy.trim()) {
+        try {
+          // 已迁移旧版没有摘要标记：先保留原样 SQLite 副本，不重新导入或复活已删除会话。
+          const inspection = inspectLegacyState(legacy)
+          let complete = !migrationWarning(inspection.skipped)
+          for (const session of inspection.state.sessions) {
+            for (const body of [...session.messages, ...session.sources]) {
+              if (body.textRef && (await localMessageBodies.importLegacy(body)).textRef) complete = false
+            }
+          }
+          if (complete) {
+            const checksum = await requestHash(legacy)
+            await db.db.executeTransaction(async () => {
+              await db.setMeta('v1-import-legacy-backup', legacy)
+              await db.setMeta('v1-import-digest', checksum)
+            })
+            digest = checksum
+          }
+        } catch { /* 可选清理失败保留旧 Pref，不影响已迁移历史。 */ }
+      }
+      if (!warning && digest && typeof legacy === 'string' && await requestHash(legacy) === digest) {
+        try { this.prefs.clear?.(LOCAL_CHAT_PREF_KEY) } catch { /* 已提交记录不受旧副本清理失败影响。 */ }
+      }
       if (warning) {
         try {
           this.warning = migrationWarning(JSON.parse(warning))

@@ -1,5 +1,6 @@
 /** 验证消息格式与特权窗口的展示安全边界；流式 DOM 复用由 installed-XPI smoke 覆盖。 */
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import katex from "katex"
 import { renderChatMarkdown } from "./markdown"
 
 describe("chat Markdown", () => {
@@ -107,4 +108,18 @@ describe("chat Markdown", () => {
   it("keeps an empty message empty", () => {
     expect(renderChatMarkdown("")).toBe("")
   })
+})
+
+it("reuses successful formula markup during streaming, but separates inline and block modes", () => {
+  const render = vi.spyOn(katex, "renderToString")
+  try {
+    const formula = String.raw`\frac{Q_{931}}{17}`
+    const first = renderChatMarkdown(`Inline $${formula}$.`)
+    for (let frame = 0; frame < 120; frame += 1) {
+      expect(renderChatMarkdown(`Inline $${formula}$. Frame ${frame}`).split("</math>")[0]).toBe(first.split("</math>")[0])
+    }
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(renderChatMarkdown(`$$${formula}$$`)).toContain('class="katex-display"')
+    expect(render).toHaveBeenCalledTimes(2)
+  } finally { render.mockRestore() }
 })

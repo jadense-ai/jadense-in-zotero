@@ -42,23 +42,47 @@ export function textTokenCost(text: string): number {
 
 const JSON_QUOTE_COST = textTokenCost('""')
 
+/** JSON 字符串的转义开销；与实际序列化严格一致，避免为每个字符分配 JSON 字符串。 */
+function jsonCodePointWeight(code: number): number {
+  if (code === 0x22 || code === 0x5c) return 0.75
+  if (code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d) return 0.625
+  if (code < 0x20 || (code >= 0xd800 && code <= 0xdfff)) {
+    let weight = 0.625 // \\u
+    for (let shift = 12; shift >= 0; shift -= 4) weight += ((code >> shift) & 0xf) < 10 ? 0.5 : 0.25
+    return weight
+  }
+  return codePointTokenWeight(code)
+}
+
+export function jsonStringTokenCost(text: string): number {
+  let sum = JSON_QUOTE_COST
+  for (let index = 0; index < text.length;) {
+    const code = text.codePointAt(index)!
+    sum += jsonCodePointWeight(code)
+    index += code > 0xffff ? 2 : 1
+  }
+  return sum
+}
+
 /** 完整正文保持在上游存储；超容量时优先问题相关片段并显式报告不完整覆盖。 */
 export function fitTextContext(text: string, budget: number, question = ''): { text: string; limited: boolean } {
-  const cost = (value: string) => textTokenCost(JSON.stringify(value))
-  const unitCost = (value: string) => Math.max(0, textTokenCost(JSON.stringify(value)) - JSON_QUOTE_COST)
+  const cost = jsonStringTokenCost
   if (cost(text) <= budget) return { text, limited: false }
   if (budget < 64) return { text: '', limited: true }
   const words = question.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) ?? []
   const terms = [...new Set(words.flatMap(word => /^\p{Script=Han}+$/u.test(word) ? Array.from({ length: word.length - 1 }, (_, index) => word.slice(index, index + 2)) : [word]))]
   const chunks: string[] = [], size = Math.max(64, Math.min(4000, Math.floor(budget / 4)))
-  let chunk = '', used = 0
-  for (const char of text) {
-    const n = unitCost(char)
-    if (chunk && used + n > size) { chunks.push(chunk); chunk = ''; used = 0 }
-    chunk += char; used += n
+  let start = 0, used = 0
+  for (let index = 0; index < text.length;) {
+    const code = text.codePointAt(index)!, n = jsonCodePointWeight(code)
+    if (index > start && used + n > size) { chunks.push(text.slice(start, index)); start = index; used = 0 }
+    used += n; index += code > 0xffff ? 2 : 1
   }
-  if (chunk) chunks.push(chunk)
-  const ranked = chunks.map((value, index) => ({ value, index, score: terms.reduce((n, term) => n + Number(value.toLowerCase().includes(term)), 0) }))
+  if (start < text.length) chunks.push(text.slice(start))
+  const ranked = chunks.map((value, index) => {
+    const lower = value.toLowerCase()
+    return { value, index, score: terms.reduce((n, term) => n + Number(lower.includes(term)), 0) }
+  })
     .sort((a, b) => b.score - a.score || Number(b.index === chunks.length - 1) - Number(a.index === chunks.length - 1) || a.index - b.index)
   const selected: typeof ranked = []
   const build = () => selected.sort((a, b) => a.index - b.index).map(row => row.value).join('\n[…]\n')

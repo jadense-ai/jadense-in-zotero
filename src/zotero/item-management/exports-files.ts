@@ -1,7 +1,7 @@
 import { uiText } from '../ui-preferences'
 
 export type ExportErrorCode = 'platform' | 'scope' | 'empty' | 'dirty' | 'translator' | 'translator-changed' |
-  'output-changed' | 'output-in-use' | 'output-invalid' | 'write' | 'storage' | 'interrupted' | 'install-invalid' | 'install-replaced'
+  'output-changed' | 'output-in-use' | 'output-invalid' | 'write' | 'storage' | 'limit' | 'interrupted' | 'install-invalid' | 'install-replaced'
 
 export class ItemExportError extends Error {
   constructor(readonly code: ExportErrorCode) { super(code) }

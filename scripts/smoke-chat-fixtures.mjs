@@ -1,11 +1,15 @@
-/** 隔离宿主的伴随插件使用发行仓储读取测试断言，并通过正常消息接口写入合成夹具。 */
+/** 隔离宿主的伴随插件使用发行仓储读取测试断言，并通过正常消息与设置接口写入合成夹具。 */
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 
 export async function smokeChatFixtureBundle() {
   const result = await build({
     absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
-    entryPoints: ['src/chat/local-chat-store.ts'],
+    stdin: { contents: [
+      "export * from './src/chat/local-chat-store.ts'",
+      "export { settingsPrefs } from './src/zotero/settings-store.ts'",
+      "export { saveByokProvider, saveByokModel, saveFeatureModelSelection } from './src/zotero/ai-settings.ts'",
+    ].join('\n'), resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
     bundle: true,
     format: 'iife',
     globalName: 'FixtureStore',
@@ -24,10 +28,19 @@ function fixtureAPI() {
 }
 ${smokeChatSnapshot.toString()}
 ${writeSmokeChatMessage.toString()}
-${clearSmokeConversations.toString()}`
+${clearSmokeConversations.toString()}
+${configureSmokeByok.toString()}`
 }
 
 /* global fixtureAPI */
+export async function configureSmokeByok(host, config, modelName) {
+  const api = fixtureAPI(), providerId = 'synthetic-performance-provider', modelId = modelName + '-model'
+  await api.saveByokProvider(host, { id: providerId, name: 'Local synthetic provider', protocol: 'openai-chat-completions', baseUrl: config.origin + '/v1', apiKey: config.token })
+  await api.saveByokModel(host, { id: modelId, providerId, name: modelName, model: modelName, contextWindow: 16384, maxOutputTokens: 4096 })
+  for (const feature of ['chat', 'analysis', 'translation', 'figure']) await api.saveFeatureModelSelection(host, feature, { route: 'byok', modelId })
+  return api.settingsPrefs(host)
+}
+
 export async function smokeChatSnapshot(host) {
   const runtime = host.__jadenseChatRuntime
   if (!runtime?.history) {

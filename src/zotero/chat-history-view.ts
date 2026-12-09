@@ -55,10 +55,114 @@ export class ChatTranscriptWindow {
   private generation = 0
   private loading = false
   private previous = new WeakMap<HTMLElement, LocalChatMessage>()
+  private observer?: IntersectionObserver
+  private dormant = new WeakSet<HTMLElement>()
+  private heavy = new WeakSet<HTMLElement>()
+  private stopViewport?: () => void
+  private queueViewport?: () => void
+
+  private ensureViewportCheck() {
+    if (this.queueViewport) { this.queueViewport(); return }
+    const list = this.elements.messageList, view = list.ownerDocument.defaultView
+    if (!view) return
+    let frame = 0, timer = 0
+    const check = (visibleOnly: boolean) => {
+      const viewport = list.getBoundingClientRect()
+      if (viewport.height <= 0) return
+      const margin = visibleOnly ? 0 : 800
+      const top = viewport.top - margin, bottom = viewport.bottom + margin
+      const work: Array<{ node: HTMLElement; message: LocalChatMessage; nearby: boolean; height: number }> = []
+      for (const node of Array.from(list.children) as HTMLElement[]) {
+        const dormant = this.dormant.has(node)
+        if (!this.heavy.has(node) || (visibleOnly && !dormant)) continue
+        const message = this.previous.get(node)
+        if (!message) continue
+        const bounds = node.getBoundingClientRect()
+        const nearby = bounds.bottom > top && bounds.top < bottom
+        if (nearby === dormant) work.push({ node, message, nearby, height: bounds.height })
+      }
+      for (const entry of work) {
+        if (entry.nearby) this.restore(entry.node, entry.message)
+        else if (!visibleOnly) this.release(entry.node, entry.message, entry.height)
+      }
+    }
+    const run = () => { frame = timer = 0; check(false) }
+    const schedule = () => {
+      if (frame || timer) return
+      if (list.ownerDocument.hidden || !view.requestAnimationFrame) timer = view.setTimeout(run, 30)
+      else frame = view.requestAnimationFrame(run)
+    }
+    const scroll = () => { check(true); schedule() }
+    list.addEventListener('scroll', scroll, { passive: true })
+    const resize = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(schedule) : undefined
+    resize?.observe(list)
+    view.addEventListener('resize', schedule)
+    this.stopViewport = () => {
+      if (frame) view.cancelAnimationFrame(frame)
+      if (timer) view.clearTimeout(timer)
+      resize?.disconnect()
+      list.removeEventListener('scroll', scroll)
+      view.removeEventListener('resize', schedule)
+    }
+    this.queueViewport = schedule
+    schedule()
+  }
+
+  private observeHeavy(node: HTMLElement, message: LocalChatMessage) {
+    const view = this.elements.messageList.ownerDocument.defaultView
+    this.heavy.delete(node)
+    this.observer?.unobserve(node)
+    if (message.status !== 'complete' || message.role !== 'assistant'
+      || message.image || message.file) return
+    const descendants = node.ownerDocument.createTreeWalker(node, 1)
+    for (let count = 0; count < 96; count += 1) if (!descendants.nextNode()) return
+    this.heavy.add(node)
+    this.ensureViewportCheck()
+    if (!view?.IntersectionObserver) return
+    this.observer ??= new view.IntersectionObserver(entries => {
+      const list = this.elements.messageList
+      for (const entry of entries) {
+        const node = entry.target as HTMLElement
+        const message = this.previous.get(node)
+        if (node.parentElement !== list || !message) continue
+        if (entry.isIntersecting && this.dormant.has(node)) this.restore(node, message)
+        else if (!entry.isIntersecting && !this.dormant.has(node)) this.release(node, message)
+      }
+    }, { root: this.elements.messageList, rootMargin: '800px 0px' })
+    this.observer.observe(node)
+  }
+
+  private release(node: HTMLElement, message: LocalChatMessage, height = node.getBoundingClientRect().height) {
+    const document = node.ownerDocument
+    if (node.contains(document.activeElement) || node.querySelector('[aria-expanded="true"]')) return
+    const selection = document.getSelection()
+    if (selection?.rangeCount && selection.getRangeAt(0).intersectsNode(node)) return
+    if (height < 240) return
+    // Keep a measured scroll slot and a keyboard entry, not a detached DOM tree.
+    this.dormant.add(node)
+    node.style.minHeight = `${height}px`
+    node.replaceChildren()
+    node.tabIndex = 0
+    node.onfocus = () => { this.restore(node, message) }
+  }
+
+  private restore(slot: HTMLElement, message: LocalChatMessage) {
+    this.dormant.delete(slot)
+    slot.style.removeProperty('min-height')
+    slot.onfocus = null
+    if (slot.ownerDocument.activeElement === slot) slot.tabIndex = -1
+    else slot.removeAttribute('tabindex')
+    renderMessage(this.elements, this.host, message, slot)
+    this.previous.set(slot, message)
+  }
+
   constructor(private history: History, private host: ZoteroLike, private elements: ChatMessageElements, private refresh: () => void, private report: (error: unknown) => void) {}
 
   reset(id: string) {
     ++this.generation
+    this.observer?.disconnect(); this.observer = undefined
+    this.stopViewport?.(); this.stopViewport = this.queueViewport = undefined
+    this.previous = new WeakMap()
     this.id = id; this.navigating = false; this.loading = false; this.historical = false; this.page = []
     this.before = this.after = null; this.exhaustedFirst = ''
     this.elements.messageList.dataset.pagedAway = 'false'
@@ -102,13 +206,20 @@ export class ChatTranscriptWindow {
     for (const message of this.page) {
       const previous = nodes.get(message.id)
       const wasAnalysis = previous?.dataset.research === 'true'
-      const node = previous && this.previous.get(previous) === message ? previous : renderMessage(this.elements, this.host, message, previous)
+      const unchanged = previous && this.previous.get(previous) === message
+      const node = unchanged ? previous : renderMessage(this.elements, this.host, message, previous && !this.dormant.has(previous) ? previous : undefined)
+      if (previous && node !== previous) this.observer?.unobserve(previous)
+      if (!unchanged) this.observeHeavy(node, message)
       this.previous.set(node, message)
       if (!wasAnalysis && node.dataset.research === 'true') newAnalysis = node
       place(node)
     }
     if (this.after) control('after')
-    while (list.children.length > offset) list.lastElementChild?.remove()
+    while (list.children.length > offset) {
+      const last = list.lastElementChild!
+      this.observer?.unobserve(last)
+      last.remove()
+    }
     return newAnalysis
   }
   private async move(direction: 'before' | 'after') {

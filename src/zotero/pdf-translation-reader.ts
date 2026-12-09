@@ -140,6 +140,7 @@ ${READER_UI_THEME_CSS}
   let detached: Window | undefined, detachedPanel: HTMLElement | undefined, openingWindow = false, restoredAnchor: PDFReadingState | undefined, lastReadingState: PDFReadingState | undefined
   let stopDetachedTheme: (() => void) | undefined, detachedObserver: MutationObserver | undefined, detachedObserverCleanup: (() => void) | undefined
   let stopFrameIntent: (() => void) | undefined
+  let releaseTask = () => {}
   let windowError = ''
   let notice: PDFStatusNotice | undefined
   let statusPopoverClosers: Array<() => void> = []
@@ -555,6 +556,7 @@ ${READER_UI_THEME_CSS}
       if (removed) return
       if (fresh) windowError = ''
       if (task && task.id !== next.id) { renderEpoch++; void api?.destroy(); api = undefined; loadedID = loadingID = ''; frame.hidden = true }
+      if (task?.id !== next.id) { const release = jobs.retain(next.id); releaseTask(); releaseTask = release }
       task = next; translationMode = task.mode ?? 'full'; scope.setValue(translationMode); panel.dataset.pdfTaskId = next.id; applyMode(); await render()
     } catch (value) { error(value); retry.hidden = false }
     finally { starting = false; if (!removed) regenerate.disabled = Boolean(task && jobs.isActive(task.id)) }
@@ -562,6 +564,7 @@ ${READER_UI_THEME_CSS}
   const remove = () => {
     if (removed) return
     removed = true; views.delete(reader); unsubscribe(); stopTheme(); preparation.abort()
+    releaseTask()
     restorePanel()
     if (pendingWindow && !pendingWindow.closed) pendingWindow.close()
     for (const cleanup of cleanups) cleanup()
