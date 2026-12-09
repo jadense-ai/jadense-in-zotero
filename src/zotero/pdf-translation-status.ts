@@ -41,8 +41,9 @@ const LEGACY_CHANGED_ERRORS = new Set([
 
 /** 只选择显式恢复按钮；兼容旧版固定错误文案，不据此授权执行或改写历史任务。 */
 export function pdfTranslationNeedsRetranslation(task?: PDFTranslationTask): boolean {
-  return Boolean(task && ['error', 'partial', 'interrupted', 'cancelled'].includes(task.status)
-    && (task.blockedReason === 'configuration' || task.blockedReason === 'source' || LEGACY_CHANGED_ERRORS.has(task.error ?? '')))
+  if (!task || !['error', 'partial', 'interrupted', 'cancelled'].includes(task.status)) return false
+  if (task.blockedReason === 'configuration') return false
+  return task.blockedReason === 'source' || LEGACY_CHANGED_ERRORS.has(task.error ?? '')
 }
 
 /** 与 Reader 状态条逐行对齐的文本组成;状态级别由最终呈现决定。 */
@@ -61,9 +62,11 @@ export function pdfTranslationStatusView(input: PDFStatusInput): PDFStatusView {
   }
   const busy = task.status === 'queued' || task.status === 'running' || task.status === 'waiting', hasOutput = Boolean(input.hasOutput)
   const needsRetranslation = pdfTranslationNeedsRetranslation(task)
-  const taskError = needsRetranslation && LEGACY_CHANGED_ERRORS.has(task.error ?? '')
-    ? uiText('原 PDF 或翻译配置已变化。请点击「按当前设置重新翻译」开始新任务；旧成果仍保留。', 'The PDF or translation settings changed. Click “Translate again with current settings” to start a new task; existing results are retained.')
-    : task.error
+  const taskError = task.blockedReason === 'configuration'
+    ? uiText('模型或翻译服务已变更，任务已暂停。请点击「补译」使用当前配置继续，已完成译文会保留。', 'The model or translation service changed. The task is paused. Select Resume to continue with the current settings; completed translations are retained.')
+    : needsRetranslation && LEGACY_CHANGED_ERRORS.has(task.error ?? '')
+      ? uiText('原 PDF 或翻译配置已变化。请点击「按当前设置重新翻译」开始新任务；旧成果仍保留。', 'The PDF or translation settings changed. Click “Translate again with current settings” to start a new task; existing results are retained.')
+      : task.error
   const stages: Record<string, string> = { parse_missing: uiText('建立 PDF 版面缓存', 'Building PDF layout cache'), parse_invalid: uiText('版面缓存不可用，重新解析 PDF', 'Layout cache unavailable; parsing PDF again'), preparing_pdf: uiText('检查 PDF 与版面缓存', 'Checking PDF and layout cache'), finishing: uiText('正在保存已完成译文', 'Saving completed translations'), layout_cached: uiText('已复用 PDF 版面', 'Reusing PDF layout'), queued: uiText('等待其他 PDF 任务', 'Waiting for another PDF task'), dependencies: uiText('安装 PDF 翻译引擎', 'Installing PDF translation engine'), assets: uiText('准备模型和字体', 'Preparing models and fonts'), download: uiText('下载完整引擎包', 'Downloading engine package'), retry: uiText('下载中断，正在续传重试', 'Retrying interrupted download'), verify: uiText('校验引擎包', 'Verifying engine package'), extract: uiText('解压引擎', 'Extracting engine'), check: uiText('离线检测引擎', 'Checking engine offline'), installed: uiText('引擎已安装', 'Engine installed'), parse: uiText('解析 PDF', 'Parsing PDF') }
   const stage = stages[task.stage] || (/translat/iu.test(task.stage) ? uiText('翻译正文', 'Translating text') : /typeset|render|save|generate|write/iu.test(task.stage) ? uiText('生成译文 PDF', 'Typesetting translated PDF') : uiText('解析 PDF 版面', 'Parsing PDF layout'))
   let text = windowError || taskError || (hasOutput ? task.skipped.length ? uiText(`以下页无可翻译文字，已保留原页：${task.skipped.map(i => i + 1).join('、')}`, `Pages without text were preserved: ${task.skipped.map(i => i + 1).join(', ')}`) : '' : `${stage} · ${Math.round(task.percent)}%`)

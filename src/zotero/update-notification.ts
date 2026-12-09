@@ -109,19 +109,19 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
     #jadense-update-dialog {
       box-sizing: border-box;
       margin: auto;
-      color: light-dark(#111510, #edf2ee);
-      background: light-dark(#ffffff, #1d2420);
-      border: 1px solid light-dark(#d6e0da, #313e37);
+      color: light-dark(#18181b, #eceef1);
+      background: light-dark(#ffffff, #23252a);
+      border: 1px solid light-dark(#e4e4e2, #2c2f36);
       border-radius: 14px;
       padding: 24px;
       width: min(504px, calc(100vw - 32px));
       max-width: calc(100vw - 32px);
       max-height: calc(100vh - 32px);
       overflow: auto;
-      box-shadow: 0 22px 58px rgb(0 0 0 / 0.22);
+      box-shadow: light-dark(0 18px 48px rgb(18 18 22 / 0.16), 0 22px 58px rgb(0 0 0 / 0.56));
       font: 13.5px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       scrollbar-width: thin;
-      scrollbar-color: light-dark(#c6d3cc transparent, #3a4941 transparent);
+      scrollbar-color: light-dark(rgb(24 24 27 / 0.2) transparent, rgb(236 238 241 / 0.2) transparent);
     }
     #jadense-update-dialog[open] {
       animation: jdx-update-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -130,8 +130,8 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       #jadense-update-dialog[open] { animation: none; }
     }
     #jadense-update-dialog * { box-sizing: border-box; }
-    #jadense-update-dialog ::selection { background: rgb(22 207 140 / 0.24); }
-    #jadense-update-dialog::backdrop { background: rgb(9 14 11 / 0.44); backdrop-filter: blur(2px); }
+    #jadense-update-dialog ::selection { background: light-dark(rgb(14 122 85 / 0.16), rgb(47 209 152 / 0.24)); }
+    #jadense-update-dialog::backdrop { background: light-dark(rgb(18 18 22 / 0.36), rgb(0 0 0 / 0.62)); backdrop-filter: blur(2px); }
     #jadense-update-dialog .jdx-update-header {
       display: flex;
       align-items: flex-start;
@@ -153,8 +153,8 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: light-dark(#f2f7f4, #24302a);
-      border: 1px solid light-dark(#dce8e1, #32433a);
+      background: light-dark(#f5f5f4, #1a1b1e);
+      border: 1px solid light-dark(#e4e4e2, #2c2f36);
     }
     #jadense-update-dialog .jdx-update-heading-group {
       min-width: 0;
@@ -178,12 +178,12 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       font-size: 12.5px;
       line-height: 1.4;
       font-variant-numeric: tabular-nums;
-      color: light-dark(#4e5e56, #9ab0a4);
+      color: light-dark(#5b5d63, #9499a3);
     }
     #jadense-update-dialog .versions .version-current { overflow-wrap: anywhere; }
     #jadense-update-dialog .versions .version-arrow {
       display: inline-flex;
-      color: light-dark(#7d9086, #6e8579);
+      color: light-dark(#6e717a, #888e9b);
     }
     #jadense-update-dialog .versions .version-latest {
       display: inline-flex;
@@ -192,8 +192,8 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       border-radius: 999px;
       font-size: 12px;
       font-weight: 650;
-      background: light-dark(#e3f8ee, #153627);
-      color: light-dark(#086241, #76efc0);
+      background: light-dark(#e8f5ef, #162b24);
+      color: light-dark(#084f36, #7bebc1);
       overflow-wrap: anywhere;
     }
     #jadense-update-dialog .jdx-update-close {
@@ -208,36 +208,36 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: light-dark(#56665d, #93a79c);
+      color: light-dark(#5b5d63, #9499a3);
       background: transparent;
       cursor: pointer;
       transition: background-color 140ms ease, color 140ms ease;
     }
     #jadense-update-dialog .jdx-update-close:hover {
-      background: light-dark(#edf2ef, #2a342e);
+      background: light-dark(#f0f0ee, #2d3037);
       color: inherit;
     }
     #jadense-update-dialog .jdx-update-close:focus-visible {
-      outline: 2px solid #16cf8c;
+      outline: 2px solid light-dark(#0e7a55, #2fd198);
       outline-offset: 2px;
     }
     #jadense-update-dialog .notes {
       margin: 0 0 16px;
       padding: 12px 14px;
-      background: light-dark(#f4f7f5, #232c27);
-      border: 1px solid light-dark(#e2eae5, #2f3b34);
+      background: light-dark(#f8f8f7, #1a1b1e);
+      border: 1px solid light-dark(#e4e4e2, #2c2f36);
       border-radius: 10px;
       max-height: min(28vh, 200px);
       overflow: auto;
       overflow-wrap: anywhere;
       scrollbar-width: thin;
-      scrollbar-color: light-dark(#c6d3cc transparent, #3a4941 transparent);
+      scrollbar-color: light-dark(rgb(24 24 27 / 0.2) transparent, rgb(236 238 241 / 0.2) transparent);
     }
     #jadense-update-dialog .notes h3 {
       margin: 0 0 6px;
       font-size: 12.5px;
       font-weight: 600;
-      color: light-dark(#3b4a42, #b4c7bd);
+      color: light-dark(#5b5d63, #9499a3);
     }
     #jadense-update-dialog .notes ul {
       margin: 0;
@@ -246,21 +246,21 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       line-height: 1.55;
     }
     #jadense-update-dialog .notes li + li { margin-top: 5px; }
-    #jadense-update-dialog .notes li::marker { color: light-dark(#0f7c56, #4fe3ab); }
+    #jadense-update-dialog .notes li::marker { color: light-dark(#0b6a49, #5be2b1); }
     #jadense-update-dialog .jdx-update-status {
       margin: 12px 0 0;
       padding: 9px 11px;
       border-radius: 8px;
       font-size: 12.5px;
       line-height: 1.5;
-      border: 1px solid light-dark(#cfe4d8, #284738);
-      background: light-dark(#f2faf6, #162b21);
-      color: light-dark(#0d5c3e, #9de9c8);
+      border: 1px solid light-dark(rgb(14 122 85 / 0.28), rgb(47 209 152 / 0.3));
+      background: light-dark(#e8f5ef, #162b24);
+      color: light-dark(#084f36, #7bebc1);
     }
     #jadense-update-dialog .jdx-update-status[data-kind="error"] {
-      border-color: light-dark(#f0c7c3, #5c2a26);
-      background: light-dark(#fdf3f2, #321b19);
-      color: light-dark(#9f2218, #f7a79f);
+      border-color: light-dark(rgb(185 43 34 / 0.28), rgb(242 139 130 / 0.32));
+      background: light-dark(rgb(185 43 34 / 0.08), rgb(242 139 130 / 0.12));
+      color: light-dark(#b92b22, #f28b82);
     }
     #jadense-update-dialog .jdx-update-status:empty { display: none; }
     #jadense-update-dialog footer {
@@ -271,13 +271,13 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       gap: 10px 12px;
       margin: 18px 0 0;
       padding: 14px 0 0;
-      border-top: 1px solid light-dark(#e6ede9, #2c3731);
+      border-top: 1px solid light-dark(#e4e4e2, #2c2f36);
     }
     #jadense-update-dialog .jdx-update-install-note {
       margin: 0;
       font-size: 12px;
       line-height: 1.5;
-      color: light-dark(#56665d, #93a79c);
+      color: light-dark(#5b5d63, #9499a3);
       flex: 1 1 200px;
       min-width: 0;
     }
@@ -291,7 +291,7 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       min-height: 34px;
       margin: 0;
       padding: 6px 14px;
-      border: 1px solid light-dark(#c6d3cc, #3d4d45);
+      border: 1px solid light-dark(#cececa, #3b3f49);
       border-radius: 8px;
       color: inherit;
       background: transparent;
@@ -300,11 +300,11 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
       transition: background-color 140ms ease, border-color 140ms ease;
     }
     #jadense-update-dialog footer button:hover {
-      background: light-dark(#eef3f0, #2a342e);
-      border-color: light-dark(#9ab0a5, #576a60);
+      background: light-dark(#f0f0ee, #2d3037);
+      border-color: light-dark(#a6a8ae, #525764);
     }
     #jadense-update-dialog footer button:focus-visible {
-      outline: 2px solid #16cf8c;
+      outline: 2px solid light-dark(#0e7a55, #2fd198);
       outline-offset: 2px;
     }
     @media (max-width: 440px) {

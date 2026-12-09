@@ -33,7 +33,7 @@ export const discoveryOverrides = `
 .lt-dialog .lt-mode-help{appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 1.54em;width:1.54em;height:1.54em;padding:0;border:0;border-radius:50%;background:transparent;color:var(--jdx-muted)}.lt-mode-help:hover{background:var(--jdx-subtle);color:var(--jdx-text)}.lt-mode-help svg{display:block;width:1.08em;height:1.08em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.lt-mode-help:focus-visible{outline:2px solid var(--jdx-green);outline-offset:2px}
 .lt-mode-card{position:fixed;z-index:1100;width:min(24em,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:10px 12px;border:1px solid var(--jdx-line);border-radius:6px;background:var(--jdx-surface);color:var(--jdx-text);box-shadow:var(--jdx-popup-shadow,0 6px 20px #0002);font-size:.92em;line-height:1.65;overflow-wrap:anywhere}.lt-mode-card strong{display:block;font-weight:600}.lt-mode-card p{margin:6px 0 0}
 .lt-switch{justify-content:space-between}.lt-switch input{margin:0}.lt-switch input:checked{background:var(--jdx-green)}
-.lt-source-icon{background:white;color:#53625a;border-radius:4px}.lt-source-chip{border:0;background:var(--jdx-subtle)}
+.lt-source-icon{background:var(--jdx-surface);color:var(--jdx-muted);border-radius:4px}.lt-source-chip{border:0;background:var(--jdx-subtle)}
 .lt-source-popup,.lt-source-card,.lt-source-trigger{border-radius:6px}
 .discovery-scene:not([data-motion-visible=true]) .discovery-paper-sheet{animation:none!important}
 @container(max-width:690px){.lt-scroll .lt-grid{grid-template-columns:1fr}.lt-scroll{padding-inline:16px}.lt-current{padding:20px}.discovery-welcome-art{width:320px}}

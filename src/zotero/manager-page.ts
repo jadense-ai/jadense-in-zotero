@@ -180,6 +180,7 @@ type ManagerWindowArguments = {
   zotero?: ZoteroLike
   section?: ManagerSection
   focusChatModel?: boolean
+  featureGroup?: string
   actions?: ReaderAction[]
 }
 
@@ -1909,7 +1910,7 @@ function setChatBusy(elements: ManagerElements, zotero: ZoteroLike, busy: boolea
 function renderSources(elements: ManagerElements, zotero: ZoteroLike, sources: ChatSource[]) {
   const groups = groupChatSources(sources)
   elements.sourceCount.textContent = sources.length ? uiText(`${groups.length} 组文献 · ${sources.length} 个来源`, `${groups.length.toLocaleString(getUiLocale())} paper groups · ${sources.length.toLocaleString(getUiLocale())} sources`) : uiText("关联资源", "Linked resources")
-  const missingText = sources.filter((source) => source.kind === "file" && !source.text && !source.document?.readablePages).length
+  const missingText = sources.filter((source) => source.kind === "file" && !source.text && !source.document?.readablePages && Boolean(source.warning)).length
   elements.sourceSummary.textContent = missingText ? uiText(`${missingText} 份附件无可读正文`, `${missingText.toLocaleString(getUiLocale())} attachments without readable text`) : uiText("仅用于当前对话", "Used only in this conversation")
   elements.sourceSummary.dataset.warning = String(missingText > 0)
   if (!sources.length) {
@@ -1977,8 +1978,12 @@ function renderSources(elements: ManagerElements, zotero: ZoteroLike, sources: C
     const detail = create("div", "jdx-chat-source-detail")
     const state = create("span", "jdx-chat-source-state")
     state.textContent = source.kind === "item" ? uiText("元数据与摘要", "Metadata and abstract")
-      : source.document ? uiText(`全文缓存 · ${source.document.readablePages}/${source.document.totalPages} 页有可读文字`, `Full text cache · ${source.document.readablePages}/${source.document.totalPages} readable pages`)
-      : uiText(`${source.kind === "quote" ? "选文" : source.text ? "可读文本" : "仅来源信息"}${source.text ? ` · ${source.text.length.toLocaleString(getUiLocale())} 字符` : ""}${source.pageLabel ? ` · 第 ${source.pageLabel} 页` : ""}`, `${source.kind === "quote" ? "Passage" : source.text ? "Readable text" : "Source information only"}${source.text ? ` · ${source.text.length.toLocaleString(getUiLocale())} characters` : ""}${source.pageLabel ? ` · Page ${source.pageLabel}` : ""}`)
+      : source.kind === "quote"
+        ? uiText(`选文${source.text ? ` · ${source.text.length.toLocaleString(getUiLocale())} 字符` : ""}${source.pageLabel ? ` · 第 ${source.pageLabel} 页` : ""}`,
+          `Passage${source.text ? ` · ${source.text.length.toLocaleString(getUiLocale())} characters` : ""}${source.pageLabel ? ` · Page ${source.pageLabel}` : ""}`)
+      : source.document ? uiText(`已记录 ${source.document.totalPages} 页 · 按需读取`, `${source.document.totalPages} pages known · read on demand`)
+      : source.contentType === "application/pdf" ? uiText("按需读取 · 原文件保留在本机", "Read on demand · original stays local")
+      : uiText(`${source.text ? "可读文本" : "按需读取 · 原附件保留在 Zotero"}${source.text ? ` · ${source.text.length.toLocaleString(getUiLocale())} 字符` : ""}${source.pageLabel ? ` · 第 ${source.pageLabel} 页` : ""}`, `${source.text ? "Readable text" : "Read on demand · original stays in Zotero"}${source.text ? ` · ${source.text.length.toLocaleString(getUiLocale())} characters` : ""}${source.pageLabel ? ` · Page ${source.pageLabel}` : ""}`)
     detail.append(state)
     if (source.kind === "quote") {
       const excerpt = create("blockquote", "jdx-chat-source-quote")
@@ -2040,7 +2045,7 @@ async function attachSources(elements: ManagerElements, zotero: ZoteroLike, mode
   activeOperation = "source"
   setChatBusy(elements, zotero, true)
   renderChat(elements, zotero)
-  setStatus(elements.chatStatus, itemIDs === undefined ? uiText("请选择要关联的 Zotero 文献或附件…", "Choose Zotero papers or attachments to link…") : uiText("正在读取所选来源…", "Reading selected sources…"))
+  setStatus(elements.chatStatus, itemIDs === undefined ? uiText("请选择要关联的 Zotero 文献或附件…", "Choose Zotero papers or attachments to link…") : uiText("正在关联所选来源…", "Linking selected sources…"))
   try {
     const selectedIDs = itemIDs ?? await waitForSourceRead(chooseChatSourceItems(zotero), preparation.signal)
     preparation.signal.throwIfAborted()
@@ -2054,7 +2059,7 @@ async function attachSources(elements: ManagerElements, zotero: ZoteroLike, mode
       setStatus(elements.chatStatus, uiText("已取消选择，现有关联保持不变。", "Selection cancelled. Existing sources are unchanged."))
       return []
     }
-    setStatus(elements.chatStatus, mode === "items" ? uiText("正在关联条目…", "Linking items…") : uiText("正在读取所选来源…", "Reading selected sources…"))
+    setStatus(elements.chatStatus, uiText("正在关联所选来源…", "Linking selected sources…"))
     const preferences = chatPreferences(zotero)
     const sessionID = currentChatSessionID(zotero)
     const sources = await waitForSourceRead(collectChatSources(zotero, { mode, itemIDs: selectedIDs, signal: preparation.signal,
@@ -2069,7 +2074,7 @@ async function attachSources(elements: ManagerElements, zotero: ZoteroLike, mode
     }
     applyChatPanelCollapsed(elements, "details", false)
     setStatus(elements.chatStatus, sources.length
-      ? uiText(`已关联 ${sources.length} 个来源；发送时仅提供元数据与可提取文本。`, `Linked ${sources.length.toLocaleString(getUiLocale())} sources. Sending provides only metadata and extractable text.`)
+      ? uiText(`已关联 ${sources.length} 个来源；发送时仅提供来源清单，模型会按需检索和读取。`, `Linked ${sources.length.toLocaleString(getUiLocale())} sources. Sending provides a source manifest only; the model retrieves what it needs.`)
       : uiText("所选来源暂时不可用，可重新选择或继续普通对话。", "Selected sources are unavailable. Choose again or continue chatting without them."), sources.length ? "success" : "idle")
     return sources
   } catch (error) {
@@ -2290,7 +2295,7 @@ async function drainReaderActions(elements: ManagerElements, zotero: ZoteroLike)
       const figureTarget = action.kind === "interpretFigure" && action.conversationTarget === "current" ? "current" : "new"
       try {
         if (action.kind === "interpretFigure" && figureTarget === "new") {
-          setStatus(elements.chatStatus, uiText("正在读取文献与 PDF 正文…", "Reading the paper and PDF text…"))
+          setStatus(elements.chatStatus, uiText("正在关联文献与 PDF…", "Linking the paper and PDF…"))
           figureSources = await waitForSourceRead(
             collectChatSources(zotero, { mode: "files", itemIDs: [action.itemID] }),
             preparation.signal,
@@ -2356,8 +2361,27 @@ async function drainReaderActions(elements: ManagerElements, zotero: ZoteroLike)
       })
       const preferences = chatPreferences(zotero)
       const sessionID = currentChatSessionID(zotero)
-      if (sessionID) addLocalChatSources(preferences, sessionID, [quote])
-      else draftChatSources.set(zotero, [quote, ...(draftChatSources.get(zotero) ?? []).filter(source => source.id !== quote.id)])
+      const currentSources = sessionID
+        ? (chatHistory(zotero).cached(sessionID)?.sources ?? [])
+        : (draftChatSources.get(zotero) ?? [])
+      const linkedFile = source.kind === "file"
+        ? currentSources.find(entry => entry.kind === "file" && entry.libraryID === source.libraryID && entry.itemKey === source.itemKey)
+        : undefined
+      const fileAddition = source.kind === "file"
+        ? (linkedFile
+          ? {
+              ...linkedFile,
+              ...(source.contentType ? { contentType: source.contentType } : {}),
+              ...(source.modificationTime !== undefined ? { modificationTime: source.modificationTime } : {}),
+            }
+          : source)
+        : null
+      const additions = fileAddition ? [fileAddition, quote] : [quote]
+      if (sessionID) addLocalChatSources(preferences, sessionID, additions)
+      else {
+        const addedIDs = new Set(additions.map(entry => entry.id))
+        draftChatSources.set(zotero, [...additions, ...currentSources.filter(entry => !addedIDs.has(entry.id))])
+      }
       applyChatPanelCollapsed(elements, "details", false)
       renderChat(elements, zotero)
       const citation = `引用原文：\n“${quote.text}”\n—— ${quote.citation}${quote.pageLabel ? `，p. ${quote.pageLabel}` : ""}`
@@ -2365,7 +2389,7 @@ async function drainReaderActions(elements: ManagerElements, zotero: ZoteroLike)
       sessionDrafts.set(sessionID, elements.chatInput.value)
       updateComposerState(elements, zotero)
       elements.chatInput.focus()
-      setStatus(elements.chatStatus, uiText("已引用选中文字和来源，可补充问题后发送。", "Selected text and source quoted. Add a question before sending."), "success")
+      setStatus(elements.chatStatus, uiText("已引用选中文字并关联当前文献，可补充问题后发送。", "Selected text quoted and source linked. Add a question before sending."), "success")
     }
   } catch (error) {
     const stopped = error instanceof Error && error.name === "AbortError"
@@ -3878,6 +3902,7 @@ export function initJadenseManagerPage() {
   renderTranslationHistory(elements, zotero)
   renderPaperAnalysisHistory(elements, zotero)
   wireEvents(elements, zotero)
+  const initialFeatureGroup = managerWindow().JadenseInZotero?.featureGroup ?? managerArguments()?.featureGroup
   // 教学仅连接既有业务入口；失败只影响教学提示，不参与工作台启动或真实任务准入。
   try {
     const onboarding = wireManagerQuickStart(document, zotero, {
@@ -3917,12 +3942,12 @@ export function initJadenseManagerPage() {
       },
       openStar: () => openStarRepository(zotero),
       noteCommunitySeen: () => noteOnboardingStarInvitation(zotero),
-    })
+    }, { deferAutoShow: Boolean(initialFeatureGroup) })
     document.getElementById('jadense-help-onboarding')?.addEventListener('click', onboarding.restart)
     document.getElementById('jadense-manager-onboarding')?.addEventListener('click', onboarding.restart)
     window.addEventListener('unload', onboarding.dispose, { once: true })
   } catch { /* 可选教学不可阻断普通配置和对话。 */ }
-  const receive = (context: Pick<ManagerContext, "section" | "actions" | "focusChatModel">) => {
+  const receive = (context: Pick<ManagerContext, "section" | "actions" | "focusChatModel" | "featureGroup">) => {
     const actions = (context.actions ?? []).filter(action => {
       if (action.kind === "analyze") {
         const run = analysisRuntime(zotero).get(action.itemID)
@@ -3970,6 +3995,12 @@ export function initJadenseManagerPage() {
       if (context.focusChatModel) {
         selectSettingsGroup(elements.settingsPanelFeatures, 'chat')
         elements.featureModelSelects.chat.element.querySelector<HTMLElement>('.jdx-select-trigger')?.focus()
+      } else if (context.featureGroup) {
+        selectSettingsGroup(elements.settingsPanelFeatures, context.featureGroup)
+        const targetPanel = elements.settingsPanelFeatures.querySelector<HTMLElement>(`[data-settings-task="${context.featureGroup}"]`)
+        const focusable = targetPanel?.querySelector<HTMLElement>('input, button, .jdx-select-trigger')
+        const directory = elements.settingsPanelFeatures.querySelector<HTMLButtonElement>(`[data-settings-target="${context.featureGroup}"]`)
+        ;(focusable?.getClientRects().length ? focusable : directory)?.focus()
       }
     }
     if (context.section === "settings-connection") elements.settingsTabConnection.click()
@@ -3984,9 +4015,10 @@ export function initJadenseManagerPage() {
   const initialActions = managerWindow().JadenseInZotero?.actions ?? managerArguments()?.actions
   const hasInitialActions = Boolean(initialActions?.length)
   const focusChatModel = managerWindow().JadenseInZotero?.focusChatModel ?? managerArguments()?.focusChatModel
+  const featureGroup = managerWindow().JadenseInZotero?.featureGroup ?? managerArguments()?.featureGroup
   const initialConnection = readConnection(zotero)
-  if (hasInitialActions || focusChatModel) {
-    receive({ section: initialSection(), actions: initialActions, focusChatModel })
+  if (hasInitialActions || focusChatModel || featureGroup) {
+    receive({ section: initialSection(), actions: initialActions, focusChatModel, featureGroup })
     // 初始窗口参数只负责交接；入队后移除副本，图片仅由 session → context 内存映射持有。
     const injected = managerWindow().JadenseInZotero
     if (injected) injected.actions = undefined

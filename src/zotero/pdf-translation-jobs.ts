@@ -60,6 +60,10 @@ function changedPDFSource(task: PDFTranslationTask) {
   task.blockedReason = 'source'
   return Object.assign(new Error(uiText('原 PDF 文件已变化。请选择“按当前设置重新翻译”为当前文件创建新任务。', 'The source PDF has changed. Choose “Translate again with current settings” to create a task for the current file.')), { code: 'PDF_SOURCE_CHANGED' })
 }
+function changedPDFConfiguration(task: PDFTranslationTask) {
+  task.blockedReason = 'configuration'
+  return Object.assign(new Error(uiText('模型或翻译服务已变更，任务已暂停。请点击「补译」使用当前配置继续，已完成译文会保留。', 'The model or translation service changed. The task is paused. Select Resume to continue with the current settings; completed translations are retained.')), { code: 'PDF_CONFIGURATION_CHANGED' })
+}
 export async function pdfSource(host: ZoteroLike, itemID: number) {
   const item = await host.Items?.get?.(itemID) as unknown as Attachment | undefined
   if (!item) throw new Error('PDF attachment unavailable')
@@ -188,9 +192,17 @@ export class PDFTranslationJobs {
   private async resumeCredentialTasks() {
     const revision = this.credentialRevision
     for (const task of this.tasks.values()) {
-      if (this.stopped || task.desiredState !== 'running' || !task.blockedReason || task.blockedReason === 'source' || this.controllers.has(task.id)) continue
+      if (this.stopped || task.desiredState !== 'running' || task.blockedReason === 'source') continue
       const config = await settings(this.host)
       if (this.stopped || revision !== this.credentialRevision) return
+      if (this.controllers.has(task.id)) {
+        if (task.phase !== 'render' && !(await samePDFConfiguration(task, config))) {
+          task.error = changedPDFConfiguration(task).message
+          this.controllers.get(task.id)?.abort('configuration')
+        }
+        continue
+      }
+      if (!task.blockedReason) continue
       if (config.translation.kind === 'ai' && !config.model.ready) continue
       if (!(await samePDFConfiguration(task, config))) continue
       if (task.desiredState !== 'running' || this.controllers.has(task.id)) continue
@@ -440,7 +452,7 @@ export class PDFTranslationJobs {
     if (task && !this.controllers.has(id) && !this.stopped) {
       clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id)
       task.desiredState = 'running'; task.recovery = undefined; task.completion = undefined; task.status = 'queued'; task.error = undefined
-      this.dispatch(task, true)
+      this.dispatch(task, { retryExhausted: true, manual: true })
     }
   }
   cancel(id: string) {
@@ -478,7 +490,8 @@ export class PDFTranslationJobs {
   }
   prepare(signal: AbortSignal, progress: PDFEngineProgress, repair = false, archive?: string) { assertStorageIdle(this.host, 'pdf'); this.storageOperations++; return this.queue.enqueue(signal, () => preparePDFEngine(this.host, signal, progress, repair, archive)).finally(() => { this.storageOperations-- }) }
   checkEngine(signal: AbortSignal, progress: PDFEngineProgress) { assertStorageIdle(this.host, 'pdf'); this.storageOperations++; return this.queue.enqueue(signal, () => checkPDFEngine(this.host, signal, progress)).finally(() => { this.storageOperations-- }) }
-  private dispatch(task: PDFTranslationTask, retryExhausted = false) {
+  private dispatch(task: PDFTranslationTask, options: { retryExhausted?: boolean; manual?: boolean } = {}) {
+    const retryExhausted = options.retryExhausted ?? false
     if (this.stopped || this.controllers.has(task.id) || task.desiredState === 'paused') return
     const controller = new AbortController(); this.controllers.set(task.id, controller)
     let recoveryError: unknown
@@ -495,7 +508,7 @@ export class PDFTranslationJobs {
       const renderOnly = task.phase === 'render'
       const admission = await settings(this.host)
       // 旧任务的批次/付费请求身份不能套用新组批策略；成果仍可独立读取。
-      if (!renderOnly && admission.translation.kind === 'ai' && task.strategy !== PDF_ADAPTER) throw new Error(uiText('翻译策略已更新，请重新点击对照翻译开始新任务；旧成果仍可阅读。', 'Translation strategy changed. Start a new parallel translation; existing results remain readable.'))
+      if (!renderOnly && admission.translation.kind === 'ai' && !task.machine && task.strategy !== PDF_ADAPTER) throw new Error(uiText('翻译策略已更新，请重新点击对照翻译开始新任务；旧成果仍可阅读。', 'Translation strategy changed. Start a new parallel translation; existing results remain readable.'))
       if (!renderOnly && admission.translation.kind === 'ai' && !admission.model.ready) { task.blockedReason = 'credentials'; throw new Error(admission.model.issue) }
       await preparePDFEngine(this.host, controller.signal, (stage, detail) => {
         task.stage = stage; task.percent = Number(detail?.total) > 0 ? Number(detail?.bytes) / Number(detail?.total) * 100 : 0; this.emit()
@@ -505,11 +518,19 @@ export class PDFTranslationJobs {
       const compatible = await samePDFConfiguration(task, config)
       if (origin.fingerprint !== task.fingerprint) throw changedPDFSource(task)
       if (!renderOnly && !compatible) {
-        task.blockedReason = 'configuration'
-        throw Object.assign(new Error(uiText('账户或翻译配置与此任务不一致。请选择“按当前设置重新翻译”创建新任务；已有成果仍保留。', 'The account or translation settings differ from this task. Choose “Translate again with current settings” to create a new task; existing results are retained.')), { code: 'PDF_CONFIGURATION_CHANGED' })
+        if (!options.manual) {
+          throw changedPDFConfiguration(task)
+        }
+        if (config.translation.kind === 'ai') await refreshTranslationLimits(this.host)
+        const budget = pdfTranslationBudget(this.host)
+        task.semanticConfiguration = config.fingerprint
+        task.machine = config.translation.kind === 'machine'
+        task.strategy = config.translation.kind === 'machine' ? 'readable-v3' : PDF_ADAPTER
+        task.service = translationServiceKey(config.translation.kind === 'machine' ? config.translation.service : config.service)
+        task.budget = budget
       }
       task.blockedReason = undefined
-      if (!renderOnly) { task.semanticConfiguration = config.fingerprint; task.machine = config.translation.kind === 'machine' }
+      if (!renderOnly && compatible) { task.semanticConfiguration = config.fingerprint; task.machine = config.translation.kind === 'machine' }
       await this.save(task)
       if (!renderOnly && config.translation.kind === 'ai' && !config.model.ready) throw new Error(config.model.issue)
       const win = this.host.getMainWindow?.()
@@ -526,7 +547,7 @@ export class PDFTranslationJobs {
       const request = new AbortController(); this.requests.set(task.id, request)
       controller.signal.addEventListener('abort', () => request.abort(), { once: true })
       const machine = task.machine ?? config.translation.kind === 'machine'
-      await runPDFWorker(this.host, { source: origin.path, layoutIdentity: [task.source.libraryID, task.source.itemKey], directory: pdfTaskDirectory(task.id, this.host), fingerprint: task.fingerprint, configuration: task.configuration, ...task.languages, machine, mode: task.mode ?? 'full', strategy: task.strategy, formulaPolicy: task.formulaPolicy, budget, workers: machine ? 1 : 8, renderOnly, retryExhausted }, controller.signal, async message => {
+      await runPDFWorker(this.host, { source: origin.path, layoutIdentity: [task.source.libraryID, task.source.itemKey], directory: pdfTaskDirectory(task.id, this.host), fingerprint: task.fingerprint, configuration: task.configuration, ...task.languages, machine, mode: task.mode ?? 'full', strategy: task.strategy, formulaPolicy: task.formulaPolicy, budget, workers: machine ? 1 : 8, renderOnly, retryExhausted, ...(options.manual && !renderOnly && !compatible ? { rebatchPending: true } : {}) }, controller.signal, async message => {
         if (message.type === 'artifact') {
           const artifact = await this.artifact(task)
           if (artifact) {

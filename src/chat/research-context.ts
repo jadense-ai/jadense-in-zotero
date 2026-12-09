@@ -30,6 +30,8 @@ export type ChatSource = {
   textRef?: string
   pageIndex?: number
   pageLabel?: string
+  /** 已由当前 Reader 或旧缓存确认的 PDF 页数；仅用于来源提示。 */
+  pageCount?: number
   contentType?: string
   /** 关联时的本地附件版本；只用于读取前复核，不参与远程调度。 */
   modificationTime?: number
@@ -108,6 +110,8 @@ export function normalizeChatSources(value: unknown): ChatSource[] {
       ...localMessageBodies.restore({ text: typeof row.text === 'string' ? row.text.trim() : '', ...(typeof row.textRef === 'string' ? { textRef: row.textRef } : {}) }),
       ...(nonNegativeInteger(row.pageIndex) ? { pageIndex: row.pageIndex } : {}),
       ...(limitedText(row.pageLabel, 80) ? { pageLabel: limitedText(row.pageLabel, 80) } : {}),
+      ...(nonNegativeInteger(row.pageCount) && row.pageCount > 0
+        ? { pageCount: Math.min(row.pageCount, 100_000) } : {}),
       ...(limitedText(row.contentType, 120) ? { contentType: limitedText(row.contentType, 120) } : {}),
       ...(typeof row.modificationTime === 'number' && Number.isFinite(row.modificationTime) ? { modificationTime: row.modificationTime } : {}),
       ...(limitedText(row.warning, MAX_WARNING_LENGTH) ? { warning: limitedText(row.warning, MAX_WARNING_LENGTH) } : {}),

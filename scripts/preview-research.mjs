@@ -33,7 +33,11 @@ function installPreviewHost() {
     username: accountPointer,
     password: JSON.stringify({ mode: "browser", baseUrl: location.origin, token: "synthetic-fixture-token-not-a-credential", scopes: [] }),
   }] } }
+  const params = new URLSearchParams(location.search)
+  const requestedTheme = params.get("theme")
+  if (requestedTheme === "dark" || requestedTheme === "light") preferences["extensions.jadenseInZotero.managerThemeDark"] = requestedTheme === "dark"
   preferences["extensions.jadenseInZotero.managerThemeDark"] ??= false
+  if (params.has("skip-onboarding")) preferences["extensions.jadenseInZotero.quickStartShown"] = true
   const annotations = Array.isArray(saved.annotations) ? saved.annotations : []
   let requests = Number(saved.requests) || 0
   let nextMode = "normal"
@@ -322,6 +326,23 @@ function installPreviewHost() {
   }
   document.addEventListener("DOMContentLoaded", () => {
     const controls = document.getElementById("fixture-controls")
+    if (params.has("hide-fixture")) controls.hidden = true
+    const rewriteChromeAsset = (node) => {
+      if (node?.tagName === "IMG") {
+        const src = node.getAttribute("src")
+        if (src?.startsWith("chrome://jadense-in-zotero/content/")) node.setAttribute("src", "/" + src.slice("chrome://jadense-in-zotero/content/".length))
+      }
+    }
+    document.querySelectorAll('img[src^="chrome://jadense-in-zotero/content/"]').forEach(rewriteChromeAsset)
+    new window.MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes") rewriteChromeAsset(record.target)
+        else for (const added of record.addedNodes) {
+          rewriteChromeAsset(added)
+          added.querySelectorAll?.('img[src^="chrome://jadense-in-zotero/content/"]').forEach(rewriteChromeAsset)
+        }
+      }
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] })
     controls.addEventListener("click", (event) => {
       const action = event.target.closest("button")?.dataset.fixture
       if (!action) return
@@ -468,9 +489,17 @@ const assets = new Map([
   ["/manager.js", ["manager.js", "text/javascript; charset=utf-8"]],
   ["/manager.css", ["manager.css", "text/css; charset=utf-8"]],
   ["/chat.css", ["chat.css", "text/css; charset=utf-8"]],
+  ["/toast.css", ["toast.css", "text/css; charset=utf-8"]],
+  ["/onboarding.css", ["onboarding.css", "text/css; charset=utf-8"]],
+  ["/onboarding-preview.css", ["onboarding-preview.css", "text/css; charset=utf-8"]],
   ["/icons/logo-padded.png", ["icons/logo-padded.png", "image/png"]],
 ])
 const fixtureAccount = { signedToday: false, balancePoints: 36, currentStreakDays: 4, rewardPoints: 2 }
+for (const directory of ["model-logos", "source-icons"]) {
+  for (const name of await readdir(new URL(`${directory}/`, contentDirectory))) {
+    if (name.endsWith(".svg")) assets.set(`/${directory}/${name}`, [`${directory}/${name}`, "image/svg+xml; charset=utf-8"])
+  }
+}
 for (const directory of ['cmaps', 'standard_fonts']) {
   for (const name of await readdir(new URL(`pdfjs/${directory}/`, contentDirectory))) {
     assets.set(`/pdfjs/${directory}/${name}`, [`pdfjs/${directory}/${name}`, 'application/octet-stream'])

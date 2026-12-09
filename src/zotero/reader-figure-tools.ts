@@ -124,7 +124,7 @@ ${READER_UI_THEME_CSS}
 [data-jadense-capture-surface][data-state="armed"] {cursor:crosshair;}
 [data-jadense-figure-overlay] {
   position:fixed;z-index:9998;box-sizing:border-box;pointer-events:none;
-  border:2px solid #16cf8c;border-radius:4px;background:rgba(22,207,140,.035);
+  border:2px solid var(--jdx-green,#0e7a55);border-radius:4px;background:color-mix(in srgb,var(--jdx-green,#0e7a55) 6%,transparent);
 }
 [data-jadense-figure-overlay][hidden] {display:none;}
 [data-jadense-figure-actions] {
@@ -133,7 +133,7 @@ ${READER_UI_THEME_CSS}
 }
 [data-jadense-figure-actions] > button {
   pointer-events:auto;appearance:none;box-sizing:border-box;
-  min-height:28px;margin:0;padding:5px 9px;border:1px solid rgba(17,21,16,.16);border-radius:5px;
+  min-height:28px;margin:0;padding:5px 9px;border:1px solid var(--jdx-reader-border,rgba(24,24,27,.16));border-radius:5px;
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-background,Canvas);font:600 12px/1.3 system-ui,sans-serif;cursor:pointer;
   max-width:100%;box-shadow:0 2px 8px rgba(0,0,0,.14);text-align:start;white-space:normal;
 }
@@ -141,10 +141,10 @@ ${READER_UI_THEME_CSS}
 [data-jadense-figure-overlay][data-state="selecting"] > [data-jadense-figure-actions] {display:none;}
 [data-jadense-capture], [data-jadense-capture] * {cursor:crosshair!important;user-select:none!important;}
 [data-jadense-figure-actions] > button:not([data-jadense-action="exitFigure"]) {
-  border:0;background:var(--jdx-green);color:var(--jdx-reader-background,Canvas);font-weight:normal;
+  border:0;background:var(--jdx-green,#0e7a55);color:var(--jdx-on-accent,#ffffff);font-weight:500;
 }
 [data-jadense-figure-actions] > button:not([data-jadense-action="exitFigure"]):hover:not(:disabled) {
-  background:color-mix(in srgb,var(--jdx-green) 93%,var(--jdx-reader-text,CanvasText));
+  background:var(--jdx-green-hover,#0b6848);
 }
 [data-jadense-figure-actions] > [data-jadense-action="exitFigure"]:hover:not(:disabled) {filter:brightness(.96);}
 [data-jadense-figure-actions] > button:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:2px;}

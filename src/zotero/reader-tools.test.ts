@@ -11,7 +11,7 @@ vi.mock('./model-catalog', async original => ({ ...await original<typeof import(
 import { initializeUiLocale, saveTheme, THEME_PREF, DISPLAY_LANGUAGE_PREF } from "./ui-preferences"
 beforeEach(() => { initializeUiLocale({ locale: "zh-CN" }); vi.mocked(openChatSidebar).mockReset().mockResolvedValue(undefined) })
 import { readArticleTranslationLanguages, writeArticleTranslationLanguages } from "./translation-settings"
-import { saveSelectionPreferences } from './selection-preferences'
+import { saveSelectionPreferences, SELECTION_ANNOTATION_STYLE_PREF } from './selection-preferences'
 import {
   readPdfForAnalysis,
   registerReaderTools,
@@ -528,7 +528,10 @@ class ElementStub {
   children: ElementStub[] = []
   attributes = new Map<string, string>()
   handlers = new Map<string, (event?: { key?: string; preventDefault?: () => void }) => void>()
-  style = { cssText: "", left: "", top: "", right: "", width: "", height: "", colorScheme: "" }
+  style = {
+    cssText: "", left: "", top: "", right: "", width: "", height: "", colorScheme: "",
+    background: "", visibility: "",
+  }
   dataset: Record<string, string> = {}
   className = ""
   title = ""
@@ -546,14 +549,44 @@ class ElementStub {
   setAttribute(key: string, value: string) { this.attributes.set(key, value) }
   getAttribute(key: string) { return this.attributes.get(key) ?? null }
   removeAttribute(key: string) { this.attributes.delete(key) }
+  get classList() {
+    const classes = () => new Set(this.className.split(/\s+/).filter(Boolean))
+    return {
+      contains: (name: string) => classes().has(name),
+      add: (...names: string[]) => { const next = classes(); for (const name of names) next.add(name); this.className = [...next].join(" ") },
+      remove: (...names: string[]) => { const next = classes(); for (const name of names) next.delete(name); this.className = [...next].join(" ") },
+      toggle: (name: string, force?: boolean) => {
+        const next = classes()
+        const add = force ?? !next.has(name)
+        if (add) next.add(name); else next.delete(name)
+        this.className = [...next].join(" ")
+        return add
+      },
+    }
+  }
   contains(node: ElementStub): boolean { return node === this || this.children.some(child => child.contains(node)) }
   addEventListener(event: string, handler: () => void) { this.handlers.set(event, handler) }
   removeEventListener(name: string) { this.handlers.delete(name) }
-  focus() { this.ownerDocument.activeElement = this }
-  closest() { return null }
+  focus(_options?: FocusOptions) { this.ownerDocument.activeElement = this }
+  click() {
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    this.handlers.get("click")?.(event)
+  }
+  closest(selector?: string) {
+    if (!selector || (selector.startsWith(".") && this.className.split(/\s+/).includes(selector.slice(1)))) return this
+    let current = this.parent
+    while (current) {
+      if (!selector || (selector.startsWith(".") && current.className.split(/\s+/).includes(selector.slice(1)))) return current
+      current = current.parent
+    }
+    return null
+  }
   querySelectorAll(selector: string) { return descendants(this).filter(node => selector.startsWith(".") ? node.className.split(" ").includes(selector.slice(1)) : node.tagName === selector) }
   querySelector(selector: string) { return this.querySelectorAll(selector)[0] }
-  getBoundingClientRect() { return { left: 700, top: 5, bottom: 33, width: 170, height: 28, right: 870 } }
+  getBoundingClientRect() {
+    const rect = { left: 700, top: 5, bottom: 33, width: 170, height: 28, right: 870 }
+    return { ...rect, toJSON: () => rect }
+  }
   append(...children: ElementStub[]) {
     for (const child of children) {
       if (child.parent) child.parent.children = child.parent.children.filter((node) => node !== child)
@@ -567,6 +600,7 @@ class DocumentStub {
   head = new ElementStub(this, "head")
   body = new ElementStub(this, "body")
   handlers = new Map<string, (event: { key: string }) => void>()
+  listeners = new Map<string, Array<(event: { key: string }) => void>>()
   windowHandlers = new Map<string, () => void>()
   clipboardWrite = vi.fn()
   defaultView = {
@@ -578,12 +612,68 @@ class DocumentStub {
   getElementById(id: string) { return [...descendants(this.head), ...descendants(this.body)].find(node => (node as ElementStub & { id?: string }).id === id) }
   createElement(tagName: string) { return new ElementStub(this, tagName) }
   createElementNS(_namespace: string, tagName: string) { return this.createElement(tagName) }
-  addEventListener(name: string, handler: (event: { key: string }) => void) { this.handlers.set(name, handler) }
-  removeEventListener(name: string) { this.handlers.delete(name) }
+  addEventListener(name: string, handler: (event: { key: string }) => void) {
+    const listeners = this.listeners.get(name) ?? []
+    listeners.push(handler)
+    this.listeners.set(name, listeners)
+    this.handlers.set(name, handler)
+  }
+  removeEventListener(name: string, handler?: (event: { key: string }) => void) {
+    const listeners = this.listeners.get(name) ?? []
+    const remaining = handler ? listeners.filter(listener => listener !== handler) : []
+    if (remaining.length) {
+      this.listeners.set(name, remaining)
+      this.handlers.set(name, remaining.at(-1)!)
+    } else {
+      this.listeners.delete(name)
+      this.handlers.delete(name)
+    }
+  }
 }
 
 function actionButtons(group: ElementStub): ElementStub[] {
   return descendants(group).filter((child) => child.attributes.has("data-jadense-action"))
+}
+
+function nativeSelectionPopup(doc: DocumentStub, events: string[] = []) {
+  const popup = doc.createElement("div")
+  popup.className = "selection-popup"
+  const colors = doc.createElement("div")
+  colors.className = "colors"
+  const colorButtons = [
+    "#ffd400", "#ff6666", "#5fb236", "#2ea8e5",
+    "#a28ae5", "#e56eee", "#f19837", "#aaaaaa",
+  ].map(color => {
+    const button = doc.createElement("button")
+    button.className = "toolbar-button color-button"
+    button.handlers.set("click", () => events.push(`color:${color}`))
+    colors.append(button)
+    return button
+  })
+  const toggle = doc.createElement("div")
+  toggle.className = "tool-toggle"
+  const highlight = doc.createElement("button")
+  highlight.className = "highlight active"
+  const underline = doc.createElement("button")
+  underline.className = "underline"
+  const setMode = (type: "highlight" | "underline") => {
+    events.push(`mode:${type}`)
+    highlight.classList.toggle("active", type === "highlight")
+    underline.classList.toggle("active", type === "underline")
+  }
+  highlight.handlers.set("click", () => setMode("highlight"))
+  underline.handlers.set("click", () => setMode("underline"))
+  toggle.append(highlight, underline)
+  const wide = doc.createElement("button")
+  wide.className = "toolbar-button wide-button"
+  const custom = doc.createElement("div")
+  custom.className = "custom-sections"
+  const section = doc.createElement("div")
+  section.className = "section"
+  custom.append(section)
+  popup.append(colors, toggle, wide, custom)
+  doc.body.append(popup)
+  return { popup, section, colorButtons, highlight, underline }
 }
 
 function descendants(element: ElementStub): ElementStub[] {
@@ -1197,9 +1287,15 @@ describe("native reader toolbars", () => {
     })
     const popup = append.mock.calls[1][0] as ElementStub
     const popupButtons = actionButtons(popup)
-    expect(popup.children).toHaveLength(2)
+    expect(popup.children).toHaveLength(7)
     expect(popup.querySelectorAll('select')).toHaveLength(0)
-    expect(popupButtons.map((button) => button.children[1].textContent)).toEqual(["智能翻译", "引用选文"])
+    expect(popupButtons.map((button) => button.attributes.get("aria-label"))).toEqual(["翻译", "引用"])
+    expect(popupButtons.map((button) => button.children[0].tagName)).toEqual(["svg", "svg"])
+    expect(popupButtons.some((button) => button.querySelector(".jadense-reader-label"))).toBe(false)
+    const styleTriggerButton = popup.querySelector(".jadense-selection-style-trigger")
+    expect(styleTriggerButton?.attributes.get("aria-haspopup")).toBe("dialog")
+    expect(styleTriggerButton?.children[0].children[0].attributes.get("transform")).toBe("rotate(-90 8 8)")
+    expect(popup.querySelector(".jadense-selection-style-panel")?.attributes.get("role")).toBe("dialog")
     expect(doc.head.children).toHaveLength(2)
     popupButtons[0].handlers.get("click")!()
     await vi.waitFor(() => expect(onAction).toHaveBeenCalledTimes(2))
@@ -1221,6 +1317,172 @@ describe("native reader toolbars", () => {
     popupButtons[0].handlers.get("click")!()
     await Promise.resolve()
     expect(onAction).toHaveBeenCalledTimes(callCount)
+  })
+
+  it("uses the remembered native annotation mode and color across popup recreations", async () => {
+    const fixture = host()
+    const register = vi.fn(), onAction = vi.fn()
+    fixture.zotero.Reader!.registerEventListener = register
+    const prefs = new Map<string, unknown>()
+    fixture.zotero.Prefs = {
+      get: key => prefs.get(key),
+      set: (key, value) => { prefs.set(key, value) },
+    }
+    const cleanup = registerReaderTools(fixture.zotero, "test@jadense", onAction)
+    const doc = new DocumentStub()
+    const events: string[] = []
+    const native = nativeSelectionPopup(doc, events)
+    const append = vi.fn((node: ElementStub) => native.section.append(node))
+    const event = {
+      reader: fixture.reader,
+      doc,
+      append,
+      params: { annotation: { text: "Selected style text", position: { pageIndex: 0 }, pageLabel: "1" } },
+    }
+    try {
+      register.mock.calls[1][1](event)
+      const group = append.mock.calls[0][0] as ElementStub
+      expect(native.popup.attributes.get("data-jadense-selection-popup")).toBe("")
+      expect(group.children).toHaveLength(7)
+      expect(group.attributes.get("aria-label")).toBe("Jadense 选文工具")
+      expect(actionButtons(group).map(button => button.attributes.get("aria-label"))).toEqual(["翻译", "引用"])
+      expect(descendants(group).find(node => node.attributes.has("data-jadense-selection-action"))?.attributes.get("aria-label")).toBe("划重点")
+      expect(doc.head.children.find(node => node.attributes.has("data-jadense-reader-style"))?.textContent)
+        .toContain("[data-jadense-selection-popup] > .colors")
+
+      const trigger = group.querySelector(".jadense-selection-style-trigger")!
+      const preventDefault = vi.fn()
+      trigger.handlers.get("mousedown")!({ preventDefault })
+      expect(preventDefault).toHaveBeenCalledOnce()
+      trigger.click()
+      const panel = group.querySelector(".jadense-selection-style-panel")!
+      expect(panel.hidden).toBe(false)
+      expect(trigger.attributes.get("aria-expanded")).toBe("true")
+      const yellow = descendants(panel).find(node => node.attributes.get("data-color") === "#ffd400")!
+      expect(doc.activeElement).toBe(yellow)
+
+      const underline = descendants(panel).find(node => node.attributes.get("data-annotation-type") === "underline")!
+      underline.click()
+      expect(events).toEqual([])
+      expect(underline.attributes.get("aria-pressed")).toBe("true")
+      const blue = descendants(panel).find(node => node.attributes.get("data-color") === "#2ea8e5")!
+      blue.click()
+      await vi.waitFor(() => expect(events).toEqual(["mode:underline", "color:#2ea8e5"]))
+      expect(JSON.parse(String(prefs.get(SELECTION_ANNOTATION_STYLE_PREF)))).toEqual({ type: "underline", color: "#2ea8e5" })
+      expect(panel.hidden).toBe(true)
+
+      const nextEvents: string[] = []
+      const nextNative = nativeSelectionPopup(doc, nextEvents)
+      const nextAppend = vi.fn((node: ElementStub) => nextNative.section.append(node))
+      register.mock.calls[1][1]({ ...event, append: nextAppend })
+      const nextGroup = nextAppend.mock.calls[0][0] as ElementStub
+      descendants(nextGroup).find(node => node.attributes.has("data-jadense-selection-action"))!.click()
+      await vi.waitFor(() => expect(nextEvents).toEqual(["mode:underline", "color:#2ea8e5"]))
+      expect(onAction).not.toHaveBeenCalled()
+    } finally { cleanup() }
+  })
+
+  it("keeps an unsaved annotation style active in memory and announces the persistence failure", async () => {
+    const fixture = host()
+    const register = vi.fn(), onAction = vi.fn()
+    fixture.zotero.Reader!.registerEventListener = register
+    fixture.zotero.Prefs = {
+      get: () => undefined,
+      set: () => { throw new Error("preference is read-only") },
+    }
+    const cleanup = registerReaderTools(fixture.zotero, "test@jadense", onAction)
+    const doc = new DocumentStub()
+    const events: string[] = []
+    const native = nativeSelectionPopup(doc, events)
+    const append = vi.fn((node: ElementStub) => native.section.append(node))
+    const event = {
+      reader: fixture.reader,
+      doc,
+      append,
+      params: { annotation: { text: "Unsaved style text", position: { pageIndex: 0 }, pageLabel: "1" } },
+    }
+    try {
+      register.mock.calls[1][1](event)
+      const group = append.mock.calls[0][0] as ElementStub
+      group.querySelector(".jadense-selection-style-trigger")!.click()
+      const panel = group.querySelector(".jadense-selection-style-panel")!
+      descendants(panel).find(node => node.attributes.get("data-annotation-type") === "underline")!.click()
+      descendants(panel).find(node => node.attributes.get("data-color") === "#ff6666")!.click()
+      await vi.waitFor(() => expect(events).toEqual(["mode:underline", "color:#ff6666"]))
+      const status = descendants(doc.body).find(node => node.attributes.has("data-jadense-selection-annotation-status"))
+      expect(status?.textContent).toContain("无法保存")
+
+      const nextEvents: string[] = []
+      const nextNative = nativeSelectionPopup(doc, nextEvents)
+      const nextAppend = vi.fn((node: ElementStub) => nextNative.section.append(node))
+      register.mock.calls[1][1]({ ...event, append: nextAppend })
+      const nextGroup = nextAppend.mock.calls[0][0] as ElementStub
+      descendants(nextGroup).find(node => node.attributes.has("data-jadense-selection-action"))!.click()
+      await vi.waitFor(() => expect(nextEvents).toEqual(["mode:underline", "color:#ff6666"]))
+    } finally { cleanup() }
+  })
+
+  it("supports keyboard swatch navigation and restores style-trigger focus on Escape", () => {
+    const fixture = host()
+    const register = vi.fn()
+    fixture.zotero.Reader!.registerEventListener = register
+    const cleanup = registerReaderTools(fixture.zotero, "test@jadense", vi.fn())
+    const doc = new DocumentStub()
+    const native = nativeSelectionPopup(doc)
+    const append = vi.fn((node: ElementStub) => native.section.append(node))
+    try {
+      register.mock.calls[1][1]({
+        reader: fixture.reader,
+        doc,
+        append,
+        params: { annotation: { text: "Keyboard style text", position: { pageIndex: 0 }, pageLabel: "1" } },
+      })
+      const group = append.mock.calls[0][0] as ElementStub
+      const trigger = group.querySelector(".jadense-selection-style-trigger")!
+      trigger.click()
+      const panel = group.querySelector(".jadense-selection-style-panel")!
+      const yellow = descendants(panel).find(node => node.attributes.get("data-color") === "#ffd400")!
+      const red = descendants(panel).find(node => node.attributes.get("data-color") === "#ff6666")!
+      const keyEvent = { key: "ArrowRight", preventDefault: vi.fn() }
+      yellow.handlers.get("keydown")!(keyEvent)
+      expect(keyEvent.preventDefault).toHaveBeenCalledOnce()
+      expect(doc.activeElement).toBe(red)
+      expect(red.tabIndex).toBe(0)
+      expect(yellow.tabIndex).toBe(-1)
+
+      const escape = { key: "Escape", preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      ;(doc.handlers.get("keydown") as unknown as (event: typeof escape) => void)(escape)
+      expect(panel.hidden).toBe(true)
+      expect(trigger.attributes.get("aria-expanded")).toBe("false")
+      expect(doc.activeElement).toBe(trigger)
+
+      trigger.click()
+      const outside = { key: "", target: doc.body }
+      ;(doc.handlers.get("pointerdown") as unknown as (event: typeof outside) => void)(outside)
+      expect(panel.hidden).toBe(true)
+    } finally { cleanup() }
+  })
+
+  it("reports unavailable native annotation controls without fabricating a selection annotation", () => {
+    const fixture = host()
+    const register = vi.fn(), onAction = vi.fn()
+    fixture.zotero.Reader!.registerEventListener = register
+    const cleanup = registerReaderTools(fixture.zotero, "test@jadense", onAction)
+    const doc = new DocumentStub()
+    const append = vi.fn((node: ElementStub) => doc.body.append(node))
+    try {
+      register.mock.calls[1][1]({
+        reader: fixture.reader,
+        doc,
+        append,
+        params: { annotation: { text: "No native controls", position: { pageIndex: 0 }, pageLabel: "1" } },
+      })
+      const group = append.mock.calls[0][0] as ElementStub
+      descendants(group).find(node => node.attributes.has("data-jadense-selection-action"))!.click()
+      expect(toastCard(doc)?.children[0].textContent).toContain("划重点控件不可用")
+      expect(onAction).not.toHaveBeenCalled()
+      expect(fixture.annotationItems).toHaveLength(0)
+    } finally { cleanup() }
   })
 
   it("streams translation into a non-modal reader panel instead of opening chat UI", async () => {

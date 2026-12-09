@@ -75,6 +75,7 @@ models and fonts are downloaded during explicit setup, not bundled in the XPI.
 The reference project https://github.com/guaguastandup/zotero-pdf2zh was studied
 for its task and mono/dual output design; its plugin/server code is not copied.
 The PDF.js viewer uses the same bundled Apache-2.0 PDF.js version described below.
+PDF canvas color blending follows Zotero's Apache-2.0 PDF.js theme integration.
 
 Jadense in Zotero bundles the following runtime libraries. Their original license texts are reproduced below and included in every XPI. Build-only dependencies are installed from the committed lockfile and retain their own package licenses.
 
@@ -902,4 +903,98 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+## Vercel AI SDK runtime (Apache-2.0)
+
+Bundled from [vercel/ai](https://github.com/vercel/ai):
+- `ai 7.1.3`
+- `@ai-sdk/anthropic 4.0.118`
+- `@ai-sdk/openai 4.0.132`
+- `@ai-sdk/openai-compatible 3.0.102`
+- `@ai-sdk/provider 4.0.40`
+- `@ai-sdk/provider-utils 5.0.90`
+
+The Vercel AI Gateway package and its Node dependencies are not included in the XPI.
+
+```text
+Copyright 2023 Vercel, Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+## @workflow/serde 4.1.0 (Apache-2.0)
+
+[Workflow SDK source](https://github.com/vercel/workflow/tree/main/packages/serde).
+
+```text
+Apache License 2.0
+
+See the LICENSE file in the root of this repository.
+```
+
+## eventsource-parser 3.1.1 (MIT)
+
+[eventsource-parser source](https://github.com/rexxars/eventsource-parser).
+
+```text
+MIT License
+
+Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Zod 4.6.7 (MIT)
+
+[Zod source](https://github.com/colinhacks/zod).
+
+```text
+MIT License
+
+Copyright (c) 2025 Colin McDonnell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

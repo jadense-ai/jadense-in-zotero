@@ -85,7 +85,7 @@ export function markManagerQuickStartShown(host: ZoteroLike) {
   try { void Promise.resolve(settingsPrefs(host)?.set(QUICK_START_SHOWN_PREF_KEY, true)).catch(() => {}) } catch { /* 偏好写入失败时保留当前窗口状态。 */ }
 }
 
-export function wireManagerQuickStart(document: Document, host: ZoteroLike | null, actions: ManagerQuickStartActions) {
+export function wireManagerQuickStart(document: Document, host: ZoteroLike | null, actions: ManagerQuickStartActions, options?: { deferAutoShow?: boolean }) {
   const dialog = document.getElementById("jadense-quick-start-dialog") as HTMLDialogElement | null
   if (!host || !dialog) return { restart() {}, dispose() {} }
   const zotero = host, panel = dialog
@@ -708,7 +708,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     else if (progress.stage === "configure") renderSetup()
   }
 
-  if (active) { save(); render(); show() } else renderBanner()
+  if (active && !options?.deferAutoShow) { save(); render(); show() } else renderBanner()
   return {
     restart() {
       if (disposed) return

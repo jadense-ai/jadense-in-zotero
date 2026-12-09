@@ -47,6 +47,7 @@ import {
   extractChunkPassages,
   nextAnalysisLevel,
   planAnalysisInput,
+  rebalanceAnalysisPlanV3,
   retainCompletedChunksV3,
   type AnalysisChunkPlan,
 } from './analysis-input'
@@ -145,7 +146,7 @@ function stopsAnalysis(error: unknown) {
 function isFatalMapError(error: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || error instanceof AnalysisStorageError) return true
   const issue = requestIssue(error)
-  if (isAnalysisTerminalCode(issue.code) || [401, 402, 403].includes(issue.status ?? 0)) return true
+  if (isAnalysisTerminalCode(issue.code) || [400, 401, 402, 403, 404, 422].includes(issue.status ?? 0)) return true
   return ['AI_NOT_CONFIGURED', 'POINTS_INSUFFICIENT', 'INSUFFICIENT_BALANCE', 'UNAUTHORIZED', 'FORBIDDEN'].includes(issue.code ?? '')
 }
 
@@ -206,7 +207,9 @@ export async function runIndependentPaperAnalysis(input: {
     await runPersist
   }
 
-  if (!task || task.generation === 'new' && !task.inputPlan) await refreshModelCatalog(input.zotero, 'analysis', input.fetchImpl)
+  if (!task || task.generation === 'new' && !task.inputPlan || task.resumeRequested) {
+    await refreshModelCatalog(input.zotero, 'analysis', input.fetchImpl)
+  }
   input.signal.throwIfAborted()
   const model = paperAnalysisModelState(input.zotero, input.invalidJadenseToken)
   if (!model.ready && task?.generation !== 'complete') throw Object.assign(new Error(model.issue), { code: 'AI_NOT_CONFIGURED' })
@@ -272,6 +275,24 @@ export async function runIndependentPaperAnalysis(input: {
       plan.chunks[0].operationID = task.operationID ?? task.id
     }
     if (task) { task.inputPlan = plan; await persist() }
+  }
+
+  let currentInputTokens = plan?.inputTokens ?? 0
+  if (plan?.version === 3 && (plan.chunks?.some(chunk => chunk.generation !== 'complete') || task?.resumeRequested)) {
+    const budget = modelRequestBudget(input.zotero, 'analysis', { structured: true, selection: model.selection })
+    const nextInputTokens = Math.max(1, budget.input - 512)
+    if (task?.resumeRequested || nextInputTokens !== plan.inputTokens || budget.output !== plan.outputTokens) {
+      plan = rebalanceAnalysisPlanV3(snapshot, plan, nextInputTokens, budget.output, task?.id ?? requestID)
+      currentInputTokens = plan.inputTokens
+      if (plan.chunks?.length === 1 && task) {
+        plan.chunks[0].requestID = task.requestID
+        plan.chunks[0].operationID = task.operationID ?? task.id
+      }
+      if (task) {
+        task.inputPlan = plan
+        await persist()
+      }
+    }
   }
 
   const isMultiChunkV3 = Boolean(plan?.version === 3 && (plan.chunks?.length ?? 0) > 1)
@@ -638,7 +659,7 @@ export async function runIndependentPaperAnalysis(input: {
               task.stage = 'annotations'
             }
           } else {
-            const reducePrompt = buildAnalysisReducePrompt(plan, plan.inputTokens)
+            const reducePrompt = buildAnalysisReducePrompt(plan, currentInputTokens)
             if (!reducePrompt) {
               useLocalSummary()
             } else {

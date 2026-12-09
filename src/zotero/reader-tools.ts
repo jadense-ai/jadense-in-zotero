@@ -11,13 +11,24 @@ import { ocrEngine } from './cloud-ocr-config'
 import { readPDFTextPage, snapshotPDFChars, type TextLayerPDF } from './pdf-document'
 import { openAnalysisSidebar } from './reader-sidebar'
 import { markDiagnosticAbort } from "./diagnostics"
+import { openLineageWindow } from './lineage-window'
 import { closePdfBookmarkEditors, openPdfBookmarksEditor } from './reader-pdf-bookmarks'
 import { createActionIcon } from './ui/controls'
 import { silentlyCheckForUpdates } from './update-notification'
 import { enhanceSelection } from './selection-ocr'
 import type { OCRSelectionRegion } from './local-ocr'
 import { openChatSidebar } from "./reader-sidebar"
-import { SELECTION_PREF, readSelectionPreferences, saveSelectionPreferences } from './selection-preferences'
+import {
+  SELECTION_ANNOTATION_COLORS,
+  SELECTION_PREF,
+  readSelectionAnnotationStyle,
+  readSelectionPreferences,
+  saveSelectionAnnotationStyle,
+  saveSelectionPreferences,
+  type SelectionAnnotationColor,
+  type SelectionAnnotationStyle,
+  type SelectionAnnotationType,
+} from './selection-preferences'
 // Zotero 阅读器适配层：本地 PDF 字符坐标 -> 可引用原句 -> 原生批注；AI 只返回原句 ID。
 // 私有读取接口核对自 Zotero 9.0.5 的 reader 子模块 9643fac7a4e86c8d7ff9548af0191e9df63aa998。
 import {
@@ -46,6 +57,7 @@ import { openPDFTranslation, stopPDFTranslationReaders } from './pdf-translation
 import { stopPDFTranslationJobs } from './pdf-translation-jobs'
 import { openSimpleReading, stopSimpleReadingReaders } from './simple-reading'
 import { stopSimpleReadingJobs } from './simple-reading-jobs'
+import { createChevron } from './ui/chevron'
 
 type Rect = [number, number, number, number]
 type PdfPosition = { pageIndex: number; rects: Rect[] }
@@ -1037,13 +1049,13 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 
 [data-jadense-reader-tools] {
   display:inline-flex;align-items:center;gap:2px;flex:none;box-sizing:border-box;
-  padding:2px;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:7px;
+  padding:2px;border:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));border-radius:7px;
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-surface,transparent);
   font:inherit;-moz-window-dragging:no-drag;
 }
 [data-jadense-reader-tools] .jadense-reader-brand {
   display:flex;align-items:center;justify-content:center;flex:none;padding:0 6px 0 4px;margin-inline-end:2px;
-  border-inline-end:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));
+  border-inline-end:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));
 }
 :is([data-jadense-reader-tools], .jadense-reader-actions) > button {
   appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
@@ -1052,10 +1064,10 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
   white-space:nowrap;cursor:pointer;-moz-window-dragging:no-drag;
 }
 :is([data-jadense-reader-tools], .jadense-reader-actions) > button:hover {
-  background:var(--jdx-reader-hover,rgba(17,21,16,.06));
+  background:var(--jdx-reader-hover,rgba(24,24,27,.06));
 }
 :is([data-jadense-reader-tools], .jadense-reader-actions) > button:active {
-  background:var(--jdx-reader-active,rgba(17,21,16,.12));
+  background:var(--jdx-reader-active,rgba(24,24,27,.11));
 }
 :is([data-jadense-reader-tools], .jadense-reader-actions) > button:focus-visible {
   outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;
@@ -1066,37 +1078,136 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-reader-tools] .jadense-reader-brand[data-runtime="idle"] {padding:0;border-inline-start:1px solid transparent;}
 [data-jadense-reader-tools] .jadense-reader-brand[data-runtime]:not([data-runtime="idle"]) {width:180px;max-width:32vw;gap:6px;overflow:hidden;}
 [data-jadense-reader-tools] .jadense-reader-brand[data-runtime="running"] svg {transform-box:fill-box;transform-origin:center;animation:jdx-analysis-logo-spin 1.4s linear infinite;}
-[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="complete"] {color:var(--jdx-reader-text,CanvasText);box-shadow:inset 0 -2px #16cf8c;}
-[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="error"] {box-shadow:inset 0 0 0 2px var(--jdx-reader-error,#b42318);}
-[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="retrying"],[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="paused"] {box-shadow:inset 0 0 0 1px #c37d0d;}
+[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="complete"] {color:var(--jdx-reader-text,CanvasText);box-shadow:inset 0 -2px var(--jdx-reader-accent,#0e7a55);}
+[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="error"] {box-shadow:inset 0 0 0 2px var(--jdx-reader-error,#b92b22);}
+[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="retrying"],[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="paused"] {box-shadow:inset 0 0 0 1px var(--jdx-reader-warning,#b4690e);}
 [data-jadense-reader-tools][data-compact="true"] .jadense-reader-brand[data-runtime]:not([data-runtime="idle"]) {width:auto;max-width:100px;padding:0 4px;gap:0;overflow:hidden;}
 [data-jadense-reader-tools] .jadense-reader-runtime-stop[hidden] {display:none!important;}
 .jadense-reader-runtime-label {overflow:hidden;text-overflow:ellipsis;}
 .jadense-reader-runtime-label:empty {display:none;}
 @keyframes jdx-analysis-logo-spin {to {transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce) {[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="running"] svg {animation:none;}}
+/* 原生 popup 只保留定位与自定义插槽，视觉容器完全由插件工具条承担。 */
+[data-jadense-selection-popup] {
+  max-width:none!important;padding:0!important;gap:0!important;
+  background:transparent!important;border-radius:0!important;box-shadow:none!important;
+}
+[data-jadense-selection-popup]::before,[data-jadense-selection-popup]::after {display:none!important;}
+[data-jadense-selection-popup] > .colors,
+[data-jadense-selection-popup] > .tool-toggle,
+[data-jadense-selection-popup] > .wide-button {display:none!important;}
+[data-jadense-selection-popup] > .custom-sections {display:block!important;padding:0!important;}
+[data-jadense-selection-popup] > .custom-sections > .section {padding:0!important;border:0!important;}
 [data-jadense-reader-tools="renderTextSelectionPopup"] {
-  display:flex;flex-wrap:wrap;width:100%;max-width:100%;min-width:0;
-  margin-top:4px;padding:3px;background:var(--jdx-reader-surface,transparent);
+  position:relative;display:inline-flex;flex-wrap:nowrap;align-items:center;box-sizing:border-box;
+  width:max-content;max-width:calc(100vw - 16px);min-width:0;margin:0;padding:3px;overflow:visible;
+  border:1px solid var(--jdx-reader-selection-border,var(--jdx-reader-border));border-radius:10px;
+  color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-selection-surface,var(--jdx-reader-surface));
+  box-shadow:0 8px 24px var(--jdx-reader-selection-shadow,rgba(24,24,27,.16));
+  -moz-user-select:none;user-select:none;
 }
-/* 选文插槽受宿主弹窗宽度限制；大字号或长标签换行，不撑宽原生颜色/批注工具。 */
-[data-jadense-reader-tools="renderTextSelectionPopup"] > button {
-  flex:1 1 auto;max-width:100%;height:auto;min-height:28px;padding:5px 6px;
-  white-space:normal;line-height:1.3;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-selection-style-side="right"] {
+  border-top-right-radius:0;border-bottom-right-radius:0;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-reader-label {min-width:0;overflow-wrap:anywhere;}
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-selection-style-side="left"] {
+  border-top-left-radius:0;border-bottom-left-radius:0;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-action {
+  flex:none;width:32px;height:32px;min-width:32px;padding:0;gap:0;border-radius:7px;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-action:hover {
+  color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-hover,rgba(24,24,27,.06));
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-action:active {
+  color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-accent-soft,rgba(14,122,85,.10));
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-action svg {
+  width:18px;height:18px;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-highlight-icon {
+  position:relative;display:inline-grid;place-items:center;width:18px;height:18px;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-color-cue {
+  position:absolute;left:3px;right:3px;bottom:-1px;height:2px;border-radius:1px;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-divider {
+  flex:none;width:1px;height:18px;margin:0 2px;background:var(--jdx-reader-line,rgba(24,24,27,.11));
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger {
+  flex:none;width:28px;height:32px;min-width:28px;padding:0;border-radius:7px;color:var(--jdx-reader-muted,currentColor);
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger:hover {
+  color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-hover,rgba(24,24,27,.06));
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger[aria-expanded="true"] {
+  color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-accent-soft,rgba(14,122,85,.10));
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger svg {
+  width:14px;height:14px;transition:transform 120ms ease-out;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-selection-style-side="left"] > .jadense-selection-style-trigger svg {
+  transform:rotate(180deg);
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"] > button:focus-visible,
+[data-jadense-selection-style-panel] button:focus-visible {
+  outline:2px solid var(--jdx-reader-accent,#0e7a55);outline-offset:1px;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-busy="true"] button {cursor:progress;}
+[data-jadense-selection-style-panel] {
+  position:absolute;z-index:10002;box-sizing:border-box;display:flex;align-items:center;width:max-content;max-width:calc(100vw - 16px);height:40px;padding:3px;
+  border:1px solid var(--jdx-reader-selection-border,var(--jdx-reader-border));border-radius:10px;
+  color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-selection-surface,var(--jdx-reader-surface));
+  box-shadow:0 8px 24px var(--jdx-reader-selection-shadow,rgba(24,24,27,.16));
+}
+[data-jadense-selection-style-panel][data-side="right"] {border-top-left-radius:0;border-bottom-left-radius:0;}
+[data-jadense-selection-style-panel][data-side="left"] {border-top-right-radius:0;border-bottom-right-radius:0;}
+[data-jadense-selection-style-panel][hidden] {display:none!important;}
+[data-jadense-selection-style-panel] .jadense-selection-colors {
+  display:flex;align-items:center;gap:0;margin:0;flex:none;
+}
+[data-jadense-selection-style-panel] .jadense-selection-color {
+  appearance:none;display:grid;place-items:center;width:24px;height:32px;min-width:24px;margin:0;padding:0;
+  border:0;border-radius:6px;background:transparent;cursor:pointer;
+}
+[data-jadense-selection-style-panel] .jadense-selection-color:hover {background:var(--jdx-reader-hover,rgba(24,24,27,.06));}
+[data-jadense-selection-style-panel] .jadense-selection-color-dot {
+  display:block;width:16px;height:16px;border-radius:50%;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);
+}
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"] .jadense-selection-color-dot {
+  box-shadow:0 0 0 2px var(--jdx-reader-selection-surface,var(--jdx-reader-surface)),0 0 0 4px var(--jdx-reader-text,CanvasText),inset 0 0 0 1px rgba(0,0,0,.1);
+}
+[data-jadense-selection-style-panel] .jadense-selection-modes {
+  display:flex;align-items:center;gap:2px;margin:0 0 0 4px;padding:0 0 0 4px;
+  border-inline-start:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));background:none;flex:none;
+}
+[data-jadense-selection-style-panel] .jadense-selection-mode {
+  appearance:none;display:inline-grid;place-items:center;width:28px;height:32px;min-width:28px;margin:0;padding:0;
+  border:1px solid transparent;border-radius:5px;color:var(--jdx-reader-muted,currentColor);
+  background:transparent;cursor:pointer;
+}
+[data-jadense-selection-style-panel] .jadense-selection-mode:hover {color:var(--jdx-reader-text,CanvasText);}
+[data-jadense-selection-style-panel] .jadense-selection-mode[aria-pressed="true"] {
+  border-color:var(--jdx-reader-line,rgba(24,24,27,.11));
+  color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-background,Canvas);
+  box-shadow:0 1px 3px var(--jdx-reader-selection-shadow,rgba(24,24,27,.11));
+}
+[data-jadense-selection-style-panel] .jadense-selection-mode svg {width:16px;height:16px;}
+@media(prefers-reduced-motion:reduce) {
+  [data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger svg {transition:none;}
+}
 [data-jadense-translation-panel] {
   position:fixed;z-index:10000;top:56px;right:16px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   box-sizing:border-box;width:min(430px,calc(100vw - 16px));min-width:min(300px,calc(100vw - 16px));min-height:min(200px,calc(100vh - 16px));max-width:calc(100vw - 16px);max-height:min(560px,calc(100vh - 16px));overflow:hidden;
-  border:1px solid var(--jdx-reader-border,rgba(17,21,16,.16));border-radius:8px;
+  border:1px solid var(--jdx-reader-border,rgba(24,24,27,.16));border-radius:8px;
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-background,Canvas);
   box-shadow:0 8px 24px rgba(0,0,0,.14);font:calc(13px * var(--jdx-font-scale,1))/1.65 system-ui,sans-serif;
 }
 [data-jadense-translation-panel][hidden] {display:none;}
-[data-jadense-translation-panel] header {display:grid;gap:6px;padding:8px 10px 9px;border-bottom:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
+[data-jadense-translation-panel] header {display:grid;gap:6px;padding:8px 10px 9px;border-bottom:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));}
 [data-jadense-translation-panel] header strong {font-size:calc(13px * var(--jdx-font-scale,1));}
-[data-jadense-translation-panel] button {appearance:none;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:5px;padding:5px 9px;color:inherit;background:transparent;font:inherit;cursor:pointer;}
-[data-jadense-translation-panel] button:hover:not(:disabled) {background:var(--jdx-reader-hover,rgba(17,21,16,.06));}
+[data-jadense-translation-panel] button {appearance:none;border:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));border-radius:5px;padding:5px 9px;color:inherit;background:transparent;font:inherit;cursor:pointer;}
+[data-jadense-translation-panel] button:hover:not(:disabled) {background:var(--jdx-reader-hover,rgba(24,24,27,.06));}
 [data-jadense-translation-panel] button:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
 [data-jadense-translation-panel] button:disabled {cursor:default;opacity:.5;}
 .jadense-translation-heading {display:flex;align-items:center;gap:8px;min-width:0;}
@@ -1107,8 +1218,8 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-translation-panel] .jadense-translation-pin {display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-color:transparent;color:var(--jdx-reader-muted,currentColor);}
 .jadense-translation-pin svg {width:16px;height:16px;}
 [data-jadense-translation-panel] .jadense-translation-pin:hover:not(:disabled) {color:var(--jdx-reader-text,CanvasText);}
-[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"] {color:var(--jdx-reader-accent,#0f7b58);background:var(--jdx-reader-accent-soft,rgba(15,123,88,.12));border-color:var(--jdx-reader-accent,#0f7b58);}
-[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"]:hover:not(:disabled) {color:var(--jdx-reader-accent,#0f7b58);}
+[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"] {color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-accent-soft,rgba(14,122,85,.10));border-color:var(--jdx-reader-accent,#0e7a55);}
+[data-jadense-translation-panel] .jadense-translation-pin[aria-pressed="true"]:hover:not(:disabled) {color:var(--jdx-reader-accent,#0e7a55);}
 [data-jadense-translation-panel] .jadense-translation-pin:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
 [data-jadense-translation-panel] .jadense-translation-close {display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-color:transparent;color:var(--jdx-reader-muted,currentColor);}
 [data-jadense-translation-panel] .jadense-translation-close:hover:not(:disabled) {color:var(--jdx-reader-text,CanvasText);}
@@ -1123,32 +1234,32 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 [data-jadense-translation-panel] .jadense-translation-text,
 [data-jadense-translation-panel] .jadense-translation-text * {-moz-user-select:text;user-select:text;}
 .jadense-translation-result {margin-bottom:0;padding:0;border-radius:0;background:transparent;}
-.jadense-translation-source {margin-top:6px;border-top:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
+.jadense-translation-source {margin-top:6px;border-top:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));}
 .jadense-translation-source summary {cursor:pointer;padding:7px 0 3px;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));font-weight:650;}
 .jadense-translation-source .jadense-translation-text {margin:0 0 4px;}
-.jadense-translation-result[data-error="true"] {color:var(--jdx-reader-error,#b42318);}
+.jadense-translation-result[data-error="true"] {color:var(--jdx-reader-error,#b92b22);}
 .jadense-translation-markdown:not([data-error="true"]) {white-space:normal;}
 .jadense-translation-markdown:not([data-error="true"]) > :first-child {margin-top:0;}
 .jadense-translation-markdown:not([data-error="true"]) > :last-child {margin-bottom:0;}
 .jadense-translation-markdown p,.jadense-translation-markdown ul,.jadense-translation-markdown ol,.jadense-translation-markdown blockquote,.jadense-translation-markdown pre,.jadense-translation-markdown table {margin:0 0 10px;}
 .jadense-translation-markdown ul,.jadense-translation-markdown ol {padding-inline-start:22px;}
-.jadense-translation-markdown blockquote {border-inline-start:3px solid var(--jdx-reader-border,rgba(17,21,16,.2));padding-inline-start:10px;color:var(--jdx-reader-muted,currentColor);}
-.jadense-translation-markdown code {border-radius:3px;padding:1px 4px;background:var(--jdx-reader-hover,rgba(17,21,16,.07));font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em;}
-.jadense-translation-markdown pre {max-width:100%;overflow:auto;border-radius:5px;padding:9px;background:var(--jdx-reader-hover,rgba(17,21,16,.07));}
+.jadense-translation-markdown blockquote {border-inline-start:3px solid var(--jdx-reader-border,rgba(24,24,27,.18));padding-inline-start:10px;color:var(--jdx-reader-muted,currentColor);}
+.jadense-translation-markdown code {border-radius:3px;padding:1px 4px;background:var(--jdx-reader-hover,rgba(24,24,27,.07));font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em;}
+.jadense-translation-markdown pre {max-width:100%;overflow:auto;border-radius:5px;padding:9px;background:var(--jdx-reader-hover,rgba(24,24,27,.07));}
 .jadense-translation-markdown pre code {padding:0;background:transparent;white-space:pre;}
 .jadense-translation-markdown table {display:block;max-width:100%;overflow:auto;border-collapse:collapse;}
-.jadense-translation-markdown th,.jadense-translation-markdown td {border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));padding:4px 6px;text-align:start;}
+.jadense-translation-markdown th,.jadense-translation-markdown td {border:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));padding:4px 6px;text-align:start;}
 .jadense-translation-markdown a {color:inherit;text-decoration:underline;text-underline-offset:2px;}
 .jadense-translation-markdown .katex {font-size:1.04em;}
 .jadense-translation-markdown .katex-display {display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;margin:10px 0;padding-block:2px;}
-.jadense-translation-markdown .jdx-math-error {color:var(--jdx-reader-error,#b42318);}
-.jadense-translation-actions {display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:5px 10px;border-top:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));}
+.jadense-translation-markdown .jdx-math-error {color:var(--jdx-reader-error,#b92b22);}
+.jadense-translation-actions {display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:5px 10px;border-top:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));}
 .jadense-translation-languages {display:flex;flex:0 1 auto;align-items:center;gap:4px;min-width:0;max-width:calc(100% - 5.5em);}
-.jadense-translation-languages select {box-sizing:border-box;flex:0 1 auto;width:auto;min-width:0;max-width:9em;height:28px;padding:2px 4px;border:1px solid var(--jdx-reader-line,rgba(17,21,16,.12));border-radius:5px;color:inherit;background:var(--jdx-reader-background,Canvas);font:calc(12px * var(--jdx-font-scale,1)) system-ui,sans-serif;}
+.jadense-translation-languages select {box-sizing:border-box;flex:0 1 auto;width:auto;min-width:0;max-width:9em;height:28px;padding:2px 4px;border:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));border-radius:5px;color:inherit;background:var(--jdx-reader-background,Canvas);font:calc(12px * var(--jdx-font-scale,1)) system-ui,sans-serif;}
 .jadense-translation-languages select:focus-visible {outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;}
-.jadense-translation-run {flex:none;margin-inline-start:auto;min-height:28px;padding:0 9px!important;border-color:transparent!important;background:var(--jdx-reader-accent-soft,rgba(15,123,88,.12))!important;color:var(--jdx-reader-accent,#0f7b58)!important;font-size:calc(12px * var(--jdx-font-scale,1))!important;font-weight:650;white-space:nowrap;}
-.jadense-translation-run:hover:not(:disabled) {border-color:var(--jdx-reader-accent,#0f7b58)!important;}
-.jadense-translation-run[data-mode="stop"] {background:var(--jdx-reader-hover,rgba(17,21,16,.06))!important;color:var(--jdx-reader-text,CanvasText)!important;}
+.jadense-translation-run {flex:none;margin-inline-start:auto;min-height:28px;padding:0 9px!important;border-color:transparent!important;background:var(--jdx-reader-accent-soft,rgba(14,122,85,.10))!important;color:var(--jdx-reader-accent,#0e7a55)!important;font-size:calc(12px * var(--jdx-font-scale,1))!important;font-weight:650;white-space:nowrap;}
+.jadense-translation-run:hover:not(:disabled) {border-color:var(--jdx-reader-accent,#0e7a55)!important;}
+.jadense-translation-run[data-mode="stop"] {background:var(--jdx-reader-hover,rgba(24,24,27,.06))!important;color:var(--jdx-reader-text,CanvasText)!important;}
 [data-jadense-reader-tools] select {box-sizing:border-box;max-width:100%;min-width:0;padding:4px 6px;border:1px solid var(--jdx-reader-line);border-radius:5px;background:var(--jdx-reader-background,Canvas);color:inherit;font:inherit;}
 [data-jadense-reader-tools="renderTextSelectionPopup"] > select {flex:1 1 100%;width:100%;}
 .jadense-translation-language-hint {margin:0;color:var(--jdx-reader-muted,currentColor);font-size:calc(11px * var(--jdx-font-scale,1));}
@@ -1184,6 +1295,7 @@ const LANGUAGES_ICON = [
 ] as const
 
 let translationPanelSequence = 0
+let selectionStylePanelSequence = 0
 
 /** 统一线性图标仅作装饰；完整动作名仍由原生 button 的 aria-label/title 承担。 */
 function lineIcon(doc: Document, d: string | readonly string[], strokeWidth = "1.7"): SVGSVGElement {
@@ -1202,6 +1314,64 @@ function lineIcon(doc: Document, d: string | readonly string[], strokeWidth = "1
 
 function actionIcon(doc: Document, kind: ReaderToolbarAction["kind"]): SVGSVGElement {
   return lineIcon(doc, READER_ACTION_ICONS[kind])
+}
+
+const SELECTION_HIGHLIGHT_ICON = [
+  "M14.5 5.5l4 4",
+  "M12.5 7.5l4 4",
+  "M4 20l4.5-1 9.5-9.5a2.83 2.83 0 0 0-4-4L4.5 15z",
+] as const
+
+const SELECTION_UNDERLINE_ICON = [
+  "M6 4v6a6 6 0 0 0 12 0V4",
+  "M5 20h14",
+] as const
+
+const SELECTION_ANNOTATION_COLOR_LABELS: Record<SelectionAnnotationColor, { zh: string; en: string }> = {
+  '#ffd400': { zh: '黄色', en: 'Yellow' },
+  '#ff6666': { zh: '红色', en: 'Red' },
+  '#5fb236': { zh: '绿色', en: 'Green' },
+  '#2ea8e5': { zh: '蓝色', en: 'Blue' },
+  '#a28ae5': { zh: '紫色', en: 'Purple' },
+  '#e56eee': { zh: '品红', en: 'Magenta' },
+  '#f19837': { zh: '橙色', en: 'Orange' },
+  '#aaaaaa': { zh: '灰色', en: 'Gray' },
+}
+
+function selectionAnnotationColorLabel(color: SelectionAnnotationColor): string {
+  const label = SELECTION_ANNOTATION_COLOR_LABELS[color]
+  return uiText(label.zh, label.en)
+}
+
+function selectionAnnotationModeLabel(type: SelectionAnnotationType): string {
+  return type === 'highlight' ? uiText('高亮', 'Highlight') : uiText('下划线', 'Underline')
+}
+
+/**
+ * Zotero 的原生颜色按钮没有稳定的事件 API；通过仍然挂载但视觉隐藏的按钮完成批注。
+ * React 更新模式时会重建插件自定义分区，因此异步阶段必须只持有 popup 根节点。
+ */
+async function addNativeSelectionAnnotation(popup: HTMLElement, style: SelectionAnnotationStyle): Promise<boolean> {
+  const colorIndex = SELECTION_ANNOTATION_COLORS.indexOf(style.color)
+  if (colorIndex < 0) return false
+  const toggle = popup.querySelector<HTMLElement>('.tool-toggle')
+  const initialMode = toggle?.querySelector<HTMLButtonElement>(`.${style.type}`)
+  if (!initialMode) return false
+  let modeButton: HTMLButtonElement | null = initialMode
+  if (!modeButton.classList.contains('active')) {
+    initialMode.click()
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0))
+      modeButton = popup.querySelector<HTMLElement>('.tool-toggle')?.querySelector<HTMLButtonElement>(`.${style.type}`) ?? null
+      if (modeButton?.classList.contains('active')) break
+    }
+  }
+  if (!modeButton?.classList.contains('active') || !popup.isConnected) return false
+  const colorButtons = popup.querySelector<HTMLElement>('.colors')?.querySelectorAll<HTMLButtonElement>('.color-button')
+  const colorButton = colorButtons?.[colorIndex]
+  if (!colorButton?.isConnected) return false
+  colorButton.click()
+  return true
 }
 
 export function readerTranslationIcon(doc: Document): SVGSVGElement {
@@ -1268,6 +1438,22 @@ export function registerReaderTools(
   const automaticSelections = new Map<Document, { key: string; group: HTMLElement; timer: ReturnType<typeof setTimeout> }>()
   const selectionJobs = new Map<Document, AbortController>()
   const preparedSelections = new WeakSet<ReaderToolbarAction>()
+  const selectionPopupRoots = new WeakMap<HTMLElement, HTMLElement>()
+  const selectionPopupCleanups = new WeakMap<HTMLElement, () => void>()
+  const selectionPopupObservers = new WeakMap<HTMLElement, MutationObserver>()
+  let closeOpenSelectionStylePanel: (() => void) | undefined
+  let selectionAnnotationStyle = readSelectionAnnotationStyle(zotero)
+  const removeSelectionPopupArtifacts = (group: HTMLElement) => {
+    selectionPopupCleanups.get(group)?.()
+    selectionPopupCleanups.delete(group)
+    selectionPopupObservers.get(group)?.disconnect()
+    selectionPopupObservers.delete(group)
+    const popup = selectionPopupRoots.get(group)
+    selectionPopupRoots.delete(group)
+    if (popup && ![...nodes].some(node => node !== group && selectionPopupRoots.get(node) === popup)) {
+      popup.removeAttribute("data-jadense-selection-popup")
+    }
+  }
   const documents = new Map<Document, {
     show: (anchor: HTMLElement, text: string) => void
     hide: () => void
@@ -1279,6 +1465,7 @@ export function registerReaderTools(
     updateTranslation: (requestID: number, text: string) => void
     updateProgress: (requestID: number, progress: RequestProgress) => void
     finishTranslation: (requestID: number, text: string, error?: boolean) => void
+    announceSelectionAnnotationStyle: (message: string) => void
     remove: () => void
     reposition: () => void
     refreshSettings: () => void
@@ -1304,6 +1491,13 @@ export function registerReaderTools(
     translationPanel.setAttribute("role", "region")
     translationPanel.setAttribute("aria-label", uiText("智能翻译结果", "AI translation result"))
     translationPanel.hidden = true
+    const annotationStatus = doc.createElement("span")
+    annotationStatus.className = "jadense-translation-sr-only"
+    annotationStatus.setAttribute("data-jadense-selection-annotation-status", "")
+    annotationStatus.setAttribute("role", "status")
+    annotationStatus.setAttribute("aria-live", "polite")
+    annotationStatus.setAttribute("aria-atomic", "true")
+    let annotationStatusTimer: ReturnType<typeof setTimeout> | undefined
     const translationHeader = doc.createElement("header")
     const translationTitle = doc.createElement("strong")
     translationTitle.textContent = uiText("智能翻译", "AI translation")
@@ -1379,7 +1573,7 @@ export function registerReaderTools(
     appearance.element.querySelector('.jdx-window-appearance-menu')?.append(textAppearance.element)
     translationActions.append(appearance.element, copyTranslation)
     translationPanel.append(translationHeader, translationContent, translationActions)
-    noticeHost.append(translationPanel)
+    noticeHost.append(translationPanel, annotationStatus)
     const interaction = makeTranslationWindowInteractive(translationPanel, translationHeader, {
       read: () => readSelectionPreferences(zotero),
       save: (geometry, moved, heightMode) => {
@@ -1536,10 +1730,14 @@ export function registerReaderTools(
       appearance.remove()
       interaction.remove()
       doc.defaultView?.clearInterval?.(progressTimer)
+      clearTimeout(annotationStatusTimer)
+      annotationStatus.remove()
       translationPanel.remove()
       removeDocumentSurfaces(doc)
       for (const node of nodes) if (node.ownerDocument === doc) {
         toolbarMenus.get(node)?.remove(); analysisCleanups.get(node)?.(); analysisCleanups.delete(node)
+        selectionPopupCleanups.get(node)?.(); selectionPopupCleanups.delete(node)
+        selectionPopupRoots.get(node)?.removeAttribute("data-jadense-selection-popup")
         node.remove(); nodes.delete(node); toolbarMenus.delete(node)
       }
       documents.delete(doc)
@@ -1608,6 +1806,13 @@ export function registerReaderTools(
         resultText.setAttribute("data-error", String(error))
         copyTranslation.disabled = !translationComplete
         renderTranslationAction()
+      },
+      announceSelectionAnnotationStyle: (message: string) => {
+        clearTimeout(annotationStatusTimer)
+        annotationStatus.textContent = message
+        annotationStatusTimer = setTimeout(() => {
+          if (annotationStatus.textContent === message) annotationStatus.textContent = ""
+        }, 5000)
       },
       show: (anchor: HTMLElement, message: string) => {
         hide()
@@ -1785,7 +1990,12 @@ export function registerReaderTools(
     handlers.clear()
     for (const entry of documents.values()) { try { entry.remove() } catch { /* 已销毁窗口不阻止其他 reader 清理。 */ } }
     documents.clear()
-    for (const node of nodes) { try { node.remove() } catch { /* 阅读器窗口可能已经关闭。 */ } }
+    for (const node of nodes) {
+      try {
+        removeSelectionPopupArtifacts(node)
+        node.remove()
+      } catch { /* 阅读器窗口可能已经关闭。 */ }
+    }
     nodes.clear()
     for (const stop of analysisCleanups.values()) { try { stop() } catch { /* 已关闭窗口不阻断其余清理。 */ } }
     analysisCleanups.clear()
@@ -1799,12 +2009,319 @@ export function registerReaderTools(
     { kind: "translate", label: uiText("智能翻译", "AI translation"), short: uiText("翻译", "Translate") },
     { kind: "quote", label: uiText("引用选文", "Quote selection"), short: uiText("引用", "Quote") },
   ] as const
+  const buildSelectionPopupControls = (
+    event: ReaderEvent,
+    group: HTMLElement,
+    feedback: ReturnType<typeof documentTools>,
+  ): (() => void) => {
+    const doc = event.doc
+    let busy = false
+    let style = { ...selectionAnnotationStyle }
+    let panelClose: (() => void) | undefined = undefined
+    let outsidePointerDown: ((event: Event) => void) | undefined
+    let outsideKeyDown: ((event: KeyboardEvent) => void) | undefined
+    const protectSelection = (control: HTMLElement) => control.addEventListener("mousedown", mouseEvent => mouseEvent.preventDefault())
+    const persistStyle = () => {
+      if (saveSelectionAnnotationStyle(zotero, style)) return
+      feedback.announceSelectionAnnotationStyle(uiText(
+        "划重点样式已在本次会话生效，但无法保存；重启 Zotero 后可能恢复默认样式。",
+        "The annotation style is active for this session but could not be saved. It may reset when Zotero restarts.",
+      ))
+    }
+
+    const selection = (kind: "translate" | "quote") => selectedAction(kind, event.reader, event.params?.annotation)
+    const translateButton = doc.createElement("button")
+    translateButton.type = "button"
+    translateButton.className = "jadense-selection-action"
+    translateButton.title = uiText("翻译", "Translate")
+    translateButton.setAttribute("aria-label", translateButton.title)
+    translateButton.setAttribute("data-jadense-action", "translate")
+    translateButton.append(actionIcon(doc, "translate"))
+    protectSelection(translateButton)
+    translateButton.addEventListener("click", () => {
+      if (!active || busy) return
+      panelClose?.()
+      clearTimeout(automaticSelections.get(doc)?.timer)
+      const value = selection("translate")
+      if (!value.text) {
+        feedback.show(translateButton, uiText("请先选中文献中的文字，再点击「翻译」。", "Select text in the document before clicking “Translate”."))
+        return
+      }
+      feedback.hide()
+      translate(doc, translateButton, value)
+    })
+
+    const quoteButton = doc.createElement("button")
+    quoteButton.type = "button"
+    quoteButton.className = "jadense-selection-action"
+    quoteButton.title = uiText("引用", "Quote")
+    quoteButton.setAttribute("aria-label", quoteButton.title)
+    quoteButton.setAttribute("data-jadense-action", "quote")
+    quoteButton.append(actionIcon(doc, "quote"))
+    protectSelection(quoteButton)
+    quoteButton.addEventListener("click", () => {
+      if (!active || busy) return
+      panelClose?.()
+      clearTimeout(automaticSelections.get(doc)?.timer)
+      const value = selection("quote")
+      if (!value.text) {
+        feedback.show(quoteButton, uiText("请先选中文献中的文字，再点击「引用」。", "Select text in the document before clicking “Quote”."))
+        return
+      }
+      feedback.hide()
+      quote(doc, quoteButton, value, action => onAction(action))
+    })
+
+    const highlightButton = doc.createElement("button")
+    highlightButton.type = "button"
+    highlightButton.className = "jadense-selection-action"
+    highlightButton.title = uiText("划重点", "Annotate selection")
+    highlightButton.setAttribute("aria-label", highlightButton.title)
+    highlightButton.setAttribute("data-jadense-selection-action", "highlight")
+    const highlightIcon = doc.createElement("span")
+    highlightIcon.className = "jadense-selection-highlight-icon"
+    const colorCue = doc.createElement("span")
+    colorCue.className = "jadense-selection-color-cue"
+    highlightIcon.append(lineIcon(doc, SELECTION_HIGHLIGHT_ICON), colorCue)
+    highlightButton.append(highlightIcon)
+    protectSelection(highlightButton)
+
+    const divider = () => {
+      const line = doc.createElement("span")
+      line.className = "jadense-selection-divider"
+      line.setAttribute("aria-hidden", "true")
+      return line
+    }
+
+    const trigger = doc.createElement("button")
+    trigger.type = "button"
+    trigger.className = "jadense-selection-style-trigger"
+    trigger.title = uiText("划重点样式", "Annotation style")
+    trigger.setAttribute("aria-label", trigger.title)
+    trigger.setAttribute("aria-haspopup", "dialog")
+    trigger.setAttribute("aria-expanded", "false")
+    trigger.setAttribute("data-jadense-selection-style-trigger", "")
+    trigger.append(createChevron(doc, "jadense-selection-style-chevron", "right", 14))
+    protectSelection(trigger)
+
+    const panel = doc.createElement("div")
+    const panelID = `jadense-selection-style-panel-${++selectionStylePanelSequence}`
+    panel.id = panelID
+    panel.className = "jadense-selection-style-panel"
+    panel.setAttribute("data-jadense-selection-style-panel", "")
+    panel.setAttribute("role", "dialog")
+    panel.setAttribute("aria-label", trigger.title)
+    panel.hidden = true
+    trigger.setAttribute("aria-controls", panelID)
+    const colors = doc.createElement("div")
+    colors.className = "jadense-selection-colors"
+    colors.setAttribute("role", "group")
+    colors.setAttribute("aria-label", uiText("划重点颜色", "Annotation colors"))
+    const colorButtons = SELECTION_ANNOTATION_COLORS.map(color => {
+      const button = doc.createElement("button")
+      button.type = "button"
+      button.className = "jadense-selection-color"
+      button.title = selectionAnnotationColorLabel(color)
+      button.setAttribute("aria-label", button.title)
+      button.setAttribute("aria-pressed", String(style.color === color))
+      button.setAttribute("data-color", color)
+      const dot = doc.createElement("span")
+      dot.className = "jadense-selection-color-dot"
+      dot.style.background = color
+      button.append(dot)
+      protectSelection(button)
+      colors.append(button)
+      return button
+    })
+    for (const [index, button] of colorButtons.entries()) {
+      button.addEventListener("keydown", keyboardEvent => {
+        const key = (keyboardEvent as KeyboardEvent).key
+        let next = -1
+        if (key === "ArrowLeft") next = (index - 1 + colorButtons.length) % colorButtons.length
+        if (key === "ArrowRight") next = (index + 1) % colorButtons.length
+        if (key === "Home") next = 0
+        if (key === "End") next = colorButtons.length - 1
+        if (next < 0) return
+        keyboardEvent.preventDefault()
+        for (const button of colorButtons) button.tabIndex = -1
+        colorButtons[next].tabIndex = 0
+        colorButtons[next].focus()
+      })
+    }
+
+    const modes = doc.createElement("div")
+    modes.className = "jadense-selection-modes"
+    modes.setAttribute("role", "group")
+    modes.setAttribute("aria-label", uiText("标注类型", "Annotation type"))
+    const modeButtons = (["highlight", "underline"] as const).map(type => {
+      const button = doc.createElement("button")
+      button.type = "button"
+      button.className = "jadense-selection-mode"
+      button.title = selectionAnnotationModeLabel(type)
+      button.setAttribute("aria-label", button.title)
+      button.setAttribute("aria-pressed", String(style.type === type))
+      button.setAttribute("data-annotation-type", type)
+      button.append(lineIcon(doc, type === "highlight" ? SELECTION_HIGHLIGHT_ICON : SELECTION_UNDERLINE_ICON))
+      protectSelection(button)
+      modes.append(button)
+      return button
+    })
+    panel.append(colors, modes)
+    themeRoot(panel)
+    group.append(panel)
+    const syncControls = () => {
+      colorCue.style.background = style.color
+      for (const button of colorButtons) button.setAttribute("aria-pressed", String(button.getAttribute("data-color") === style.color))
+      for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.getAttribute("data-annotation-type") === style.type))
+      for (const button of colorButtons) button.tabIndex = button.getAttribute("data-color") === style.color ? 0 : -1
+    }
+    syncControls()
+
+    modeButtons.forEach((button, index) => button.addEventListener("click", () => {
+      if (!active || busy) return
+      style = { ...style, type: index === 0 ? "highlight" : "underline" }
+      selectionAnnotationStyle = { ...style }
+      syncControls()
+      persistStyle()
+    }))
+
+    const unavailable = () => feedback.show(
+      selectionPopupRoots.get(group)?.isConnected ? selectionPopupRoots.get(group)! : group,
+      uiText(
+        "当前 Zotero 版本的划重点控件不可用，请重启或更新 Zotero 后重试。",
+        "Selection annotations are unavailable in this Zotero version. Restart or update Zotero and try again.",
+      ),
+    )
+    const applyAnnotation = () => {
+      if (!active || busy) return
+      busy = true
+      group.dataset.busy = "true"
+      const popup = selectionPopupRoots.get(group)
+      if (!popup) {
+        busy = false
+        delete group.dataset.busy
+        unavailable()
+        return
+      }
+      void addNativeSelectionAnnotation(popup, style).then(applied => {
+        if (!active || applied) return
+        busy = false
+        delete group.dataset.busy
+        unavailable()
+      }).catch(() => {
+        if (!active) return
+        busy = false
+        delete group.dataset.busy
+        unavailable()
+      })
+    }
+
+    highlightButton.addEventListener("click", () => {
+      if (!active || busy) return
+      panelClose?.()
+      applyAnnotation()
+    })
+    for (const button of colorButtons) button.addEventListener("click", () => {
+      if (!active || busy) return
+      style = { ...style, color: button.getAttribute("data-color") as SelectionAnnotationColor }
+      selectionAnnotationStyle = { ...style }
+      syncControls()
+      persistStyle()
+      panelClose?.()
+      applyAnnotation()
+    })
+
+    const removeOutsideListeners = () => {
+      if (outsidePointerDown) doc.removeEventListener("pointerdown", outsidePointerDown, true)
+      if (outsideKeyDown) doc.removeEventListener("keydown", outsideKeyDown, true)
+      outsidePointerDown = undefined
+      outsideKeyDown = undefined
+    }
+    const closePanel = (restoreFocus = false) => {
+      if (panel.hidden) {
+        if (restoreFocus && trigger.isConnected) trigger.focus()
+        return
+      }
+      panel.hidden = true
+      trigger.setAttribute("aria-expanded", "false")
+      delete group.dataset.selectionStyleSide
+      removeOutsideListeners()
+      if (panelClose === closeOpenSelectionStylePanel) closeOpenSelectionStylePanel = undefined
+      if (restoreFocus && trigger.isConnected) trigger.focus()
+    }
+    const closeWithoutFocus = () => closePanel(false)
+    panelClose = closeWithoutFocus
+    const positionPanel = () => {
+      const toolbarRect = group.getBoundingClientRect()
+      const panelRect = panel.getBoundingClientRect()
+      const win = doc.defaultView
+      const viewportWidth = win?.innerWidth || doc.documentElement.clientWidth || 0
+      const viewportHeight = win?.innerHeight || doc.documentElement.clientHeight || 0
+      const inset = 8
+      const fitsRight = toolbarRect.right + panelRect.width - 1 <= viewportWidth - inset
+      const side = fitsRight ? "right" : "left"
+      const adjacent = side === "right"
+        ? toolbarRect.right - 1
+        : toolbarRect.left - panelRect.width + 1
+      const left = Math.max(inset, Math.min(adjacent, viewportWidth - panelRect.width - inset))
+      const top = Math.max(inset, Math.min(
+        toolbarRect.top + (toolbarRect.height - panelRect.height) / 2,
+        viewportHeight - panelRect.height - inset,
+      ))
+      panel.dataset.side = side
+      group.dataset.selectionStyleSide = side
+      // view-popup 使用 transform 定位，fixed 子节点会相对其祖先偏移；absolute 能保持与工具条同一坐标系。
+      const groupOriginLeft = toolbarRect.left + (group.clientLeft || 0)
+      const groupOriginTop = toolbarRect.top + (group.clientTop || 0)
+      panel.style.left = `${left - groupOriginLeft}px`
+      panel.style.top = `${top - groupOriginTop}px`
+    }
+    const openPanel = () => {
+      if (!active) return
+      closeOpenSelectionStylePanel?.()
+      panel.style.visibility = "hidden"
+      panel.hidden = false
+      trigger.setAttribute("aria-expanded", "true")
+      positionPanel()
+      panel.style.visibility = "visible"
+      const selected = colorButtons.find(button => button.getAttribute("data-color") === style.color) ?? colorButtons[0]
+      selected.tabIndex = 0
+      selected.focus()
+      closeOpenSelectionStylePanel = closeWithoutFocus
+      outsidePointerDown = event => {
+        const target = event.target as Node | null
+        if (!target || !group.contains(target) && !panel.contains(target)) closePanel(false)
+      }
+      outsideKeyDown = keyboardEvent => {
+        if (keyboardEvent.key !== "Escape") return
+        keyboardEvent.preventDefault()
+        keyboardEvent.stopPropagation()
+        closePanel(true)
+      }
+      doc.addEventListener("pointerdown", outsidePointerDown, true)
+      doc.addEventListener("keydown", outsideKeyDown, true)
+    }
+    trigger.addEventListener("click", () => {
+      if (!active || busy) return
+      if (panel.hidden) openPanel()
+      else closePanel(false)
+    })
+
+    group.append(translateButton, quoteButton, divider(), highlightButton, divider(), trigger)
+    return () => {
+      closePanel(false)
+      themeCleanups.get(panel)?.()
+      themeCleanups.delete(panel)
+      panel.remove()
+    }
+  }
   for (const type of ["renderToolbar", "renderTextSelectionPopup"] as const) {
     const handler: ReaderHandler = (event) => {
       if (!active || !Number.isInteger(event.reader.itemID)) return
       if (type === 'renderToolbar') void silentlyCheckForUpdates(event.doc, zotero, pluginID)
       for (const node of nodes) if (!node.isConnected) {
         toolbarMenus.get(node)?.remove(); analysisCleanups.get(node)?.(); analysisCleanups.delete(node)
+        removeSelectionPopupArtifacts(node)
         for (const [root, stop] of themeCleanups) if (root === node || node.contains?.(root)) { stop(); themeCleanups.delete(root) }
         nodes.delete(node); toolbarMenus.delete(node)
       }
@@ -1814,7 +2331,9 @@ export function registerReaderTools(
       group.setAttribute("data-jadense-reader-tools", type)
       themeRoot(group)
       group.setAttribute("role", "group")
-      group.setAttribute("aria-label", uiText("Jadense 阅读工具", "Jadense reading tools"))
+      group.setAttribute("aria-label", type === "renderTextSelectionPopup"
+        ? uiText("Jadense 选文工具", "Jadense selection tools")
+        : uiText("Jadense 阅读工具", "Jadense reading tools"))
       if (type === "renderToolbar") {
         const brand = event.doc.createElement("button")
         brand.type = "button"
@@ -1869,14 +2388,13 @@ export function registerReaderTools(
         toggle.textContent = "•••"
         group.append(toggle, actionList)
       }
-      for (const action of actions) {
+      if (type === "renderToolbar") for (const action of actions) {
         if (type === "renderToolbar" && action.kind === "translate") continue
-        if (type === "renderTextSelectionPopup" && action.kind !== "translate" && action.kind !== "quote") continue
         const button = event.doc.createElement("button")
         button.type = "button"
         const label = event.doc.createElement("span")
         label.className = "jadense-reader-label"
-        label.textContent = type === "renderToolbar" ? action.short : action.label
+        label.textContent = action.short
         button.append(actionIcon(event.doc, action.kind), label)
         button.title = `Jadense · ${action.label}`
         button.setAttribute("aria-label", action.label)
@@ -1976,10 +2494,54 @@ export function registerReaderTools(
             feedback.show(anchor, uiText('无法打开 PDF 大纲窗口。', 'The PDF bookmarks window could not be opened.'))
           })
           actionList.append(bookmarks)
+          const lineage = event.doc.createElement('button')
+          const lineageLabel = uiText('引用脉络', 'Citation Lineage')
+          lineage.type = 'button'
+          lineage.dataset.jadenseLineage = ''
+          lineage.setAttribute('aria-label', lineageLabel)
+          const lineageCaption = event.doc.createElement('span')
+          lineageCaption.className = 'jadense-reader-label'
+          lineageCaption.textContent = lineageLabel
+          lineage.append(createActionIcon(event.doc, 'search'), lineageCaption)
+          lineage.addEventListener('click', () => {
+            if (!active) return
+            toolbarMenus.get(group)?.close()
+            const host = zotero as unknown as ZoteroLike
+            if (!openLineageWindow(host, host.getMainWindow?.() ?? null, [event.reader.itemID])) {
+              feedback.show(lineage, uiText('无法打开引用脉络。', 'Could not open Citation Lineage.'))
+            }
+          })
+          actionList.append(lineage)
         }
+      }
+      if (type === "renderTextSelectionPopup") {
+        closeOpenSelectionStylePanel?.()
+        selectionPopupCleanups.set(group, buildSelectionPopupControls(event, group, feedback))
       }
       nodes.add(group)
       event.append(group)
+      if (type === "renderTextSelectionPopup") {
+        const popup = group.closest(".selection-popup") as HTMLElement | null
+        if (popup) {
+          popup.setAttribute("data-jadense-selection-popup", "")
+          selectionPopupRoots.set(group, popup)
+          const Observer = event.doc.defaultView?.MutationObserver
+          const ObjectConstructor = (event.doc.defaultView as unknown as { Object?: ObjectConstructor } | undefined)?.Object
+          if (Observer && ObjectConstructor) {
+            const observer = new Observer(() => {
+              if (group.isConnected) return
+              removeSelectionPopupArtifacts(group)
+              nodes.delete(group)
+            })
+            const options = new ObjectConstructor() as { childList: boolean; subtree: boolean }
+            options.childList = true
+            options.subtree = true
+            observer.observe(popup, options)
+            if (popup.parentNode && popup.parentNode !== popup) observer.observe(popup.parentNode, options)
+            selectionPopupObservers.set(group, observer)
+          }
+        }
+      }
       // 原生选区 popup 在用户完成选择后渲染；短暂合并重复渲染，避免同一选区重复请求。
       if (type === 'renderTextSelectionPopup') {
         const selection = selectedAction('translate', event.reader, event.params?.annotation)

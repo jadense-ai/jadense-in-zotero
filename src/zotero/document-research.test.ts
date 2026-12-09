@@ -180,6 +180,31 @@ describe("complete PDF and reference evidence", () => {
     const reloaded = new DocumentJobs(fixture.zotero, fetchImpl, memory.reload()); await reloaded.ready; await reloaded.idle()
     expect(fetchImpl).toHaveBeenCalledTimes(1); reloaded.dispose()
   })
+  it('rebatches pending reference batches for the current model instead of locking the task', async () => {
+    const fixture = host([['References', ...Array.from({ length: 17 }, (_, i) => `[${i + 1}] Unknown ${i}`)]], configured())
+    const memory = memoryStore()
+    let fail = true
+    const fetchImpl = vi.fn(async () => {
+      if (fail) { fail = false; return new Response(JSON.stringify({ error: 'temporary outage' }), { status: 500 }) }
+      return response({ items: [] })
+    })
+    const jobs = new DocumentJobs(fixture.zotero, fetchImpl, memory.store)
+    const task = await jobs.start('references', 11); await jobs.idle()
+    const oldPending = task.referenceAI!.batches.filter(batch => batch.status === 'pending')
+    expect(oldPending.length).toBeGreaterThan(0)
+    for (const batch of oldPending) batch.model = 'old-model'
+
+    jobs.resume(task.id, true); await jobs.idle()
+
+    expect(task.referenceAI?.pausedReason).toBeUndefined()
+    expect(oldPending.every(batch => batch.status === 'failed')).toBe(true)
+    const replacement = task.referenceAI!.batches.filter(batch => batch.status !== 'failed' && batch.model !== 'old-model')
+    expect(replacement.length).toBeGreaterThan(0)
+    expect(replacement.every(batch => batch.status === 'complete')).toBe(true)
+    expect(replacement.flatMap(batch => batch.entryIds).sort()).toEqual(oldPending.flatMap(batch => batch.entryIds).sort())
+    expect(replacement.every(batch => oldPending.some(old => old.requestId === batch.previousRequestId))).toBe(true)
+    jobs.dispose()
+  })
   it("deduplicates repeated starts while the native reference read is still pending", async () => {
     const fixture = host(), memory = memoryStore()
     let release!: () => void

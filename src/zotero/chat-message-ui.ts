@@ -10,10 +10,13 @@ import { copyTextToClipboard } from './connection-display'
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 import { renderEvidenceSources, updateEvidenceInteractions } from './chat-evidence-ui'
+import { extractVisiblePlainText, renderMessageTimeline } from './chat-timeline-ui'
 export type ChatMessageElements = { messageList: HTMLElement; chatStatus: HTMLElement; chatLatest: HTMLButtonElement }
 const renderedMessageText = new WeakMap<HTMLElement, string>()
 const renderedEvidence = new WeakMap<HTMLElement, string>()
 const renderedResearch = new WeakMap<HTMLElement, string>()
+const renderedCoverage = new WeakMap<HTMLElement, string>()
+const renderedParts = new WeakMap<HTMLElement, string>()
 function setStatus(node: HTMLElement, text: string, kind: string) { node.textContent = text; node.dataset.state = kind }
 export function nearLatest(elements: ChatMessageElements) { const log = elements.messageList; return log.dataset.pagedAway !== 'true' && log.scrollHeight - log.scrollTop - log.clientHeight < 64 }
 export function updateLatestButton(elements: ChatMessageElements) { elements.chatLatest.hidden = nearLatest(elements) }
@@ -131,7 +134,7 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
     const plain = messageAction(document, uiText("复制纯文本", "Copy plain text"), "M4 5h16M12 5v14M8 19h8")
     plain.dataset.copyPlain = "true"
     plain.addEventListener("click", () => {
-      const text = wrapper.querySelector<HTMLElement>(".jdx-chat-message-body")?.innerText ?? ""
+      const text = extractVisiblePlainText(wrapper) || (wrapper.dataset.timeline === 'true' ? '' : wrapper.querySelector<HTMLElement>(".jdx-chat-message-body")?.textContent ?? '')
       if (text) void copyTextToClipboard(zotero, text).then((copied) => {
         setStatus(elements.chatStatus, copied ? uiText("已复制纯文本。", "Plain text copied.") : uiText("复制失败，可直接选择消息文字复制。", "Copy failed. Select the message text to copy it."), copied ? "success" : "error")
       })
@@ -189,25 +192,47 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   const evidence = message.role === 'assistant' ? message.evidence : undefined
   const evidenceKey = JSON.stringify(evidence)
   const researchKey = JSON.stringify(message.research)
+  const coverage = message.role === 'assistant' ? message.literatureCoverage : undefined
+  const coverageKey = coverage?.notice ?? ''
+  const parts = message.role === 'assistant' && !message.research ? message.parts : undefined
+  const partsKey = JSON.stringify(parts)
   const stopped = message.status === 'failed' && (message.interrupted === true || /^(已停止|对话已中止|Generation stopped\.|Chat was stopped\.)/.test(message.text))
-  if (!initialize && wrapper.dataset.stopped === String(stopped) && renderedResearch.get(wrapper) === researchKey && renderedMessageText.get(wrapper) === message.text && wrapper.dataset.status === message.status && renderedEvidence.get(wrapper) === evidenceKey) return wrapper
+  if (!initialize && wrapper.dataset.stopped === String(stopped) && renderedResearch.get(wrapper) === researchKey && renderedMessageText.get(wrapper) === message.text
+    && wrapper.dataset.status === message.status && renderedEvidence.get(wrapper) === evidenceKey && renderedCoverage.get(wrapper) === coverageKey
+    && renderedParts.get(wrapper) === partsKey) return wrapper
   const body = wrapper.querySelector<HTMLElement>(".jdx-chat-message-body")!
+  const timeline = Boolean(parts?.length)
   const isAnalysis = message.role === "assistant" && message.status === "complete"
     && renderAnalysisBody(body, message, elements, zotero)
+  const hasTimeline = timeline && !isAnalysis
   wrapper.dataset.research = String(isAnalysis)
+  wrapper.dataset.timeline = String(hasTimeline)
   wrapper.dataset.status = message.status
   wrapper.dataset.stopped = String(stopped)
   const activity = wrapper.querySelector<HTMLElement>(".jdx-chat-turn-activity")
   const responding = Boolean(activity && message.status === "streaming")
   if (activity && activity.hidden === responding) activity.hidden = !responding
-  body.hidden = !message.text && (stopped || responding)
+  body.hidden = hasTimeline ? !parts?.length : !message.text && (stopped || responding)
   body.classList.toggle("jdx-markdown", !isAnalysis)
-  if (!isAnalysis) {
+  if (hasTimeline) {
+    if (!body.dataset.timelineRendered) body.replaceChildren()
+    renderMessageTimeline(body, message, evidence)
+    body.dataset.timelineRendered = 'true'
+  } else if (!isAnalysis) {
+    delete body.dataset.timelineRendered
     updateChatMarkdown(body, message.text, undefined, evidence)
+  } else {
+    delete body.dataset.timelineRendered
   }
   updateEvidenceInteractions(wrapper, zotero, elements.chatStatus, evidence)
   renderEvidenceSources(wrapper, evidence, message.status === 'complete')
   const actions = wrapper.querySelector<HTMLElement>(".jdx-chat-message-actions")!
+  const previousCoverage = wrapper.querySelector<HTMLElement>('.jdx-chat-message-coverage')
+  if (coverage?.notice) {
+    const notice = previousCoverage ?? create('p', 'jdx-chat-message-coverage')
+    notice.textContent = coverage.notice
+    if (!previousCoverage) wrapper.insertBefore(notice, actions)
+  } else previousCoverage?.remove()
   const previousOutcome = wrapper.querySelector<HTMLElement>('.jdx-chat-message-outcome')
   if (message.status === 'failed') {
     const outcome = previousOutcome ?? create('p', 'jdx-chat-message-outcome')
@@ -230,6 +255,8 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   renderedResearch.set(wrapper, researchKey)
   renderedMessageText.set(wrapper, message.text)
   renderedEvidence.set(wrapper, evidenceKey)
+  renderedCoverage.set(wrapper, coverageKey)
+  renderedParts.set(wrapper, partsKey)
   return wrapper
 }
 

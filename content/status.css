@@ -2,15 +2,14 @@
 .jdx-runtime-status,
 .jdx-manager-inline-status:not(:empty),
 #jadense-in-zotero-preferences-pane .jdx-pref-status:not(:empty) {
-  --jdx-status-text: var(--jdx-pref-text, var(--jdx-text, #17211b));
-  --jdx-status-line: var(--jdx-pref-line, var(--jdx-line, #d9e2dd));
-  --jdx-status-surface: var(--jdx-pref-subtle, var(--jdx-surface-sunken, #f1f4ef));
-  --jdx-status-accent: var(--jdx-pref-muted, var(--jdx-muted, #53625a));
+  --jdx-status-text: var(--jdx-text, var(--jdx-pref-text, #18181b));
+  --jdx-status-line: var(--jdx-line, var(--jdx-pref-line, #e4e4e2));
+  --jdx-status-surface: var(--jdx-surface-sunken, var(--jdx-pref-subtle, #f8f8f7));
+  --jdx-status-accent: var(--jdx-muted, var(--jdx-pref-muted, #5b5d63));
   box-sizing: border-box;
   min-height: 0;
   padding: 10px 12px;
   border: 1px solid var(--jdx-status-line);
-  border-inline-start: 3px solid var(--jdx-status-accent);
   border-radius: 6px;
   background: var(--jdx-status-surface);
   color: var(--jdx-status-text);
@@ -21,44 +20,68 @@
 .jdx-runtime-status[data-state="ready"],
 .jdx-manager-inline-status[data-kind="success"]:not(:empty),
 #jadense-in-zotero-preferences-pane .jdx-pref-status[data-kind="success"]:not(:empty) {
-  --jdx-status-accent: var(--jdx-pref-success, var(--jdx-green-deep, #117a52));
+  --jdx-status-accent: var(--jdx-green-deep, var(--jdx-pref-success, #0b6a49));
+  --jdx-status-line: var(--jdx-accent-border, var(--jdx-line));
+  --jdx-status-surface: var(--jdx-active-bg, var(--jdx-surface-sunken));
 }
 
 .jdx-runtime-status[data-state="error"],
 .jdx-manager-inline-status:is([data-kind="error"], [data-state="error"], [data-tone="error"]):not(:empty),
 #jadense-in-zotero-preferences-pane .jdx-pref-status:is([data-kind="error"], [data-tone="error"]):not(:empty) {
-  --jdx-status-accent: var(--jdx-pref-error, var(--jdx-red, #b42318));
+  --jdx-status-accent: var(--jdx-red, var(--jdx-pref-error, #b92b22));
+  --jdx-status-line: var(--jdx-error-border, var(--jdx-line));
+  --jdx-status-surface: var(--jdx-error-bg, var(--jdx-surface-sunken));
 }
 
 .jdx-manager-inline-status:empty,
 #jadense-in-zotero-preferences-pane .jdx-pref-status:empty { display: none; }
 
-/* 短反馈保留原文和 live region；符号提供颜色之外的视觉提示。 */
-.jdx-manager-inline-status:not(:empty)::before,
-#jadense-in-zotero-preferences-pane .jdx-pref-status:not(:empty)::before {
-  content: "ⓘ" / "";
+/* 短反馈保留原文和 live region；线性 SVG 图标提供颜色之外的视觉提示。 */
+.jdx-manager-inline-status:not(:empty):not([data-busy="true"])::before,
+#jadense-in-zotero-preferences-pane .jdx-pref-status:not(:empty)::before,
+.jdx-runtime-status-title::before {
+  --jdx-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.25'/%3E%3Cpath d='M8 7.5v3.5M8 5h.01'/%3E%3C/svg%3E");
+  content: "";
+  display: inline-block;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
   margin-inline-end: 7px;
-  color: var(--jdx-status-accent);
-  font-weight: 700;
+  vertical-align: -2px;
+  background-color: var(--jdx-status-accent);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 14px 14px;
+  mask-size: 14px 14px;
+  -webkit-mask-image: var(--jdx-status-icon);
+  mask-image: var(--jdx-status-icon);
 }
-.jdx-manager-inline-status[data-kind="success"]:not(:empty)::before,
-#jadense-in-zotero-preferences-pane .jdx-pref-status[data-kind="success"]:not(:empty)::before { content: "✓" / ""; }
-.jdx-manager-inline-status:is([data-kind="error"], [data-state="error"], [data-tone="error"]):not(:empty)::before,
-#jadense-in-zotero-preferences-pane .jdx-pref-status:is([data-kind="error"], [data-tone="error"]):not(:empty)::before { content: "!" / ""; }
+.jdx-manager-inline-status[data-kind="success"]:not(:empty):not([data-busy="true"])::before,
+#jadense-in-zotero-preferences-pane .jdx-pref-status[data-kind="success"]:not(:empty)::before,
+.jdx-runtime-status[data-state="ready"] .jdx-runtime-status-title::before {
+  --jdx-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.25'/%3E%3Cpath d='M5.3 8.2 7.1 10l3.7-3.8'/%3E%3C/svg%3E");
+}
+.jdx-manager-inline-status:is([data-kind="error"], [data-state="error"], [data-tone="error"]):not(:empty):not([data-busy="true"])::before,
+#jadense-in-zotero-preferences-pane .jdx-pref-status:is([data-kind="error"], [data-tone="error"]):not(:empty)::before,
+.jdx-runtime-status[data-state="error"] .jdx-runtime-status-title::before {
+  --jdx-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.25'/%3E%3Cpath d='M8 4.75v3.75M8 11.25h.01'/%3E%3C/svg%3E");
+}
 
 .jdx-ocr-settings .jdx-runtime-status { padding: 14px 16px; }
 .jdx-ocr-settings .jdx-runtime-status-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   margin: 0;
   font-weight: 650;
   color: var(--jdx-status-text);
 }
-.jdx-runtime-status-title::before { content: "ⓘ" / ""; color: var(--jdx-status-accent); }
-.jdx-runtime-status[data-state="ready"] .jdx-runtime-status-title::before { content: "✓" / ""; }
-.jdx-runtime-status[data-state="error"] .jdx-runtime-status-title::before { content: "!" / ""; }
-.jdx-runtime-status:is([data-state="loading"], [data-state="working"]) .jdx-runtime-status-title::before { content: "↻" / ""; }
+.jdx-runtime-status-title::before { margin-inline-end: 0; vertical-align: 0; }
+.jdx-runtime-status:is([data-state="loading"], [data-state="working"]) .jdx-runtime-status-title::before {
+  --jdx-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 8a5.5 5.5 0 1 1-1.4-3.7M13.5 3.2v2.6h-2.6'/%3E%3C/svg%3E");
+}
 .jdx-ocr-settings .jdx-runtime-status-description { margin: 6px 0 0; color: var(--jdx-pref-muted, var(--jdx-muted)); }
 .jdx-ocr-settings .jdx-runtime-status .jdx-actions { margin: 12px 0 0; }
 .jdx-ocr-settings .jdx-runtime-status .jdx-button:not(.jdx-button-primary) { border-color: var(--jdx-status-line); color: var(--jdx-status-text); }
@@ -72,11 +95,12 @@
 .jdx-ocr-settings .jdx-ocr-elapsed { margin: 10px 0 0; }
 .jdx-ocr-removal { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--jdx-pref-line, var(--jdx-line)); }
 .jdx-ocr-removal .jdx-button { border-color: var(--jdx-pref-line, var(--jdx-line)); }
-.jdx-ocr-removal .jdx-ocr-danger { color: var(--jdx-pref-error, var(--jdx-red, #b42318)); border-color: currentColor; }
+.jdx-ocr-removal .jdx-ocr-danger { color: var(--jdx-red, var(--jdx-pref-error, #b92b22)); border-color: currentColor; }
 .jdx-ocr-remove-confirmation { margin-top: 12px; padding: 12px 16px; border: 1px solid var(--jdx-pref-line, var(--jdx-line)); border-radius: 6px; }
 .jdx-ocr-remove-confirmation[hidden] { display: none !important; }
 .jdx-ocr-remove-models { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .jdx-ocr-removal-help { color: var(--jdx-pref-muted, var(--jdx-muted)); font-size: 12px; }
 @media (forced-colors: active) {
   .jdx-runtime-status, .jdx-manager-inline-status:not(:empty), #jadense-in-zotero-preferences-pane .jdx-pref-status:not(:empty) { border-color: CanvasText; }
+  .jdx-manager-inline-status:not(:empty):not([data-busy="true"])::before, #jadense-in-zotero-preferences-pane .jdx-pref-status:not(:empty)::before, .jdx-runtime-status-title::before { forced-color-adjust: none; background-color: CanvasText; }
 }

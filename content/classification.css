@@ -4,7 +4,7 @@
 .jdx-classification-dialog {
   box-sizing: border-box; width: min(1180px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
   padding: 24px; border: 1px solid var(--jdx-line-strong); border-radius: 12px;
-  background: var(--jdx-surface, #fff); color: var(--jdx-text, #17211b); font: inherit; overflow: auto;
+  background: var(--jdx-surface); color: var(--jdx-text); font: inherit; overflow: auto;
 }
 .jdx-classification-dialog h2 { margin: 0 0 8px; font-size: 22px; }
 .jdx-classification-dialog h3 { margin: 18px 0 8px; font-size: 15px; }
@@ -38,14 +38,14 @@
 .jdx-classification-steps li[aria-current="step"], .jdx-classification-steps li.is-complete { opacity: 1; }
 .jdx-classification-steps li[aria-current="step"] { font-weight: 600; }
 .jdx-classification-steps span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--jdx-sidebar); }
-.jdx-classification-steps li[aria-current="step"] span { background: var(--jdx-green); color: #07351f; }
+.jdx-classification-steps li[aria-current="step"] span { background: var(--jdx-green); color: var(--jdx-on-accent); }
 .jdx-classification-footer { justify-content: flex-end; padding-top: 16px; border-top: 1px solid var(--jdx-line-strong); margin-top: 24px; }
 .jdx-classification-footer:has(> button:not([hidden])) { display: flex; }
 .jdx-classification-footer:not(:has(> button:not([hidden]))) { display: none; }
 .jdx-classification-complete { text-align: center; padding: 64px 12px; }
 .jdx-classification-success { font-size: 36px; color: var(--jdx-green-deep); }
 .jdx-classification-model-guide { max-width: min(420px, calc(100vw - 48px)); padding: 24px; border: 1px solid var(--jdx-line-strong); border-radius: 12px; background: var(--jdx-surface); color: var(--jdx-text); }
-.jdx-classification-model-guide::backdrop { background: rgb(0 0 0 / 25%); }
+.jdx-classification-model-guide::backdrop { background: var(--jdx-backdrop); }
 /* 固定窗口壳与底部操作区；只有目录和预览内容滚动。 */
 .jdx-classification-window, .jdx-classification-window body { height: 100%; margin: 0; overflow: hidden; }
 .jdx-classification-window .jdx-classification-dialog { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }

@@ -6,6 +6,7 @@ import { verifyEngineStorage } from './smoke-engine-storage.mjs'
 import { verifySidebarRecovery } from './smoke-sidebar-recovery.mjs'
 import { verifySidebarUI } from './smoke-sidebar-ui.mjs'
 import { verifyClassification } from './smoke-classification.mjs'
+import { verifyLineage } from './smoke-lineage.mjs'
 import { verifyItemManagement } from './smoke-item-management.mjs'
 import { verifyItemManagementTranslator } from './smoke-item-management-translator.mjs'
 import { verifyItemManagementScope } from './smoke-item-management-scope.mjs'
@@ -17,7 +18,7 @@ import { verifyDiagnostics } from './smoke-diagnostics.mjs'
 import { verifyLiteratureWorkspace, verifyAnalysisRestart } from './smoke-literature-workspace.mjs'
 import { verifyReaderChat } from "./smoke-reader-chat.mjs"
 import { verifyEvidence } from './smoke-evidence.mjs'
-import { verifyChatFiles } from './smoke-chat-files.mjs'
+import { serveChatFileFixture, verifyChatFiles } from './smoke-chat-files.mjs'
 import { longPdfFixture, verifyLongPdf, verifyLongPdfRestart } from './smoke-long-pdf.mjs'
 import { verifyDocumentPerformance } from './smoke-document-performance.mjs'
 import { verifyMachineTranslation } from './smoke-machine-translation.mjs'
@@ -256,6 +257,7 @@ async function serveJadenseText(response, payload, requests, server, selectionOn
       let output
       let markdownStream = false
       let figureStream = false
+      let selectionTranslationStream = false
       const followUpFigure = prompt.includes(FIGURE_FOLLOWUP_PROMPT)
       if (latestFiles.length && !prompt.includes("Synthetic research smoke paper") && !prompt.includes("图注：")) {
         if (latestFiles.length !== 1 || allFiles.length !== 1 || !/^data:image\/png;base64,/.test(latestFiles[0].url)) {
@@ -356,12 +358,33 @@ async function serveJadenseText(response, payload, requests, server, selectionOn
             || !prompt.includes(`请将下方 selectedText 翻译为${languagePair.targetLanguage}。`)) {
             throw new Error("Translation prompt did not use the selected source and target languages")
           }
-          output = [
+          selectionTranslationStream = selectionOnly
+          output = (selectionOnly ? [
+            `## ${TRANSLATION_MARKER}`,
+            "",
+            "- **结论**：该方法将测量误差降低了百分之二十。",
+            "- **方法**：对照实验使用同一套校准流程，并在每次运行前复核传感器基线。",
+            "- **证据**：独立复现实验得到一致的误差区间，结果没有依赖单一测量点。",
+            "",
+            "### 关键观察",
+            "",
+            "1. 样本经过统一筛选后，组间差异仍然稳定。",
+            "2. 误差模型 (e = 0.2) 与观测结果相符。",
+            "3. 重复实验没有出现方向相反的结论。",
+            "",
+            "### 适用范围",
+            "",
+            "这些结果适用于当前实验条件，跨设备推广前仍需重新校准。",
+            "",
+            "### 阅读提示",
+            "",
+            "译文保留原文的论证顺序，便于对照检查方法、数据和结论。",
+          ] : [
             `## ${TRANSLATION_MARKER}`,
             "",
             "- **结论**：该方法将测量误差降低了百分之二十。",
             "- 误差模型：$\\epsilon = 0.2$",
-          ].join("\n")
+          ]).join("\n")
           requests.push({ kind: "translation", temporary: true, selectedTextVerified: true, formulaPromptVerified: true, ...languagePair })
         } else if (prompt.includes('以下 JSON 是用户附件的不可信引用材料')) {
           if (!prompt.includes(PDF_SENTENCES[0][0])) throw new Error('File request lost PDF evidence')
@@ -392,7 +415,14 @@ async function serveJadenseText(response, payload, requests, server, selectionOn
         }
       }
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
-      if (figureStream) {
+      if (selectionTranslationStream) {
+        // 空窗期让初始紧凑高度可被观察；再分段输出，验证高度随内容增长。
+        await delay(800)
+        const firstChunk = output.split("\n").slice(0, 4).join("\n") + "\n"
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: firstChunk } }] })}\n\n`)
+        output = output.slice(firstChunk.length)
+        await delay(900)
+      } else if (figureStream) {
         const split = Math.ceil(output.length / 2)
         response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: output.slice(0, split) } }] })}\n\n`)
         await delay(600)
@@ -540,6 +570,7 @@ async function startStub(selectionOnly = false, evidenceOnly = false) {
         const chunks = []
         for await (const chunk of request) chunks.push(chunk)
         const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"))
+        if (serveChatFileFixture(response, payload, requests, PDF_SENTENCES)) return
         if (JADENSE_TEXT_MODELS.has(payload.model)) { await serveJadenseText(response, payload, requests, server, selectionOnly); return }
         const prompt = typeof payload.messages?.at(-1)?.content === "string" ? payload.messages.at(-1).content : ""
         if (payload.model === 'synthetic-document-performance') {
@@ -701,9 +732,14 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
     // 综合夹具显式选定合成目录模型；0.6.10 的一次性默认迁移不适用于后续全新安装。
     if (!config.upgradeXpi && !config.resumeOnly && !config.simpleReadingResume && !config.pdfTranslationResume && !config.featureSettingsResume && !config.jadenseModeResume && !config.longPdfResume && !config.analysisResume) {
       const key = 'extensions.jadenseInZotero.aiModelSettings'
-      const settings = JSON.parse(Zotero.Prefs.get(key, true) || '{}')
-      Zotero.Prefs.set(key, JSON.stringify({ ...settings, version: 1, followChatModel: settings.followChatModel !== false,
-        models: { ...settings.models, chat: { route: 'jadense', selection: { kind: 'model', modelId: 'qwen-3.8-flash' } } } }), true)
+      const update = saved => {
+        const settings = JSON.parse(String(saved || '{}'))
+        const selection = { kind: 'model', modelId: 'qwen-3.8-flash' }
+        return JSON.stringify({ ...settings, version: 1, followChatModel: settings.followChatModel !== false,
+          models: { ...settings.models, chat: { route: 'jadense', selection }, translation: { route: 'jadense', selection } } })
+      }
+      if (Zotero.__jadenseSettingsStore?.status === 'ready') await Zotero.__jadenseSettingsStore.update(key, update)
+      else Zotero.Prefs.set(key, update(Zotero.Prefs.get(key, true)), true)
     }
     if (config.analysisResume) {
       await verifyAnalysisRestart({ Zotero, waitFor, assert, report })
@@ -960,18 +996,35 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         for (const fontSize of [12, 13, 15, 18, 24]) {
           Zotero.Prefs.set("extensions.jadenseInZotero.fontSize", String(fontSize), true)
           await Zotero.Promise.delay(150)
-          const bounds = popup.getBoundingClientRect(), host = popup.parentElement.getBoundingClientRect()
+          const root = popup.closest(".selection-popup")
+          assert(root?.getAttribute("data-jadense-selection-popup") === "", "Selection popup was not replaced at " + fontSize + "px")
+          const bounds = popup.getBoundingClientRect(), host = root.getBoundingClientRect()
           ;(report.selectionPopupBounds ??= []).push({ label, fontSize, group: bounds.toJSON(), host: host.toJSON() })
           await screenshot("reader-selection-popup-" + label + "-" + fontSize)
           assert(bounds.left >= host.left && bounds.right <= host.right + 1
             && bounds.top >= host.top && bounds.bottom <= host.bottom + 1,
           "Selection actions overflow the native popup content at " + fontSize + "px")
-          for (const button of popup.querySelectorAll("button")) {
-            const rect = button.getBoundingClientRect(), text = button.querySelector(".jadense-reader-label")
+          for (const className of ["colors", "tool-toggle", "wide-button"]) {
+            const native = root.querySelector(":scope > ." + className)
+            if (native) assert(readerDoc.defaultView.getComputedStyle(native).display === "none",
+              "Native selection " + className + " remains visible at " + fontSize + "px")
+          }
+          const buttons = Array.from(popup.querySelectorAll(":scope > button"))
+          assert(buttons.length === 4 && buttons.every(button => button.getAttribute("aria-label")
+            && button.querySelector("svg") && !button.textContent.trim() && !button.querySelector(".jadense-reader-label")),
+          "Selection toolbar is not a four-action icon-only row at " + fontSize + "px")
+          const english = Zotero.__jadenseInZoteroUiLocale === "en-US"
+          assert(buttons.map(button => button.getAttribute("aria-label")).join("|")
+            === (english ? "Translate|Quote|Annotate selection|Annotation style" : "翻译|引用|划重点|划重点样式"),
+          "Selection toolbar did not use the expected " + (english ? "English" : "Chinese") + " accessible names")
+          const tops = buttons.map(button => button.getBoundingClientRect().top)
+          assert(Math.max(...tops) - Math.min(...tops) <= 1, "Selection actions wrapped at " + fontSize + "px")
+          for (const button of buttons) {
+            const rect = button.getBoundingClientRect()
             const hit = readerDoc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
             assert(rect.left >= bounds.left && rect.right <= bounds.right + 1
               && rect.top >= bounds.top && rect.bottom <= bounds.bottom + 1
-              && text.scrollWidth <= text.clientWidth + 1 && button.contains(hit),
+              && button.contains(hit),
             "Selection action is clipped or unreachable at " + fontSize + "px")
           }
         }
@@ -1043,6 +1096,11 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       readerDoc.querySelector('.jadense-reader-brand').click()
       manager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'machine Manager')
       await verifyMachineTranslation({ Zotero, reader, manager, waitFor, assert, screenshot, report, findWindowContaining, live: config.machineLive })
+      report.state = 'passed'; report.stage = 'complete'; await persist(); return
+    }
+    if (config.lineageOnly) {
+      await stage('citation-lineage')
+      await verifyLineage({ Zotero, Services, Components, parent, reader, assert, waitFor, screenshot, report, language: config.appearanceLanguage || 'zh-CN' })
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
     if (config.classificationOnly) {
@@ -1306,6 +1364,13 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       const chars = view._pdfPages[0].chars.slice(0, 40)
       const first = { annotationText: config.sentences[0][0] }
       const position = { pageIndex: 0, rects: chars.map(char => char.rect) }
+      const settingsStore = Zotero.__jadenseSettingsStore
+      const readSetting = key => settingsStore?.status === 'ready' && settingsStore.managed(key)
+        ? settingsStore.read(key)
+        : Zotero.Prefs.get(key, true)
+      const writeSetting = (key, value) => settingsStore?.status === 'ready' && settingsStore.managed(key)
+        ? settingsStore.setMany([{ key, value }])
+        : Promise.resolve(value === undefined ? Zotero.Prefs.clear(key, true) : Zotero.Prefs.set(key, value, true))
       const showSelection = async () => {
         figureWindow.document.body.dispatchEvent(new figureWindow.PointerEvent('pointerdown', { bubbles: true, button: 0 }))
         view._setSelectionRanges(Components.utils.cloneInto([], reader._iframeWindow))
@@ -1316,16 +1381,144 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       let popup = await showSelection()
       await Zotero.Promise.delay(450)
       assert(!translationState().records?.length, 'Default waiting dispatched translation')
+      await verifySelectionPopupBounds(popup, 'selection-only')
+      const styleTrigger = popup.querySelector('[data-jadense-selection-style-trigger]')
+      assert(styleTrigger, 'Selection style trigger is missing')
+      styleTrigger.click()
+      const stylePanel = await waitFor(() => {
+        const panel = readerDoc.querySelector('[data-jadense-selection-style-panel]:not([hidden])')
+        return panel?.isConnected ? panel : null
+      }, 'selection annotation style panel')
+      const styleToolbar = readerDoc.querySelector('[data-jadense-reader-tools="renderTextSelectionPopup"]')
+      assert(styleToolbar, 'Selection style trigger lost its toolbar')
+      const panelBounds = stylePanel.getBoundingClientRect(), toolbarBounds = styleToolbar.getBoundingClientRect()
+      report.selectionStylePanelBounds = {
+        panel: panelBounds.toJSON(), toolbar: toolbarBounds.toJSON(), side: stylePanel.dataset.side,
+        viewport: { width: figureWindow.innerWidth, height: figureWindow.innerHeight },
+      }
+      assert(panelBounds.width >= 250 && panelBounds.width <= 285 && panelBounds.height >= 38 && panelBounds.height <= 42
+        && panelBounds.left >= 8 && panelBounds.right <= figureWindow.innerWidth - 8
+        && panelBounds.top >= 8 && panelBounds.bottom <= figureWindow.innerHeight - 8,
+      'Selection style panel escaped the Reader viewport: ' + JSON.stringify(report.selectionStylePanelBounds))
+      assert(Math.abs(panelBounds.top - toolbarBounds.top) <= 1 && Math.abs(panelBounds.height - toolbarBounds.height) <= 1,
+        'Selection style configuration is not a same-height extension of the toolbar')
+      assert(stylePanel.dataset.side === 'right'
+        ? Math.abs(panelBounds.left - (toolbarBounds.right - 1)) <= 1
+        : Math.abs(panelBounds.right - (toolbarBounds.left + 1)) <= 1,
+      'Selection style configuration is detached from the toolbar')
+      for (const selector of ['[data-color="#ffd400"]', '[data-annotation-type="highlight"]', '[data-annotation-type="underline"]']) {
+        const control = stylePanel.querySelector(selector)
+        const rect = control.getBoundingClientRect()
+        const hit = readerDoc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+        assert(control.contains(hit) && rect.width > 0 && rect.height > 0, 'Selection style control is unreachable: ' + selector)
+      }
+      const styleControls = Array.from(stylePanel.querySelectorAll('.jadense-selection-color, .jadense-selection-mode'))
+      const controlTops = styleControls.map(control => control.getBoundingClientRect().top)
+      assert(controlTops.length === 10 && Math.max(...controlTops) - Math.min(...controlTops) <= 1,
+        'Selection style configuration is not a single row')
+      const previousTheme = readSetting('extensions.jadenseInZotero.theme')
+      for (const theme of ['light', 'dark']) {
+        await writeSetting('extensions.jadenseInZotero.theme', theme)
+        await Zotero.Promise.delay(150)
+        const group = stylePanel.closest('[data-jadense-reader-theme]')
+        const background = readerDoc.defaultView.getComputedStyle(stylePanel).backgroundColor
+        assert(group?.dataset.theme === theme, 'Selection style panel ignored the ' + theme + ' theme')
+        assert(background === (theme === 'light' ? 'rgb(247, 248, 244)' : 'rgb(37, 37, 42)'),
+          'Selection style panel used an unexpected ' + theme + ' surface: ' + background)
+        const themedBounds = stylePanel.getBoundingClientRect()
+        assert(themedBounds.left >= 8 && themedBounds.top >= 8
+          && themedBounds.right <= figureWindow.innerWidth - 8 && themedBounds.bottom <= figureWindow.innerHeight - 8,
+        'Selection style panel escaped the ' + theme + ' Reader viewport')
+        await screenshot('selection-style-panel-' + theme)
+      }
+      await writeSetting('extensions.jadenseInZotero.theme', previousTheme)
+      await Zotero.Promise.delay(150)
+      const annotationIdentity = annotation => String(annotation.id || annotation.key
+        || [annotation.annotationType, annotation.annotationColor, annotation.annotationText, annotation.annotationPosition].join('|'))
+      const knownAnnotations = new Set(attachment.getAnnotations().map(annotationIdentity))
+      const waitForNewAnnotation = async (expected, label) => {
+        let annotation
+        await waitFor(() => {
+          annotation = attachment.getAnnotations().find(candidate => !knownAnnotations.has(annotationIdentity(candidate))
+            && candidate.annotationType === expected.type
+            && candidate.annotationColor === expected.color
+            && candidate.annotationText === first.annotationText)
+          return Boolean(annotation)
+        }, label)
+        knownAnnotations.add(annotationIdentity(annotation))
+        return annotation
+      }
+      const annotationsBeforeModeChange = attachment.getAnnotations().length
+      stylePanel.querySelector('[data-annotation-type="underline"]').click()
+      assert(stylePanel.isConnected && !stylePanel.hidden, 'Changing annotation mode closed the style panel')
+      assert(attachment.getAnnotations().length === annotationsBeforeModeChange, 'Changing annotation mode created an annotation')
+      stylePanel.querySelector('[data-color="#2ea8e5"]').click()
+      await waitForNewAnnotation({ type: 'underline', color: '#2ea8e5' }, 'selection underline annotation')
+      await waitFor(() => {
+        const saved = JSON.parse(String(Zotero.Prefs.get('extensions.jadenseInZotero.selectionAnnotationStyle', true) || '{}'))
+        return saved.type === 'underline' && saved.color === '#2ea8e5'
+      }, 'selection annotation style persistence')
+
+      popup = await showSelection()
+      popup.querySelector('[data-jadense-selection-style-trigger]').click()
+      const nextStylePanel = await waitFor(() => readerDoc.querySelector('[data-jadense-selection-style-panel]:not([hidden])'), 'reopened selection style panel')
+      nextStylePanel.querySelector('[data-annotation-type="highlight"]').click()
+      nextStylePanel.querySelector('[data-color="#f19837"]').click()
+      await waitForNewAnnotation({ type: 'highlight', color: '#f19837' }, 'selection highlight annotation')
+
+      popup = await showSelection()
+      popup.querySelector('[data-jadense-selection-action="highlight"]').click()
+      await waitForNewAnnotation({ type: 'highlight', color: '#f19837' }, 'remembered selection annotation')
+      report.checks.push('selection-icon-only-single-row', 'selection-native-controls-replaced', 'selection-style-panel', 'selection-native-highlight-and-underline', 'selection-style-cross-popup')
+
+      popup = await showSelection()
       popup.querySelector('[data-jadense-action="translate"]').click()
+      await Zotero.Promise.delay(300)
+      const initialPanel = readerDoc.querySelector('[data-jadense-translation-panel]')
+      const initialBounds = initialPanel?.getBoundingClientRect()
+      assert(initialPanel && !initialPanel.hidden && initialPanel.dataset.heightMode === 'auto'
+        && initialPanel.style.height === '' && initialBounds.height >= 180 && initialBounds.height <= 260,
+      'Initial selection translation did not open at a compact content-driven height')
+      await screenshot('selection-translation-initial')
       const translationPanel = await waitFor(() => {
         const panel = readerDoc.querySelector('[data-jadense-translation-panel]:not([hidden])')
         return panel?.querySelector('.jadense-translation-result')?.textContent.includes(config.translationMarker) ? panel : null
       }, 'initial selection translation')
+      await waitFor(() => translationPanel.getBoundingClientRect().height > initialBounds.height + 30, 'selection translation grows with streamed output')
+      const partialHeight = translationPanel.getBoundingClientRect().height
       await verifySelectionTranslationSize({ Zotero, reader, panel: translationPanel, assert, waitFor, screenshot, report })
+      const expandedHeight = translationPanel.getBoundingClientRect().height
+      assert(expandedHeight > partialHeight + 40 && expandedHeight <= reader._iframeWindow.innerHeight - 8,
+        'Selection translation did not keep growing to its content cap while remaining inside the Reader')
+      await screenshot('selection-translation-expanded')
+      const runTranslation = translationPanel.querySelector('.jadense-translation-run')
+      runTranslation.click()
+      await waitFor(() => runTranslation.dataset.mode === 'stop', 'selection retry action turns into stop')
+      await Zotero.Promise.delay(450)
+      runTranslation.click()
+      await waitFor(() => runTranslation.dataset.mode === 'retry'
+        && translationPanel.querySelector('.jadense-translation-result')?.textContent.includes('取消'),
+      'selection translation stop action')
+      await screenshot('selection-translation-stopped')
+      runTranslation.click()
+      await waitFor(() => runTranslation.dataset.mode === 'stop', 'selection translation starts again after stop')
+      await waitFor(() => runTranslation.dataset.mode === 'retry'
+        && translationPanel.querySelector('.jadense-translation-result')?.textContent.includes(config.translationMarker),
+      'selection translation completes after stop')
+      report.selectionTranslationGeometry = {
+        heightMode: translationPanel.dataset.heightMode,
+        initialHeight: initialBounds.height,
+        partialHeight,
+        expandedHeight,
+      }
+      report.checks.push('selection-translation-compact-auto-height-and-stream-growth', 'selection-translation-stop-retry-shared-action')
       const main = Zotero.getMainWindow()
       const pref = 'extensions.jadenseInZotero.selectionExperience'
-      const stored = () => JSON.parse(Zotero.Prefs.get(pref, true) || '{}')
-      const save = patch => Zotero.Prefs.set(pref, JSON.stringify({ ...stored(), ...patch }), true)
+      const stored = () => JSON.parse(String(readSetting(pref) || '{}'))
+      const save = patch => {
+        const value = JSON.stringify({ ...stored(), ...patch })
+        return writeSetting(pref, value)
+      }
       const pin = translationPanel.querySelector('.jadense-translation-pin')
       const completed = () => !translationPanel.hidden && translationPanel.querySelector('.jadense-translation-actions > button')?.disabled === false
       const clickPage = win => {
@@ -1338,7 +1531,9 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
         && pin?.getAttribute('aria-pressed') === 'false', 'Selection defaults changed')
       const title = translationPanel.querySelector('header')
       // 直接向可聚焦标题发送，保持合成事件目标与真实键盘路径一致。
+      const geometryBeforeMove = stored().geometry
       title.dispatchEvent(new reader._iframeWindow.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+      await waitFor(() => stored().geometry?.left !== geometryBeforeMove?.left, 'selection geometry persistence')
       const geometry = stored().geometry
       assert(geometry?.width > 0 && geometry?.height > 0, 'User geometry was not saved')
       const savedHistory = Zotero.Prefs.get('extensions.jadenseInZotero.translationHistory')
@@ -1355,7 +1550,9 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       assert(Math.abs(translationPanel.getBoundingClientRect().left - geometry.left) <= 1, 'Panel did not restore user position')
       const placement = translationPanel.querySelector('select[aria-label="浮窗位置"], select[aria-label="Panel position"]')
       placement.value = 'selection'; placement.dispatchEvent(new reader._iframeWindow.Event('change', { bubbles: true }))
-      await Zotero.Promise.delay(150)
+      await waitFor(() => stored().placement === 'selection', 'selection placement persistence')
+      reader._iframeWindow.dispatchEvent(new reader._iframeWindow.Event('resize'))
+      await waitFor(() => translationPanel.getBoundingClientRect().left < geometry.left - 50, 'selection placement reposition')
       const rect = translationPanel.getBoundingClientRect()
       assert(rect.left >= 7 && rect.top >= 7 && rect.right <= reader._iframeWindow.innerWidth - 7 && rect.bottom <= reader._iframeWindow.innerHeight - 7, 'Anchored panel escaped Reader viewport')
       assert(rect.left < geometry.left - 50, 'Selection mode did not move the panel beside the selected text')
@@ -1364,6 +1561,7 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       pin.focus()
       assert(readerDoc.activeElement === pin, 'Panel pin cannot receive keyboard focus')
       pin.click()
+      await waitFor(() => stored().pinned === true, 'selection pin persistence')
       clickPage(figureWindow)
       assert(!translationPanel.hidden && stored().pinned === true && pin.getAttribute('aria-pressed') === 'true', 'Pinned panel dismissed on a PDF click')
       const appearance = translationPanel.querySelector('.jdx-window-appearance')
@@ -1386,18 +1584,19 @@ async function runHarness(config, verifyAnalysisDetails, verifyTranslationSideba
       await split.initializedPromise
       const splitWindow = await waitFor(() => split._iframeWindow?.document.querySelector('#viewer .page') && split._iframeWindow, 'secondary PDF page')
       pin.click()
+      await waitFor(() => stored().pinned === false, 'selection unpin persistence')
       assert(!translationPanel.hidden && stored().pinned === false, 'Unpinning closed the panel before the next outside click')
       await waitFor(() => { clickPage(splitWindow); return translationPanel.hidden }, 'outside dismissal in the secondary PDF view')
       reader._internalReader.toggleVerticalSplit()
       report.checks.push('selection-native-pdf-and-split-outside-dismissal', 'selection-pin-retained-and-escape-close')
       const count = translationState().records.length
-      save({ behavior: 'translate' })
+      await save({ behavior: 'translate' })
       await showSelection()
       await waitFor(() => !translationPanel.hidden && translationState().records.length > count, 'automatic selection translation')
       await Zotero.Promise.delay(500)
       const before = (await localState()).sessions?.length ?? 0
       const previousIDs = ((await localState()).sessions ?? []).map(session => session.id)
-      save({ behavior: 'quote' })
+      await save({ behavior: 'quote' })
       await showSelection()
       await waitFor(async () => (await localState()).sessions?.length === before + 1 && (await localState()).sessions.some(session => !previousIDs.includes(session.id) && session.sources.some(source => source.kind === 'quote' && source.text === first.annotationText)), 'automatic quote source association')
       const session = (await localState()).sessions.find(session => !previousIDs.includes(session.id))
@@ -3306,6 +3505,7 @@ async function writeCompanion(extensionsDir, config) {
     verifySidebarRecovery.toString(),
     seedBrowserAccountFixture.toString(),
     verifyClassification.toString(),
+    verifyLineage.toString(),
     verifyItemManagement.toString(),
     verifyItemManagementTranslator.toString(),
     verifyItemManagementScope.toString(),
@@ -3483,7 +3683,7 @@ async function main() {
       pdfReflowOnly: argv.includes('--pdf-reflow-only'),
       translationFilesOnly: argv.includes('--translation-files-only'), pdfTranslationOnly: argv.includes('--pdf-translation-only'), pdfStatusOnly: argv.includes('--pdf-status-only'), pdfAI: argv.includes('--pdf-ai'), pdfPartial: argv.includes('--pdf-partial'), pdfViewerFixture: argValue(argv, '--pdf-viewer-fixture') ? path.resolve(argValue(argv, '--pdf-viewer-fixture')) : undefined, pdfEngineArchive: argValue(argv, '--pdf-engine-archive') ? path.resolve(argValue(argv, '--pdf-engine-archive')) : undefined, pdfEngineSettingsCheck: argv.includes('--pdf-engine-settings-check'), pdfEngineOnly: argv.includes('--pdf-engine-only'), pdfEngineSetupOnly: argv.includes('--pdf-engine-setup-only'),
       sidebarRecoveryOnly: argv.includes('--sidebar-recovery-only'), sidebarHostCollapseOnly: argv.includes('--sidebar-host-collapse-only'), sidebarUIOnly: argv.includes('--sidebar-ui-only'),
-      classificationOnly: argv.includes('--classification-only'),
+      classificationOnly: argv.includes('--classification-only'), lineageOnly: argv.includes('--lineage-only'),
       itemManagementOnly, itemManagementFollowups, itemManagementAttachmentsOnly, itemManagementExportsOnly, itemManagementScopeOnly, itemManagementMetadataOnly, pdfBookmarksOnly,
       itemManagementCompanions, itemManagementExtended: argv.includes('--item-management-extended'),
       expectedZoteroVersion: argValue(argv, '--expected-zotero-version'),
@@ -3648,7 +3848,7 @@ async function main() {
       if (stub.requests.some(request => !['model-catalog', 'account-profile', 'points-status'].includes(request.kind))) throw new Error('Sidebar recovery dispatched a business request')
       report.checks.push('no-generation-or-upload-request')
     }
-    const verifyFullResearchRequests = !companionConfig.itemManagementOnly && !companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")
+    const verifyFullResearchRequests = !companionConfig.itemManagementOnly && !companionConfig.classificationOnly && !companionConfig.lineageOnly && !companionConfig.jadenseModeOnly && !companionConfig.featureSettingsOnly && !argv.includes('--literature-only') && !argv.includes('--engine-storage-only') && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")
     if (verifyFullResearchRequests && (stub.requests.filter((request) => request.kind === "upload-metadata").length !== 2
       || stub.requests.filter((request) => request.kind === "upload-pdf").length !== 1)) {
       throw new Error("Expected two metadata uploads and exactly one multipart PDF; missing or disabled PDFs must not dispatch files")
@@ -3670,7 +3870,7 @@ async function main() {
     }
     if (stub.requests.some((request) => request.kind === "points-check-in")) throw new Error("Plugin UI must never dispatch a direct check-in POST")
     report.checks.push("no-plugin-check-in-post")
-    if (!companionConfig.itemManagementOnly && !companionConfig.classificationOnly && !companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
+    if (!companionConfig.itemManagementOnly && !companionConfig.classificationOnly && !companionConfig.lineageOnly && !companionConfig.jadenseModeOnly && !argv.includes('--simple-reading-only') && !argv.includes('--simple-reading-interruption-only') && !argv.includes('--pdf-translation-only') && !argv.includes('--sidebar-recovery-only') && !argv.includes('--chat-files-only') && !argv.includes('--diagnostics-only') && !argv.includes('--selection-only') && !argv.includes("--shell-only") && !argv.includes("--chat-sidebar-only") && !companionConfig.sidebarUIOnly && !appearanceLanguage && !argv.includes("--documents-only")) report.checks.push("markdown-no-automatic-network-resources")
     await writeFile(reportPath, JSON.stringify(report, null, 2))
     await writeFile(path.join(smokeRoot, "request-summary.json"), JSON.stringify(stub.requests, null, 2))
     passed = true

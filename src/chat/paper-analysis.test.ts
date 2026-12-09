@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   ANALYSIS_CATEGORIES,
+  LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT,
   PAPER_ANALYSIS_RESPONSE_FORMAT,
   buildPaperAnalysisPrompt,
   buildTranslationPrompt,
@@ -18,7 +19,26 @@ const passages: AnalysisPassage[] = [
 ]
 const quotedResult = JSON.stringify({ summary: '原文中的 {x} 与 "y"', annotations: [] })
 
+function expectStrictObjectSchema(value: unknown, path = 'root'): void {
+  if (!value || typeof value !== 'object') return
+  const schema = value as Record<string, unknown>
+  if (schema.type === 'object') {
+    expect(schema.additionalProperties, path).toBe(false)
+    const properties = Object.keys((schema.properties as Record<string, unknown>) ?? {}).sort()
+    expect([...(schema.required as string[] ?? [])].sort(), path).toEqual(properties)
+  }
+  for (const [key, child] of Object.entries(schema)) {
+    if (['minLength', 'maxLength', 'minimum', 'maximum'].includes(key)) throw new Error(`${path}.${key} is not allowed`)
+    expectStrictObjectSchema(child, `${path}.${key}`)
+  }
+}
+
 describe("paper analysis wrapper", () => {
+  it("emits strict structured-output schemas without unsupported length or numeric bounds", () => {
+    expectStrictObjectSchema(PAPER_ANALYSIS_RESPONSE_FORMAT.schema)
+    expectStrictObjectSchema(LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT.schema)
+  })
+
   it("projects local passages without exposing annotation coordinates or attachment identities", () => {
     const localPassage = { ...passages[0], position: { rects: [[1, 2, 3, 4]] }, itemID: 42 }
     const prompt = buildPaperAnalysisPrompt({

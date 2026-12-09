@@ -114,6 +114,42 @@ describe("BYOK request protocols", () => {
     expect(second.output_config).toEqual({ effort: "custom-level" })
   })
 
+  it("falls back when OpenAI rejects the strict JSON schema", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        error: {
+          code: "invalid_json_schema",
+          message: "Invalid schema for response_format 'answer': 'additionalProperties' is required.",
+        },
+      }), { status: 400 }))
+      .mockResolvedValueOnce(streamResponse(['data: {"type":"response.completed"}\n\n']))
+    await new ByokChatClient({ config: config("openai-responses"), fetchImpl }).send({
+      clientRequestId: "schema-fallback",
+      conversationId: "schema-fallback",
+      messages: [{ id: "u", role: "user", text: "Hi" }],
+      responseFormat: {
+        type: "json_schema",
+        name: "answer",
+        schema: { type: "object", additionalProperties: false, properties: { answer: { type: "string" } }, required: ["answer"] },
+        fallback: "text",
+      },
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    const first = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
+    const second = JSON.parse(String((fetchImpl.mock.calls[1] as [string, RequestInit])[1].body))
+    expect(first.text.format).toMatchObject({ type: "json_schema", strict: true })
+    expect(second.text.format).toEqual({ type: "json_object" })
+  })
+
+  it("marks a confirmed HTTP rejection as a failed execution", async () => {
+    const rejected = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "Invalid request" } }), { status: 400 }))
+    await expect(new ByokChatClient({ config: config("openai-responses"), fetchImpl: rejected }).send({
+      clientRequestId: "failed-execution",
+      conversationId: "failed-execution",
+      messages: [{ id: "u", role: "user", text: "Hi" }],
+    })).rejects.toMatchObject({ status: 400, executionState: "failed" })
+  })
+
   it("caps real connection probes at 3000 output tokens", () => {
     expect(BYOK_TEST_MAX_OUTPUT_TOKENS).toBe(3_000)
   })

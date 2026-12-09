@@ -1,6 +1,6 @@
 /** 后台运行合同：按附件去重、停止与迟到读取隔离、保留未落盘结果。 */
 import { expect, it, vi } from 'vitest'
-import { AnalysisRuntime } from './analysis-runtime'
+import { AnalysisRuntime, rotateUnfinishedAnalysisTask } from './analysis-runtime'
 import { ANALYSIS_REFERENCES_PREF } from './analysis-settings'
 import { collectSourceForItem } from './research-context'
 import type { runIndependentPaperAnalysis } from './paper-analysis-runner'
@@ -17,6 +17,69 @@ const { startReferences } = vi.hoisted(() => ({
 }))
 vi.mock('./document-jobs', () => ({ documentJobs: () => ({ start: startReferences, pause: vi.fn() }) }))
 const result = (id: number) => ({ record: { id: `r${id}`, createdAt: new Date().toISOString(), source: { itemID: id, libraryID: 1, itemKey: `PDF${id}`, title: 'Paper', authors: [] }, summary: 'Retained summary', notes: 'Complete notes' }, historySaved: false, coverage: '', annotations: { created: 0, skipped: 0, failed: 0, unprocessed: 0 } })
+
+it('rotates only unfinished identities and retains completed chunks when the user continues', () => {
+  const task = newAnalysisTask(42)
+  const originalTaskID = task.requestID
+  task.generation = 'terminal'
+  task.repair = { attempt: 1, retained: '  ' }
+  task.inputPlan = {
+    version: 3, inputTokens: 8_000, outputTokens: 2_000, prompts: [], results: [], level: 0,
+    chunks: [
+      {
+        index: 0, ranges: [{ from: 0, to: 0 }], pageStart: 1, pageEnd: 1,
+        requestID: 'completed-request', operationID: 'completed-operation', generation: 'complete',
+        summary: 'Completed summary', sections: [], annotations: [],
+      },
+      {
+        index: 1, ranges: [{ from: 1, to: 1 }], pageStart: 2, pageEnd: 2,
+        requestID: originalTaskID, operationID: 'unfinished-operation', generation: 'terminal',
+        issue: { code: 'invalid_value', status: 400 }, degradedWarning: 'old warning',
+        repair: { attempt: 1, retained: '' },
+      },
+    ],
+    summaryRequest: { requestID: originalTaskID, operationID: 'summary-operation', generation: 'terminal' },
+  }
+
+  rotateUnfinishedAnalysisTask(task)
+
+  expect(task.requestID).not.toBe(originalTaskID)
+  expect(task.previousRequestID).toBe(originalTaskID)
+  expect(task.repair).toBeUndefined()
+  expect(task.inputPlan.chunks![0]).toMatchObject({
+    requestID: 'completed-request', operationID: 'completed-operation', generation: 'complete', summary: 'Completed summary',
+  })
+  expect(task.inputPlan.chunks![1]).toMatchObject({ generation: 'new', operationID: expect.stringContaining(':resume:') })
+  expect(task.inputPlan.chunks![1]).not.toHaveProperty('issue')
+  expect(task.inputPlan.chunks![1]).not.toHaveProperty('degradedWarning')
+  expect(task.inputPlan.chunks![1]).not.toHaveProperty('repair')
+  expect(task.inputPlan.chunks![1].requestID).not.toBe(originalTaskID)
+  expect(task.inputPlan.summaryRequest).toMatchObject({ generation: 'new', operationID: expect.stringContaining(':resume:') })
+})
+
+it('keeps a completed single chunk byte-identical while rotating only the pending summary', () => {
+  const task = newAnalysisTask(43)
+  const originalTaskID = task.requestID
+  task.generation = 'terminal'
+  task.inputPlan = {
+    version: 3, inputTokens: 8_000, outputTokens: 2_000, prompts: [], results: [], level: 0,
+    chunks: [{
+      index: 0, ranges: [{ from: 0, to: 0 }], pageStart: 1, pageEnd: 1,
+      requestID: 'completed-request', operationID: 'completed-operation', generation: 'complete',
+      summary: 'Completed summary', sections: [], annotations: [],
+    }],
+    summaryRequest: { requestID: originalTaskID, operationID: 'summary-operation', generation: 'terminal' },
+  }
+
+  rotateUnfinishedAnalysisTask(task)
+
+  expect(task.inputPlan.chunks![0]).toMatchObject({
+    requestID: 'completed-request', operationID: 'completed-operation', generation: 'complete',
+    summary: 'Completed summary',
+  })
+  expect(task.inputPlan.summaryRequest).toMatchObject({ generation: 'new', operationID: expect.stringContaining(':resume:') })
+})
+
 it('starts analysis without prompting or extracting references by default', async () => {
   const confirm = vi.fn(() => false)
   const host = { Prefs: { get: () => undefined }, getMainWindow: () => ({ confirm, fetch }) } as never
@@ -28,6 +91,26 @@ it('starts analysis without prompting or extracting references by default', asyn
   expect(startReferences).not.toHaveBeenCalled()
   expect(runtime.get(1)?.references).toBeUndefined()
   runtime.dispose()
+})
+
+it('pauses automatic recovery instead of dispatching after a configuration change', async () => {
+  const persistent = options(), task = newAnalysisTask(42)
+  Object.assign(task, { status: 'waiting', configuration: 'old-model', account: 'old-account', route: 'byok', generation: 'pending' })
+  await persistent.store.save(task)
+  const run = vi.fn<typeof runIndependentPaperAnalysis>(async input => result(input.itemID))
+  const runtime = new AnalysisRuntime({}, run, {
+    ...persistent,
+    context: async () => ({ account: 'new-account', configuration: 'new-model', route: 'byok' }),
+  })
+  try {
+    await runtime.start(42, true)
+    expect(run).not.toHaveBeenCalled()
+    expect((await persistent.store.list())[0]).toMatchObject({ status: 'paused', pauseReason: 'configuration' })
+    expect(runtime.get(42)).toMatchObject({ busy: false, retrying: false, error: false })
+    expect(runtime.get(42)?.message).toMatch(/继续解析|Continue analysis/u)
+  } finally {
+    await runtime.dispose()
+  }
 })
 
 it('uses the current reference extraction preference on each analysis', async () => {
@@ -106,8 +189,8 @@ it('does not dispatch a replacement if abandoning the old task cannot be persist
 })
 
 it.each([
-  ['zh-CN', '模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，选择「重新解析」。'],
-  ['en-US', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then select Reanalyze.'],
+  ['zh-CN', '模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，可点击「继续解析」或「重新解析」。'],
+  ['en-US', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then continue or reanalyze.'],
 ] as const)('shows analysis-specific feedback for a rejected request in %s', async (locale, message) => {
   const previousLocale = getUiLocale()
   initializeUiLocale({ locale })

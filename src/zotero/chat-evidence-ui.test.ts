@@ -6,6 +6,16 @@ import { mountChatComposer } from './chat-composer-ui'
 import { bindChatEvidenceToggle, CHAT_EVIDENCE_PREF_KEY } from './chat-evidence-settings'
 import type { ZoteroLike } from './runtime'
 import type { LocalChatMessage } from '@/chat/local-chat-store'
+import { renderAgentPDFPage } from './agent-pdf'
+import { readChatFile } from './chat-files'
+
+vi.mock('./agent-pdf', () => ({
+  renderAgentPDFPage: vi.fn(),
+}))
+
+vi.mock('./chat-files', () => ({
+  readChatFile: vi.fn(),
+}))
 
 function fixture() {
   const dom = new JSDOM('<!doctype html><main><div id="log"></div><div id="status"></div><button id="latest"></button></main>', { url: 'https://zotero-test.invalid/' })
@@ -23,6 +33,98 @@ function fixture() {
 }
 
 describe('chat evidence UI', () => {
+  it('shows the calculated literature coverage with the saved answer', () => {
+    const f = fixture()
+    const coverage = {
+      notice: '本轮实际文献覆盖：《Synthetic paper》正文 1-2；部分读取 3 (iii)；未读正文 4-100。',
+      searchedPages: [],
+      readPages: [],
+      imagePages: [],
+      evidenceTokens: 120,
+      modelRequests: 2,
+      exhausted: true,
+    }
+    renderMessage(f.elements, f.host, { ...f.message, status: 'complete', literatureCoverage: coverage }, f.wrapper)
+    expect(f.wrapper.querySelector('.jdx-chat-message-coverage')?.textContent).toBe(coverage.notice)
+    renderMessage(f.elements, f.host, { ...f.message, status: 'complete', literatureCoverage: undefined }, f.wrapper)
+    expect(f.wrapper.querySelector('.jdx-chat-message-coverage')).toBeNull()
+    f.dom.window.close()
+  })
+  it('renders live literature tool calls open during streaming, collapses on completion with SVG chevron, and keeps copy clean', async () => {
+    const f = fixture(), writeText = vi.fn(async () => {})
+    f.host.getMainWindow = () => ({ navigator: { clipboard: { writeText } } }) as unknown as Window & typeof globalThis
+    const runningCalls = [
+      { id: 'c1', tool: 'inspect_source', sourceId: 'S1', sourceTitle: 'Paper A', status: 'complete' as const, label: '查看来源《Paper A》', detail: '共 10 页' },
+      { id: 'c2', tool: 'read_source', sourceId: 'S1', sourceTitle: 'Paper A', status: 'running' as const, label: '读取《Paper A》第 1 页' },
+    ]
+    const runningParts = runningCalls.map(call => ({
+      type: 'tool' as const, id: call.id, toolName: call.tool, status: call.status,
+      label: call.label, sourceId: call.sourceId, sourceTitle: call.sourceTitle,
+      ...(call.detail ? { summary: call.detail } : {}),
+    }))
+    renderMessage(f.elements, f.host, { ...f.message, text: '', status: 'streaming', parts: runningParts }, f.wrapper)
+    const group = f.wrapper.querySelector<HTMLElement>('.jdx-timeline-group')!
+    const summary = group.querySelector<HTMLButtonElement>('.jdx-timeline-summary')!
+    const steps = group.querySelector<HTMLElement>('.jdx-timeline-steps')!
+    expect(summary.getAttribute('aria-expanded')).toBe('true')
+    expect(steps.hidden).toBe(false)
+    expect(summary.querySelector('svg.jdx-timeline-chevron')).not.toBeNull()
+    expect(group.textContent).not.toMatch(/[>▸▾›]/)
+    expect(group.querySelectorAll('.jdx-timeline-tool')).toHaveLength(2)
+    expect(group.querySelector('.jdx-timeline-tool[data-state="running"] .jdx-timeline-step-label')?.textContent).toContain('读取《Paper A》第 1 页')
+
+    const finishedParts = runningParts.map((part, index) => index === 1
+      ? { ...part, status: 'complete' as const, summary: '返回 8 段正文' }
+      : part)
+    renderMessage(f.elements, f.host, { ...f.message, text: '**Answer**', status: 'complete', parts: [...finishedParts, { type: 'text', id: 'answer', text: '**Answer**' }] }, f.wrapper)
+    expect(f.wrapper.querySelector('.jdx-timeline-group')).toBe(group)
+    expect(summary.getAttribute('aria-expanded')).toBe('false')
+    expect(steps.hidden).toBe(true)
+    expect(summary.textContent).toContain('已查阅 2 个文献步骤')
+    expect(group.querySelector('.jdx-timeline-tool:last-child .jdx-timeline-step-summary')?.textContent).toBe('返回 8 段正文')
+    expect(f.wrapper.querySelector('.jdx-chat-message-body .jdx-chat-text-part')?.textContent?.trim()).toBe('Answer')
+    f.wrapper.querySelector<HTMLButtonElement>('[data-copy-message]')!.click()
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('**Answer**'))
+    f.wrapper.querySelector<HTMLButtonElement>('[data-copy-plain]')!.click()
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('Answer'))
+    f.dom.window.close()
+  })
+  it('previews a cited uploaded PDF page from the local original', async () => {
+    const f = fixture()
+    const uploadId = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(readChatFile).mockResolvedValue({
+      name: 'Uploaded.pdf',
+      mimeType: 'application/pdf',
+      size: 4,
+      text: '',
+      bytes: new Uint8Array([1, 2, 3, 4]),
+    })
+    vi.mocked(renderAgentPDFPage).mockResolvedValue({
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      mimeType: 'image/png',
+      pageLabel: '2',
+    })
+    f.host.getMainWindow = () => f.dom.window as unknown as Window & typeof globalThis
+    const evidence = { entries: [{
+      ...f.message.evidence!.entries[0],
+      kind: 'image' as const,
+      uploadId,
+      pageIndex: 1,
+      pageLabel: '2',
+      quote: 'Page 2 image',
+      source: { itemID: 0, libraryID: 0, itemKey: `upload-${uploadId}`, title: 'Uploaded.pdf' },
+    }] }
+    renderMessage(f.elements, f.host, {
+      ...f.message,
+      status: 'complete',
+      text: 'See the image [[evidence:s1b1]].',
+      evidence,
+    }, f.wrapper)
+    f.wrapper.querySelector<HTMLButtonElement>('[data-evidence-id]')!.click()
+    await vi.waitFor(() => expect(f.doc.querySelector<HTMLImageElement>('.jdx-evidence-page-preview-image')?.src).toBe('data:image/png;base64,iVBORw0KGgo='))
+    expect(vi.mocked(renderAgentPDFPage)).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: 'upload' }), 2, '2', expect.anything())
+    f.dom.window.close()
+  })
   it('labels interrupted and incomplete replies outside the copied Markdown and still explains an empty interruption', async () => {
     const f = fixture(), writeText = vi.fn(async () => {})
     f.host.getMainWindow = () => ({ navigator: { clipboard: { writeText } } }) as unknown as Window & typeof globalThis
@@ -210,6 +312,20 @@ describe('chat evidence UI', () => {
     expect(button.hasAttribute('aria-describedby')).toBe(false)
     f.dom.window.close()
   })
+  it('closes the source dialog when iframe focus produces only a surface focusout', () => {
+    const f = fixture(), trigger = f.wrapper.querySelector<HTMLButtonElement>('[data-evidence-sources-toggle]')!
+    trigger.click()
+    const panel = f.doc.querySelector<HTMLElement>('[role=dialog]')!
+    const close = panel.querySelector<HTMLButtonElement>('.jdx-evidence-sources-close')!
+    const citation = panel.querySelector<HTMLButtonElement>('.jdx-evidence-source')!
+    close.dispatchEvent(new f.dom.window.FocusEvent('focusout', { bubbles: true, relatedTarget: citation }))
+    expect(panel.isConnected).toBe(true)
+    citation.dispatchEvent(new f.dom.window.FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+    expect(panel.isConnected).toBe(false)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    f.dom.window.close()
+  })
+
   it('closes both evidence surfaces when focus leaves the host for a PDF frame or another window', () => {
     const f = fixture(), button = f.wrapper.querySelector<HTMLButtonElement>('[data-evidence-id]')!
     button.dispatchEvent(new f.dom.window.MouseEvent('mouseover', { bubbles: true }))
@@ -251,6 +367,30 @@ describe('chat evidence UI', () => {
     const button = f.wrapper.querySelector<HTMLButtonElement>('[data-evidence-id]')!
     expect(button.getAttribute('aria-label')).toContain('仅定位到页'); button.click()
     await vi.waitFor(() => expect(f.navigate).toHaveBeenCalledWith({ pageIndex: 2 }))
+    f.dom.window.close()
+  })
+  it('labels item abstracts as Zotero metadata rather than a printable page', () => {
+    const f = fixture()
+    const entry = f.message.evidence!.entries[0]
+    renderMessage(f.elements, f.host, {
+      ...f.message,
+      status: 'complete',
+      evidence: { entries: [{
+        ...entry,
+        kind: 'metadata',
+        navigation: 'item',
+        pageIndex: 0,
+        pageLabel: '摘要',
+        quote: 'Synthetic abstract',
+        rects: [],
+      }] },
+    }, f.wrapper)
+    const button = f.wrapper.querySelector<HTMLButtonElement>('[data-evidence-id]')!
+    expect(button.getAttribute('aria-label')).toContain('条目摘要')
+    expect(button.getAttribute('aria-label')).not.toContain('第 摘要 页')
+    button.dispatchEvent(new f.dom.window.MouseEvent('mouseover', { bubbles: true }))
+    expect(f.doc.querySelector('[role=tooltip]')?.textContent).toContain('条目摘要')
+    expect(f.doc.querySelector('[role=tooltip]')?.textContent).toContain('定位 Zotero 条目')
     f.dom.window.close()
   })
   it('synchronizes toggles and restores the saved value without dispatching or stopping a chat', () => {

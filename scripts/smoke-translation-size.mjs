@@ -3,7 +3,10 @@ export async function verifySelectionTranslationSize({ Zotero, reader, panel, as
   const doc = panel.ownerDocument, win = doc.defaultView
   const key = 'extensions.jadenseInZotero.selectionTranslationFontScale'
   const globalKey = 'extensions.jadenseInZotero.fontScale', themeKey = 'extensions.jadenseInZotero.theme'
-  const previousGlobal = Zotero.Prefs.get(globalKey, true), previousTheme = Zotero.Prefs.get(themeKey, true)
+  const store = Zotero.__jadenseSettingsStore
+  const read = key => store?.status === 'ready' ? store.read(key) : Zotero.Prefs.get(key, true)
+  const write = (key, value) => Promise.resolve(store?.status === 'ready' ? store.setMany([{ key, value }]) : Zotero.Prefs.set(key, value, true))
+  const previousGlobal = read(globalKey), previousTheme = read(themeKey)
   const appearance = panel.querySelector('.jdx-window-appearance')
   const range = panel.querySelector('[data-jdx-selection-translation-font-size]')
   const reset = panel.querySelector('[data-jdx-selection-translation-font-reset]')
@@ -23,9 +26,9 @@ export async function verifySelectionTranslationSize({ Zotero, reader, panel, as
   set(160)
   await waitFor(() => Math.abs(size(result) - before.result * 1.6) < .2, 'selection translated text grows')
   assert(size(source) === before.source && size(header) === before.header && pdf.currentScale === before.pdf, 'Selection size changed original text, controls, or PDF')
-  assert(String(Zotero.Prefs.get(key, true)) === '160' && range.getAttribute('aria-valuetext') === '160%', 'Selection size was not saved or announced')
+  await waitFor(() => String(read(key)) === '160' && range.getAttribute('aria-valuetext') === '160%', 'selection size save and announcement')
   for (const theme of ['light', 'dark']) {
-    Zotero.Prefs.set(themeKey, theme, true)
+    await write(themeKey, theme)
     await Zotero.Promise.delay(120)
     await screenshot('selection-text-size-160-' + theme)
   }
@@ -36,7 +39,7 @@ export async function verifySelectionTranslationSize({ Zotero, reader, panel, as
   set(160)
   const frame = reader._iframe, oldStyle = frame.getAttribute('style'), oldWidth = win.innerWidth
   try {
-    Zotero.Prefs.set(globalKey, 150, true)
+    await write(globalKey, 150)
     frame.style.cssText += ';width:320px!important;min-width:0!important;max-width:320px!important;flex:none!important'
     await waitFor(() => reader._iframeWindow.innerWidth <= 320 && Math.abs(size(result) - before.result * 2.4) < .3, 'selection 320px and 150% global text')
     await Zotero.Promise.delay(150)
@@ -50,8 +53,8 @@ export async function verifySelectionTranslationSize({ Zotero, reader, panel, as
     await screenshot('selection-text-size-160-dark-320-150')
   } finally {
     if (oldStyle === null) frame.removeAttribute('style'); else frame.setAttribute('style', oldStyle)
-    if (previousGlobal === undefined) Zotero.Prefs.clear(globalKey, true); else Zotero.Prefs.set(globalKey, previousGlobal, true)
-    if (previousTheme === undefined) Zotero.Prefs.clear(themeKey, true); else Zotero.Prefs.set(themeKey, previousTheme, true)
+    await write(globalKey, previousGlobal)
+    await write(themeKey, previousTheme)
   }
   await waitFor(() => win.innerWidth === oldWidth, 'selection reader viewport restored')
   await Zotero.Promise.delay(150)

@@ -1,4 +1,108 @@
-/* Jade is the shared accent in both color schemes. */
-:root {
-  --jdx-green: #16cf8c;
+/* Bindery Linen (light) & Inkstone Graphite (dark):
+   Neutral surfaces and text stay free of brand-green tinting;
+   jade green serves strictly as a WCAG-calibrated functional accent.
+   Custom properties apply only to plugin-owned roots and never recolor Zotero chrome or PDFs. */
+:root,
+:root[data-theme="light"],
+.jdx-reader-workspace,
+.jdx-reader-workspace[data-theme="light"],
+#jadense-in-zotero-preferences-pane,
+#jadense-in-zotero-preferences-pane[data-theme="light"],
+.jdx-sync-panel,
+.jdx-sync-panel[data-theme="light"],
+[data-jadense-reader-theme],
+[data-jadense-reader-theme][data-theme="light"] {
+  --jdx-background: #ffffff;
+  --jdx-sidebar: #f5f5f4;
+  --jdx-surface: #ffffff;
+  --jdx-surface-sunken: #f8f8f7;
+  --jdx-subtle: #f0f0ee;
+  --jdx-press-bg: #e7e7e4;
+  --jdx-line: #e4e4e2;
+  --jdx-line-strong: #8e8e89;
+  --jdx-hover-line: #6d7078;
+  --jdx-text: #18181b;
+  --jdx-muted: #5b5d63;
+  --jdx-placeholder: #686b73;
+
+  /* Functional jade accent (WCAG AA/AAA calibrated for light surfaces) */
+  --jdx-green: #0e7a55;
+  --jdx-green-hover: #0b6848;
+  --jdx-green-active: #08583c;
+  --jdx-green-deep: #0b6a49;
+  --jdx-on-accent: #ffffff;
+  --jdx-active-bg: #e8f5ef;
+  --jdx-active-text: #084f36;
+  --jdx-accent-border: rgb(14 122 85 / 0.28);
+  --jdx-accent-border-strong: rgb(14 122 85 / 0.48);
+  --jdx-focus-ring: rgb(14 122 85 / 0.22);
+  --jdx-selection-bg: rgb(14 122 85 / 0.16);
+
+  /* Independent semantic roles */
+  --jdx-red: #b92b22;
+  --jdx-error-bg: rgb(185 43 34 / 0.08);
+  --jdx-error-border: rgb(185 43 34 / 0.28);
+  --jdx-warning: #b4690e;
+  --jdx-warning-text: #8f5106;
+  --jdx-warning-bg: rgb(180 105 14 / 0.09);
+  --jdx-warning-border: rgb(180 105 14 / 0.28);
+  --jdx-blue: #2563eb;
+  --jdx-info-bg: rgb(37 99 235 / 0.09);
+  --jdx-info-border: rgb(37 99 235 / 0.26);
+
+  /* Neutral depth & browser surfaces */
+  --jdx-backdrop: rgb(18 18 22 / 0.36);
+  --jdx-popup-shadow: 0 8px 24px rgb(18 18 22 / 0.1), 0 1px 4px rgb(18 18 22 / 0.06);
+  --jdx-shadow-xs: 0 1px 2px rgb(18 18 22 / 0.07);
+  --jdx-scrollbar-thumb: rgb(24 24 27 / 0.2);
+}
+
+:root[data-theme="dark"],
+.jdx-reader-workspace[data-theme="dark"],
+#jadense-in-zotero-preferences-pane[data-theme="dark"],
+.jdx-sync-panel[data-theme="dark"],
+[data-jadense-reader-theme][data-theme="dark"] {
+  --jdx-background: #1a1b1e;
+  --jdx-sidebar: #131416;
+  --jdx-surface: #23252a;
+  --jdx-surface-sunken: #16171a;
+  --jdx-subtle: #25272c;
+  --jdx-press-bg: #2d3037;
+  --jdx-line: #2c2f36;
+  --jdx-line-strong: #6c717f;
+  --jdx-hover-line: #848996;
+  --jdx-text: #eceef1;
+  --jdx-muted: #9499a3;
+  --jdx-placeholder: #888e9b;
+
+  /* Functional jade accent (luminous, crisp, high-contrast on dark graphite) */
+  --jdx-green: #2fd198;
+  --jdx-green-hover: #44dba5;
+  --jdx-green-active: #20bc85;
+  --jdx-green-deep: #5be2b1;
+  --jdx-on-accent: #062318;
+  --jdx-active-bg: #162b24;
+  --jdx-active-text: #7bebc1;
+  --jdx-accent-border: rgb(47 209 152 / 0.3);
+  --jdx-accent-border-strong: rgb(47 209 152 / 0.5);
+  --jdx-focus-ring: rgb(47 209 152 / 0.26);
+  --jdx-selection-bg: rgb(47 209 152 / 0.24);
+
+  /* Independent semantic roles */
+  --jdx-red: #f28b82;
+  --jdx-error-bg: rgb(242 139 130 / 0.12);
+  --jdx-error-border: rgb(242 139 130 / 0.32);
+  --jdx-warning: #e5a93b;
+  --jdx-warning-text: #f2c36b;
+  --jdx-warning-bg: rgb(229 169 59 / 0.12);
+  --jdx-warning-border: rgb(229 169 59 / 0.32);
+  --jdx-blue: #79b0f5;
+  --jdx-info-bg: rgb(121 176 245 / 0.13);
+  --jdx-info-border: rgb(121 176 245 / 0.3);
+
+  /* Neutral depth & browser surfaces */
+  --jdx-backdrop: rgb(0 0 0 / 0.62);
+  --jdx-popup-shadow: 0 10px 28px rgb(0 0 0 / 0.52), 0 2px 6px rgb(0 0 0 / 0.38);
+  --jdx-shadow-xs: 0 1px 3px rgb(0 0 0 / 0.36);
+  --jdx-scrollbar-thumb: rgb(236 238 241 / 0.2);
 }

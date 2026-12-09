@@ -306,4 +306,61 @@ describe("local Zotero chat store", () => {
     expect(reloaded.map((message) => message.text)).toEqual(messages.map((message) => message.text))
     expect(reloaded.filter((message) => message.research).length).toBe(messages.length)
   })
+
+  it("persists and normalizes literature tool call traces and selection coverage without failing on corrupt entries", () => {
+    const prefs = preferences()
+    createLocalChatSession(prefs, { id: "tools-session" })
+    appendLocalChatMessage(prefs, "tools-session", {
+      id: "assistant-1",
+      role: "assistant",
+      text: "Answer",
+      status: "complete",
+      createdAt: "2026-12-09T00:00:00.000Z",
+      toolCalls: [
+        { id: "c1", tool: "inspect_source", sourceId: "S1", sourceTitle: "Paper", status: "complete", label: "查看来源《Paper》", detail: "共 8 页" },
+        { id: "", tool: "bad", status: "complete", label: "Invalid" },
+      ],
+      literatureCoverage: {
+        notice: "本轮实际文献覆盖：《Paper》选文 1 (8785)",
+        searchedPages: [],
+        readPages: [{ sourceId: "S1", sourceNumber: 1, title: "Paper", pageIndex: 0, pageLabel: "8785", status: "selection" }],
+        imagePages: [],
+        evidenceTokens: 20,
+        modelRequests: 2,
+        exhausted: false,
+      },
+    })
+    const saved = readLocalChatState(prefs).sessions[0].messages[0]
+    expect(saved.toolCalls).toEqual([{
+      id: "c1", tool: "inspect_source", sourceId: "S1", sourceTitle: "Paper", status: "complete", label: "查看来源《Paper》", detail: "共 8 页",
+    }])
+    expect(saved.literatureCoverage?.readPages).toEqual([
+      { sourceId: "S1", sourceNumber: 1, title: "Paper", pageIndex: 0, pageLabel: "8785", status: "selection" },
+    ])
+  })
+
+  it("updates ordered parts alongside compatible visible text and evidence", () => {
+    const prefs = preferences()
+    createLocalChatSession(prefs, { id: "timeline" })
+    appendLocalChatMessage(prefs, "timeline", {
+      id: "answer", role: "assistant", text: "", status: "streaming", createdAt: "2026-12-09T00:00:00.000Z",
+    })
+    updateLocalChatMessage(prefs, "timeline", "answer", {
+      parts: [
+        { type: "reasoning", id: "reason", text: "Private reasoning.", status: "streaming" },
+        { type: "text", id: "visible", text: "Transition and answer" },
+      ],
+      text: "Transition and answer",
+      evidence: { entries: [] },
+    })
+    const saved = readLocalChatState(prefs).sessions[0].messages[0]
+    expect(saved.parts).toEqual([
+      { type: "reasoning", id: "reason", text: "Private reasoning.", status: "streaming" },
+      { type: "text", id: "visible", text: "Transition and answer" },
+    ])
+    expect(saved.text).toBe("Transition and answer")
+    expect(saved.evidence).toEqual({ entries: [] })
+    updateLocalChatMessage(prefs, "timeline", "answer", { status: "complete" })
+    expect(readLocalChatState(prefs).sessions[0].messages[0].parts?.[0]).toMatchObject({ status: "interrupted" })
+  })
 })

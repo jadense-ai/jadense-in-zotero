@@ -1,3 +1,121 @@
+---
+name: Jadense in Zotero
+description: Local-first Zotero desktop research reading, translation, AI chat, analysis, and library workbench (Bindery Linen light & Inkstone Graphite dark)
+colors:
+  accent-light: "#0e7a55"
+  accent-light-hover: "#0b6848"
+  accent-light-active: "#08583c"
+  accent-light-text: "#0b6a49"
+  accent-dark: "#2fd198"
+  accent-dark-hover: "#44dba5"
+  accent-dark-active: "#20bc85"
+  accent-dark-text: "#5be2b1"
+  on-accent-light: "#ffffff"
+  on-accent-dark: "#062318"
+  active-bg-light: "#e8f5ef"
+  active-text-light: "#084f36"
+  active-bg-dark: "#162b24"
+  active-text-dark: "#7bebc1"
+  bg-light: "#ffffff"
+  sidebar-light: "#f5f5f4"
+  surface-sunken-light: "#f8f8f7"
+  subtle-light: "#f0f0ee"
+  press-light: "#e7e7e4"
+  line-light: "#e4e4e2"
+  line-strong-light: "#8e8e89"
+  hover-line-light: "#6d7078"
+  text-light: "#18181b"
+  muted-light: "#5b5d63"
+  placeholder-light: "#686b73"
+  sidebar-dark: "#131416"
+  surface-sunken-dark: "#16171a"
+  bg-dark: "#1a1b1e"
+  surface-dark: "#23252a"
+  subtle-dark: "#25272c"
+  press-dark: "#2d3037"
+  line-dark: "#2c2f36"
+  line-strong-dark: "#6c717f"
+  hover-line-dark: "#848996"
+  text-dark: "#eceef1"
+  muted-dark: "#9499a3"
+  placeholder-dark: "#888e9b"
+  error-light: "#b92b22"
+  error-dark: "#f28b82"
+  warning-light: "#b4690e"
+  warning-text-light: "#8f5106"
+  warning-dark: "#e5a93b"
+  warning-text-dark: "#f2c36b"
+  info-light: "#2563eb"
+  info-dark: "#79b0f5"
+typography:
+  title:
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontSize: "1.15rem"
+    fontWeight: 650
+    lineHeight: 1.4
+  body:
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.45
+  reading:
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.8
+  label:
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.45
+rounded:
+  sm: "6px"
+  md: "8px"
+  lg: "12px"
+  composer: "16px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "20px"
+components:
+  button-primary-light:
+    backgroundColor: "{colors.accent-light}"
+    textColor: "{colors.on-accent-light}"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+    height: "34px"
+  button-primary-dark:
+    backgroundColor: "{colors.accent-dark}"
+    textColor: "{colors.on-accent-dark}"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+    height: "34px"
+  card-light:
+    backgroundColor: "{colors.bg-light}"
+    textColor: "{colors.text-light}"
+    rounded: "{rounded.md}"
+    padding: "20px"
+  card-dark:
+    backgroundColor: "{colors.surface-dark}"
+    textColor: "{colors.text-dark}"
+    rounded: "{rounded.md}"
+    padding: "20px"
+  input-light:
+    backgroundColor: "{colors.surface-sunken-light}"
+    textColor: "{colors.text-light}"
+    rounded: "{rounded.sm}"
+    padding: "6px 9px"
+    height: "34px"
+  input-dark:
+    backgroundColor: "{colors.surface-sunken-dark}"
+    textColor: "{colors.text-dark}"
+    rounded: "{rounded.sm}"
+    padding: "6px 9px"
+    height: "34px"
+---
+
 # Jadense in Zotero Design Guide
 
 This document defines the current design of the Zotero XPI: the independent Manager, compact item-pane panel, native reader tools, and PDF figure interactions. Its palette, typography, borders, and brand guidance are described below so the plugin can be developed independently.
@@ -105,7 +223,7 @@ Open Error diagnostics from Help. The five-click About version shortcut remains 
 
 Place retention and return navigation in the header, filtered export beside the result count, and Copy record beside the selected record. Keep full export and the separate, explicitly counted Clear all action in local record management. Distinguish an empty store from filters with no matches. Reuse record buttons by ID so refreshing a list preserves keyboard focus. Show the feature and first anomaly before the detailed timeline and expandable sanitized JSON.
 
-Jadense in Zotero is a reading, local Chat, figure-interpretation, literature-analysis, and Jadense-account workbench with one-way upload. Use a white canvas, green-gray side chrome, near-black text, thin borders, restrained green state signals, and compact controls.
+Jadense in Zotero is a reading, local Chat, figure-interpretation, literature-analysis, and Jadense-account workbench with one-way upload. Use a pure white canvas and neutral warm-stone side chrome in light mode, layered Inkstone graphite surfaces in dark mode, zero green tint on neutral surfaces, crisp neutral ink, thin borders, restrained functional jade signals, and compact controls.
 
 The plugin has three contextual surfaces:
 
@@ -135,7 +253,7 @@ The Manager opens from `Tools > Jadense`, Configure, native context menus, reade
 - Main navigation has `新对话 / 解析历史 / 文献同步`. Clicking `新对话` opens an in-memory Chat draft, and the first sent message creates the local session. Each saved conversation’s menu offers pinning, archiving, title editing and confirmed deletion. `上手指南` remains under Help. Settings has a gear-icon entry in the sidebar footer. Preserve the internal section value `migrate` (and `migrate-sync`) for `文献同步`, including old upload/context-menu entry URLs.
 - Pin the connection indicator, theme toggle, and Settings button to the sidebar bottom. The toggle persists an explicit light/dark choice shared with `设置 → 常规`; selecting `跟随 Zotero` there restores automatic following. Theme and Settings use ghost icons with tooltips and accessible names; the footer becomes vertical when the rail is collapsed. Keep the active Settings state visible.
 - Do not add a content-wide status strip or a Chat title/description; brand/help belong in the shared top bar. The workbench starts directly with the conversation layout; account details belong in `设置 → 连接攻玉`, and folder links and upload controls belong in `文献同步`, not persistent page chrome.
-- Titlebar, sidebar and outer spacing share `--jdx-sidebar` (#f7f8f5 light, #1a201c dark). The content panel has an 8px outer inset from the shell (the navigation owns its adjacent spacing), one 8px radius, no decorative border or shadow. `.jdx-chat-workbench` retains its layout/drop/collapse nodes but has no independent radius, border or outer padding. All sections use the same panel; keep cards that group actual content. Dark inner surfaces brighten toward the message/composer field. The composer keeps its interactive hairline but no decorative shadow.
+- Titlebar, sidebar and outer spacing share `--jdx-sidebar` (`#f5f5f4` light, `#131416` dark). The content panel (`--jdx-background`: `#ffffff` light, `#1a1b1e` dark) has an 8px outer inset from the shell (the navigation owns its adjacent spacing), one 8px radius, no decorative border or shadow. `.jdx-chat-workbench` retains its layout/drop/collapse nodes but has no independent radius, border or outer padding. All sections use the same panel; keep cards that group actual content. Dark inner surfaces brighten toward interactive cards and the composer (`--jdx-surface`: `#23252a`). The composer keeps its interactive hairline but no decorative shadow.
 - Non-Chat Manager sections scroll as a whole and reserve a stable scrollbar gutter plus content inset, so the platform scrollbar never overlays the right edge of a section card.
 - Use stable widths and fixed control heights so status changes do not shift the layout.
 - Prefer dense rows, compact labels, and clear disabled states over explanatory copy.
@@ -153,7 +271,7 @@ The Manager opens from `Tools > Jadense`, Configure, native context menus, reade
 
 ### Getting Started Guide
 
-The `上手指南` section (`guide`) is bundled with the XPI. Its own sticky, green-gray chapter sidebar switches between `文献解析 / 图片解读 / 实时翻译 / AI 对话`, with separate automatic-recognition and manual-capture instructions in the image chapter. Use a vertical tablist, Up/Down/Home/End keyboard navigation, one focusable active tab, and one visible reading panel. Switching chapters returns to the top; switching away from the guide preserves the selected chapter until the window closes. Reuse Manager theme tokens and retain the chapter sidebar at the 760 × 620 minimum window size. Reading and chapter navigation require neither a connection nor the Zotero runtime. Keep the content as user-facing instructions with actual UI names, default shortcuts, setup steps, results, and relevant feature limits.
+The `上手指南` section (`guide`) is bundled with the XPI. Its own sticky, neutral chapter sidebar switches between `文献解析 / 图片解读 / 实时翻译 / AI 对话`, with separate automatic-recognition and manual-capture instructions in the image chapter. Use a vertical tablist, Up/Down/Home/End keyboard navigation, one focusable active tab, and one visible reading panel. Switching chapters returns to the top; switching away from the guide preserves the selected chapter until the window closes. Reuse Manager theme tokens and retain the chapter sidebar at the 760 × 620 minimum window size. Reading and chapter navigation require neither a connection nor the Zotero runtime. Keep the content as user-facing instructions with actual UI names, default shortcuts, setup steps, results, and relevant feature limits.
 
 ### Chat And Research Tools
 
@@ -259,15 +377,18 @@ Changing the destination opens the Manager’s literature sync tab. The panel re
 - The permanent toolbar has no language selectors, language menu, translation-options menu, or separate References action. Existing per-article language preferences remain readable; sentence language overrides live in the translation panel.
 - The translation panel uses a compact two-row header: title plus transient streaming status on the first row, then `本句源语言 / 本句目标语言` with one contextual `重新翻译 / 停止` action on the second. The sentence-only language explanation is an accessible description, not a permanent hint row. Changing a selector clears the old result and invalidates old deltas; sending is explicit and retains the panel's original source/page even if PDF selection changes. Disable duplicate sends while generating, guard against accidental double-click stops, allow language changes, retry after errors, and Escape dismissal. New selected text always starts from the article's preferences. Translation history displays the actual source/target language of each completed result.
 - Clicking outside the panel in the current Reader dismisses it by default, including clicks in either PDF view; unfinished work is cancelled rather than continuing invisibly. The header’s icon-only pin has a saved pressed state and keeps the panel open on outside clicks. Close and Escape remain available in either mode.
-- Use Zotero's toolbar and text-selection popup extension slots, with compact labels and accessible button names. Do not restructure Zotero's own controls.
+- Use Zotero's toolbar and text-selection popup extension slots with accessible names. Keep the permanent Reader toolbar unchanged. Replace the text-selection popup presentation with the plugin-owned icon toolbar described below, while leaving Zotero's native controls mounted for behavior and persistence.
 - Main toolbar offers `提问 / 解析 / 引用 / 全文翻译`; `提问` uses a chat icon and tooltip `发起新对话，向 AI 提问（当前文献）` and opens a new local Chat draft for the active document; the first question creates the session. `解析` opens `解析历史` and starts an independent analysis for that exact attachment without writing Chat. Reference extraction during analysis is off by default. Users can enable it in `设置 → 功能配置 → 文献解析` or extract references for a single PDF from `参考文献`. Show saved references and extraction errors on that page. Selection translation is absent from both the main toolbar and its collapsed menu; its shortcut remains available. Selection popup offers `智能翻译 / 引用选文`; read the current selection when invoked and explain when no text is selected.
 - Figure interpretation is a separate canvas-adjacent layer, not another item in either toolbar. On Zotero 10.0.1+ ordinary PDF views, pointer hover over a valid SDT image shows one subtle 2px brand-green outline that cannot intercept mouse input. Click locks it and reveals two vertically grouped buttons: `图片解读（开启新对话）` and `图片解读（追加在当前对话）`. Clamp the group to an 8px viewport inset, allow long labels to wrap in narrow/split views, and explicitly cycle Tab/Shift+Tab between the actions because PDFView owns the native Tab sequence. Do not show them before selection. Escape, blank click, or page change clears them, and zoom, rotation, scrolling, redraw, and split-view changes keep the geometry aligned.
 - Install independent controllers for primary and split PDF views. Selection is available only for the ordinary pointer tool when the user is not dragging; it must not hinder text selection, annotations, or native controls. While either branch is cropping and handing the action to Manager, disable both buttons and show one `处理中…` state on the activated button instead of accepting a duplicate request. Remove all figure nodes and listeners when the view or plugin closes.
 - Attach a caption only when same-page SDT text begins with `Figure`, `Fig.`, `图`, `Scheme`, or `Plate`, excludes `Table`/`表`, aligns or overlaps horizontally, and lies within `max(24pt, 6% page height)`. Merge adjacent caption parts, prefer below-image then nearest geometry/document order, and omit an equal-ranked result. No-caption is a normal actionable state.
 - Crop only after either image-interpretation button is activated. Preserve aspect ratio, limit the longest edge to 2048px and decoded size to 6 MiB, prefer PNG, then progressively use JPEG quality/dimension reduction. If SDT is unavailable, omit automatic recognition while retaining manual capture when native region cropping is available; if a selected crop still cannot meet the limit, show a Reader-local error and make no AI request. Manual selection is an independent shortcut fallback: drag within a PDF page, retain the green frame and both interpretation actions plus `退出`; Escape or Exit clears the selection without dispatch. Use native region crops and PDF coordinates so zoom/rotation remain aligned, even without SDT. Do not add OCR, EPUB/web-attachment support, or change the existing toolbar.
 - Translation opens immediately as a movable, resizable reader-side floating panel with original text, streaming result, Copy, Close, Escape dismissal, and inline error state. Before dispatch, matching active-selection character geometry restores supported Unicode super/subscripts that Zotero's flat popup text omitted; missing or ambiguous geometry leaves the source untouched, and complex/scanned equations are not guessed as text. Its shared model prompt treats recovered scripts as format evidence and requires directly renderable Markdown, `$...$` inline formulas, three-line `$$...$$` display formulas, unchanged LaTeX semantics, and no formula code fences. The result uses the same safe Markdown presentation as Chat in both the reader panel and Translation History, typesetting common inline/display LaTeX formulas through bundled KaTeX MathML while preserving genuine fenced code blocks; archive and Copy retain the Markdown source. It is a non-modal reading aid, not a Chat surface, and a second translation replaces the visible panel content without mixing either result into conversation state.
-- Group reader actions beside the workspace control and use 16px line icons, 28px controls and the plugin theme from General settings. At reader widths up to 1400px, or when the native toolbar has insufficient space, collapse the action area to one `阅读操作` toggle beside these controls. Open its action list over the document and support arrows, Home, End, Escape, outside-click dismissal and focus restoration. Preserve Zotero page controls and selection-popup labels.
-- Selection-popup actions fit the native content width. Keep both full labels and accessible hit targets; wrap actions onto separate rows when font size or translated labels need more room. Do not widen, clip, or restyle Zotero's color and annotation controls. Verify plugin font sizes 12–24px, both UI languages, and light/dark themes against the actual native popup.
+- Group reader actions beside the workspace control and use 16px line icons, 28px controls and the plugin theme from General settings. At reader widths up to 1400px, or when the native toolbar has insufficient space, collapse the action area to one `阅读操作` toggle beside these controls. Open its action list over the document and support arrows, Home, End, Escape, outside-click dismissal and focus restoration. Preserve Zotero page controls. Do not add selection actions to the permanent toolbar.
+- Replace the text-selection popup with one 10px-radius, single-row toolbar: `翻译`, `引用`, `划重点`, then a separate 28px style chevron that points horizontally in the direction the strip will extend. Use icon-only 32px controls with consistent `title` and `aria-label`; never show text labels. Hide Zotero's `.colors`, `.tool-toggle` and `.wide-button` only visually, without deleting or reordering them, and remove the native shell background, shadow, padding and arrow so only one card remains. The highlight icon carries the remembered color as a short underline. Keep translation streaming and the current Chat draft quote behavior unchanged.
+- The chevron extends the same toolbar into a 40px-high, border-contiguous horizontal style strip rather than opening a detached window or a second row. Place it against the toolbar's right edge, or its left edge when the right side lacks viewport room, overlap the shared border by 1px, align top and bottom, and round only the outer corners. Show Zotero's eight official colors in order at roughly 24px hit targets and icon-only `高亮 / 下划线` mode controls in that same single row. Mark the current color with a 2px ring and gap, not color alone, and expose mode with `aria-pressed`. Default to yellow highlight `#ffd400`; remember `{ type, color }` globally across selections, PDFs and restarts. Corrupt fields fall back independently. A failed write keeps the in-memory style for the session and announces the restart risk through a visually hidden status.
+- Clicking `划重点` applies the remembered style immediately. Clicking a color also applies immediately after saving it; changing only the mode updates the panel and persisted preference without creating an annotation. Bridge to Zotero only by activating its mounted mode and mapped color buttons, waiting for the target mode's `.active` state. Never call a separate annotation-writing API. If native controls are missing or mode activation fails, stop and show a Reader-local actionable message.
+- Open the panel on the current swatch and support Left/Right, Home/End, Tab, Escape and outside-click dismissal; Escape restores focus to the trigger. Prevent `mousedown` default on every plugin control so the PDF selection survives. Remove document listeners, hidden state and popup markers when the selection or host popup is replaced and when the plugin unloads. Verify the actual native popup at 12–24px font sizes, in both UI languages and light/dark themes, without clipping or wrapping the icon row.
 - Missing selection shows a local status hint that dismisses with Escape or after five seconds. Keep the user in the current PDF and wait for a selection.
 - Annotations are native highlights with original sentences, Chinese explanatory comments, category colors, and tags. Use Zotero's standard annotation colors for research categories, not the brand palette.
 - Categories are 研究问题、核心论点、创新点、研究方法、关键证据、研究结论、局限性、未来工作; unknown additive categories fall back to 补充要点.
@@ -275,16 +396,43 @@ Changing the destination opens the Manager’s literature sync tab. The panel re
 
 ## Visual Rules
 
-- Jade green is the shared theme accent in both color schemes. The `--jdx-green` token is defined in `content/theme.css`.
-- Main content background: `#ffffff`.
-- Zotero plugin sidebar/chrome background: `#f7f8f5`.
-- Text: `#111510` or close near-black.
-- Muted text: `#53625a`.
-- Borders: 1px, low opacity or `#d9e2dd`.
-- Maximum ordinary radius: 8px. Compact buttons and inputs should use 5px to 6px.
-- Avoid large shadows, decorative gradients, and large rounded promotional surfaces.
-- Default ordinary action/navigation buttons to ghost (transparent background and border), with hover and keyboard-focus feedback. Retain emphasized primary actions, destructive text, and input/select field borders; do not style every action as an outlined button.
-- Primary buttons use a solid jade accent fill, no border, and regular-weight text in the main background color. Provide a distinct keyboard focus ring.
+**Creative North Star: "Bindery Linen & Inkstone (宣纸与端砚)"**
+
+All plugin-owned surfaces (Manager, Reader workspace/toolbars/floating panels, Native Preferences, Item-pane sync panel, Citation Lineage, Frontier Radar, Classification, Item Management, PDF Bookmarks, Chat History, Status banners, and Toasts) share one unified light/dark token vocabulary defined in `content/theme.css`.
+
+### Colors & Neutral Hierarchy
+
+- **The Zero-Green-Neutral Rule.** All background canvases, sidebars, cards, sunken wells, borders, and neutral text MUST remain free of green brand tinting. Research PDFs, scientific figures, and Zotero's eight native highlight colors own the visual field; plugin chrome stays optically neutral and low-fatigue across long reading sessions.
+- **The Functional Jade Seal Rule.** Jade green is used strictly as a functional accent (primary actions, active/selected states, focus rings, running/connected signals) and never washes backgrounds or neutral gray scales.
+- **Light Mode — Bindery Linen (`data-theme="light"`):**
+  - Reading canvas & elevated controls (`--jdx-background`, `--jdx-surface`): `#ffffff`.
+  - Chrome rail / sidebar / titlebar (`--jdx-sidebar`): `#f5f5f4`.
+  - Sunken wells (`--jdx-surface-sunken`): `#f8f8f7`; subtle fills & user bubbles (`--jdx-subtle`): `#f0f0ee`; pressed neutral (`--jdx-press-bg`): `#e7e7e4`.
+  - Borders: hairline `--jdx-line` (`#e4e4e2`), interactive control stroke `--jdx-line-strong` (`#8e8e89`, ≥ 3.0:1 WCAG 1.4.11 across all light surfaces), hover stroke `--jdx-hover-line` (`#6d7078`).
+  - Ink: primary `--jdx-text` (`#18181b`), muted `--jdx-muted` (`#5b5d63`), placeholder `--jdx-placeholder` (`#686b73`, ≥ 4.7:1 WCAG AA even on subtle `#f0f0ee` wells).
+  - Functional Jade: solid fill `--jdx-green` (`#0e7a55`) with pure white `--jdx-on-accent` (`#ffffff`, 5.34:1 contrast), hover `#0b6848`, active `#08583c`, accent text `--jdx-green-deep` (`#0b6a49`), active tint `--jdx-active-bg` (`#e8f5ef`) paired with `--jdx-active-text` (`#084f36`).
+- **Dark Mode — Inkstone Graphite (`data-theme="dark"`):**
+  - Three-step neutral graphite luminance with zero green cast: shell rail `--jdx-sidebar` (`#131416`) → sunken wells `--jdx-surface-sunken` (`#16171a`) → reading canvas `--jdx-background` (`#1a1b1e`) → elevated cards/composer/popups `--jdx-surface` (`#23252a`).
+  - Interactive neutrals: subtle hover/user bubble `--jdx-subtle` (`#25272c`), pressed `--jdx-press-bg` (`#2d3037`).
+  - Borders: hairline `--jdx-line` (`#2c2f36`), interactive control stroke `--jdx-line-strong` (`#6c717f`, ≥ 3.1:1 WCAG 1.4.11 even on elevated `#23252a` cards), hover stroke `--jdx-hover-line` (`#848996`).
+  - Ink: soft paper-white `--jdx-text` (`#eceef1`), muted `--jdx-muted` (`#9499a3`), placeholder `--jdx-placeholder` (`#888e9b`, ≥ 4.5:1 WCAG AA even on `#23252a` inputs).
+  - Functional Jade: solid fill `--jdx-green` (`#2fd198`) with deep obsidian-jade `--jdx-on-accent` (`#062318`, 8.48:1 contrast), hover `#44dba5`, active `#20bc85`, accent text `--jdx-green-deep` (`#5be2b1`), active tint `--jdx-active-bg` (`#162b24`) paired with `--jdx-active-text` (`#7bebc1`).
+- **Independent Semantic Tokens:** Error (`#b92b22` light / `#f28b82` dark), Warning (`#b4690e` icon, `#8f5106` text light / `#e5a93b` icon, `#f2c36b` text dark), and Info (`#2563eb` light / `#79b0f5` dark), each paired with `--jdx-*-bg` and `--jdx-*-border` tokens.
+
+### Elevation, Shapes & Controls
+
+- Convey surface hierarchy primarily through tonal luminance steps and 1px hairline borders; reserve soft neutral shadows (`--jdx-popup-shadow`) strictly for floating popups, dialogs, menus, and toasts. Avoid decorative gradients, glowing halos, hard offset shadows, and one-sided thick accent bars on rounded status cards (use a full semantic hairline border, subtle tint, and leading icon/symbol instead).
+- Maximum ordinary radius: `8px` (`6px` for compact buttons/inputs, `12px` for dialogs/cards, `16px` for the chat composer).
+- Theme browser surfaces consistently from tokens (`::selection` via `--jdx-selection-bg`, `caret-color: var(--jdx-text)` on text fields, thin scrollbars via `--jdx-scrollbar-thumb`, keyboard focus rings via `--jdx-green` / `--jdx-focus-ring`).
+- Default ordinary action/navigation buttons to ghost (transparent background and border), with neutral hover and visible keyboard-focus feedback. Retain emphasized primary actions, destructive text, and input/select field borders; do not style every action as an outlined button.
+- Primary buttons use solid `--jdx-green` fill, no border, medium-weight (`500`) text in `--jdx-on-accent` (`#ffffff` in light, `#062318` in dark), `--jdx-green-hover` / `--jdx-green-active` states, and a distinct keyboard focus ring. Never override primary button ink with dark text in light mode or low-contrast white text in dark mode.
+
+### Do's and Don'ts
+
+- **Do** consume `--jdx-*` tokens from `content/theme.css` on every plugin surface, keeping light and dark contrast at WCAG AA or better (≥ 4.5:1 for body, muted metadata, placeholders, and primary button labels).
+- **Do** scope theme rules strictly to plugin-owned roots (`:root[data-theme]`, `.jdx-reader-workspace`, `#jadense-in-zotero-preferences-pane`, `.jdx-sync-panel`, `[data-jadense-reader-theme]`).
+- **Don't** tint neutral backgrounds, sidebars, borders, or neutral copy with brand green, and don't hardcode legacy hexes (`#16cf8c`, `#1a201c`, `#202723`, `#f7f8f5`, `#111611`) in feature CSS or TS styles.
+- **Don't** recolor Zotero host chrome, native PDF pages, native annotations, or third-party controls.
 
 ## Validation Checklist
 
@@ -347,7 +495,7 @@ Selected-text translation windows open at a compact content-driven height and gr
 
 新增文献列表、附件详情和 Reader 成果页统一使用 `content/ui.css` 的主题控件与布局。搜索框显式移除系统外观；版本、附件及语言复用自制 `createJdxSelect`；选中翻译用按钮控制的折叠内容，保留 `aria-expanded` 与关联面板；译文工具菜单用自制面板，Escape 关闭并恢复触发器焦点。保留 HTML 按钮和输入的键盘语义，不依赖系统 select、details 或 progress 的视觉呈现。
 
-文献行采用题名、书目信息、成果类型与活动时间的阅读层级；详情使用紧凑导航与成果页签，窄窗口页签自动换行以保持所有入口可见。空状态提供短标题与下一步说明。主题色仅作用于插件根节点，沿用绿色状态信号、绿灰导航、细分隔线和轻量圆角。
+文献行采用题名、书目信息、成果类型与活动时间的阅读层级；详情使用紧凑导航与成果页签，窄窗口页签自动换行以保持所有入口可见。空状态提供短标题与下一步说明。主题色仅作用于插件根节点，沿用中性灰阶导航与画布、玉绿功能信号、细分隔线和轻量圆角。
 
 提取状态置于操作区下方，译文状态置于阅读器底部；进行中、暂停、部分完成、错误与保存风险均保留可读文案。自制进度条提供 progressbar ARIA 值，暂停后保留进度；完成后不显示过期阶段文案。未完整保存仅在译文底部提示一次，并直接提供「复制全文」，不要求用户寻找工具菜单。错误文字允许换行，正文与暂停/继续操作保持可达。
 
@@ -379,3 +527,7 @@ Full-document errors must be visible once when they occur and remain readable in
 - 控制栏「多屏模式」将译文和阅读控件移至可拖往其他屏幕的独立窗口，原窗口恢复完整原文；沿用同步滚动开关。独立窗口关闭或点击「返回对照阅读」恢复双栏与阅读位置，关闭来源阅读器时一并清理独立窗口。
 - 对照翻译自有控制栏保持单行：阅读模式、页码／总页数、搜索入口、当前任务动作、更多操作及关闭按空间呈现；窄窗把页码移入更多操作的阅读与视图组，图标仍有名称和提示，不使控制栏换行或横向溢出。更多操作按阅读与视图、保存、翻译设置、诊断分组，保留缩放、适宽、旋转、译文搜索、保存译文／对照、范围选择、显式重新翻译及排障。独立窗口以「返回对照阅读」代替不可用的模式按钮，原生窗口关闭也返回双栏；退出翻译视图在更多操作中。对照模式增加可记忆的「同步滚动」开关（默认开启，绿色边框表示开启）；两侧始终可操作，关闭后各自滚动。完成后隐藏修复引擎，保留设置中的修复入口。状态摘要与进度只占有限空间，完整诊断按需展开；原文始终可继续阅读。关闭恢复原生阅读与批注；译文不写原附件批注。
 - PDF 页面保留原有颜色和图表；插件控制栏遵循自有浅深色变量。准备引擎位于外置依赖配置，翻译服务在功能配置的对照翻译分区设置，语言按文献保存，扫描页明确提示原样保留。
+
+## 沿波讨源
+
+独立 Zotero chrome 窗口。星图、时间河和原生 HTML 列表共享选择与筛选；顶栏采用集成搜索框、浮动筛选弹层（入库状态分段、年份与最低被引预设、自研可搜索分支下拉及开放获取/相似关系开关）和仅在生效时显示的活跃筛选标签条，不使用原生 `<details>` 折叠表单。OpenAlex API Key、申请指引、默认每种子施引数量上限与脉络缓存管理归入工作台与原生偏好的「设置 → 功能配置 → 沿波讨源」，窗口顶栏提供状态点与直达入口。默认仅本地，不触发参考文献提取；联网操作须明确披露。演示隔离于真实文库。持久化只保存用户显式保存的图与界面状态，不保存 API Key。键盘路线应覆盖列表、视图切换、筛选弹层、节点选择与缩放。

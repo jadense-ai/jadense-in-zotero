@@ -41,11 +41,11 @@ function issueMessage(issue: ReturnType<typeof requestIssue>) {
     '模型没有返回正文，已停止等待；检查点已保留。请调整模型设置后继续解析。继续会发起新请求，可能产生费用。',
     'The model returned no text, so waiting stopped. The checkpoint is retained. Adjust the model settings before continuing. Continuing starts a new request and may incur charges.',
   )
-  if (issue.code === 'CONFIG_CHANGED') return uiText('请恢复本任务原账号与模型配置后继续，已完成内容保留。', 'Restore this task’s account and model settings to continue. Completed work is retained.')
+  if (issue.code === 'CONFIG_CHANGED') return uiText('模型或账号配置已变更，解析已暂停；已完成内容保留，点击「继续解析」可使用当前配置继续。', 'The model or account configuration changed. Analysis is paused; completed work is retained. Select Continue analysis to resume with the current settings.')
   if (issue.code === 'ANALYSIS_SOURCE_CHANGED') return uiText('原 PDF 已更改或不可用；已保存解析仍可阅读。', 'The source PDF changed or is unavailable. Saved analysis remains readable.')
   if (issue.code === 'ANALYSIS_PERMISSION') return uiText('当前文库不可编辑；恢复权限后可继续补写批注。', 'The library is not editable. Restore permission to continue saving annotations.')
   if (issue.status === 400 && issue.code === 'invalid_value') {
-    return uiText('模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，选择「重新解析」。', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then select Reanalyze.')
+    return uiText('模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，可点击「继续解析」或「重新解析」。', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then continue or reanalyze.')
   }
   if (issue.status) return requestIssueSummary(issue, uiText('文献解析请求失败', 'Analysis request failed'))
   return uiText('解析尚未完成，已保留进度；可继续任务或检查设置。', 'Analysis is unfinished and progress is retained. Continue the task or check settings.') + (issue.code ? ` (${issue.code})` : '')
@@ -57,10 +57,61 @@ function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | '
     busy: task.status === 'running', resumable: task.status !== 'complete', retrying: task.status === 'waiting',
     error: task.status === 'needs_action' || task.status === 'complete' && Boolean(deliveryError),
     message: task.status === 'complete' ? deliveryError || uiText('解析完成，总结与笔记已保存。', 'Analysis complete. Summary and notes saved.')
+      : task.status === 'paused' && task.pauseReason === 'configuration'
+        ? uiText('模型或账号配置已变更，解析已暂停；已完成内容保留，点击「继续解析」可使用当前配置继续。', 'The model or account configuration changed. Analysis is paused; completed work is retained. Select Continue analysis to resume with the current settings.')
       : task.status === 'paused' ? uiText('解析已暂停，继续将复用已完成内容。', 'Analysis paused. Continue to reuse completed work.')
       : task.status === 'waiting' ? deliveryError || (task.issue ? issueMessage(task.issue) : uiText('正在等待恢复；已完成内容保留，无需重新解析。', 'Waiting to recover; completed work is retained.'))
       : task.status === 'needs_action' ? deliveryError || issueMessage(task.issue ?? {}) : uiText('正在准备文献解析…', 'Preparing analysis…'),
   }
+}
+
+function meaningfulRetainedAnalysis(text: string | undefined): boolean {
+  return Boolean(text?.trim() && /"(?:summary|sections|annotations)"\s*:/u.test(text))
+}
+
+/** 用户确认继续后轮换未完成请求身份；已完成分块及其结果保持不变。 */
+export function rotateUnfinishedAnalysisTask(task: AnalysisTask, includePending = true): void {
+  if (task.generation === 'complete') return
+  const previousTaskRequestID = task.requestID
+  task.previousRequestID = task.requestID
+  task.requestID = crypto.randomUUID()
+  task.operationID = `${task.id}:resume:${task.requestID}`
+  task.generation = 'new'
+  if (!meaningfulRetainedAnalysis(task.repair?.retained)) delete task.repair
+
+  if (task.inputPlan?.version === 3) {
+    for (const chunk of task.inputPlan.chunks ?? []) {
+      if (chunk.generation === 'complete' || !includePending && chunk.generation !== 'terminal') continue
+      chunk.previousRequestID = chunk.requestID
+      chunk.requestID = chunk.requestID === previousTaskRequestID ? task.requestID : crypto.randomUUID()
+      chunk.resumes = (chunk.resumes ?? 0) + 1
+      chunk.operationID = `${task.id}:chunk-v3:${chunk.index}:resume:${chunk.resumes}`
+      chunk.generation = 'new'
+      delete chunk.issue
+      delete chunk.degradedWarning
+      if (!meaningfulRetainedAnalysis(chunk.repair?.retained)) delete chunk.repair
+    }
+    const summary = task.inputPlan.summaryRequest
+    if (summary && summary.generation !== 'complete') {
+      summary.previousRequestID = summary.requestID
+      summary.requestID = summary.requestID === previousTaskRequestID ? task.requestID : crypto.randomUUID()
+      summary.operationID = `${task.id}:summary-v3:resume:${summary.requestID}`
+      summary.generation = 'new'
+    }
+    if (task.inputPlan.chunks?.length === 1 && task.inputPlan.chunks[0].generation !== 'complete') {
+      task.inputPlan.chunks[0].requestID = task.requestID
+      task.inputPlan.chunks[0].operationID = task.operationID
+    }
+  }
+}
+
+function analysisSemanticIdentity(host: ZoteroLike): string {
+  const state = paperAnalysisModelState(host)
+  return JSON.stringify({
+    selection: state.selection,
+    ready: state.ready,
+    ...(state.ready ? { identity: textModelSemanticIdentity(host, state) } : { issue: state.issue }),
+  })
 }
 /** 不保存密钥。语义配置变化才拒绝续跑；攻玉旧账户摘要无法再探测，配置一致即可继续。 */
 async function analysisContext(host: ZoteroLike, _fetchImpl: typeof fetch, signal: AbortSignal): Promise<Context> {
@@ -127,22 +178,27 @@ export class AnalysisRuntime {
       }
       this.emit()
     })
-    let selection = ''
-    try { selection = JSON.stringify(paperAnalysisModelState(host).selection) } catch { /* 可选观察器不能因偏好暂不可读而阻断阅读器。 */ }
+    let semanticIdentity = ''
+    try { semanticIdentity = analysisSemanticIdentity(host) } catch { /* 可选观察器不能因偏好暂不可读而阻断阅读器。 */ }
     for (const key of ['extensions.jadenseInZotero.token', 'extensions.jadenseInZotero.baseUrl', 'extensions.jadenseInZotero.byokConfig', ...allSubscriptionPrefKeys(), AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, FEATURE_MODEL_PREF_KEYS.analysis, AI_MODEL_SETTINGS_PREF_KEY]) {
       try {
         const isGlobal = key === AI_MODEL_SETTINGS_PREF_KEY || allSubscriptionPrefKeys().includes(key)
         const id = settingsPrefs(host)?.registerObserver?.(key, () => {
-          if (key === AI_MODEL_SETTINGS_PREF_KEY) {
-            let current = ''
-            try { current = JSON.stringify(paperAnalysisModelState(host).selection) } catch { return }
-            if (selection === current) return
-            selection = current
-          }
+          let current = ''
+          try { current = analysisSemanticIdentity(host) } catch { return }
+          if (semanticIdentity === current) return
+          semanticIdentity = current
           for (const itemID of this.controllers.keys()) this.stop(itemID, 'configuration')
-          for (const task of this.tasks.values()) if (task.status !== 'complete' && task.status !== 'abandoned' && task.pauseReason !== 'user') {
-            task.status = 'waiting'; this.schedule(task)
+          for (const task of this.tasks.values()) if (task.status === 'waiting') {
+            clearTimeout(this.timers.get(task.id))
+            this.timers.delete(task.id)
+            delete task.retryAt
+            task.status = 'paused'
+            task.pauseReason = 'configuration'
+            this.show(task)
+            void this.save(task)
           }
+          this.emit()
         }, isGlobal)
         if (id !== undefined) this.observers.push(id)
       } catch { /* 旧宿主可能不支持偏好监听，派发前仍核对上下文。 */ }
@@ -227,8 +283,8 @@ export class AnalysisRuntime {
   stop(itemID: number, reason: 'user' | 'shutdown' | 'configuration' = 'user') {
     const task = this.taskFor(itemID), controller = this.controllers.get(itemID)
     if (task) {
-      task.pauseReason = reason; task.status = reason === 'user' ? 'paused' : 'waiting'
-      if (reason === 'user') task.resumeRequested = false
+      task.pauseReason = reason; task.status = reason === 'shutdown' ? 'waiting' : 'paused'
+      if (reason !== 'shutdown') task.resumeRequested = false
       clearTimeout(this.timers.get(task.id)); this.timers.delete(task.id)
       void this.save(task)
     }
@@ -275,7 +331,7 @@ export class AnalysisRuntime {
       this.tasks.set(task.id, task)
       if (controller.signal.aborted) {
         task.pauseReason = controller.signal.reason === 'shutdown' || controller.signal.reason === 'configuration' ? controller.signal.reason : 'user'
-        task.status = task.pauseReason === 'user' ? 'paused' : 'waiting'
+        task.status = task.pauseReason === 'shutdown' ? 'waiting' : 'paused'
         this.show(task); await this.save(task); this.emit(); return
       }
       // 恢复轮询不能授予新收费操作；只有用户继续可承接已确认取消或余额拒绝的执行。
@@ -285,30 +341,18 @@ export class AnalysisRuntime {
         task.retries = 0
         delete task.retryAt
         delete task.issue
-        if (terminalIssue) {
-          task.previousRequestID = task.requestID
-          task.requestID = crypto.randomUUID()
-          task.operationID = `${task.id}:resume:${task.requestID}`
-          const singleChunk = task.inputPlan?.version === 3 && task.inputPlan.chunks?.length === 1
-            ? task.inputPlan.chunks[0] : undefined
-          if (singleChunk) {
-            singleChunk.previousRequestID = task.previousRequestID
-            singleChunk.requestID = task.requestID
-            singleChunk.operationID = task.operationID
-            singleChunk.generation = 'new'
-          }
-        }
+        if (terminalIssue) task.resumeRequested = true
       }
       delete task.pauseReason
       this.setActivity(itemID, undefined)
-      await this.execute(task, controller)
+      await this.execute(task, controller, automatic)
     } finally { this.controllers.delete(itemID) }
     })()
     this.active.set(itemID, operation)
     try { await operation } finally { if (this.active.get(itemID) === operation) this.active.delete(itemID) }
   }
   private schedule(task: AnalysisTask, immediate = false) {
-    if (this.disposed || task.status === 'abandoned' || task.pauseReason === 'user' || this.timers.has(task.id)) return
+    if (this.disposed || task.status === 'abandoned' || task.pauseReason === 'user' || task.pauseReason === 'configuration' || this.timers.has(task.id)) return
     const backoff = immediate ? 0 : this.options.retryDelay ?? Math.min(300_000, 5000 * 2 ** Math.min(task.retries ?? 0, 6)) + Math.floor(Math.random() * 1000)
     const delay = Math.max(backoff, (task.retryAt ?? 0) - Date.now())
     task.retryAt = Date.now() + delay
@@ -319,7 +363,7 @@ export class AnalysisRuntime {
     // 退避期限也属于检查点；重启后不能把持续故障重新变成无间隔请求。
     void this.save(task)
   }
-  private async execute(task: AnalysisTask, controller: AbortController) {
+  private async execute(task: AnalysisTask, controller: AbortController, automatic: boolean) {
     const signal = controller.signal
     clearTimeout(this.timers.get(task.id)); this.timers.delete(task.id)
     delete task.retryAt
@@ -336,7 +380,19 @@ export class AnalysisRuntime {
         const configurationChanged = Boolean(task.configuration && !configurations.includes(task.configuration))
         const accountChanged = Boolean(task.account && task.route !== 'jadense' && !accounts.includes(task.account))
         if (configurationChanged || accountChanged) {
-          throw Object.assign(new Error('Analysis configuration changed'), { code: 'CONFIG_CHANGED' })
+          if (automatic) {
+            task.status = 'paused'
+            task.pauseReason = 'configuration'
+            task.resumeRequested = false
+            delete task.retryAt
+            await this.save(task)
+            Object.assign(view, analysisViewState(task))
+            this.emit()
+            return
+          }
+          rotateUnfinishedAnalysisTask(task)
+        } else if (!automatic && task.generation === 'terminal') {
+          rotateUnfinishedAnalysisTask(task)
         }
         task.account = context.account
         task.configuration = context.configuration

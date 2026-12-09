@@ -6,10 +6,7 @@ import {
   type ByokConfig,
   type ByokProtocol,
 } from "@/chat/byok-chat"
-import { createByokAgentSession, createSubscriptionAgentSession, type AgentProviderSession } from "@/chat/agent-client"
-import type { ChatImageInput } from "@/chat/image-input"
-import type { TextChatMessage } from "@/chat/text-chat"
-import type { LiteratureToolDefinition } from "@/chat/literature-tools"
+import { createChatSdkModelFromConfig, createCodexSdkModel, type ChatSdkModel } from "@/chat/chat-sdk"
 import { OPENAI_CODEX_BASE_URL, type SubscriptionProviderId } from "@/chat/openai-subscription"
 import { SubscriptionChatClient, type SubscriptionChatConfig } from "@/chat/subscription-chat"
 import type { JadenseChatModelCatalog, JadenseChatModelOption, JadenseChatSelection } from "@/jadense/api"
@@ -21,6 +18,7 @@ import {
 } from "./ai-settings"
 import { cachedModelCatalog } from "./model-catalog"
 import { readConnection, type ZoteroLike } from "./runtime"
+import { diagnostics } from "./diagnostics"
 import { ensureSubscriptionAccessToken } from "./subscription-auth"
 import { uiText } from "./ui-preferences"
 
@@ -131,39 +129,49 @@ export function createTextModelClient(host: ZoteroLike, model: TextModelTarget, 
   })
 }
 
-/** 攻玉与 BYOK 共用原生函数工具会话；订阅仍走订阅 Responses。 */
-export function createAgentModelSession(host: ZoteroLike, model: TextModelTarget, options: {
-  messages: TextChatMessage[]
-  images?: readonly ChatImageInput[]
-  tools: readonly LiteratureToolDefinition[]
+/** 对话专用统一模型工厂；翻译、解析等结构化任务继续使用既有文本客户端。 */
+export function createChatSdkModel(host: ZoteroLike, model: TextModelTarget, options: {
   fetchImpl: typeof fetch
   maxOutputTokens?: number
-}): AgentProviderSession {
-  if (model.route === "subscription") {
-    if (!model.subscription) throw new Error(uiText("订阅模型配置不完整。", "The subscription model configuration is incomplete."))
-    return createSubscriptionAgentSession({
-      config: subscriptionConfig(model.subscription),
-      resolveAuth: (auth) => ensureSubscriptionAccessToken(host, model.subscription!.provider, {
+  diagnostic?: ChatSdkModel['diagnostic']
+}): ChatSdkModel {
+  const validated = model.route === 'subscription'
+    ? model.subscription
+      ? { route: model.route, subscription: model.subscription }
+      : null
+    : model.route === 'byok'
+      ? model.config ? { route: model.route, config: adjustedConfig(model.config, options.maxOutputTokens) } : null
+      : { route: model.route, config: resolveJadenseByokConfig(host, model.selection, options) }
+  if (!validated) throw new Error(uiText(
+    model.route === 'subscription' ? '订阅模型配置不完整。' : 'BYOK 模型配置不完整。',
+    model.route === 'subscription' ? 'The subscription model configuration is incomplete.' : 'The BYOK model configuration is incomplete.',
+  ))
+  const requestID = crypto.randomUUID()
+  const diagnostic = options.diagnostic ?? diagnostics(host)?.start({
+    feature: 'chat', operation: 'chat_model', clientRequestId: requestID, operationId: requestID,
+    provider: validated.route,
+    model: validated.route === 'subscription' ? validated.subscription.model : validated.config.model,
+    ...(validated.route !== 'subscription' ? { protocol: validated.config.protocol } : {}),
+  })
+  if (validated.route === "subscription") {
+    return createCodexSdkModel({
+      config: subscriptionConfig(validated.subscription),
+      resolveAuth: (auth) => ensureSubscriptionAccessToken(host, validated.subscription.provider, {
         forceRefresh: auth?.forceRefresh,
         fetchImpl: options.fetchImpl,
         signal: auth?.signal,
       }),
-      messages: options.messages,
-      images: options.images,
-      tools: options.tools,
       fetchImpl: options.fetchImpl,
+      diagnostic,
     })
   }
-  if (model.route === "byok" && !model.config) throw new Error(uiText("BYOK 模型配置不完整。", "The BYOK model configuration is incomplete."))
-  const config = model.route === "byok"
-    ? adjustedConfig(model.config!, options.maxOutputTokens)
-    : resolveJadenseByokConfig(host, model.selection, options)
-  return createByokAgentSession({
-    config,
-    messages: options.messages,
-    images: options.images,
-    tools: options.tools,
+  if (validated.route !== "byok" && validated.route !== "jadense") throw new Error(uiText("不支持的对话模型线路。", "Unsupported chat model route."))
+  return createChatSdkModelFromConfig({
+    ...validated.config,
+    provider: validated.route,
+    name: model.route === "jadense" ? "jadense" : validated.config.baseUrl,
     fetchImpl: options.fetchImpl,
+    diagnostic,
   })
 }
 

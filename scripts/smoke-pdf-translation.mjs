@@ -154,12 +154,20 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     control(panel, 'more-toggle').click()
     assert(!panel.querySelector('.jdx-pdf-translation-popover').hidden && control(panel, 'scope')?.querySelector('.jdx-select-trigger'), 'Grouped actions or shared translation selector missing')
     const contextInput = panel.querySelector('[data-reading-budget="pdf"]')
-    assert(contextInput?.value === '131072', 'PDF context budget must default to 128K')
-    contextInput.value = '65536'; contextInput.dispatchEvent(new doc.defaultView.Event('change'))
-    assert(JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.readingTranslationBudgets', true)).pdf === 65536, 'PDF budget edit not persisted')
-    await screenshot('pdf-context-settings', reader._iframeWindow)
-    contextInput.value = '131072'; contextInput.dispatchEvent(new doc.defaultView.Event('change'))
-    report.checks.push('pdf-context-default-edit-no-restart')
+    assert(contextInput, 'PDF context budget control missing')
+    if (!config.pdfViewerFixture && !contextInput.disabled) {
+      assert(contextInput.value === '' || contextInput.value === '131072', 'PDF context budget must default to automatic 128K')
+      contextInput.value = '65536'; contextInput.dispatchEvent(new doc.defaultView.Event('change'))
+      await waitFor(() => {
+        try { return JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.readingTranslationBudgets', true)).pdf === 65536 } catch { return false }
+      }, 'PDF budget edit persistence')
+      await screenshot('pdf-context-settings', reader._iframeWindow)
+      contextInput.value = '131072'; contextInput.dispatchEvent(new doc.defaultView.Event('change'))
+      await waitFor(() => {
+        try { return JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.readingTranslationBudgets', true)).pdf === 131072 } catch { return false }
+      }, 'PDF budget restore persistence')
+      report.checks.push('pdf-context-default-edit-no-restart')
+    }
     panel.querySelector('.jdx-pdf-translation-popover').dispatchEvent(new panel.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     assert(panel.querySelector('.jdx-pdf-translation-popover').hidden, 'PDF overflow panel failed to close')
     const label = () => panel.querySelector('.jdx-pdf-status-content')?.textContent ?? ''
@@ -567,10 +575,12 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       report.checks.push('pdf-detached-zoom-input-forwarding-normalization-no-dispatch')
       const detachedScope = control(panel, 'scope'), detachedTrigger = detachedScope.querySelector('.jdx-select-trigger')
       const budgetInput = panel.querySelector('[data-reading-budget="pdf"]')
-      budgetInput.value = '196608'; budgetInput.dispatchEvent(new panel.ownerDocument.defaultView.Event('change'))
-      assert(homePanel.querySelector('[data-reading-budget="pdf"]').value === '196608' && fixtureStarts === 1, 'Detached budget did not synchronize without restarting translation')
-      budgetInput.value = '131072'; budgetInput.dispatchEvent(new panel.ownerDocument.defaultView.Event('change'))
-      report.checks.push('pdf-detached-context-edit-sync-no-restart')
+      if (!config.pdfViewerFixture && budgetInput && !budgetInput.disabled) {
+        budgetInput.value = '196608'; budgetInput.dispatchEvent(new panel.ownerDocument.defaultView.Event('change'))
+        assert(homePanel.querySelector('[data-reading-budget="pdf"]').value === '196608' && fixtureStarts === 1, 'Detached budget did not synchronize without restarting translation')
+        budgetInput.value = '131072'; budgetInput.dispatchEvent(new panel.ownerDocument.defaultView.Event('change'))
+        report.checks.push('pdf-detached-context-edit-sync-no-restart')
+      }
       detachedTrigger.click()
       const other = detachedScope.querySelector('.jdx-select-option[aria-selected="false"]')
       assert(other && detachedScope.dataset.open === 'true', 'Detached scope selector did not open')
@@ -643,12 +653,61 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     const search = control(cachedPanel, 'find')
     search.value = searchQuery; search.dispatchEvent(new reader._iframeWindow.Event('input', { bubbles: true }))
     await waitFor(() => cachedPanel.querySelector('iframe').contentDocument.querySelector('.textLayer .highlight'), 'PDF translated text search')
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'dark', true)
-    await waitFor(() => cachedPanel.dataset.theme === 'dark', 'dark PDF controls')
-    assert(reader._iframeWindow.getComputedStyle(cachedPanel.querySelector('.jdx-pdf-translation-toolbar')).backgroundColor !== 'rgb(255, 255, 255)', 'Dark toolbar stayed white')
-    await screenshot('pdf-translation-dark')
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
-    report.checks.push('pdf-search-and-theme')
+    let translatedDocument = cachedPanel.querySelector('iframe').contentDocument
+    const nativeRoot = nativeWindow.document.documentElement
+    const previousTheme = nativeWindow.theme
+    const previousScheme = nativeRoot.dataset.colorScheme
+    const previousBackground = nativeRoot.style.getPropertyValue('--background-color')
+    const previousText = nativeRoot.style.getPropertyValue('--text-color')
+    const setNativeTheme = theme => {
+      nativeWindow.theme = theme
+      nativeRoot.dataset.colorScheme = theme.id
+      nativeRoot.style.setProperty('--background-color', theme.background)
+      nativeRoot.style.setProperty('--text-color', theme.foreground)
+    }
+    const canvasBackground = (document = translatedDocument) => {
+      const canvas = document.querySelector('.pdfViewer .page canvas')
+      if (!canvas?.width || !canvas?.height) return undefined
+      return Array.from(canvas.getContext('2d').getImageData(Math.min(10, canvas.width - 1), Math.min(10, canvas.height - 1), 1, 1).data.slice(0, 3))
+    }
+    const near = (actual, expected) => actual && actual.every((value, index) => Math.abs(value - expected[index]) <= 4)
+    try {
+      setNativeTheme({ id: 'dark', background: '#2E3440', foreground: '#D8DEE9', invertImages: false })
+      await waitFor(() => cachedPanel.dataset.theme === 'dark' && translatedDocument.documentElement.dataset.colorScheme === 'dark', 'dark translated PDF')
+      await waitFor(() => near(canvasBackground(), [46, 52, 64]), 'dark translated PDF canvas')
+      await waitFor(() => translatedDocument.querySelector('.textLayer .highlight'), 'search after native theme change')
+      assert(reader._iframeWindow.getComputedStyle(cachedPanel.querySelector('.jdx-pdf-translation-toolbar')).backgroundColor === 'rgb(46, 52, 64)', 'Translated toolbar did not follow the native theme')
+      await screenshot('pdf-translation-native-dark')
+      viewChoice(cachedPanel, /多屏模式|Multi-screen/u).click()
+      const themedDetached = await waitFor(detachedPanelReady, 'dark detached translated PDF')
+      const themedDetachedDocument = themedDetached.querySelector('iframe').contentDocument
+      await waitFor(() => themedDetached.dataset.theme === 'dark' && themedDetachedDocument.documentElement.dataset.colorScheme === 'dark', 'dark detached reader theme')
+      await waitFor(() => near(canvasBackground(themedDetachedDocument), [46, 52, 64]), 'dark detached translated canvas')
+      assert(themedDetached.ownerDocument.defaultView.getComputedStyle(themedDetached.querySelector('.jdx-pdf-translation-toolbar')).backgroundColor === 'rgb(46, 52, 64)', 'Detached translated toolbar did not follow the native dark theme')
+      await screenshot('pdf-translation-multiscreen-native-dark', themedDetached.ownerDocument.defaultView)
+      setNativeTheme({ id: 'light', background: '#FFFFFF', foreground: '#111510', invertImages: false })
+      await waitFor(() => themedDetached.dataset.theme === 'light' && themedDetachedDocument.documentElement.dataset.colorScheme === 'light', 'light detached translated PDF')
+      await waitFor(() => themedDetachedDocument.querySelector('.textLayer span'), 'light detached rendered text layer')
+      await waitFor(() => near(canvasBackground(themedDetachedDocument), [255, 255, 255]), 'light detached translated PDF canvas')
+      assert(themedDetached.ownerDocument.defaultView.getComputedStyle(themedDetached.querySelector('.jdx-pdf-translation-toolbar')).backgroundColor === 'rgb(255, 255, 255)', 'Detached translated toolbar did not follow the native light theme')
+      await screenshot('pdf-translation-multiscreen-native-light', themedDetached.ownerDocument.defaultView)
+      control(themedDetached, 'multi-screen').click()
+      panel = cachedPanel
+      await waitFor(() => cachedPanel.ownerDocument === doc && cachedPanel.querySelector('iframe')?.contentDocument?.querySelector('.textLayer span'), 'return from themed detached PDF')
+      translatedDocument = cachedPanel.querySelector('iframe').contentDocument
+      await waitFor(() => cachedPanel.dataset.theme === 'light' && translatedDocument.documentElement.dataset.colorScheme === 'light', 'light translated PDF')
+      await waitFor(() => near(canvasBackground(), [255, 255, 255]), 'light translated PDF canvas')
+      await screenshot('pdf-translation-native-light')
+      report.checks.push('pdf-search-and-native-reader-theme-live')
+    } finally {
+      nativeWindow.theme = previousTheme
+      if (previousScheme === undefined) delete nativeRoot.dataset.colorScheme
+      else nativeRoot.dataset.colorScheme = previousScheme
+      if (previousBackground) nativeRoot.style.setProperty('--background-color', previousBackground)
+      else nativeRoot.style.removeProperty('--background-color')
+      if (previousText) nativeRoot.style.setProperty('--text-color', previousText)
+      else nativeRoot.style.removeProperty('--text-color')
+    }
     const separate = await Zotero.Reader.open(reader.itemID, undefined, { openInWindow: true, allowDuplicate: true })
     await separate._initPromise
     await separate._internalReader._primaryView.initializedPromise

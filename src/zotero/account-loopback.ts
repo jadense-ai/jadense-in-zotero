@@ -20,23 +20,23 @@ const RECEIPT_STYLE = `
     color-scheme: light dark;
     font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
     --jdx-background: #ffffff;
-    --jdx-text: #111510;
-    --jdx-muted: #53625a;
-    --jdx-green-deep: #0f7c56;
-    --jdx-active-bg: #d4fae8;
-    --jdx-active-text: #07351f;
+    --jdx-text: #18181b;
+    --jdx-muted: #5b5d63;
+    --jdx-green-deep: #0b6a49;
+    --jdx-active-bg: #e8f5ef;
+    --jdx-active-text: #084f36;
     background: var(--jdx-background);
     color: var(--jdx-text);
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --jdx-background: #202723;
-      --jdx-text: #e4eae6;
-      --jdx-muted: #9aa8a1;
-      --jdx-green-deep: #4fe3ab;
-      --jdx-active-bg: #0f2e21;
-      --jdx-active-text: #8ff0c8;
+      --jdx-background: #1a1b1e;
+      --jdx-text: #eceef1;
+      --jdx-muted: #9499a3;
+      --jdx-green-deep: #5be2b1;
+      --jdx-active-bg: #162b24;
+      --jdx-active-text: #7bebc1;
     }
   }
 
@@ -96,7 +96,7 @@ const RECEIPT_STYLE = `
     color: var(--jdx-active-text);
   }
 `
-const RECEIPT_CSP = "default-src 'none'; style-src 'sha256-8D/DBkGKa+o7neKEg0F4oqUGRB42+meLRYTHlzR+5bA='; frame-ancestors 'none'"
+const RECEIPT_CSP = "default-src 'none'; style-src 'sha256-aVGcsnnoBaoC50PoDujfrWdfAtVDaWpZXO7dC2wl0v0='; frame-ancestors 'none'"
 
 /** Gecko httpd.write 接受字节串，使用字符实体保留本地化文案。 */
 function asciiHtmlText(value: string) {

@@ -30,46 +30,17 @@
 
 :root {
   color-scheme: light;
-  --jdx-background: #ffffff;
-  --jdx-sidebar: #f7f8f5;
-  --jdx-text: #111510;
-  --jdx-muted: #53625a;
-  --jdx-subtle: #f1f4ef;
-  --jdx-line: #d9e2dd;
-  --jdx-line-strong: #b9c7c0;
-  --jdx-green-deep: #0f7c56;
-  --jdx-red: #b42318;
-  --jdx-blue: #2f66c5;
-  --jdx-surface: #ffffff;
-  --jdx-surface-sunken: #fbfcfb;
-  --jdx-active-bg: #d4fae8;
-  --jdx-active-text: #07351f;
-  --jdx-press-bg: #e6ece8;
-  --jdx-hover-line: #96aaa0;
-  --jdx-placeholder: #9aa8a1;
-  --jdx-popup-shadow: 0 6px 18px rgb(17 21 16 / 0.12), 0 1px 4px rgb(17 21 16 / 0.08);
+  scrollbar-color: var(--jdx-scrollbar-thumb) transparent;
 }
 
-/* 深色主题:由 manager-page.ts 按 Zotero 首选项写入 data-theme,保持绿灰镀铬的设计方向。 */
+/* 深色主题：由 manager-page.ts 按 Zotero 首选项写入 data-theme，完整色阶统一在 theme.css 定义。 */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --jdx-background: #202723;
-  --jdx-sidebar: #1a201c;
-  --jdx-text: #e4eae6;
-  --jdx-muted: #9aa8a1;
-  --jdx-subtle: #232b26;
-  --jdx-line: #303a34;
-  --jdx-line-strong: #42504a;
-  --jdx-green-deep: #4fe3ab;
-  --jdx-red: #f5a097;
-  --jdx-surface: #27312a;
-  --jdx-surface-sunken: #232b26;
-  --jdx-active-bg: #0f2e21;
-  --jdx-active-text: #8ff0c8;
-  --jdx-press-bg: #2b342f;
-  --jdx-hover-line: #55645d;
-  --jdx-placeholder: #66766d;
-  --jdx-popup-shadow: 0 6px 18px rgb(0 0 0 / 0.5), 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+::selection {
+  background: var(--jdx-selection-bg);
+  color: var(--jdx-text);
 }
 
 * {
@@ -116,7 +87,7 @@ textarea {
   transition: grid-template-columns 0.18s ease;
 }
 
-/* 侧边栏与主体不设分界线，用灰绿色块与白色画布的明度差自然分层。 */
+/* 侧边栏与主体不设分界线，用中性阶梯明度差自然分层。 */
 .jdx-manager-sidebar {
   min-width: 0;
   display: grid;
@@ -285,7 +256,7 @@ textarea {
     animation: jdx-nav-draw 0.7s ease-out;
   }
   .jdx-manager-sidebar button[data-jdx-animated-nav="true"]:is(:hover, :active, :focus-visible, [data-jdx-icon-press="true"]) .jdx-icon-plus-late {
-    animation: jdx-nav-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.6s backwards;
+    animation: jdx-nav-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.6s backwards;
   }
   .jdx-manager-sidebar button[data-jdx-animated-nav="true"]:is(:hover, :active, :focus-visible, [data-jdx-icon-press="true"]) .jdx-icon-rewind-arc {
     animation: jdx-nav-rewind-arc 0.8s ease-in-out;
@@ -464,7 +435,7 @@ textarea {
 .jdx-guide-tabs button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 9px 10px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--jdx-text); text-align: left; cursor: pointer; }
 .jdx-guide-tabs button > span { color: var(--jdx-muted); font-size: calc(11px * var(--jdx-font-scale,1)); font-variant-numeric: tabular-nums; }
 .jdx-guide-tabs button:hover { background: var(--jdx-subtle); }
-.jdx-guide-tabs button[aria-selected="true"] { background: var(--jdx-surface); border-color: var(--jdx-line); box-shadow: inset 3px 0 var(--jdx-green); font-weight: 600; }
+.jdx-guide-tabs button[aria-selected="true"] { background: var(--jdx-active-bg); border-color: var(--jdx-accent-border); color: var(--jdx-active-text); font-weight: 600; }
 .jdx-guide-tabs button:focus-visible, .jdx-guide-chapter:focus-visible { outline: 2px solid var(--jdx-green); outline-offset: 2px; }
 .jdx-guide-content { min-width: 0; padding: 0 8px 32px 0; font-size: calc(13px * var(--jdx-font-scale,1)); line-height: 1.85; overflow-wrap: anywhere; }
 .jdx-guide-setup { padding-bottom: 20px; margin-bottom: 26px; border-bottom: 1px solid var(--jdx-line); color: var(--jdx-muted); }
@@ -607,7 +578,7 @@ textarea {
 .jdx-manager-segmented button[aria-pressed="true"] {
   color: var(--jdx-text);
   background: var(--jdx-surface);
-  box-shadow: 0 1px 2px rgb(17 21 16 / 0.08);
+  box-shadow: var(--jdx-shadow-xs);
   font-weight: 700;
 }
 
@@ -750,7 +721,7 @@ textarea {
 }
 
 .jdx-manager-byok-provider-list button[aria-selected="true"] {
-  border-color: rgb(22 207 140 / 0.4);
+  border-color: var(--jdx-accent-border-strong);
   color: var(--jdx-active-text);
   background: var(--jdx-active-bg);
 }
@@ -895,7 +866,7 @@ textarea {
 
 .jdx-manager-field input:focus {
   border-color: var(--jdx-green);
-  outline: 2px solid rgb(22 207 140 / 0.18);
+  outline: 2px solid var(--jdx-focus-ring);
   outline-offset: 0;
 }
 
@@ -970,7 +941,7 @@ textarea {
 
 .jdx-manager-token-row input:focus {
   border-color: var(--jdx-green);
-  outline: 2px solid rgb(22 207 140 / 0.18);
+  outline: 2px solid var(--jdx-focus-ring);
   outline-offset: 0;
 }
 
@@ -1032,7 +1003,7 @@ textarea {
 .jdx-manager-segmented button:focus-visible,
 .jdx-chat-session-button:focus-visible {
   border-color: var(--jdx-green);
-  outline: 2px solid rgb(22 207 140 / 0.18);
+  outline: 2px solid var(--jdx-focus-ring);
   outline-offset: 0;
 }
 
@@ -1099,10 +1070,10 @@ textarea {
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  background: var(--jdx-surface);
+  background: var(--jdx-background);
 }
 
-/* 对话列表与消息区同样用色块分层：灰绿衬底直接贴白底，不再画分界线。 */
+/* 对话列表与消息区同样用色块分层：中性侧栏衬底直接贴主画布，不再画分界线。 */
 .jdx-chat-sessions { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; min-height: 0; min-width: 0; padding-top: 12px; margin-right: -14px; }
 .jdx-session-heading { margin-right: 14px; display: flex; align-items: center; gap: 4px; color: var(--jdx-muted); font-size: 12px; }
 .jdx-session-heading strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 8px; font-weight: 500; }
@@ -1110,11 +1081,11 @@ textarea {
 .jdx-session-menu summary:hover { background: var(--jdx-active-bg); }
 .jdx-session-menu { position: relative; flex: 0 0 auto; }
 .jdx-session-menu summary { list-style: none; }
-.jdx-session-menu > div { position: fixed; z-index: 30; min-width: 160px; padding: 4px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface); box-shadow: 0 4px 16px #0002; }
+.jdx-session-menu > div { position: fixed; z-index: 30; min-width: 160px; padding: 4px; border: 1px solid var(--jdx-line); border-radius: 8px; background: var(--jdx-surface); box-shadow: var(--jdx-popup-shadow); }
 .jdx-session-menu > div button { display: flex; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; width: 100%; justify-content: flex-start; gap: 8px; text-align: left; }
 .jdx-session-menu > div .jdx-manager-danger { color: var(--jdx-red); }
-.jdx-session-search { margin-right: 14px; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--jdx-surface-sunken); color: var(--jdx-muted); }
-.jdx-session-search input { min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; color: var(--jdx-text); font: inherit; }
+.jdx-session-search { margin-right: 14px; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--jdx-line-strong); border-radius: 6px; background: var(--jdx-surface-sunken); color: var(--jdx-muted); }
+.jdx-session-search input { min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; color: var(--jdx-text); caret-color: var(--jdx-text); font: inherit; }
 .jdx-session-search svg, .jdx-chat-session-button svg { flex-shrink: 0; }
 .jdx-chat-session-button { display: flex; align-items: center; gap: 8px; }
 .jdx-chat-session-button span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1428,7 +1399,7 @@ textarea {
 /* 小屏详情使用可关闭的侧面板，不把消息和输入挤成窄条。 */
 @media (max-width: 1100px) {
   .jdx-chat-workbench { grid-template-columns: minmax(0, 1fr); }
-  .jdx-chat-source-panel { position: absolute; grid-area: auto; inset: 0 0 0 auto; z-index: 4; width: min(292px, 90%); box-shadow: -8px 0 24px rgb(0 0 0 / 0.08); }
+  .jdx-chat-source-panel { position: absolute; grid-area: auto; inset: 0 0 0 auto; z-index: 4; width: min(292px, 90%); box-shadow: var(--jdx-popup-shadow); }
 }
 
 /* 侧边栏收起为图标窄栏：状态由 manager-page.ts 写入 data-sidebar-collapsed 并持久化到 Zotero 首选项。 */
@@ -1573,7 +1544,7 @@ textarea {
 
 /* 参考文献 AI 设置与本地恢复：独立功能行，继承现有明暗主题。 */
 .jdx-reference-ai-setting { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 16px 0; border-top: 1px solid var(--jdx-line, var(--jdx-pref-line)); cursor: pointer; }
-.jdx-reference-ai-setting > input { width: 16px; height: 16px; margin: 0; accent-color: #16cf8c; }
+.jdx-reference-ai-setting > input { width: 16px; height: 16px; margin: 0; accent-color: var(--jdx-green); }
 .jdx-reference-ai-setting > span { font-weight: 600; }
 .jdx-reference-ai-setting > p { grid-column: 2; margin: 0; color: var(--jdx-muted, var(--jdx-pref-muted)); font-size: 12px; line-height: 1.6; }
 /* 外壳只承载一次圆角主体；标题、导航和四周留白保持同色。 */
@@ -1594,7 +1565,7 @@ textarea {
 .jdx-window-controls button { justify-content: center; border-radius: 0; width: 46px; font-size: 18px; }
 #jadense-window-close:hover { background: #c42b1c; color: white; }
 .jdx-help-dialog { max-width: min(560px, calc(100vw - 40px)); padding: 24px; border: 1px solid var(--jdx-line); border-radius: 8px; color: var(--jdx-text); background: var(--jdx-surface); }
-.jdx-help-dialog::backdrop { background: rgb(0 0 0 / .3); }
+.jdx-help-dialog::backdrop { background: var(--jdx-backdrop); }
 .jdx-help-dialog h2 { font-size: 18px; }
 .jdx-help-dialog p { line-height: 1.7; }
 .jdx-help-description p:first-child { margin-top: 12px; }
@@ -1613,7 +1584,7 @@ textarea {
 .jdx-help-repository svg { display: block; }
 .jdx-confirm-dialog[hidden] { display: none; }
 .jdx-confirm-dialog { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; }
-.jdx-confirm-dialog-backdrop { position: absolute; inset: 0; background: rgb(17 21 16 / .24); backdrop-filter: blur(2px); }
+.jdx-confirm-dialog-backdrop { position: absolute; inset: 0; background: var(--jdx-backdrop); backdrop-filter: blur(2px); }
 .jdx-confirm-dialog-panel { position: relative; z-index: 1; width: min(430px, calc(100vw - 40px)); padding: 22px; border: 1px solid var(--jdx-line); border-radius: 12px; color: var(--jdx-text); background: var(--jdx-surface); box-shadow: var(--jdx-popup-shadow); }
 .jdx-confirm-dialog-heading { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
 .jdx-confirm-dialog-icon { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--jdx-line); border-radius: 8px; color: var(--jdx-red); background: var(--jdx-surface-sunken); }
@@ -1718,11 +1689,11 @@ textarea {
 
 .jdx-sync-section button.jdx-manager-danger {
   color: var(--jdx-red);
-  border-color: rgb(212 86 86 / 0.38);
+  border-color: var(--jdx-error-border);
 }
 
 .jdx-sync-section button.jdx-manager-danger:hover:not(:disabled) {
-  background: rgb(212 86 86 / 0.08);
+  background: var(--jdx-error-bg);
   border-color: var(--jdx-red);
 }
 
@@ -1795,17 +1766,17 @@ textarea {
 }
 
 .jdx-sync-auth-banner[data-tone="warning"] {
-  background: rgb(195 125 13 / 0.08);
-  border-color: rgb(195 125 13 / 0.3);
+  background: var(--jdx-warning-bg);
+  border-color: var(--jdx-warning-border);
 }
 
 .jdx-sync-auth-banner[data-tone="error"] {
-  background: rgb(212 86 86 / 0.08);
-  border-color: rgb(212 86 86 / 0.32);
+  background: var(--jdx-error-bg);
+  border-color: var(--jdx-error-border);
 }
 
 .jdx-sync-auth-banner[data-tone="pending"] {
-  border-color: rgb(22 207 140 / 0.36);
+  border-color: var(--jdx-accent-border);
 }
 
 .jdx-sync-auth-icon {
@@ -1816,8 +1787,7 @@ textarea {
   color: var(--jdx-green-deep);
 }
 
-.jdx-sync-auth-banner[data-tone="warning"] .jdx-sync-auth-icon { color: #b5730a; }
-:root[data-theme="dark"] .jdx-sync-auth-banner[data-tone="warning"] .jdx-sync-auth-icon { color: #edb853; }
+.jdx-sync-auth-banner[data-tone="warning"] .jdx-sync-auth-icon { color: var(--jdx-warning); }
 .jdx-sync-auth-banner[data-tone="error"] .jdx-sync-auth-icon { color: var(--jdx-red); }
 
 .jdx-sync-auth-svg { display: none; }
@@ -1899,8 +1869,7 @@ textarea {
 
 .jdx-sync-metric-value[data-tone="positive"] { color: var(--jdx-green-deep); }
 .jdx-sync-metric-value[data-tone="muted"] { color: var(--jdx-muted); font-weight: 550; }
-.jdx-sync-metric-value[data-tone="warning"] { color: #965b04; }
-:root[data-theme="dark"] .jdx-sync-metric-value[data-tone="warning"] { color: #edb853; }
+.jdx-sync-metric-value[data-tone="warning"] { color: var(--jdx-warning-text); }
 .jdx-sync-metric-value[data-tone="error"] { color: var(--jdx-red); }
 
 .jdx-sync-metric-note {
@@ -1965,7 +1934,7 @@ textarea {
 }
 
 .jdx-sync-link-editor[data-mode="edit"] {
-  border-color: rgb(22 207 140 / 0.4);
+  border-color: var(--jdx-accent-border-strong);
 }
 
 .jdx-sync-editor-head {
@@ -2007,16 +1976,12 @@ textarea {
 .jdx-sync-editor-note {
   margin: 0;
   padding: 8px 10px;
-  border: 1px solid rgb(195 125 13 / 0.3);
+  border: 1px solid var(--jdx-warning-border);
   border-radius: 6px;
-  background: rgb(195 125 13 / 0.08);
-  color: #965b04;
+  background: var(--jdx-warning-bg);
+  color: var(--jdx-warning-text);
   font-size: calc(12px * var(--jdx-font-scale, 1));
   line-height: 1.5;
-}
-
-:root[data-theme="dark"] .jdx-sync-editor-note {
-  color: #edb853;
 }
 
 .jdx-sync-editor-actions {
@@ -2056,7 +2021,7 @@ textarea {
 }
 
 .jdx-sync-link-row[data-editing="true"] {
-  border-color: rgb(22 207 140 / 0.45);
+  border-color: var(--jdx-accent-border-strong);
   background: var(--jdx-active-bg);
 }
 
@@ -2104,7 +2069,7 @@ textarea {
 }
 
 .jdx-sync-status-dot[data-tone="warning"] {
-  background: #c37d0d;
+  background: var(--jdx-warning);
 }
 
 .jdx-sync-status-dot[data-tone="error"] {
@@ -2156,24 +2121,20 @@ textarea {
 }
 
 .jdx-sync-chip[data-kind="pdf"] {
-  border-color: rgb(22 207 140 / 0.34);
+  border-color: var(--jdx-accent-border);
   background: var(--jdx-active-bg);
   color: var(--jdx-green-deep);
 }
 
 .jdx-sync-chip-warning {
-  border-color: rgb(195 125 13 / 0.34);
-  background: rgb(195 125 13 / 0.1);
-  color: #965b04;
-}
-
-:root[data-theme="dark"] .jdx-sync-chip-warning {
-  color: #edb853;
+  border-color: var(--jdx-warning-border);
+  background: var(--jdx-warning-bg);
+  color: var(--jdx-warning-text);
 }
 
 .jdx-sync-chip-error {
-  border-color: rgb(212 86 86 / 0.36);
-  background: rgb(212 86 86 / 0.1);
+  border-color: var(--jdx-error-border);
+  background: var(--jdx-error-bg);
   color: var(--jdx-red);
 }
 
@@ -2185,8 +2146,7 @@ textarea {
 }
 
 .jdx-sync-link-last[data-tone="busy"] { color: var(--jdx-green-deep); font-weight: 550; }
-.jdx-sync-link-last[data-tone="warning"] { color: #965b04; }
-:root[data-theme="dark"] .jdx-sync-link-last[data-tone="warning"] { color: #edb853; }
+.jdx-sync-link-last[data-tone="warning"] { color: var(--jdx-warning-text); }
 .jdx-sync-link-last[data-tone="error"] { color: var(--jdx-red); }
 
 .jdx-sync-link-actions {
@@ -2462,7 +2422,7 @@ textarea {
 }
 
 .jdx-sync-pill[data-tone="positive"] {
-  border-color: rgb(22 207 140 / 0.34);
+  border-color: var(--jdx-accent-border);
   background: var(--jdx-active-bg);
 }
 
@@ -2471,21 +2431,17 @@ textarea {
 }
 
 .jdx-sync-pill[data-tone="warning"] {
-  border-color: rgb(195 125 13 / 0.34);
-  background: rgb(195 125 13 / 0.08);
+  border-color: var(--jdx-warning-border);
+  background: var(--jdx-warning-bg);
 }
 
 .jdx-sync-pill[data-tone="warning"] .jdx-sync-pill-value {
-  color: #965b04;
-}
-
-:root[data-theme="dark"] .jdx-sync-pill[data-tone="warning"] .jdx-sync-pill-value {
-  color: #edb853;
+  color: var(--jdx-warning-text);
 }
 
 .jdx-sync-pill[data-tone="error"] {
-  border-color: rgb(212 86 86 / 0.34);
-  background: rgb(212 86 86 / 0.08);
+  border-color: var(--jdx-error-border);
+  background: var(--jdx-error-bg);
 }
 
 .jdx-sync-pill[data-tone="error"] .jdx-sync-pill-value {
@@ -2495,9 +2451,9 @@ textarea {
 .jdx-sync-result-notice {
   margin: 0;
   padding: 9px 12px;
-  border: 1px solid rgb(195 125 13 / 0.3);
+  border: 1px solid var(--jdx-warning-border);
   border-radius: 6px;
-  background: rgb(195 125 13 / 0.08);
+  background: var(--jdx-warning-bg);
   color: var(--jdx-text);
   font-size: calc(12px * var(--jdx-font-scale, 1));
   line-height: 1.5;
@@ -2505,8 +2461,8 @@ textarea {
 }
 
 .jdx-sync-result-card[data-tone="error"] .jdx-sync-result-notice {
-  border-color: rgb(212 86 86 / 0.32);
-  background: rgb(212 86 86 / 0.08);
+  border-color: var(--jdx-error-border);
+  background: var(--jdx-error-bg);
   color: var(--jdx-red);
 }
 
@@ -2535,11 +2491,11 @@ textarea {
 }
 
 .jdx-sync-result-row[data-outcome="error"] {
-  background: rgb(212 86 86 / 0.05);
+  background: var(--jdx-error-bg);
 }
 
 .jdx-sync-result-row[data-outcome="warning"] {
-  background: rgb(195 125 13 / 0.05);
+  background: var(--jdx-warning-bg);
 }
 
 .jdx-sync-result-row-main {

@@ -66,8 +66,17 @@ describe('PDF translation recovery actions', () => {
     expect(saved.error).toBe(error)
   })
 
-  it.each(['configuration', 'source'] as const)('uses the classified %s reason for explicit fresh translation', async blockedReason => {
-    const control = await mount(task({ blockedReason, error: 'classified local failure' }))
+  it('resumes an unchanged PDF in place after only the model or service changes', async () => {
+    const control = await mount(task({ blockedReason: 'configuration', error: 'classified local failure' }))
+    expect(control('retry').textContent).toBe('补译')
+    expect(control('task-action').textContent).toBe('补译')
+    control('retry').click()
+    await vi.waitFor(() => expect(jobs.retry).toHaveBeenCalledWith('old-task'))
+    expect(jobs.start).not.toHaveBeenCalled()
+  })
+
+  it('requires a fresh task when the source PDF bytes change', async () => {
+    const control = await mount(task({ blockedReason: 'source', error: 'classified local failure' }))
     expect(control('retry').textContent).toBe('按当前设置重新翻译')
     control('retry').click()
     await vi.waitFor(() => expect(jobs.start).toHaveBeenCalledWith(1, 'concise', true))

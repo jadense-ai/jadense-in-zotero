@@ -21,6 +21,7 @@ export type ManagerContext = {
   section: ManagerSection
   pluginID: string
   focusChatModel?: boolean
+  featureGroup?: string
   actions?: ReaderAction[]
 }
 
@@ -101,6 +102,7 @@ export function openManagerWindow(input: {
   context: BootstrapPluginContext
   section?: ManagerSection
   focusChatModel?: boolean
+  featureGroup?: string
   action?: ReaderAction
 }) {
   const win = input.win
@@ -113,6 +115,7 @@ export function openManagerWindow(input: {
     section,
     pluginID: input.context.pluginID,
     ...(input.focusChatModel ? { focusChatModel: true } : {}),
+    ...(input.featureGroup ? { featureGroup: input.featureGroup } : {}),
     ...(input.action ? { actions: [input.action] } : {}),
   }
 

@@ -1,5 +1,19 @@
 # 更新说明 / Changelog
 
+## 1.0.0 — 2026-12-10
+
+- 新增沿波讨源：在星图、时间河和可访问列表中追溯引用，支持仅本地、离线演示和经明确授权的 OpenAlex 扩展；可定位条目、导入文献、导出图谱，并统一管理 OpenAlex 与缓存设置。
+- AI 对话与文献精读改用统一流式基础层：工作台和阅读器按顺序展示思考、文献检索与页面读取步骤，恢复长对话时保留已完成过程、覆盖范围和可核对来源。
+- 全界面统一浅色与深色主题：工作台、阅读器、设置、独立窗口、侧栏与浮层采用无绿色偏色的中性画布和功能性玉绿强调，改善长时间阅读的层次、对比度及键盘焦点辨识。
+- PDF 对照翻译同步当前阅读器主题，选文工具栏保留批注样式并适配译文尺寸；沿波讨源在缩放和平移大型图谱时保持响应。
+- 文献解析默认跟随对话模型；从旧版升级到 1.0.0 时会在首次启动恢复一次勾选，之后仍可手动关闭。
+
+- Citation Lineage adds a constellation, chronological timeline, and accessible list for tracing references. Use local or offline data, or opt in to OpenAlex expansion; open saved items, import papers, export graphs, and manage OpenAlex and cache settings in one place.
+- Chat and literature reading share a streaming timeline that shows reasoning, source searches, and page reads in order. Restored long chats keep completed process steps, coverage, and verifiable sources.
+- A unified light and dark theme now spans the workspace, reader, settings, standalone windows, sidebars, and overlays, with neutral surfaces and functional jade accents for clearer long-session hierarchy, contrast, and keyboard focus.
+- Parallel PDF translation follows the live Reader theme, the selection toolbar retains annotation styles and adapts to translation size, and large Citation Lineage graphs stay responsive while zooming or panning.
+- Paper analysis follows the Chat model by default. Upgrading to 1.0.0 restores this setting once on first launch; you can turn it off again afterward.
+
 ## 0.8.5 — 2026-12-09
 
 - 工作台与 PDF 阅读器统一聊天消息样式，生成状态和中断提示更清楚；长对话在滚动时按需显示复杂历史消息，降低内存占用。工作台「帮助」中的「错误诊断」与其他选项统一靠左。
@@ -40,11 +54,13 @@
 - 条目管理支持同库疑重、独立 PDF 与本地附件匹配、Zotero 导出转换器、持续导出，以及空引文键预览、写入和撤销。联网检索仅在确认后发送书目信息。
 - 阅读器 Jadense 菜单新增「PDF 大纲」：可编辑标题、目标页码、层级和顺序，保存带大纲的副本或写回原 PDF，并从本机备份恢复。
 - 工作台、阅读器与原生设置改用统一的 `jadense-settings.sqlite` 配置库，BYOK 密钥、订阅、攻玉账号和云 OCR 凭据改由 Zotero 密码管理器保存；首次升级自动迁移已有配置。文献解析的 BYOK 请求继续使用用户配置的输出上限，而非仅用于输入规划的估算值。
+- AI 对话改为按需查阅文献：首包只发送来源清单，模型通过原生工具在本机检索、读取页面或查看页图，并在回答下显示实际覆盖范围与可跳转引用。
 
 - Check literature items from a Zotero selection or collection, review local findings and DOI / Crossref / DataCite / DOAJ / Zotero translator candidates, apply selected fields, and undo changes in batches.
 - Find possible duplicates, match standalone PDFs or a local folder to attachments, export with Zotero translators including recurring exports, and preview, write, or undo empty citation keys. Online lookup sends bibliographic data only after confirmation.
 - Edit PDF bookmarks from the reader's Jadense menu, including titles, destination pages, hierarchy, and order. Save a copy, replace the source PDF, or restore the local backup.
 - Store shared workbench, reader, and native-settings preferences in `jadense-settings.sqlite`. BYOK keys and account, subscription, and cloud OCR credentials now use Zotero's password manager, with automatic migration on upgrade. BYOK paper analysis requests again honor the configured output limit instead of the input-planning estimate.
+- AI Chat now reads literature on demand. The first request contains only a source list; native tools search, read pages, or view page images locally, and each answer shows the actual coverage and traceable citations.
 
 ## 0.8.1 — 2026-12-05
 

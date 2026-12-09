@@ -11,7 +11,7 @@ vi.mock('./pdf-translation-jobs', () => ({ pdfTranslationJobs: () => jobs }))
 vi.mock('./translation-budget-settings', () => ({ wireReadingBudgetSettings: () => () => {} }))
 
 /** 只替换内容 PDF.js API；挂载、输入、按钮和原生状态同步运行真实实现。 */
-async function mount(linked = true, hasOutput = true) {
+async function mount(linked = true, hasOutput = true, readerTheme?: { id: string; background: string; foreground: string }) {
   document.body.innerHTML = '<div><iframe id="original"></iframe></div>'
   const original = document.querySelector<HTMLIFrameElement>('#original')!, nativeWindow = original.contentWindow!
   const events = new Map<string, () => void>(), container = document.createElement('div')
@@ -24,8 +24,14 @@ async function mount(linked = true, hasOutput = true) {
   const native = { pagesCount: 3, currentPageNumber: 2, currentScale: 1.2, currentScaleValue: '1.2', pagesRotation: 90,
     container, getPageView: (index: number) => pages[index], eventBus: { on: (name: string, callback: () => void) => events.set(name, callback), off() {} } }
   Object.assign(nativeWindow, { PDFViewerApplication: { pdfViewer: native } })
+  if (readerTheme) {
+    Object.assign(nativeWindow, { theme: readerTheme })
+    nativeWindow.document.documentElement.dataset.colorScheme = readerTheme.id
+    nativeWindow.document.documentElement.style.setProperty('--background-color', readerTheme.background)
+  }
   let state: PDFReadingState = { page: 1, fraction: 0, scale: 1, rotation: 0 }
-  const viewer = { open: async () => 3, stateJSON: () => JSON.stringify(state), set: (value: PDFReadingState) => { state = { ...value } }, find() {}, destroy: async () => {} }
+  let appliedTheme: { id: string; background: string; foreground: string } | undefined
+  const viewer = { open: async () => 3, stateJSON: () => JSON.stringify(state), set: (value: PDFReadingState) => { state = { ...value } }, setTheme: (value: typeof appliedTheme) => { appliedTheme = value }, find() {}, destroy: async () => {} }
   vi.spyOn(HTMLIFrameElement.prototype, 'srcdoc', 'set').mockImplementation(function (this: HTMLIFrameElement) {
     Object.defineProperty(this, 'contentDocument', { configurable: true, value: document.implementation.createHTMLDocument() })
     Object.assign(this.contentWindow!, { JadensePDFView: viewer })
@@ -38,7 +44,7 @@ async function mount(linked = true, hasOutput = true) {
   await openPDFTranslation(host, reader, 'compare', saved.id)
   const control = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.querySelector<T>(`[data-pdf-control="${id}"]`)!
   const change = (value: string) => { const input = control<HTMLInputElement>('zoom'); input.value = value; input.dispatchEvent(new Event('change')) }
-  return { control, change, native, events, state: () => state, show: () => openPDFTranslation(host, reader, 'compare', saved.id) }
+  return { control, change, native, nativeWindow, events, state: () => state, theme: () => appliedTheme, show: () => openPDFTranslation(host, reader, 'compare', saved.id) }
 }
 
 beforeEach(() => {
@@ -98,4 +104,22 @@ it('normalizes optional input and reflects original-side zoom', async () => {
 it('disables zoom until a readable PDF exists', async () => {
   const { control } = await mount(true, false)
   for (const id of ['zoom', 'zoom-in', 'zoom-out', 'zoom-reset']) expect(control(id)?.hasAttribute('disabled')).toBe(true)
+})
+
+it('follows live native PDF theme changes without changing the reading position', async () => {
+  const { nativeWindow, state, theme } = await mount(true, true, { id: 'dark', background: '#2e3440', foreground: '#d8dee9' })
+  const panel = document.querySelector<HTMLElement>('.jdx-pdf-translation')!
+  expect(theme()).toMatchObject({ id: 'dark', background: '#2e3440', foreground: '#d8dee9', dark: true })
+  expect(panel.dataset.theme).toBe('dark')
+  expect(panel.style.getPropertyValue('--jdx-reader-background')).toBe('#2e3440')
+  const before = state()
+
+  Object.assign(nativeWindow, { theme: { id: 'light', background: '#fff8ea', foreground: '#25221d' } })
+  nativeWindow.document.documentElement.dataset.colorScheme = 'light'
+  nativeWindow.document.documentElement.style.setProperty('--background-color', '#fff8ea')
+
+  await vi.waitFor(() => expect(theme()).toMatchObject({ id: 'light', background: '#fff8ea', foreground: '#25221d', dark: false }))
+  expect(panel.dataset.theme).toBe('light')
+  expect(panel.style.getPropertyValue('--jdx-reader-background')).toBe('#fff8ea')
+  expect(state()).toEqual(before)
 })

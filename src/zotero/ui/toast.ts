@@ -69,7 +69,13 @@ function copyTheme(source: Element | null | undefined, target: HTMLElement) {
   target.style.setProperty("--jdx-toast-text", read("--jdx-text", "--jdx-reader-text", "--jdx-pref-text") || style.color)
   target.style.setProperty("--jdx-toast-muted", read("--jdx-muted", "--jdx-reader-muted", "--jdx-pref-muted") || style.color)
   target.style.setProperty("--jdx-toast-line", read("--jdx-line", "--jdx-reader-line", "--jdx-pref-line") || "currentColor")
-  target.style.setProperty("--jdx-toast-green", read("--jdx-green-deep", "--jdx-pref-green-text") || "#0f9b6b")
+  target.style.setProperty("--jdx-toast-green", read("--jdx-green-deep", "--jdx-reader-accent", "--jdx-pref-green-text") || "#0e7a55")
+  target.style.setProperty("--jdx-toast-green-border", read("--jdx-accent-border") || "rgb(14 122 85 / 0.36)")
+  target.style.setProperty("--jdx-toast-warning", read("--jdx-warning", "--jdx-reader-warning", "--jdx-pref-warning") || "#b4690e")
+  target.style.setProperty("--jdx-toast-warning-border", read("--jdx-warning-border") || "rgb(180 105 14 / 0.36)")
+  target.style.setProperty("--jdx-toast-error", read("--jdx-red", "--jdx-reader-error", "--jdx-pref-error") || "#b92b22")
+  target.style.setProperty("--jdx-toast-error-border", read("--jdx-error-border") || "rgb(185 43 34 / 0.38)")
+  target.style.setProperty("--jdx-toast-shadow", read("--jdx-popup-shadow") || "0 8px 24px rgb(0 0 0 / 0.14)")
   target.style.setProperty("--jdx-toast-font-scale", read("--jdx-font-scale") || "1")
   target.style.colorScheme = style.colorScheme
   target.style.font = style.font

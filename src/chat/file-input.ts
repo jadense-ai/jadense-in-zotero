@@ -1,7 +1,15 @@
 /** 文档附件契约：Prefs 只保存元数据，提取文字由 profile 文件存储管理。 */
 import { normalizeLocalChatImage, type ChatImageInput } from './image-input'
 
-export type ChatFileInput = { name: string; mimeType: string; size: number; text: string; warning?: string }
+export type ChatFileInput = {
+  name: string
+  mimeType: string
+  size: number
+  text: string
+  warning?: string
+  /** 原文件仅在本机用于按需读取；不会进入来源清单或模型请求。 */
+  bytes?: Uint8Array
+}
 export type ChatUploadInput = ChatImageInput | ChatFileInput
 export type LocalChatFile = Omit<ChatFileInput, 'text'> & { id: string }
 export const MAX_CHAT_FILE_BYTES = 20 * 1024 * 1024

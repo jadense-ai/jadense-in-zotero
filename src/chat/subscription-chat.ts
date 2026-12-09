@@ -70,6 +70,7 @@ async function subscriptionResponseError(response: Response, token: string, diag
   }
   const providerError = object(detail)?.error
   diagnostic?.identify({ rejectedParameter: object(providerError ?? detail)?.param })
+  const confirmed = [400, 401, 402, 403, 404, 422].includes(response.status)
   const fallback = response.status === 401
     ? uiText("GPT 订阅授权已失效，请在「设置 → 订阅接入」中重新登录。", "Your GPT subscription authorization expired. Sign in again in Settings → Subscriptions.")
     : response.status === 403
@@ -88,6 +89,7 @@ async function subscriptionResponseError(response: Response, token: string, diag
       stage: "http",
       requestId: response.headers.get("x-request-id") ?? undefined,
     }),
+    confirmed ? { executionState: "failed" as const } : {},
   )
 }
 
@@ -174,7 +176,9 @@ async function rejectedResponseFormat(response: Response, hasExplicitEffort: boo
     if (!error || [payload, error, object(payload?.response)].some((row) => row?.usage || row?.choices || row?.output || row?.content)) return false
     const message = [error.param, error.code, error.message].filter((value) => typeof value === "string").join(" ")
     if (hasExplicitEffort && /\beffort\b|reasoning/i.test(message)) return false
-    return /response_format|json_schema|json_object|text\.format/i.test(message)
+    const schemaRejected = /invalid[_ ]json[_ ]schema/i.test(message)
+      || /invalid schema for (?:response_format|text\.format)|(?:response_format|text\.format).*(?:schema|json).*(?:invalid|not permitted|unsupported)/i.test(message)
+    return schemaRejected || /response_format|json_schema|json_object|text\.format/i.test(message)
       && /not supported|unsupported|not support|unknown (?:parameter|field)|unrecognized (?:parameter|field)|unexpected (?:keyword|field|parameter)|extra inputs are not permitted/i.test(message)
   } catch {
     return false

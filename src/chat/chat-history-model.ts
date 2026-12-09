@@ -6,6 +6,8 @@ import { normalizeResearchMessageContext, type ResearchMessageContext } from './
 import type { DocumentReading } from './long-document-context'
 import { normalizeChatEvidence, type ChatEvidence } from './evidence'
 import { localMessageBodies } from './local-message-bodies'
+import type { LiteratureCoverage, LiteratureToolTraceEntry } from './literature-tools'
+import { normalizeMessageParts, persistedVisibleMessageText, type ChatMessagePart, type ChatToolPart } from './chat-timeline'
 
 export const LOCAL_CHAT_PREF_KEY = 'extensions.jadenseInZotero.localChatState'
 
@@ -46,6 +48,9 @@ export type LocalChatMessage = {
   image?: LocalChatImage
   file?: LocalChatFile
   reading?: DocumentReading
+  literatureCoverage?: LiteratureCoverage
+  toolCalls?: LiteratureToolTraceEntry[]
+  parts?: ChatMessagePart[]
   evidence?: ChatEvidence
 }
 
@@ -142,6 +147,91 @@ function normalizeDocumentReading(value: unknown): DocumentReading | undefined {
   return { notice: nonEmptyText(row.notice, 1000), sources }
 }
 
+function normalizeLiteratureCoverage(value: unknown): LiteratureCoverage | undefined {
+  const row = record(value)
+  if (!row || !Array.isArray(row.searchedPages) || !Array.isArray(row.readPages) || !Array.isArray(row.imagePages)) return undefined
+  const coordinate = (candidate: unknown) => {
+    const page = record(candidate)
+    return page && Number.isSafeInteger(page.pageIndex) && (page.pageIndex as number) >= 0
+      && typeof page.pageLabel === 'string' ? { pageIndex: page.pageIndex as number, pageLabel: page.pageLabel.slice(0, 80) } : null
+  }
+  const searchedPages: LiteratureCoverage['searchedPages'] = []
+  const readPages: LiteratureCoverage['readPages'] = []
+  const imagePages: LiteratureCoverage['imagePages'] = []
+  for (const candidate of row.searchedPages.slice(0, 512)) {
+    const page = record(candidate), place = coordinate(candidate)
+    if (!page || !place || typeof page.sourceId !== 'string' || !/^S\d{1,3}$/u.test(page.sourceId) || typeof page.title !== 'string') continue
+    searchedPages.push({ ...place, sourceId: page.sourceId, title: page.title.slice(0, 500) })
+  }
+  const readPage = (candidate: unknown, statuses: readonly LiteratureCoverage['readPages'][number]['status'][]) => {
+    const page = record(candidate), place = coordinate(candidate)
+    if (!page || !place || typeof page.sourceId !== 'string' || !/^S\d{1,3}$/u.test(page.sourceId)
+      || !Number.isSafeInteger(page.sourceNumber) || (page.sourceNumber as number) < 1
+      || typeof page.title !== 'string' || !statuses.includes(page.status as never)) return null
+    return { ...place, sourceId: page.sourceId, sourceNumber: page.sourceNumber as number, title: page.title.slice(0, 500),
+      status: page.status as LiteratureCoverage['readPages'][number]['status'] }
+  }
+  for (const candidate of row.readPages.slice(0, 256)) {
+    const page = readPage(candidate, ['complete', 'partial', 'selection'])
+    if (page) readPages.push(page)
+  }
+  for (const candidate of row.imagePages.slice(0, 64)) {
+    const page = readPage(candidate, ['image'])
+    if (page) imagePages.push(page)
+  }
+  return {
+    notice: nonEmptyText(row.notice, 2_000),
+    searchedPages,
+    readPages,
+    imagePages,
+    evidenceTokens: typeof row.evidenceTokens === 'number' && Number.isFinite(row.evidenceTokens) && row.evidenceTokens >= 0 ? Math.round(row.evidenceTokens) : 0,
+    modelRequests: Number.isSafeInteger(row.modelRequests) && (row.modelRequests as number) >= 0 ? row.modelRequests as number : 0,
+    exhausted: row.exhausted === true,
+  }
+}
+
+function normalizeLiteratureToolCalls(value: unknown): LiteratureToolTraceEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const entries: LiteratureToolTraceEntry[] = []
+  for (const candidate of value.slice(0, 64)) {
+    const row = record(candidate)
+    if (!row) continue
+    const id = nonEmptyText(row.id, 120)
+    const tool = nonEmptyText(row.tool, 80)
+    const label = nonEmptyText(row.label, 400)
+    const state = row.status === 'running' || row.status === 'complete' || row.status === 'error' ? row.status : null
+    if (!id || !tool || !label || !state) continue
+    const sourceId = typeof row.sourceId === 'string' && /^S\d{1,3}$/u.test(row.sourceId) ? row.sourceId : undefined
+    const sourceTitle = nonEmptyText(row.sourceTitle, 500)
+    const detail = nonEmptyText(row.detail, 400)
+    entries.push({
+      id,
+      tool,
+      status: state,
+      label,
+      ...(sourceId ? { sourceId } : {}),
+      ...(sourceTitle ? { sourceTitle } : {}),
+      ...(detail ? { detail } : {}),
+    })
+  }
+  return entries.length ? entries : undefined
+}
+
+function legacyToolParts(value: LiteratureToolTraceEntry[] | undefined, status: LocalChatMessageStatus, text: string): ChatMessagePart[] | undefined {
+  if (!value?.length) return undefined
+  const parts: ChatMessagePart[] = value.map((entry, index): ChatToolPart => ({
+    type: 'tool', id: entry.id || `legacy-tool-${index}`, toolName: entry.tool,
+    status: entry.status === 'running' ? (status === 'streaming' ? 'running' : 'interrupted')
+      : entry.status === 'error' ? 'error' : 'complete',
+    label: entry.label,
+    ...(entry.sourceTitle ? { sourceTitle: entry.sourceTitle } : {}),
+    ...(entry.sourceId ? { sourceId: entry.sourceId } : {}),
+    ...(entry.detail ? { summary: entry.detail } : {}),
+  }))
+  if (text.trim()) parts.push({ type: 'text', id: 'legacy-text', text })
+  return parts
+}
+
 export function normalizeMessage(value: unknown): LocalChatMessage | null {
   const row = record(value)
   if (!row) return null
@@ -153,21 +243,32 @@ export function normalizeMessage(value: unknown): LocalChatMessage | null {
   const image = normalizeLocalChatImage(row.image)
   const file = normalizeLocalChatFile(row.file)
   const reading = normalizeDocumentReading(row.reading)
+  const literatureCoverage = normalizeLiteratureCoverage(row.literatureCoverage)
+  const toolCalls = normalizeLiteratureToolCalls(row.toolCalls)
   const evidence = normalizeChatEvidence(row.evidence)
+  const resolvedStatus = status(row.status)
+  const restored = localMessageBodies.restore({
+    text: messageText(row.text),
+    ...(typeof row.textRef === 'string' ? { textRef: row.textRef } : {}),
+  })
+  const parts = normalizeMessageParts(row.parts, resolvedStatus)
+    ?? legacyToolParts(toolCalls, resolvedStatus, restored.text)
+  const visibleText = persistedVisibleMessageText(parts, restored.text, Boolean(restored.textRef))
   return {
     id,
     role,
-    ...localMessageBodies.restore({
-      text: messageText(row.text),
-      ...(typeof row.textRef === 'string' ? { textRef: row.textRef } : {}),
-    }),
+    ...restored,
+    text: visibleText,
     createdAt,
-    status: status(row.status),
+    status: resolvedStatus,
     ...(row.interrupted === true ? { interrupted: true } : {}),
     ...(research ? { research } : {}),
     ...(image ? { image } : {}),
     ...(file ? { file } : {}),
     ...(reading ? { reading } : {}),
+    ...(literatureCoverage ? { literatureCoverage } : {}),
+    ...(toolCalls ? { toolCalls } : {}),
+    ...(parts ? { parts } : {}),
     ...(evidence ? { evidence } : {}),
   }
 }

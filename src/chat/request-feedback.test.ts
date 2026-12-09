@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { ByokChatClient, consumeByokStream } from './byok-chat'
 import { readJadenseApiError } from '@/jadense/api'
-import { requestActivityPresentation, requestActivityText, requestIssue, requestIssueSummary, RequestProgressTracker, type RequestProgress } from './request-feedback'
+import { canRepairExecution, requestActivityPresentation, requestActivityText, requestIssue, requestIssueSummary, RequestProgressTracker, type RequestProgress } from './request-feedback'
 import { getUiLocale, initializeUiLocale } from '@/zotero/ui-preferences'
 
 it('aggregates concurrent operations without resetting counts or double-counting replays', () => {
@@ -20,6 +20,20 @@ const chat = (content: string, finish: string | null = 'stop') => `data: ${JSON.
 const done = 'data: [DONE]\n\n'
 
 describe('translation request feedback', () => {
+  it.each([400, 401, 402, 403, 404, 422, 429, 500])('does not repair a confirmed HTTP %s failure', status => {
+    expect(canRepairExecution(Object.assign(new Error('Synthetic rejection'), {
+      executionState: 'failed',
+      partialText: '',
+      status,
+    }))).toBe(false)
+  })
+  it('still repairs a partial stream without a confirmed HTTP rejection', () => {
+    expect(canRepairExecution(Object.assign(new Error('Synthetic truncation'), {
+      executionState: 'partial',
+      partialText: 'Retained text',
+    }))).toBe(true)
+  })
+
   it('keeps HTTP error identities without persisting private payloads', async () => {
     const fields = { code: 'UPSTREAM_PARAMETER_REJECTED', status: 422, requestId: 'request-one', diagnosticId: 'diagnostic-one' }
     const http = await readJadenseApiError(Response.json({ ...fields, error: 'Synthetic provider refusal', body: 'PRIVATE_BODY_CANARY' }, { status: 422 }))

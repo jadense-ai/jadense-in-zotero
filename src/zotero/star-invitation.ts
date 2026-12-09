@@ -81,14 +81,14 @@ export function showStarInvitation(document: Document, host: ZoteroLike) {
     dialog.setAttribute('aria-labelledby', 'jadense-star-title')
     dialog.setAttribute('aria-describedby', 'jadense-star-description')
     const style = element('style', `
-      #jadense-star-invitation { color-scheme: light dark; color: light-dark(#111510,#f1f5ef); background: light-dark(#fff,#111611); border: 1px solid #80808040; border-radius: 12px; padding: 24px; width: min(440px,calc(100vw - 64px)); max-height: calc(100vh - 64px); overflow: auto; font: 14px/1.7 system-ui; }
-      #jadense-star-invitation::backdrop { background: #0005; }
+      #jadense-star-invitation { color-scheme: light dark; color: light-dark(#18181b,#eceef1); background: light-dark(#ffffff,#23252a); border: 1px solid light-dark(#e4e4e2,#2c2f36); border-radius: 12px; padding: 24px; width: min(440px,calc(100vw - 64px)); max-height: calc(100vh - 64px); overflow: auto; font: 14px/1.7 system-ui; box-shadow: light-dark(0 12px 32px rgb(18 18 22 / 0.14), 0 14px 36px rgb(0 0 0 / 0.56)); }
+      #jadense-star-invitation::backdrop { background: light-dark(rgb(18 18 22 / 0.36), rgb(0 0 0 / 0.62)); }
       #jadense-star-invitation h2 { font-size: 20px; margin: 0 0 12px; }
       #jadense-star-invitation footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
       /* 重置宿主按钮的固定高度，避免行高与内边距将文字挤出按钮。 */
-      #jadense-star-invitation button { appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: auto; min-height: 36px; margin: 0; font: inherit; line-height: 1.4; padding: 7px 12px; color: inherit; background: light-dark(#eef2ec,#1a241d); border: 1px solid #80808060; border-radius: 6px; cursor: pointer; }
-      #jadense-star-invitation button:focus-visible { outline: 2px solid #16D78F; outline-offset: 2px; }
-      #jadense-star-invitation button:first-child { background: #16D78F; color: #111510; }
+      #jadense-star-invitation button { appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: auto; min-height: 36px; margin: 0; font: inherit; line-height: 1.4; padding: 7px 12px; color: inherit; background: light-dark(#f0f0ee,#25272c); border: 1px solid light-dark(#cececa,#3b3f49); border-radius: 6px; cursor: pointer; }
+      #jadense-star-invitation button:focus-visible { outline: 2px solid light-dark(#0e7a55,#2fd198); outline-offset: 2px; }
+      #jadense-star-invitation button:first-child { background: light-dark(#0e7a55,#2fd198); border-color: transparent; color: light-dark(#ffffff,#062318); font-weight: 500; }
     `)
     const title = element('h2', uiText('喜欢攻玉的话，送我们一颗 Star 吧', 'Enjoying Jadense? Give us a Star'))
     title.id = 'jadense-star-title'

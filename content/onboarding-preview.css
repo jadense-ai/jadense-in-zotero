@@ -684,7 +684,7 @@
   font-weight: 500;
 }
 .jdx-onboarding-preview-checklist-row[data-tone="pending"] .jdx-onboarding-preview-checklist-status {
-  color: var(--jdx-warn, #b4690e);
+  color: var(--jdx-warning-text);
 }
 .jdx-onboarding-preview-attachment-tag {
   padding: 1px 5px;

@@ -187,7 +187,7 @@ export const UPDATE_CHANNELS_STYLES = `
     font-size: 13px;
     font-weight: 600;
     line-height: 1.4;
-    color: var(--jdx-text, light-dark(#111510, #edf2ee));
+    color: var(--jdx-text, light-dark(#18181b, #eceef1));
   }
   .jdx-update-channels-tip {
     display: flex;
@@ -195,25 +195,25 @@ export const UPDATE_CHANNELS_STYLES = `
     gap: 8px;
     margin: 0;
     padding: 10px 12px;
-    border: 1px solid light-dark(#bce8d3, #234937);
+    border: 1px solid var(--jdx-accent-border, light-dark(rgb(14 122 85 / 0.28), rgb(47 209 152 / 0.3)));
     border-radius: 9px;
-    background: light-dark(#effaf4, #142a20);
-    color: light-dark(#0c5b3d, #9be9c7);
+    background: var(--jdx-active-bg, light-dark(#e8f5ef, #162b24));
+    color: var(--jdx-active-text, light-dark(#084f36, #7bebc1));
     font-size: 12.5px;
     line-height: 1.55;
   }
   .jdx-update-channels-tip-icon {
     flex: none;
     margin-top: 2px;
-    color: light-dark(#0f7c56, #4fe3ab);
+    color: var(--jdx-green-deep, light-dark(#0b6a49, #5be2b1));
     display: inline-flex;
   }
   .jdx-update-channels-list {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--jdx-line, light-dark(#d9e2dd, #323f38));
+    border: 1px solid var(--jdx-line, light-dark(#e4e4e2, #2c2f36));
     border-radius: 10px;
-    background: var(--jdx-surface, light-dark(#ffffff, #1d2420));
+    background: var(--jdx-surface, light-dark(#ffffff, #23252a));
     overflow: hidden;
   }
   .jdx-update-channel-row {
@@ -224,10 +224,10 @@ export const UPDATE_CHANNELS_STYLES = `
     transition: background-color 140ms ease;
   }
   .jdx-update-channel-row + .jdx-update-channel-row {
-    border-top: 1px solid var(--jdx-line, light-dark(#e3eae6, #2d3832));
+    border-top: 1px solid var(--jdx-line, light-dark(#e4e4e2, #2c2f36));
   }
   .jdx-update-channel-row:hover {
-    background: light-dark(#f6f9f7, #242e28);
+    background: var(--jdx-subtle, light-dark(#f0f0ee, #25272c));
   }
   .jdx-update-channel-icon {
     flex: none;
@@ -240,19 +240,19 @@ export const UPDATE_CHANNELS_STYLES = `
     border: 1px solid transparent;
   }
   .jdx-update-channel-icon[data-channel="baidu"] {
-    background: light-dark(#edf3fc, #1a293d);
-    border-color: light-dark(#d5e3f7, #273e5c);
-    color: light-dark(#245bbd, #82b4ff);
+    background: light-dark(#edf3fc, #1a2638);
+    border-color: light-dark(#d5e3f7, #283b57);
+    color: light-dark(#2563eb, #79b0f5);
   }
   .jdx-update-channel-icon[data-channel="quark"] {
-    background: light-dark(#eef7f6, #172e2d);
-    border-color: light-dark(#cfe7e5, #254846);
+    background: light-dark(#eef6f6, #182a2c);
+    border-color: light-dark(#cfe4e4, #264246);
     color: light-dark(#156b6e, #6cd8dc);
   }
   .jdx-update-channel-icon[data-channel="github"] {
-    background: light-dark(#f1f4f2, #26302b);
-    border-color: light-dark(#dce3df, #38453e);
-    color: light-dark(#242c27, #dbe4de);
+    background: var(--jdx-subtle, light-dark(#f0f0ee, #25272c));
+    border-color: var(--jdx-line, light-dark(#e4e4e2, #3b3f49));
+    color: var(--jdx-text, light-dark(#18181b, #eceef1));
   }
   .jdx-update-channel-body {
     flex: 1 1 0;
@@ -272,7 +272,7 @@ export const UPDATE_CHANNELS_STYLES = `
     font-size: 13.5px;
     font-weight: 600;
     line-height: 1.35;
-    color: var(--jdx-text, light-dark(#111510, #edf2ee));
+    color: var(--jdx-text, light-dark(#18181b, #eceef1));
   }
   .jdx-update-channel-badge {
     display: inline-flex;
@@ -282,8 +282,8 @@ export const UPDATE_CHANNELS_STYLES = `
     font-size: 11px;
     font-weight: 600;
     line-height: 1.5;
-    background: light-dark(#e2f8ee, #153627);
-    color: light-dark(#086241, #76efc0);
+    background: var(--jdx-active-bg, light-dark(#e8f5ef, #162b24));
+    color: var(--jdx-active-text, light-dark(#084f36, #7bebc1));
     white-space: nowrap;
   }
   .jdx-update-channel-meta {
@@ -293,7 +293,7 @@ export const UPDATE_CHANNELS_STYLES = `
     gap: 4px 8px;
     font-size: 12px;
     line-height: 1.45;
-    color: var(--jdx-muted, light-dark(#4e5e56, #9ab0a4));
+    color: var(--jdx-muted, light-dark(#5b5d63, #9499a3));
   }
   .jdx-update-channel-hint {
     overflow-wrap: anywhere;
@@ -308,10 +308,10 @@ export const UPDATE_CHANNELS_STYLES = `
     min-height: 22px;
     margin: 0;
     padding: 1px 7px;
-    border: 1px solid var(--jdx-line, light-dark(#d1ddd6, #394840));
+    border: 1px solid var(--jdx-line-strong, light-dark(#cececa, #3b3f49));
     border-radius: 5px;
-    background: light-dark(#f3f7f5, #222c26);
-    color: var(--jdx-text, light-dark(#1d2a23, #dce8e1));
+    background: var(--jdx-subtle, light-dark(#f0f0ee, #25272c));
+    color: var(--jdx-text, light-dark(#18181b, #eceef1));
     font: 11.5px/1.35 system-ui, -apple-system, sans-serif;
     cursor: pointer;
     transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
@@ -324,16 +324,16 @@ export const UPDATE_CHANNELS_STYLES = `
     letter-spacing: 0.02em;
   }
   .jdx-update-channels button.jdx-update-channel-code:hover {
-    border-color: light-dark(#97b8a8, #4f6b5e);
-    background: light-dark(#e9f3ee, #28362f);
+    border-color: var(--jdx-hover-line, light-dark(#a6a8ae, #525764));
+    background: var(--jdx-press-bg, light-dark(#e7e7e4, #2d3037));
   }
   .jdx-update-channels button.jdx-update-channel-code[data-copied="true"] {
-    border-color: light-dark(#8fd8b8, #2c6b4f);
-    background: light-dark(#e3f8ee, #153627);
-    color: light-dark(#086241, #76efc0);
+    border-color: var(--jdx-accent-border, light-dark(rgb(14 122 85 / 0.28), rgb(47 209 152 / 0.3)));
+    background: var(--jdx-active-bg, light-dark(#e8f5ef, #162b24));
+    color: var(--jdx-active-text, light-dark(#084f36, #7bebc1));
   }
   .jdx-update-channels button.jdx-update-channel-code:focus-visible {
-    outline: 2px solid #16cf8c;
+    outline: 2px solid var(--jdx-green, light-dark(#0e7a55, #2fd198));
     outline-offset: 2px;
   }
   .jdx-update-channels button.jdx-update-channel-open {
@@ -349,31 +349,31 @@ export const UPDATE_CHANNELS_STYLES = `
     margin: 0;
     padding: 6px 12px;
     border-radius: 7px;
-    border: 1px solid var(--jdx-line-strong, light-dark(#c2d0c8, #3f4f47));
+    border: 1px solid var(--jdx-line-strong, light-dark(#cececa, #3b3f49));
     background: var(--jdx-surface, light-dark(#ffffff, transparent));
-    color: var(--jdx-text, light-dark(#111510, #e7eee9));
+    color: var(--jdx-text, light-dark(#18181b, #eceef1));
     font: 500 12.5px/1.35 system-ui, -apple-system, sans-serif;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
   }
   .jdx-update-channels button.jdx-update-channel-open:hover {
-    background: light-dark(#edf2ef, #2b3630);
-    border-color: light-dark(#95aaa0, #5b6f65);
+    background: var(--jdx-subtle, light-dark(#f0f0ee, #2d3037));
+    border-color: var(--jdx-hover-line, light-dark(#a6a8ae, #525764));
   }
   .jdx-update-channels button.jdx-update-channel-open.recommended {
-    background: light-dark(#e5f9f0, #16392a);
-    border-color: light-dark(#9ee0c2, #275e46);
-    color: light-dark(#075a3c, #7cf0c2);
+    background: var(--jdx-active-bg, light-dark(#e8f5ef, #162b24));
+    border-color: var(--jdx-accent-border, light-dark(rgb(14 122 85 / 0.28), rgb(47 209 152 / 0.3)));
+    color: var(--jdx-active-text, light-dark(#084f36, #7bebc1));
     font-weight: 600;
   }
   .jdx-update-channels button.jdx-update-channel-open.recommended:hover {
-    background: #16cf8c;
-    border-color: #16cf8c;
-    color: #0b1611;
+    background: var(--jdx-green, light-dark(#0e7a55, #2fd198));
+    border-color: var(--jdx-green, light-dark(#0e7a55, #2fd198));
+    color: var(--jdx-on-accent, light-dark(#ffffff, #062318));
   }
   .jdx-update-channels button.jdx-update-channel-open:focus-visible {
-    outline: 2px solid #16cf8c;
+    outline: 2px solid var(--jdx-green, light-dark(#0e7a55, #2fd198));
     outline-offset: 2px;
   }
   @container (max-width: 390px) {

@@ -215,7 +215,7 @@ it('stops in-flight work on shutdown without a remote cancellation request', asy
   expect(urls.some(url => url.includes('/api/chat/temporary') || url.startsWith('DELETE'))).toBe(false)
 })
 
-it('keeps the task cache when the token rotates and stops when the model changes', async () => {
+it('keeps the task cache when credentials rotate and resumes in place when the model changes', async () => {
   kind = 'ai'
   preferences.set('extensions.jadenseInZotero.token', browserAccount('synthetic-before'))
   const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
@@ -227,12 +227,15 @@ it('keeps the task cache when the token rotates and stops when the model changes
   await vi.waitFor(() => expect(task.status).toBe('complete'))
   expect(vi.mocked(runPDFWorker).mock.calls[1][1].directory).toBe(directory)
   expect((await new PDFTranslationJobs(host).start(1)).id).toBe(task.id)
+  const previousSemanticConfiguration = task.semanticConfiguration
   ai.modelId = 'another-model'
   vi.mocked(runPDFWorker).mockClear()
   jobs.retry(task.id)
-  await vi.waitFor(() => expect(task.status).toBe('error'))
-  expect(task.blockedReason).toBe('configuration')
-  expect(runPDFWorker).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(task.status).toBe('complete'))
+  expect(task.blockedReason).toBeUndefined()
+  expect(task.semanticConfiguration).not.toBe(previousSemanticConfiguration)
+  expect(runPDFWorker).toHaveBeenCalledOnce()
+  expect(vi.mocked(runPDFWorker).mock.calls[0][1]).toMatchObject({ directory, rebatchPending: true })
 })
 
 it('persists a batch timeout and automatically completes remaining batches after a cold restart', async () => {

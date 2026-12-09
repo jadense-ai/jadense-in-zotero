@@ -31,6 +31,7 @@ await build({
     "export { chunkTranslationDocument } from './src/zotero/translation-chunks.ts'",
     "export { translationReadingRows } from './src/zotero/translation-reading.ts'",
     "export { mergeCandidates, matchCandidates } from './src/item-management/matching.ts'",
+    ...(selectedCase === 'lineage-graph-build' ? ["export { addWork, addEdge, addSimilarity, shortestChain, annotateBranches } from './src/lineage/model.ts'", "export { layoutLineage } from './src/lineage/layout.ts'"] : []),
   ].join('\n'), resolveDir: root },
   bundle: true, platform: 'node', target: 'node24', format: 'esm', outfile: runtimePath,
   plugins: revision ? [{ name: 'benchmark-reference-source', setup(builder) {
@@ -84,7 +85,34 @@ const contextInput = { documents: [longDocument], sourceNumbers: [1], question: 
   budget: 32768, modelKey: 'synthetic', evidenceEnabled: true, signal: new AbortController().signal,
   progress() {}, async save() { throw new Error('Benchmark must not write document state') },
   async generate() { throw new Error('Benchmark must not dispatch a model request') } }
+function lineageGraphFixture() {
+  const maximum = 1500
+  const graph = { nodes: [], edges: [] }
+  for (let i = 0; i < maximum; i++) {
+    runtime.addWork(graph, { id: 'bench:' + i, title: 'Synthetic citation work ' + i,
+      authors: ['Fixture Author'], year: 1980 + (i % 46), citedBy: (i * 71) % 1000, seed: i % 60 === 0 })
+  }
+  for (let i = 0; i < maximum; i++) for (const offset of [1, 3, 7, 11]) {
+    runtime.addEdge(graph, 'bench:' + i, 'bench:' + ((i + maximum - offset) % maximum))
+  }
+  assert.equal(graph.nodes.length, 1500); assert.equal(graph.edges.length, 6000)
+  const path = runtime.shortestChain(graph, 'bench:50', 'bench:1000')
+  assert(path.length > 1)
+  // Exercise similarity below the final edge cap rather than letting citations consume the entire edge budget.
+  const neighborhood = { nodes: graph.nodes, edges: graph.edges.filter((_, index) => index % 4 !== 3) }
+  runtime.addSimilarity(neighborhood)
+  runtime.annotateBranches(graph, 'Branch')
+  const points = runtime.layoutLineage(graph.nodes, graph.edges, 'star', 1280, 820)
+  const timeline = runtime.layoutLineage(graph.nodes, graph.edges, 'timeline', 1280, 820)
+  assert.equal(points.size, 1500); assert.equal(timeline.size, 1500)
+  assert([...points.values(), ...timeline.values()].every(p => Number.isFinite(p.x) && Number.isFinite(p.y)))
+  return { nodes: graph.nodes.length, citations: graph.edges.length, path, similarity: neighborhood.edges.slice(4500), points: [...points], timeline: [...timeline] }
+}
+
 const cases = [
+  ...(selectedCase === 'lineage-graph-build' ? [{ id: 'lineage-graph-build',
+    workload: '1,500 works; 6,000 citations; bounded similarity, shortest chain, branch detection, star/timeline layout (not renderer)',
+    run: lineageGraphFixture }] : []),
   { id: 'attachment-context', workload: `${attachmentText.length} UTF-16 units; 4096-token budget`,
     run: () => runtime.fitTextContext(attachmentText, 4096, '科学证据 实验方法 background measurements') },
   { id: 'document-chunks', workload: '500 pages; 10,000 paragraphs; 7000-token summary batches',

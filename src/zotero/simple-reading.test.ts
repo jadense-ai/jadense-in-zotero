@@ -253,6 +253,32 @@ describe('atomic jobs, partial output and explicit execution', () => {
     const next = await reopened.start(identity, languages, blocks, transport(async (_task, request) => { calls.push(...request.blocks.map(block => block.id)); return { '1': '二' } }), () => new Set())
     await done(reopened, next.id); expect(calls).toEqual(['1']); expect(next.status).toBe('complete')
   })
+  it('resumes completed simple-reading blocks after a model change and retires old pending batches', async () => {
+    const { store } = storage(), jobs = new SimpleReadingJobs(store)
+    const blocks = [{ id: '0', text: 'One' }, { id: '1', text: 'Two' }]
+    const oldProvider = transport(async (_task, request) => {
+      if (request.blocks.length === 1 && request.blocks[0].id === '1') throw new Error('old model interrupted')
+      return { '0': '一' }
+    })
+    oldProvider.limit = 1_000
+    const task = await jobs.start(identity, languages, blocks, oldProvider, () => new Set())
+    await done(jobs, task.id)
+    expect(task.outputs).toEqual({ '0': '一' })
+    expect(task.requests.some(request => request.state === 'pending')).toBe(true)
+
+    const calls: string[] = [], nextProvider = transport(async (_task, request) => {
+      calls.push(...request.blocks.map(block => block.id))
+      return { '1': '二' }
+    })
+    nextProvider.configuration = 'new-model-config'
+    const next = await jobs.start(identity, languages, blocks, nextProvider, () => new Set())
+    await done(jobs, next.id)
+    expect(next.id).toBe(task.id)
+    expect(next.configuration).toBe('new-model-config')
+    expect(next.outputs).toEqual({ '0': '一', '1': '二' })
+    expect(calls).toEqual(['1'])
+    expect(next.status).toBe('complete')
+  })
   it('cancels and discards late replies without erasing existing output', async () => {
     const { store } = storage(), jobs = new SimpleReadingJobs(store)
     let release: (value: Record<string, string>) => void = () => {}

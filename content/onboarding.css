@@ -9,13 +9,10 @@
   font-size: calc(13px * var(--jdx-font-scale, 1));
   line-height: 1.55;
   overflow-wrap: anywhere;
-  box-shadow: var(--jdx-popup-shadow, 0 12px 32px rgb(17 21 16 / 0.16));
+  box-shadow: var(--jdx-popup-shadow);
 }
 .jdx-quick-start-dialog.jdx-onboarding-dialog::backdrop {
-  background: rgb(17 21 16 / 0.44);
-}
-:root[data-theme="dark"] .jdx-quick-start-dialog.jdx-onboarding-dialog::backdrop {
-  background: rgb(0 0 0 / 0.6);
+  background: var(--jdx-backdrop);
 }
 .jdx-onboarding-dialog ::selection {
   background: var(--jdx-active-bg);
@@ -312,9 +309,9 @@
 .jdx-xiaoyu-sheet { fill: var(--jdx-surface); stroke: var(--jdx-line-strong); stroke-width: 1.35; }
 .jdx-xiaoyu-fold { fill: none; stroke: var(--jdx-line-strong); stroke-width: 1.35; }
 .jdx-xiaoyu-lines { fill: none; stroke: var(--jdx-muted); stroke-width: 2.3; stroke-linecap: round; opacity: 0.42; }
-:root[data-theme="dark"] .jdx-xiaoyu-sheet { fill: #334038; stroke: #6a8073; }
-:root[data-theme="dark"] .jdx-xiaoyu-fold { stroke: #6a8073; }
-:root[data-theme="dark"] .jdx-xiaoyu-lines { stroke: #b8c9bf; opacity: 0.52; }
+:root[data-theme="dark"] .jdx-xiaoyu-sheet { fill: var(--jdx-surface); stroke: var(--jdx-hover-line); }
+:root[data-theme="dark"] .jdx-xiaoyu-fold { stroke: var(--jdx-hover-line); }
+:root[data-theme="dark"] .jdx-xiaoyu-lines { stroke: var(--jdx-muted); opacity: 0.56; }
 .jdx-xiaoyu-bob { animation: jdx-xiaoyu-bob 4.6s ease-in-out infinite; }
 .jdx-xiaoyu-body { transform-origin: 64px 62px; animation: jdx-xiaoyu-follow 8.4s cubic-bezier(.22, .68, .3, 1) infinite; }
 .jdx-xiaoyu-eyes { transform: translateX(8px); animation: jdx-xiaoyu-look 8.4s cubic-bezier(.22, .68, .3, 1) infinite; }
@@ -556,7 +553,7 @@
 }
 .jdx-onboarding-task[data-ready="true"] .jdx-onboarding-task-state { color: var(--jdx-green-deep); }
 .jdx-onboarding-task[data-ready="true"] .jdx-onboarding-task-state::before { background: var(--jdx-green); }
-.jdx-onboarding-task[data-pending="true"] .jdx-onboarding-task-state::before { background: var(--jdx-warn, #c48324); }
+.jdx-onboarding-task[data-pending="true"] .jdx-onboarding-task-state::before { background: var(--jdx-warning); }
 .jdx-onboarding-task-uses {
   margin: 4px 0 0;
   color: var(--jdx-muted);

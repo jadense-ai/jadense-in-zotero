@@ -114,7 +114,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     if (!session?.messages.length) {
       if (!messageList.querySelector('.jdx-chat-empty')) {
         const empty = element(doc, 'div', 'jdx-chat-empty')
-        empty.append(element(doc, 'h3', '', uiText('与当前文献对话', 'Discuss this paper')), element(doc, 'p', '', uiText('发送问题时会关联当前 PDF。', 'Your question will include this PDF.')))
+        empty.append(element(doc, 'h3', '', uiText('与当前文献对话', 'Discuss this paper')), element(doc, 'p', '', uiText('发送问题时会关联当前 PDF，并按需检索和读取相关页面。', 'Your question links this PDF and retrieves relevant pages on demand.')))
         messageList.replaceChildren(empty)
       }
     } else {

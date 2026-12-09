@@ -57,7 +57,7 @@
 .jdx-history-pager { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--jdx-muted); }
 #jadense-chat-history :is(.jdx-history-pager,.jdx-history-dialog-actions) button { border-color: var(--jdx-line-strong); color: var(--jdx-text); }
 #jdx-history-edit { border: 1px solid var(--jdx-line-strong); border-radius: 8px; width: min(400px, calc(100% - 24px)); background: var(--jdx-surface); color: var(--jdx-text); padding: 18px; }
-#jdx-history-edit::backdrop { background: rgb(0 0 0 / .3); }
+#jdx-history-edit::backdrop { background: var(--jdx-backdrop); }
 #jdx-history-edit form { display: grid; gap: 14px; }
 #jdx-history-edit h2 { font-size: 1.2em; }
 #jdx-history-edit p { overflow-wrap: anywhere; }

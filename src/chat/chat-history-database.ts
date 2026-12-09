@@ -11,6 +11,8 @@ import type {
 import type { ChatSource } from './research-context'
 import { localMessageBodies } from './local-message-bodies'
 import type { ZoteroLike } from '@/zotero/runtime'
+import { normalizeMessage } from './chat-history-model'
+import { persistedVisibleMessageText } from './chat-timeline'
 
 type SqlValue = string | number | null
 export type Bindings = Record<string, SqlValue>
@@ -57,7 +59,13 @@ function metadata(row: SqlRow) {
   }
 }
 function decodeMessage(row: SqlRow): LocalChatMessage {
-  return { ...JSON.parse(String(field(row, 'data'))), text: String(field(row, 'body')) }
+  const data = JSON.parse(String(field(row, 'data')))
+  const message = normalizeMessage({ ...data, text: String(field(row, 'body')) })
+  if (message) return message
+  return {
+    id: String(field(row, 'id')), role: 'assistant', text: String(field(row, 'body')),
+    createdAt: '1970-01-01T00:00:00.000Z', status: 'failed',
+  }
 }
 const sessionOrder = " ORDER BY COALESCE(s.pinnedAt,'') DESC,s.updatedAt DESC,s.id DESC"
 const cursorFilter = "(COALESCE(s.pinnedAt,''),s.updatedAt,s.id)<(:pin,:updated,:last)"
@@ -161,6 +169,7 @@ export class HistoryDatabase {
   }
   async saveMessage(session: string, message: LocalChatMessage, importing = false) {
     const { text, ...data } = message
+    const body = persistedVisibleMessageText(message.parts, text, Boolean(message.textRef))
     const attachment =
       message.image || message.file ? JSON.stringify({ image: message.image, file: message.file }) : null
     await this.db.execute(
@@ -168,7 +177,7 @@ export class HistoryDatabase {
         (importing
           ? 'DO NOTHING'
           : 'DO UPDATE SET body=excluded.body,data=excluded.data,attachment=excluded.attachment'),
-      { session, id: message.id, body: text, data: JSON.stringify(data), attachment },
+      { session, id: message.id, body, data: JSON.stringify(data), attachment },
     )
   }
   async saveSources(session: string, sources: ChatSource[], importing = false) {

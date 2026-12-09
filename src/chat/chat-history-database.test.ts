@@ -291,4 +291,89 @@ describe('profile chat database', () => {
     await repo.close()
     expect(env.prefs.get(LOCAL_CHAT_PREF_KEY)).toBe(raw)
   })
+
+  it('persists ordered timeline parts without a schema migration and restores interrupted steps after reopening', async () => {
+    const env = await environment(),
+      repo = env.start()
+    await repo.ready()
+    repo.create(session('timeline'), true)
+    const parts: NonNullable<LocalChatMessage['parts']> = [
+      { type: 'reasoning', id: 'reason', text: 'Synthetic private reasoning.', status: 'complete', durationMs: 1_200 },
+      { type: 'text', id: 'transition', text: 'I will inspect the linked paper.', stepIndex: 0 },
+      { type: 'tool', id: 'read', toolName: 'read_source', status: 'running', label: 'Reading page 12', detail: { pages: ['12'] } },
+      { type: 'text', id: 'answer', text: 'The synthetic answer.', stepIndex: 1 },
+    ]
+    repo.append('timeline', { ...msg('streamed', '', 'streaming'), parts })
+    await repo.flush()
+    await repo.close()
+
+    const first = await env.open()
+    expect((await first.execute('PRAGMA user_version'))[0].getResultByName('user_version')).toBe(1)
+    const [saved] = await first.execute("SELECT body,data FROM messages WHERE session='timeline' AND id='streamed'")
+    expect(saved!.getResultByName('body')).toBe('I will inspect the linked paper.\n\nThe synthetic answer.')
+    const data = JSON.parse(String(saved!.getResultByName('data')))
+    expect(data.parts).toEqual(parts)
+    expect(data).not.toHaveProperty('text')
+    await first.close()
+
+    const restart = env.start()
+    await restart.ready()
+    const restored = restart.cached('timeline')?.messages[0]
+    expect(restored).toMatchObject({
+      text: 'I will inspect the linked paper.\n\nThe synthetic answer.', status: 'failed', interrupted: true,
+      parts: [
+        expect.objectContaining({ id: 'reason', status: 'complete' }),
+        expect.objectContaining({ id: 'transition', text: 'I will inspect the linked paper.' }),
+        expect.objectContaining({ id: 'read', status: 'interrupted', detail: { pages: ['12'] } }),
+        expect.objectContaining({ id: 'answer', text: 'The synthetic answer.' }),
+      ],
+    })
+    expect((await restart.list({ query: 'synthetic answer' })).items[0]?.matchedMessageId).toBe('streamed')
+    expect((await restart.list({ query: 'private reasoning' })).items).toEqual([])
+    await restart.close()
+  })
+
+  it('preserves parts alongside the existing long-body sidecar migration', async () => {
+    const long = 'Long visible answer '.repeat(2_000)
+    const id = '36a2eb02-b08c-47e8-8f6b-892ef33afeb9'
+    vi.stubGlobal('PathUtils', { profileDir: '/synthetic', join: (...parts: string[]) => parts.join('/') })
+    vi.stubGlobal('IOUtils', { readUTF8: async (path: string) => path.endsWith(`${id}.txt`) ? long : Promise.reject(new Error('missing fixture')) })
+    const env = await environment(JSON.stringify({
+      version: 1, activeSessionId: 'long',
+      sessions: [{ ...session('long'), messages: [{
+        ...msg('answer', 'Preview'), textRef: id,
+        parts: [{ type: 'text', id: 'visible', text: long }],
+      }] }],
+    }))
+    const repo = env.start()
+    await repo.ready()
+    expect(repo.cached('long')?.messages[0]).toMatchObject({ text: long, parts: [{ id: 'visible', text: long }] })
+    await repo.close()
+    const restart = env.start()
+    await restart.ready()
+    expect(restart.cached('long')?.messages[0]).toMatchObject({ text: long, parts: [{ id: 'visible', text: long }] })
+    await restart.close()
+  })
+
+  it('projects legacy tool traces without losing the saved answer body', async () => {
+    const raw = JSON.stringify({
+      version: 1, activeSessionId: 'legacy',
+      sessions: [{ ...session('legacy'), messages: [{
+        ...msg('answer', 'Saved answer'), toolCalls: [{
+          id: 'read', tool: 'read_source', sourceId: 'S1', status: 'complete', label: 'Read page 12', detail: '4 paragraphs',
+        }],
+      }] }],
+    })
+    const env = await environment(raw),
+      repo = env.start()
+    await repo.ready()
+    expect(repo.cached('legacy')?.messages[0]).toMatchObject({
+      text: 'Saved answer',
+      parts: [
+        { type: 'tool', id: 'read', summary: '4 paragraphs' },
+        { type: 'text', id: 'legacy-text', text: 'Saved answer' },
+      ],
+    })
+    await repo.close()
+  })
 })

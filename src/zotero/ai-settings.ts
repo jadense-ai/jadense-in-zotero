@@ -349,7 +349,7 @@ function readLegacyFeatureModelSelection(zotero: ZoteroLike): FeatureModelSelect
 }
 
 type ModelSlot = Exclude<AiFeature, 'fullTranslation'>
-type AiModelSettings = { version: 1; followChatModel: boolean; models: Record<ModelSlot, FeatureModelSelection>; chatDefaultMigration0610?: true }
+type AiModelSettings = { version: 1; followChatModel: boolean; models: Record<ModelSlot, FeatureModelSelection>; chatDefaultMigration0610?: true; followChatMigration100?: true }
 const slot = (feature: AiFeature): ModelSlot => feature === 'fullTranslation' ? 'translation' : feature
 const modelCatalogs = new WeakMap<ZoteroLike, { identity: string; catalog: JadenseChatModelCatalog }>()
 const migrationFailures = new WeakSet<ZoteroLike>()
@@ -393,9 +393,15 @@ function parseAiModelSettings(zotero: ZoteroLike, saved: unknown): AiModelSettin
     const row = JSON.parse(String(saved ?? 'null'))
     if (!row || row.version !== 1 || !row.models || typeof row.models !== 'object') return
     const fallback = legacyAiModelSettings(zotero)
-    return { version: 1, followChatModel: row.followChatModel !== false, ...(row.chatDefaultMigration0610 === true ? { chatDefaultMigration0610: true as const } : {}), models: Object.fromEntries(
+    return {
+      version: 1,
+      followChatModel: row.followChatModel !== false,
+      ...(row.chatDefaultMigration0610 === true ? { chatDefaultMigration0610: true as const } : {}),
+      ...(row.followChatMigration100 === true ? { followChatMigration100: true as const } : {}),
+      models: Object.fromEntries(
       (['chat', 'translation', 'analysis', 'figure'] as const).map(feature => [feature, normalizeFeatureModelSelection(row.models[feature], currentModelCatalog(zotero)) ?? fallback.models[feature]]),
-    ) as AiModelSettings['models'] }
+      ) as AiModelSettings['models'],
+    }
   } catch { return }
 }
 
@@ -471,6 +477,18 @@ export function migrateChatDefault0610(zotero: ZoteroLike, buildId: string): boo
         : latest.models
       return { ...latest, models, chatDefaultMigration0610: true }
     }, true)
+    return typeof written === 'boolean' ? written : written.catch(() => false)
+  } catch { return false }
+}
+
+/** 仅 1.0.0 首次启动时恢复一次默认跟随；标记完成后保留用户随后手动关闭的选择。 */
+export function migrateAutoFollowChatModel100(zotero: ZoteroLike, buildId: string): boolean | Promise<boolean> {
+  if (!/^1\.0\.0(?:-|$)/.test(buildId)) return false
+  if (readAiModelSettings(zotero).followChatMigration100) return true
+  try {
+    const written = changeAiModelSettings(zotero, latest => latest.followChatMigration100
+      ? latest
+      : { ...latest, followChatModel: true, followChatMigration100: true }, true)
     return typeof written === 'boolean' ? written : written.catch(() => false)
   } catch { return false }
 }

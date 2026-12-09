@@ -20,7 +20,7 @@ export const SIMPLE_READING_APPEARANCE_CSS = `
 .jdx-simple-font{display:flex;flex-direction:column;gap:6px;min-width:0;padding:6px 8px}
 .jdx-simple-font-label{display:flex;align-items:center;justify-content:space-between;gap:12px;white-space:normal}
 .jdx-simple-font-value{flex:none;font-variant-numeric:tabular-nums}
-.jdx-simple-reading .jdx-simple-font input{width:100%;min-width:0;padding:0;border:0;accent-color:var(--jdx-green,#16cf8c)}
+.jdx-simple-reading .jdx-simple-font input{width:100%;min-width:0;padding:0;border:0;accent-color:var(--jdx-reader-accent,var(--jdx-green,#0e7a55))}
 .jdx-simple-font-actions{display:flex;flex-wrap:wrap;gap:6px}
 .jdx-simple-reading .jdx-simple-font-actions button{min-width:32px;flex:1}
 .jdx-simple-font-help{margin:0;color:var(--jdx-reader-muted);font-size:calc(11px * var(--jdx-font-scale,1));line-height:1.5;white-space:normal}

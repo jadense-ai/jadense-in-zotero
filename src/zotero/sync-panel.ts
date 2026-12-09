@@ -127,18 +127,16 @@ function setStatus(target: HTMLElement, message: string, kind: "idle" | "error" 
 const PANEL_STYLES = `
   @import url("chrome://jadense-in-zotero/content/theme.css");
   .jdx-sync-panel {
-    --jdx-sync-bg: #fff; --jdx-sync-text: #111510; --jdx-sync-muted: #53625a;
-    --jdx-sync-line: #d9e2dd; --jdx-sync-hover: #f1f4ef; --jdx-sync-focus: #117a52;
-    --jdx-sync-success: #117a52; --jdx-sync-error: #b42318;
+    --jdx-sync-bg: var(--jdx-background); --jdx-sync-text: var(--jdx-text); --jdx-sync-muted: var(--jdx-muted);
+    --jdx-sync-line: var(--jdx-line); --jdx-sync-hover: var(--jdx-subtle); --jdx-sync-focus: var(--jdx-green-deep);
+    --jdx-sync-success: var(--jdx-green-deep); --jdx-sync-error: var(--jdx-red);
     color-scheme: light; color: var(--jdx-sync-text); background: var(--jdx-sync-bg);
     font: calc(12px * var(--jdx-font-scale,1))/1.45 system-ui, sans-serif;
     display: grid; gap: 10px; min-width: 0; padding: 10px 12px; box-sizing: border-box;
     overflow-wrap: anywhere;
   }
   .jdx-sync-panel[data-theme="dark"] {
-    --jdx-sync-bg: #1a201c; --jdx-sync-text: #e4eae6; --jdx-sync-muted: #a3b0a9;
-    --jdx-sync-line: #42504a; --jdx-sync-hover: #2b342f; --jdx-sync-focus: #7fe0b2;
-    --jdx-sync-success: #7fe0b2; --jdx-sync-error: #f5a097; color-scheme: dark;
+    color-scheme: dark;
   }
   .jdx-sync-panel [hidden] { display: none !important; }
   .jdx-sync-panel h2, .jdx-sync-panel p, .jdx-sync-panel dl, .jdx-sync-panel dd { margin: 0; }
@@ -162,10 +160,10 @@ const PANEL_STYLES = `
   .jdx-sync-panel button:focus-visible { outline: 2px solid var(--jdx-sync-focus); outline-offset: 2px; }
   .jdx-sync-panel button:disabled { color: var(--jdx-sync-muted); opacity: .65; cursor: default; }
   .jdx-sync-panel button[data-primary="true"] {
-    border: 0; background: var(--jdx-green); color: var(--jdx-sync-bg); font-weight: normal;
+    border: 0; background: var(--jdx-green); color: var(--jdx-on-accent); font-weight: 500;
   }
   .jdx-sync-panel button[data-primary="true"]:hover:enabled {
-    background: color-mix(in srgb, var(--jdx-green) 93%, var(--jdx-sync-text));
+    background: var(--jdx-green-hover);
   }
   .jdx-sync-panel .jdx-sync-link {
     min-height: 24px; padding: 1px 3px; border: 0; background: transparent;

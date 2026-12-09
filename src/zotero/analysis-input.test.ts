@@ -12,8 +12,11 @@ import { LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT } from '@/chat/paper-analysis'
 import {
   SAMPLED_ANALYSIS_MAX_PASSAGES,
   SAMPLED_ANALYSIS_MAX_TEXT_CHARS,
+  analysisPromptTokenCost,
   buildAnalysisChunkPrompt,
+  extractChunkPassages,
   planAnalysisInput,
+  rebalanceAnalysisPlanV3,
   resolveAnalysisChunkBudget,
 } from './analysis-input'
 import { RequestExecutionError } from '@/chat/request-feedback'
@@ -172,6 +175,43 @@ describe('model-aware independent analysis', () => {
     const largePlan = planAnalysisInput(snapshot, 500_000, 16_000, undefined, 40, '10000000-0000-4000-8000-000000000002')
     expect(largePlan.chunks).toHaveLength(1)
     expect(largePlan.skippedReferencesCount).toBe(9 * 40)
+  })
+
+  it('rebalances only unfinished v3 chunks for a smaller model while preserving completed results', () => {
+    const { snapshot } = fixture(131072, 192)
+    const taskID = '10000000-0000-4000-8000-000000000099'
+    const plan = planAnalysisInput(snapshot, 32_000, 8_000, undefined, 40, taskID)
+    expect(plan.chunks!.length).toBeGreaterThan(1)
+    const completed = plan.chunks![0]
+    completed.generation = 'complete'
+    completed.summary = 'Completed section summary'
+    completed.sections = [{ category: 'claim', summary: 'Completed section claim' }]
+    completed.annotations = [{ passageId: snapshot.passages[0].id, category: 'claim', comment: 'Retained completed note' }]
+    const completedRanges = structuredClone(completed.ranges)
+    const completedIDs = new Set(extractChunkPassages(snapshot, completed).map(passage => passage.id))
+    const before = plan.chunks!.length
+
+    const rebalanced = rebalanceAnalysisPlanV3(snapshot, plan, 8_192, 2_000, taskID)
+    expect(rebalanced.chunks!.length).toBeGreaterThan(before)
+    expect(rebalanced.chunks![0]).toMatchObject({
+      ranges: completedRanges,
+      generation: 'complete',
+      summary: 'Completed section summary',
+      sections: [{ category: 'claim', summary: 'Completed section claim' }],
+      annotations: [{ passageId: snapshot.passages[0].id, category: 'claim', comment: 'Retained completed note' }],
+    })
+    expect(rebalanced.inputTokens).toBe(8_192)
+    expect(rebalanced.outputTokens).toBe(2_000)
+
+    const unfinishedIDs = new Set<string>()
+    for (let index = 1; index < rebalanced.chunks!.length; index += 1) {
+      const chunk = rebalanced.chunks![index]
+      expect(chunk.generation).toBe('new')
+      expect(analysisPromptTokenCost(buildAnalysisChunkPrompt(snapshot, rebalanced, index))).toBeLessThanOrEqual(resolveAnalysisChunkBudget(8_192))
+      for (const passage of extractChunkPassages(snapshot, chunk)) unfinishedIDs.add(passage.id)
+    }
+    expect([...completedIDs].some(id => unfinishedIDs.has(id))).toBe(false)
+    expect(completedIDs.size + unfinishedIDs.size).toBe(snapshot.passages.length)
   })
 
   it('supports optional sampled truncation mode in a single request on both small and large models', async () => {

@@ -223,6 +223,33 @@ def document(paragraphs):
 
 
 class ResilienceTests(unittest.TestCase):
+    def test_manual_rebatch_clears_old_pending_boundaries_without_dropping_translated_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def request(text, *args, **kwargs):
+                rows = json.loads(text.split('\n', 1)[1])
+                return json.dumps([dict(id=row['id'], output=f"译文 {row['input']}") for row in rows])
+            adapter, config = self.adapter(directory, request)
+            rows = [dict(id=identity, text=f'Source {identity}', label='text') for identity in ('a', 'b', 'c')]
+            adapter.cache = {
+                'a': '已完成译文',
+                '__batches': {
+                    'old-model-batch': {
+                        'cycle': 0, 'attempt': 1, 'format': 'numbered-v1',
+                        'row_ids': ['b', 'c'], 'ids': ['b', 'c'], 'shrink': True,
+                    },
+                },
+            }
+            adapter.cache_path.write_text(json.dumps(adapter.cache), encoding='utf-8')
+            resumed, config = self.adapter(directory, request)
+            config['rebatchPending'] = True
+            scheduled = list(resumed.scheduled_batches(rows))
+            self.assertEqual([[row['id'] for row in group] for group in scheduled], [['b', 'c']])
+            self.assertEqual(resumed.cache['a'], '已完成译文')
+            self.assertNotIn('__batches', resumed.cache)
+            for group in scheduled:
+                resumed.translate_batch(group)
+            self.assertTrue(all(valid_output(row['text'], resumed.cache[row['id']]) for row in rows))
+
     def test_automatic_restart_does_not_create_new_paid_cycles_for_exhausted_output_repairs(self):
         with tempfile.TemporaryDirectory() as directory:
             calls = []
@@ -560,7 +587,7 @@ class ResilienceTests(unittest.TestCase):
         adapter.cache = json.loads(adapter.cache_path.read_text()) if adapter.cache_path.exists() else {}
         adapter.passages, adapter.machine = [], False
         adapter.budget, adapter.language = budget, 'zh-CN'
-        adapter.stats = dict(total=0, completed=0, cacheHits=0, batches=0, repairs=0, batchTokens=[])
+        adapter.stats = dict(total=0, completed=0, cacheHits=0, batches=0, repairs=0, batchTokens=[], batchEndReasons=Counter())
         adapter.config = SimpleNamespace(raise_if_cancelled=lambda: None)
         def post(p, tracker, prepared, text): p.unicode = text
         adapter.base = SimpleNamespace(calc_token_count=measure, pre_translate_paragraph=lambda p,*args: (p.unicode,SimpleNamespace(unicode=p.unicode)), post_translate_paragraph=post)

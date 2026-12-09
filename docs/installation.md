@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [快速入门](quick-start.md) · [完整图文手册](usage-guide.md) · [常见问题](faq.md)
 
-本指南说明如何在 Zotero 桌面端安装 **Jadense in Zotero v0.8.5**、确认插件入口以及按需准备本机引擎。安装完成后，继续阅读 [快速入门](quick-start.md#first-run) 配置翻译或 AI 服务。
+本指南说明如何在 Zotero 桌面端安装 **Jadense in Zotero v1.0.0**、确认插件入口以及按需准备本机引擎。安装完成后，继续阅读 [快速入门](quick-start.md#first-run) 配置翻译或 AI 服务。
 
 ## 1. 安装前准备
 
@@ -10,7 +10,7 @@
 
 本插件仅安装在 **Zotero 电脑桌面版**中，不能安装到 Zotero 网页版、移动端或浏览器扩展中。如尚未安装 Zotero，请先前往 [Zotero 官网](https://www.zotero.org/download/)下载，首次接触 Zotero 可先看 [Zotero 入门指南](zotero-guide.md)。
 
-| 检查项 | v0.8.5 要求与说明 |
+| 检查项 | v1.0.0 要求与说明 |
 | --- | --- |
 | **Zotero 版本** | 兼容 **Zotero 8.0 至 10.0.\***；Zotero 7 不在支持范围内。插图自动识别框需要 **Zotero 10.0.1+**（不影响手动框选或普通翻译）。 |
 | **操作系统** | Windows、macOS、Linux 桌面端均支持安装 `.xpi`；本版使用 Windows 上的 Zotero 10.0.10 隔离配置验证插件启动与入门教学。 |
@@ -41,18 +41,18 @@
 
 ### 下载渠道
 
-前往 [v0.8.5 GitHub Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5)（或已装旧版工作台的 **帮助 → 检查更新** 中的百度网盘、夸克网盘入口，以及 [攻玉官网插件页](https://jadense.cn/plugin/zotero)）：
+前往 [v1.0.0 GitHub Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0)（或已装旧版工作台的 **帮助 → 检查更新** 中的百度网盘、夸克网盘入口，以及 [攻玉官网插件页](https://jadense.cn/plugin/zotero)）：
 
-- **普通插件包**：[jadense-in-zotero-v0.8.5.xpi](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5.xpi)
-- **Windows x64 完整离线套装**：[jadense-in-zotero-v0.8.5-windows-x64-offline.zip](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5-windows-x64-offline.zip)
+- **普通插件包**：[jadense-in-zotero-v1.0.0.xpi](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0.xpi)
+- **Windows x64 完整离线套装**：[jadense-in-zotero-v1.0.0-windows-x64-offline.zip](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0-windows-x64-offline.zip)
 - **源码自行构建**：参见 [CONTRIBUTING.md](../CONTRIBUTING.md#开发与本机验证)
 
 > GitHub 发布页的附件在 **Assets** 列表中（折叠时点击展开）。**不要下载底部的 `Source code (zip)`**——那是源码包，不能作为插件安装。
 
 ### 解压离线套装（仅离线套装用户）
 
-将 `jadense-in-zotero-v0.8.5-windows-x64-offline.zip` 解压到易查找的文件夹，里面包含三类核心文件：
-- `jadense-in-zotero-v0.8.5.xpi`：安装到 Zotero 的插件文件。
+将 `jadense-in-zotero-v1.0.0-windows-x64-offline.zip` 解压到易查找的文件夹，里面包含三类核心文件：
+- `jadense-in-zotero-v1.0.0.xpi`：安装到 Zotero 的插件文件。
 - `jadense-pdf-engine-*.zip`：PDF 版面解析引擎包（用于对照翻译）。
 - `jadense-ocr-engine-*.zip`：本机 OCR 引擎包（用于扫描件识别）。
 
@@ -64,7 +64,7 @@
 
 1. 打开 Zotero 桌面程序，点击顶部菜单 **工具 → 插件**（英文界面：**Tools → Plugins**）。
 2. 点击插件管理器右上角的 **齿轮图标**，选择 **从文件安装插件…**（**Install Add-on From File…**）。
-3. 选中 `jadense-in-zotero-v0.8.5.xpi` 并确认；安装后按提示重启 Zotero（如未自动提示，建议主动退出再重开）。
+3. 选中 `jadense-in-zotero-v1.0.0.xpi` 并确认；安装后按提示重启 Zotero（如未自动提示，建议主动退出再重开）。
 
 ![Zotero 插件管理器，右上角是用于打开安装菜单的齿轮按钮](images/guide-install-plugin-manager.png)
 
@@ -77,7 +77,7 @@
 
 检查以下三项均正常即表示安装成功：
 
-1. **插件列表**：在 **工具 → 插件** 中可见 **Jadense in Zotero**（版本 `0.8.4`）且处于启用状态。
+1. **插件列表**：在 **工具 → 插件** 中可见 **Jadense in Zotero**（版本 `1.0.0`）且处于启用状态。
 2. **工具菜单**：Zotero 顶部 **工具** 菜单中出现 **Jadense** 子菜单。
 3. **工作台入口**：点击 **工具 → Jadense → 打开攻玉工作台**（或 PDF 阅读器工具栏插件图标）可正常打开工作台。
 

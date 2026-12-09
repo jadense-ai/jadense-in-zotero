@@ -35,14 +35,14 @@ export type AnalysisCategoryId = typeof ANALYSIS_CATEGORIES[number]["id"]
 function paperAnalysisResponseFormat(legacy = false): ChatResponseFormat { return {
   type: 'json_schema', name: 'paper_analysis', fallback: 'text',
   schema: {
-    type: 'object', required: ['summary', 'sections', 'annotations'],
+    type: 'object', additionalProperties: false, required: ['summary', 'sections', 'annotations'],
     properties: {
-      summary: { type: 'string', minLength: 1, maxLength: 1600 },
-      sections: { type: 'array', items: { type: 'object', required: ['category', 'summary'], properties: {
-        category: { type: 'string', enum: ANALYSIS_CATEGORIES.map(category => category.id) }, summary: { type: 'string', maxLength: 1000 },
+      summary: { type: 'string' },
+      sections: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['category', 'summary'], properties: {
+        category: { type: 'string', enum: ANALYSIS_CATEGORIES.map(category => category.id) }, summary: { type: 'string' },
       } } },
-      annotations: { type: 'array', ...(legacy ? { maxItems: 32 } : {}), items: { type: 'object', required: ['passageId', 'category', 'comment'], properties: {
-        passageId: { type: 'string' }, category: { type: 'string', enum: ANALYSIS_CATEGORIES.map(category => category.id) }, comment: { type: 'string', maxLength: 800 },
+      annotations: { type: 'array', ...(legacy ? { maxItems: 32 } : {}), items: { type: 'object', additionalProperties: false, required: ['passageId', 'category', 'comment'], properties: {
+        passageId: { type: 'string' }, category: { type: 'string', enum: ANALYSIS_CATEGORIES.map(category => category.id) }, comment: { type: 'string' },
       } } },
     },
   },

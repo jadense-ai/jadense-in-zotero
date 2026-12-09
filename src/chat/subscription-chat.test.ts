@@ -131,6 +131,64 @@ describe("SubscriptionChatClient", () => {
     ).rejects.toThrow("Bad token [REDACTED]")
   })
 
+  it("falls back once when the provider rejects the JSON schema itself", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        error: {
+          code: "invalid_json_schema",
+          message: "Invalid schema for response_format 'test_schema': 'additionalProperties' is required.",
+        },
+      }, { status: 400 }))
+      .mockResolvedValueOnce(sseResponse([
+        { type: "response.output_text.delta", delta: '{"ok":true}' },
+        { type: "response.done", response: { output: [] } },
+      ]))
+    const text = await new SubscriptionChatClient({
+      config: { provider: "openai", model: "gpt-5.4", thinkingEffort: "high" },
+      resolveAuth: async () => ({ accessToken: "synthetic-token" }),
+      fetchImpl,
+    }).send({
+      clientRequestId: "req-schema-fallback",
+      conversationId: "conv-schema-fallback",
+      messages: [{ id: "m-1", role: "user", text: "Return JSON" }],
+      responseFormat: {
+        type: "json_schema",
+        name: "test_schema",
+        fallback: "text",
+        schema: { type: "object", additionalProperties: false, properties: { ok: { type: "boolean" } }, required: ["ok"] },
+      },
+    })
+    expect(text).toBe('{"ok":true}')
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    const first = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
+    const second = JSON.parse(String((fetchImpl.mock.calls[1] as [string, RequestInit])[1].body))
+    expect(first.text.format).toMatchObject({ type: "json_schema", strict: true })
+    expect(second.text.format).toEqual({ type: "json_object" })
+    expect(second.reasoning).toEqual({ effort: "high" })
+  })
+
+  it("does not downgrade the response format when explicit reasoning effort is rejected", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json({
+      error: { param: "reasoning.effort", message: "Unsupported reasoning.effort" },
+    }, { status: 400 }))
+    await expect(new SubscriptionChatClient({
+      config: { provider: "openai", model: "gpt-5.4", thinkingEffort: "high" },
+      resolveAuth: async () => ({ accessToken: "synthetic-token" }),
+      fetchImpl,
+    }).send({
+      clientRequestId: "req-effort-rejected",
+      conversationId: "conv-effort-rejected",
+      messages: [{ id: "m-1", role: "user", text: "Return JSON" }],
+      responseFormat: {
+        type: "json_schema",
+        name: "test_schema",
+        fallback: "text",
+        schema: { type: "object", additionalProperties: false, properties: { ok: { type: "boolean" } }, required: ["ok"] },
+      },
+    })).rejects.toMatchObject({ status: 400, executionState: "failed" })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     { thinkingEffort: "high", param: "reasoning.effort", expectedEffort: "high", expectedParam: "reasoning.effort" },
     { thinkingEffort: undefined, param: "input[0].content[1].text", expectedEffort: "auto", expectedParam: "input.content.text" },
@@ -152,7 +210,7 @@ describe("SubscriptionChatClient", () => {
         conversationId: "conv-invalid-value",
         clientFeature: "analysis",
         messages: [{ id: "msg-invalid-value", role: "user", text: "PRIVATE-PDF-PASSAGE" }],
-      })).rejects.toMatchObject({ status: 400, code: "invalid_value" })
+      })).rejects.toMatchObject({ status: 400, code: "invalid_value", executionState: "failed" })
       expect(fetchImpl).toHaveBeenCalledTimes(1)
       const body = String(fetchImpl.mock.calls[0][1]?.body)
       expect(JSON.parse(body).reasoning?.effort).toBe(thinkingEffort)

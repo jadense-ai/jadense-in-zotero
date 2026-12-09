@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T02:00:00+08:00",
+  "title": "Design System: Jadense in Zotero",
+  "extensions": {
+    "colorMeta": {
+      "accent-light": {
+        "role": "primary",
+        "displayName": "Inlaid Jade Seal (Light)",
+        "canonical": "#0e7a55",
+        "tonalRamp": ["#062e20", "#084f36", "#0b6a49", "#0e7a55", "#1c9a6e", "#56c29a", "#a9e3cc", "#e8f5ef"]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Luminous Jade Signal (Dark)",
+        "canonical": "#2fd198",
+        "tonalRamp": ["#062318", "#0e3b2b", "#165c43", "#20bc85", "#2fd198", "#5be2b1", "#9ef0d1", "#dcf9ee"]
+      },
+      "sidebar-light": {
+        "role": "neutral",
+        "displayName": "Bindery Linen Rail",
+        "canonical": "#f5f5f4",
+        "tonalRamp": ["#18181b", "#3f4147", "#5b5d63", "#6d7078", "#8e8e89", "#e4e4e2", "#f5f5f4", "#ffffff"]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Inkstone Graphite Canvas",
+        "canonical": "#1a1b1e",
+        "tonalRamp": ["#131416", "#16171a", "#1a1b1e", "#23252a", "#2d3037", "#6c717f", "#9499a3", "#eceef1"]
+      },
+      "error-light": {
+        "role": "semantic",
+        "displayName": "Cinnabar Error",
+        "canonical": "#b92b22",
+        "tonalRamp": ["#4c110d", "#7d1c16", "#b92b22", "#d84b42", "#f28b82", "#f8b9b3", "#fde8e6", "#fef6f5"]
+      },
+      "warning-light": {
+        "role": "semantic",
+        "displayName": "Amber Notice",
+        "canonical": "#b4690e",
+        "tonalRamp": ["#472804", "#714006", "#8f5106", "#b4690e", "#e5a93b", "#f2c36b", "#fae3b4", "#fdf6e7"]
+      },
+      "info-light": {
+        "role": "semantic",
+        "displayName": "Archive Cobalt",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#102963", "#1a429e", "#2563eb", "#4c84f2", "#79b0f5", "#b2d0fa", "#e2edfd", "#f3f8ff"]
+      }
+    },
+    "typographyMeta": {
+      "title": { "displayName": "Section Title", "purpose": "Manager section and dialog headings." },
+      "body": { "displayName": "Workbench UI Body", "purpose": "Controls, navigation, tables, and dense metadata." },
+      "reading": { "displayName": "Reading Prose", "purpose": "AI chat replies, paper summaries, notes, and translations." },
+      "label": { "displayName": "Metadata & Help", "purpose": "Secondary descriptions, tabular counts, and form help." }
+    },
+    "shadows": [
+      { "name": "popup-light", "value": "0 8px 24px rgb(18 18 22 / 0.1), 0 1px 4px rgb(18 18 22 / 0.06)", "purpose": "Floating popups, menus, and dialogs in light mode." },
+      { "name": "popup-dark", "value": "0 10px 28px rgb(0 0 0 / 0.52), 0 2px 6px rgb(0 0 0 / 0.38)", "purpose": "Floating popups, menus, and dialogs in dark mode." },
+      { "name": "xs-light", "value": "0 1px 2px rgb(18 18 22 / 0.07)", "purpose": "Active pill inside segmented controls in light mode." },
+      { "name": "xs-dark", "value": "0 1px 3px rgb(0 0 0 / 0.36)", "purpose": "Active pill inside segmented controls in dark mode." }
+    ],
+    "motion": [
+      { "name": "control-transition", "value": "140ms ease", "purpose": "Hover, border, and focus state transitions on buttons and fields." },
+      { "name": "rail-collapse", "value": "180ms ease", "purpose": "Sidebar navigation expand/collapse grid transition." }
+    ],
+    "breakpoints": [
+      { "name": "reader-compact", "value": "360px" },
+      { "name": "settings-stack", "value": "700px" },
+      { "name": "manager-compact", "value": "820px" },
+      { "name": "detail-overlay", "value": "1100px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary-light",
+      "description": "High-contrast jade seal CTA used at most once per action group.",
+      "html": "<button class=\"ds-btn-primary\">保存设置</button>",
+      "css": ".ds-btn-primary { appearance: none; border: 0; border-radius: 6px; min-height: 34px; padding: 6px 14px; background: var(--jdx-green, #0e7a55); color: var(--jdx-on-accent, #ffffff); font: 500 13px/1.4 system-ui, sans-serif; cursor: pointer; transition: background-color 140ms ease; } .ds-btn-primary:hover { background: var(--jdx-green-hover, #0b6848); } .ds-btn-primary:active { background: var(--jdx-green-active, #08583c); } .ds-btn-primary:focus-visible { outline: 2px solid var(--jdx-green, #0e7a55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Control Button",
+      "kind": "button",
+      "refersTo": "card-light",
+      "description": "Neutral bordered action used alongside primary actions in forms and dialogs.",
+      "html": "<button class=\"ds-btn-secondary\">恢复默认</button>",
+      "css": ".ds-btn-secondary { appearance: none; border: 1px solid var(--jdx-line-strong, #8e8e89); border-radius: 6px; min-height: 34px; padding: 6px 12px; background: var(--jdx-surface, #ffffff); color: var(--jdx-text, #18181b); font: 500 13px/1.4 system-ui, sans-serif; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; } .ds-btn-secondary:hover { background: var(--jdx-subtle, #f0f0ee); border-color: var(--jdx-hover-line, #6d7078); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--jdx-green-deep, #0b6a49); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input Field",
+      "kind": "input",
+      "refersTo": "input-light",
+      "description": "Standard 34px input field with neutral stroke and soft jade focus halo.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"搜索文献标题或模型…\" />",
+      "css": ".ds-input { min-height: 34px; padding: 6px 10px; border: 1px solid var(--jdx-line-strong, #8e8e89); border-radius: 6px; background: var(--jdx-surface-sunken, #f8f8f7); color: var(--jdx-text, #18181b); caret-color: var(--jdx-text, #18181b); font: 400 13px/1.45 system-ui, sans-serif; transition: border-color 120ms ease; } .ds-input::placeholder { color: var(--jdx-placeholder, #686b73); } .ds-input:hover { border-color: var(--jdx-hover-line, #6d7078); } .ds-input:focus { border-color: var(--jdx-green, #0e7a55); outline: 2px solid var(--jdx-focus-ring, rgb(14 122 85 / 0.22)); outline-offset: 0; }"
+    },
+    {
+      "name": "Sidebar Navigation Item",
+      "kind": "nav",
+      "refersTo": "card-light",
+      "description": "Ghost navigation button in the recessed rail with jade-tinted active state.",
+      "html": "<button class=\"ds-nav-item\" aria-current=\"page\">新对话</button>",
+      "css": ".ds-nav-item { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--jdx-text, #18181b); font: 500 13px/1.4 system-ui, sans-serif; cursor: pointer; } .ds-nav-item:hover { background: var(--jdx-subtle, #f0f0ee); } .ds-nav-item[aria-current=\"page\"] { background: var(--jdx-active-bg, #e8f5ef); color: var(--jdx-active-text, #084f36); font-weight: 600; }"
+    },
+    {
+      "name": "Semantic Status Banner",
+      "kind": "card",
+      "refersTo": "card-light",
+      "description": "Full-border inline status container pairing icon/symbol cues with calm semantic surfaces.",
+      "html": "<div class=\"ds-status\" data-kind=\"success\" role=\"status\">✓ 本机 OCR 识别组件已就绪</div>",
+      "css": ".ds-status { padding: 10px 12px; border: 1px solid var(--jdx-accent-border, rgb(14 122 85 / 0.28)); border-radius: 6px; background: var(--jdx-active-bg, #e8f5ef); color: var(--jdx-active-text, #084f36); font: 400 13px/1.5 system-ui, sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Bindery Linen & Inkstone (宣纸与端砚)",
+    "overview": "All plugin-owned surfaces share one unified light/dark token vocabulary defined in content/theme.css. Light mode pairs pure white reading paper with warm-stone Bindery Linen chrome; dark mode uses three-step zero-green Inkstone graphite depth so PDFs, scientific figures, and Zotero annotations remain distortion-free while jade green serves strictly as a calibrated functional signal.",
+    "keyCharacteristics": [
+      "Zero green tint across all neutral backgrounds, rails, cards, borders, and body copy",
+      "Three-step Inkstone dark luminance (#131416 rail → #1a1b1e canvas → #23252a elevated surface)",
+      "WCAG AA/AAA functional jade primary buttons (#0e7a55/#ffffff light, #2fd198/#062318 dark)",
+      "Independent error, warning, and info semantic tokens across all plugin surfaces",
+      "Strict Zotero host isolation — custom properties apply only to plugin-owned roots"
+    ],
+    "rules": [
+      {
+        "name": "The Zero-Green-Neutral Rule",
+        "body": "All background canvases, sidebars, cards, sunken wells, borders, and neutral text MUST remain free of green brand tinting.",
+        "section": "colors"
+      },
+      {
+        "name": "The Functional Jade Seal Rule",
+        "body": "Jade green is used strictly as a functional accent (primary actions, active/selected states, focus rings, running/connected signals) and never washes backgrounds or neutral gray scales.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do consume --jdx-* tokens from content/theme.css on every plugin surface, keeping light and dark contrast at WCAG AA or better (>= 4.5:1 for body, muted metadata, placeholders, and primary button labels).",
+      "Do scope theme rules strictly to plugin-owned roots (:root[data-theme], .jdx-reader-workspace, #jadense-in-zotero-preferences-pane, .jdx-sync-panel, [data-jadense-reader-theme])."
+    ],
+    "donts": [
+      "Don't tint neutral backgrounds, sidebars, borders, or neutral copy with brand green, and don't hardcode legacy hexes (#16cf8c, #1a201c, #202723, #f7f8f5, #111611) in feature CSS or TS styles.",
+      "Don't recolor Zotero host chrome, native PDF pages, native annotations, or third-party controls."
+    ]
+  }
+}

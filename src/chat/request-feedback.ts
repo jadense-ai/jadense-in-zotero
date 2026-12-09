@@ -39,7 +39,7 @@ export function executionResult(error: unknown) {
 export function canRepairExecution(error: unknown) {
   const { state } = executionResult(error), issue = requestIssue(error)
   return (state === 'partial' || state === 'failed' || issue.code === 'OUTPUT_FAILED' && issue.stage === 'recovery')
-    && ![401, 402, 403, 429].includes(issue.status ?? 0) && !(issue.status && issue.status >= 500)
+    && !(issue.status !== undefined && issue.status >= 400)
 }
 
 /** 每个操作独立累计；GET 重放累计正文不加倍，新排队不能抹掉其他批次进度。 */

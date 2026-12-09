@@ -135,7 +135,7 @@
               </div>
               <div class="jdx-chat-source-summary"><span id="jadense-chat-source-count" data-ui-en="Linked resources">关联资源</span><small id="jadense-chat-source-summary" data-ui-en="Used only in this conversation">仅用于当前对话</small></div>
               <div id="jadense-chat-sources" class="jdx-chat-sources" aria-label="对话关联来源" data-ui-en-aria-label="Conversation sources"></div>
-              <p class="jdx-chat-source-privacy"><span data-ui-en="Drop Zotero items or attachments here. Removing them only unlinks them from this conversation.">可拖入 Zotero 条目或附件。移除仅解除当前对话关联。</span><br/><span data-ui-en="Sending provides metadata and extracted text without uploading original files.">发送时提供元数据与提取文本，不上传原文件。</span></p>
+              <p class="jdx-chat-source-privacy"><span data-ui-en="Drop Zotero items or attachments here. Removing them only unlinks them from this conversation.">可拖入 Zotero 条目或附件。移除仅解除当前对话关联。</span><br/><span data-ui-en="Sending provides only a source manifest. The model searches and reads pages or images on demand; original files are not uploaded.">发送时仅提供来源清单；模型按需检索、读取正文或页图，不上传原文件。</span></p>
             </aside>
           </div>
         </section>
@@ -225,7 +225,7 @@
                 </ul>
                 <h4 data-ui-en="Choose a conversation">选择哪一种对话</h4>
                 <ul>
-                  <li><strong data-ui-en="New conversation: ">开启新对话：</strong><span data-ui-en="Start discussing a new image. The current paper&#x27;s metadata and extractable PDF text are linked automatically as context.">适合开始读一张新图。自动关联当前文献的信息与可提取的 PDF 正文，作为解读背景。</span></li>
+                  <li><strong data-ui-en="New conversation: ">开启新对话：</strong><span data-ui-en="Start discussing a new image. The current paper&#x27;s metadata and PDF are linked automatically, and the model reads needed pages on demand.">适合开始读一张新图。自动关联当前文献的信息与 PDF，模型按需读取相关页面作为解读背景。</span></li>
                   <li><strong data-ui-en="Current conversation: ">追加在当前对话：</strong><span data-ui-en="Continue an existing discussion while keeping its title, messages, and linked sources.">适合接着已有问题讨论，保留当前对话的标题、消息与已关联来源。</span></li>
                 </ul>
                 <h4 data-ui-en="Follow-ups and settings">继续追问与设置</h4>
@@ -266,11 +266,11 @@
               <article id="jadense-guide-panel-chat" class="jdx-guide-chapter" role="tabpanel" aria-labelledby="jadense-guide-tab-chat" tabindex="0" hidden="hidden">
                 <p class="jdx-guide-eyebrow" data-ui-en="04 / Read with questions">04 / 带着问题阅读</p>
                 <h3 data-ui-en="AI Chat">AI 对话</h3>
-                <p class="jdx-guide-lead" data-ui-en="Ask about one or more papers, bringing metadata, attachment text, and quoted passages into one discussion.">围绕一篇或多篇文献提问，把文献信息、附件正文和引用选文放入同一段讨论。</p>
+                <p class="jdx-guide-lead" data-ui-en="Ask about one or more papers. The model sees a source list, searches locally, and reads only the pages or images needed for the answer.">围绕一篇或多篇文献提问。模型先看到来源清单，再在本机检索，只读取回答所需的正文或页图。</p>
                 <h4 data-ui-en="Start a conversation">开始一段对话</h4>
                 <ol>
                   <li data-ui-en="Click New conversation on the workbench sidebar. Alternatively, click Ask at the top of the PDF reader to create a paper-named conversation with its sources linked.">在工作台侧边栏点击「新对话」；也可在 PDF 阅读器顶部点击「提问」，直接创建以当前文献命名并关联来源的新对话。</li>
-                  <li data-ui-en="Expand Conversation details. Use Link items for paper metadata or Link files for extractable attachment text. You can also drop Zotero items or attachments into Chat.">展开「对话详情」，通过「关联条目」添加文献信息，或通过「关联文件」加入附件中可提取的正文。也可以将 Zotero 条目或附件拖入对话。</li>
+                  <li data-ui-en="Expand Conversation details. Link items or PDF files to register their sources. You can also drop Zotero items or attachments into Chat; sending a message does not extract the whole file.">展开「对话详情」，通过「关联条目」或「关联文件」登记来源。也可以将 Zotero 条目或附件拖入对话；发送消息时不会预先提取整个文件。</li>
                   <li><span data-ui-en="Enter a question, then click Send or press ">输入问题，点击「发送」或按 </span><kbd>Ctrl / ⌘ + Enter</kbd><span data-ui-en=". ">。</span><kbd>Enter</kbd><span data-ui-en=" inserts a new line."> 用于换行。</span></li>
                   <li data-ui-en="Ask follow-ups, copy answers, or click Stop to interrupt generation. Use the conversation list to return to existing discussions.">继续追问、复制回答，或点击「停止」中断生成。对话列表可切换已有讨论。</li>
                 </ol>
@@ -280,14 +280,14 @@
                 <p data-ui-en="Select PDF text, then click Quote in the top toolbar or Quote selection in the selection toolbar. The passage, source, and page number are added to your current draft. Add a question before sending.">在 PDF 中选中文字后，点击顶部「引用」或选文工具条中的「引用选文」。选文会带着来源与页码加入当前输入草稿，补充问题后再发送。</p>
                 <h4 data-ui-en="Choose models and manage sources">选择模型与管理来源</h4>
                 <p data-ui-en="Choose a Jadense or BYOK model below the input. Once connected to Jadense, the default is deepseek-v4-flash-vision-exp; existing model choices are preserved. Restricted models show the required subscription. Choose an available model or upgrade. Manage providers and model catalogs in Settings → BYOK.">在输入框下方选择攻玉内置模型或 BYOK 自配置模型。连接攻玉账号后，默认使用 deepseek-v4-flash-vision-exp，已有模型选择保持不变。受限模型会显示所需订阅档位，可更换可用模型或升级订阅。提供商与模型目录在「设置 → BYOK」中管理。</p>
-                <p data-ui-en="Conversation details groups sources by paper. Open the original or unlink a source. Removing sources affects only the current conversation and does not delete Zotero items. Attachment extraction has range and length limits; check the displayed read status and character counts.">「对话详情」按文献分组展示来源，可以打开原文或解除关联。移除来源只影响当前对话，不会删除 Zotero 条目。附件正文有提取范围和长度上限，请留意来源中的读取状态与字数。</p>
+                <p data-ui-en="Conversation details groups sources by paper. Open the original or unlink a source. Removing sources affects only the current conversation and does not delete Zotero items. The answer shows which pages the model read or viewed; citations open the original page when available.">「对话详情」按文献分组展示来源，可以打开原文或解除关联。移除来源只影响当前对话，不会删除 Zotero 条目。回答下方会显示实际读取或查看的页面；引用可在原文件可用时跳转到对应页。</p>
                 <h4 data-ui-en="Questions to try">可以这样问</h4>
                 <ul>
                   <li data-ui-en="What problem does this paper address? What evidence connects its methods and conclusions?">这篇论文试图解决什么问题？方法与结论之间有哪些证据？</li>
                   <li data-ui-en="Compare the two linked papers: what are their hypotheses, experimental designs, and limitations?">比较已关联的两篇文献：研究假设、实验设计和局限分别是什么？</li>
                   <li data-ui-en="Explain the concepts in this passage and identify the source evidence that still needs checking.">解释这段引用中的概念，并指出还需要核对的原文依据。</li>
                 </ul>
-                <p class="jdx-guide-note" data-ui-en="Conversation history is stored in Zotero on this computer. Sending provides your question, linked metadata, and extracted text to the selected AI service. Ordinary file links do not upload original files; image uploads and image interpretation send the selected image.">对话历史保存在这台电脑的 Zotero 中。发送时会向所选 AI 服务提供问题、关联元数据和提取文本；普通文件关联不上传原文件，图片上传和图片解读会发送所选图片。</p>
+                <p class="jdx-guide-note" data-ui-en="Conversation history is stored in Zotero on this computer. Sending provides your question, a source list, and only the pages or images the model retrieves. Ordinary file links do not upload original files; image uploads and image interpretation send the selected image.">对话历史保存在这台电脑的 Zotero 中。发送时会向所选 AI 服务提供问题、来源清单，以及模型按需取得的页面正文或页图；普通文件关联不上传原文件，图片上传和图片解读会发送所选图片。</p>
               </article>
             </div>
           </div>
@@ -626,6 +626,10 @@
               <div data-classification-settings-host="">
               </div>
               <div data-item-management-settings=""></div>
+            </section>
+            <section class="jdx-settings-task" data-settings-task="lineage" hidden="hidden">
+              <h3 data-ui-en="Citation Lineage">沿波讨源</h3>
+              <div data-lineage-settings-host=""></div>
             </section>
           </section>
           <section id="jadense-settings-panel-ocr" role="tabpanel" aria-labelledby="jadense-settings-tab-ocr" hidden="hidden"><div class="jdx-manager-settings-card" data-ocr-settings=""></div></section>

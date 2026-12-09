@@ -60,3 +60,24 @@ jadense-in-zotero-menu-export-diagnostics =
         [en-US] Export diagnostics
        *[system] Export diagnostics
     }
+
+jadense-in-zotero-menu-lineage-tools =
+    .label = { $language ->
+        [zh-CN] 沿波讨源…
+        [en-US] Citation Lineage…
+       *[system] 沿波讨源…
+    }
+
+jadense-in-zotero-menu-lineage-item =
+    .label = { $language ->
+        [zh-CN] 沿波讨源：查看引用脉络
+        [en-US] Citation Lineage: View citations
+       *[system] 沿波讨源：查看引用脉络
+    }
+
+jadense-in-zotero-menu-lineage-collection =
+    .label = { $language ->
+        [zh-CN] 沿波讨源：绘制分类脉络
+        [en-US] Citation Lineage: Map collection
+       *[system] 沿波讨源：绘制分类脉络
+    }

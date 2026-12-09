@@ -35,8 +35,11 @@ export function renderUploadDraft(container: HTMLElement, upload: ChatUploadInpu
 
 export function renderFileMessage(container: HTMLElement, attachment: LocalChatFile) {
   const doc = container.ownerDocument
+  const pdf = attachment.mimeType === 'application/pdf'
   const details = element(doc, 'details', 'jdx-chat-file-message')
-  const summary = element(doc, 'summary'); summary.append(fileCard(doc, attachment, uiText('查看文字', 'View text')))
+  const summary = element(doc, 'summary'); summary.append(fileCard(doc, attachment, pdf
+    ? uiText('按需读取原文', 'Read on demand')
+    : uiText('查看文字', 'View text')))
   const preview = element(doc, 'pre', 'jdx-chat-file-text', uiText('正在读取附件…', 'Loading attachment…'))
   details.append(summary, preview); container.append(details)
   let loaded = false
@@ -44,7 +47,9 @@ export function renderFileMessage(container: HTMLElement, attachment: LocalChatF
     if (!details.open || loaded) return
     loaded = true
     void readChatFile(attachment).then(file => {
-      preview.textContent = file ? file.text || uiText('无可提取文字。', 'No extractable text.') : uiText('本地附件不可用，请重新上传。', 'Local attachment unavailable. Upload it again.')
+      preview.textContent = file
+        ? file.text || (pdf ? uiText('PDF 原文保存在本机；提问时按需读取相关页面。', 'The PDF is stored locally; relevant pages are read on demand when you ask.') : uiText('无可提取文字。', 'No extractable text.'))
+        : uiText('本地附件不可用，请重新上传。', 'Local attachment unavailable. Upload it again.')
     })
   })
 }

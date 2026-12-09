@@ -5,27 +5,7 @@ import { normalizeFigureImage } from './reader-figure-tools'
 import { uiText } from './ui-preferences'
 
 const memory = new Map<string, ChatFileInput>()
-type PdfModule = typeof import('pdfjs-dist')
-const pdfModules = new WeakMap<Document, Promise<PdfModule>>()
-/** Reader 代码运行在 bootstrap 沙箱，没有 ScriptLoader；模块必须由真实窗口加载。 */
-function loadPdfModule(doc: Document, base: string): Promise<PdfModule> {
-  const cached = pdfModules.get(doc)
-  if (cached) return cached
-  const loading = new Promise<PdfModule>((resolve, reject) => {
-    const script = doc.createElementNS('http://www.w3.org/1999/xhtml', 'script') as HTMLScriptElement
-    script.type = 'module'; script.src = `${base}loader.mjs`
-    script.onload = () => {
-      script.remove()
-      const module = (doc.defaultView as Window & { __jadenseChatPdfJS?: PdfModule }).__jadenseChatPdfJS
-      if (module) resolve(module); else reject(new Error(uiText('PDF 解析组件未加载，请重试。', 'PDF parser did not load. Try again.')))
-    }
-    script.onerror = () => { script.remove(); reject(new Error(uiText('无法加载本机 PDF 解析组件。', 'Cannot load the local PDF parser.'))) }
-    doc.documentElement.append(script)
-  }).catch(error => { pdfModules.delete(doc); throw error })
-  pdfModules.set(doc, loading)
-  return loading
-}
-type Storage = { IOUtils: { makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown>; writeUTF8(path: string, text: string): Promise<unknown>; readUTF8(path: string): Promise<string>; getChildren(path: string): Promise<string[]>; remove(path: string): Promise<void> }; PathUtils: { profileDir: string; join(...parts: string[]): string; filename(path: string): string } }
+type Storage = { IOUtils: { makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown>; writeUTF8(path: string, text: string): Promise<unknown>; readUTF8(path: string): Promise<string>; read(path: string): Promise<Uint8Array>; write(path: string, bytes: Uint8Array): Promise<unknown>; getChildren(path: string): Promise<string[]>; remove(path: string): Promise<void> }; PathUtils: { profileDir: string; join(...parts: string[]): string; filename(path: string): string } }
 let cleanup = Promise.resolve()
 function storage() {
   const { IOUtils: io, PathUtils: paths } = globalThis as unknown as Storage
@@ -62,21 +42,7 @@ export async function readChatUpload(file: File, doc: Document): Promise<ChatUpl
   let text = '', warning = '', mimeType = file.type || 'text/plain'
   if (extension === 'pdf') {
     mimeType = 'application/pdf'
-    const base = /^https?:$/.test(doc.location.protocol) ? new URL('/pdfjs/', doc.location.href).href : 'chrome://jadense-in-zotero/content/pdfjs/'
-    const pdfjs = await loadPdfModule(doc, base)
-    pdfjs.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.mjs`
-    const task = pdfjs.getDocument({ data: buffer, isEvalSupported: false, useSystemFonts: true, cMapUrl: `${base}cmaps/`, cMapPacked: true, standardFontDataUrl: `${base}standard_fonts/` })
-    let emptyPages = 0
-    try {
-      const pdf = await task.promise
-      for (let page = 1; page <= pdf.numPages; page++) {
-        const content = await (await pdf.getPage(page)).getTextContent()
-        const value = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim()
-        if (!value) emptyPages++
-        text += `\n\n[${uiText('第', 'Page')} ${page} ${uiText('页', '')}]\n${value}`
-      }
-      if (emptyPages) warning += uiText(` ${emptyPages} 页无可提取文字，扫描内容需先 OCR。`, ` ${emptyPages} pages have no extractable text; scanned content needs OCR.`)
-    } finally { await task.destroy() }
+    return { name: file.name, size: file.size, mimeType, text: '', bytes: new Uint8Array(buffer) }
   } else if (extension === 'docx') {
     mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     const xml = new win.DOMParser().parseFromString(wordXml(buffer), 'application/xml')
@@ -104,14 +70,16 @@ export async function readChatUpload(file: File, doc: Document): Promise<ChatUpl
 
 export async function saveChatFile(file: ChatFileInput) {
   const attachment = normalizeLocalChatFile({ ...file, id: crypto.randomUUID() })!
-  const canonical = { ...attachment, text: file.text }
+  const { bytes, ...metadata } = file
+  const canonical = { ...attachment, text: metadata.text }
   try {
     await cleanup
     const { io, paths, directory } = storage()
     await io.makeDirectory(directory, { ignoreExisting: true })
     await io.writeUTF8(paths.join(directory, `${attachment.id}.json`), JSON.stringify(canonical))
+    if (bytes?.byteLength) await io.write(paths.join(directory, `${attachment.id}.bin`), bytes)
     return { attachment, saved: true }
-  } catch { memory.set(attachment.id, canonical); return { attachment, saved: false } }
+  } catch { memory.set(attachment.id, { ...canonical, ...(bytes?.byteLength ? { bytes } : {}) }); return { attachment, saved: false } }
 }
 
 export async function readChatFile(value: LocalChatFile): Promise<ChatFileInput | null> {
@@ -121,7 +89,13 @@ export async function readChatFile(value: LocalChatFile): Promise<ChatFileInput 
   try {
     const { io, paths, directory } = storage()
     const row = JSON.parse(await io.readUTF8(paths.join(directory, `${attachment.id}.json`)))
-    return typeof row.text === 'string' ? { ...attachment, text: row.text } : null
+    if (typeof row.text !== 'string') return null
+    let bytes: Uint8Array | undefined
+    try {
+      const value = await io.read(paths.join(directory, `${attachment.id}.bin`))
+      if (value.byteLength) bytes = value
+    } catch { /* Older text-only records remain searchable. */ }
+    return { ...attachment, text: row.text, ...(bytes ? { bytes } : {}) }
   } catch { return null }
 }
 
@@ -130,7 +104,7 @@ export async function removeChatFile(id: string) {
   if (!normalizeLocalChatFile({ id })) return
   memory.delete(id)
   const { io, paths, directory } = storage()
-  await io.remove(paths.join(directory, `${id}.json`))
+  await Promise.allSettled([io.remove(paths.join(directory, `${id}.json`)), io.remove(paths.join(directory, `${id}.bin`))])
 }
 
 export function pruneChatFiles(attachments: readonly LocalChatFile[]) {
@@ -141,7 +115,9 @@ export function pruneChatFiles(attachments: readonly LocalChatFile[]) {
       const { io, paths, directory } = storage()
       for (const path of await io.getChildren(directory)) {
         const name = paths.filename(path)
-        if (name.endsWith('.json') && normalizeLocalChatFile({ id: name.slice(0, -5) }) && !retained.has(name.slice(0, -5))) await io.remove(paths.join(directory, name))
+        if (!/\.(?:json|bin)$/u.test(name)) continue
+        const id = name.replace(/\.(?:json|bin)$/u, '')
+        if (normalizeLocalChatFile({ id }) && !retained.has(id)) await io.remove(paths.join(directory, name))
       }
     } catch { /* 可选清理失败不阻断对话。 */ }
   })

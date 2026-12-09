@@ -1,4 +1,50 @@
 /* global smokeChatSnapshot */
+
+export function serveChatFileFixture(response, payload, requests, sentences) {
+  const messages = payload.messages ?? []
+  const userIndex = messages.findLastIndex(message => message.role === 'user')
+  const prompt = messages[userIndex]?.content
+  if (typeof prompt !== 'string') return false
+  const upload = prompt.includes('SYNTHETIC_CHAT_FILE_QUESTION')
+  const evidence = prompt.includes('SYNTHETIC_EVIDENCE_QUESTION') && prompt.includes('Visible sources:')
+  if (!upload && !evidence) return false
+  const finish = (delta, reason) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+    response.end([delta, {}].map((part, index) =>
+      `data: ${JSON.stringify({ id:'synthetic-file-response', object:'chat.completion.chunk', choices:[{index:0, delta:part, finish_reason:index ? reason : null}] })}\n\n`).join('') + 'data: [DONE]\n\n')
+  }
+  const line = /Visible sources: (\[[^\r\n]+\])/u.exec(prompt)?.[1]
+  const sources = (line ? JSON.parse(line) : []).filter(row => row.type === 'PDF' && (!upload || row.title === 'research.pdf')).slice(0,upload ? 1 : 2)
+  if (!sources.length) throw new Error('PDF source missing from manifest')
+  const readers = messages.slice(userIndex+1).filter(message => message.role==='tool' && /^smoke-pdf-read-\d+$/u.test(message.tool_call_id))
+  if (!readers.length) {
+    if (!payload.tools?.some(tool => tool.function?.name === 'read_source')) throw new Error('PDF attachment offers no native read_source tool')
+    if (sentences.flat().some(sentence => prompt.includes(sentence))) throw new Error('PDF attachment body was already in the initial request')
+    requests.push({kind:upload?'chat-file-read-source':'evidence-read-source',requestedPage:1,count:sources.length})
+    finish({tool_calls:sources.map((source,index)=>({index,id:'smoke-pdf-read-'+index,type:'function',function:{
+      name:'read_source',arguments:JSON.stringify({source_id:source.source_id,page:1}),
+    }}))},'tool_calls')
+    return true
+  }
+  if (readers.length!==sources.length) throw new Error('Missing native PDF tool results')
+  const resolved=readers.map(message=>{
+    const result = JSON.parse(message.content)
+    const passage = Array.isArray(result.text) ? result.text.find(row => row.page === 1 && row.text.includes(sentences[0][0])) : result
+    if (!result.ok || passage?.page !== 1 || !passage.text?.includes(sentences[0][0]) || sentences[1].some(sentence=>message.content.includes(sentence))) {
+      throw new Error('Native PDF read_source did not return the exact requested page only')
+    }
+    return passage.evidence_id
+  })
+  if (upload) {
+    requests.push({ kind:'chat-file', temporary:true, evidenceVerified:true, requestedPage:1 })
+    finish({content:'SYNTHETIC_FILE_UPLOAD_VERIFIED'},'stop')
+  } else {
+    if (resolved.some(id=>!/^s\d+b\d+$/u.test(id))) throw new Error('Native PDF tool returned no stable citation')
+    requests.push({kind:'evidence',localPassage:resolved[0],sources:resolved.length})
+    finish({content:`## Systematic evidence\n\nThe observation was verified.[来源1，第 999 页][[evidence:${resolved[0]}]]\n\nA further explanation keeps source markers with their original text.[[evidence:${resolved[1]??resolved[0]}]]\n\nThe data apply to the tested conditions.[[evidence:${resolved[0]}]]`},'stop')
+  }
+  return true
+}
 /** 隔离 Zotero profile 验证发行 XPI 文件读取、持久化和 Reader 共用入口。 */
 /* global Components, IOUtils, PathUtils */
 export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor, assert, screenshot, report }) {
@@ -13,7 +59,7 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
   const state = () => smokeChatSnapshot(Zotero)
   const ready = async () => {
     await waitFor(() => doc.getElementById('jadense-chat-stop').hidden, 'file read finished')
-  assert(!doc.getElementById('jadense-chat-image-preview').hidden, `File read failed: ${doc.getElementById('jadense-chat-status').textContent}`)
+    assert(!doc.getElementById('jadense-chat-image-preview').hidden, `File read failed: ${doc.getElementById('jadense-chat-status').textContent}`)
   }
   upload(manager, doc.getElementById('jadense-chat-image-input'), new TextEncoder().encode('Synthetic text evidence'), 'research.md', 'text/markdown')
   await ready()
@@ -25,17 +71,25 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
   assert(doc.querySelector('.jdx-chat-file-name')?.textContent === 'research.docx', 'Word file card missing')
   upload(manager, doc.getElementById('jadense-chat-image-input'), await IOUtils.read(config.pdfPath), 'research.pdf', 'application/pdf')
   await ready()
+  const input = doc.getElementById('jadense-chat-input')
+  input.value = 'SYNTHETIC_CHAT_FILE_QUESTION'
+  input.dispatchEvent(new manager.Event('input', Components.utils.cloneInto({ bubbles: true }, manager)))
   doc.getElementById('jadense-chat-send').click()
   await waitFor(async () => (await state()).sessions?.some(session => session.messages.some(message => message.file)), 'file reference persisted')
   await waitFor(() => !Zotero.__jadenseChatRuntime.busy, 'file response')
-  const message = (await state()).sessions.flatMap(session => session.messages).find(message => message.file)
-  const stored = JSON.parse(await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'jadense-chat-files', `${message.file.id}.json`)))
-  assert(stored.text.includes(config.sentences[0][0]), `Native PDF extraction lost text: ${stored.text}`)
+  const messages = (await state()).sessions.flatMap(session => session.messages)
+  const message = messages.find(message => message.file?.name === 'research.pdf')
+  assert(messages.some(message => message.role === 'assistant' && message.status === 'complete' && message.text.includes('SYNTHETIC_FILE_UPLOAD_VERIFIED')), `PDF tool round trip did not complete: ${doc.getElementById('jadense-chat-status').textContent}`)
+  const base = PathUtils.join(PathUtils.profileDir, 'jadense-chat-files', message.file.id)
+  const stored = JSON.parse(await IOUtils.readUTF8(`${base}.json`))
+  const actual = await IOUtils.read(`${base}.bin`), expected = await IOUtils.read(config.pdfPath)
+  assert(actual.byteLength === expected.byteLength && actual.every((byte, i) => byte === expected[i]), 'Original PDF bytes were not persisted intact')
+  assert(stored.text === '', 'PDF attachment metadata must not retain an eager body copy')
   assert(!JSON.stringify((await state())).includes(config.sentences[0][0]), 'Extracted file text was embedded in the chat record')
   const old = manager.document; manager.location.reload()
   await waitFor(() => manager.document !== old && manager.document.querySelector('.jdx-chat-file-message summary'), 'file history reload')
   manager.document.querySelector('.jdx-chat-file-message summary').click()
-  await waitFor(() => manager.document.querySelector('.jdx-chat-file-text')?.textContent.includes(config.sentences[0][0]), 'file text restored')
+  await waitFor(() => /按需|相关页|on demand/i.test(manager.document.querySelector('.jdx-chat-file-text')?.textContent ?? ''), 'PDF on-demand preview restored')
   await screenshot('chat-file-history', manager)
   reader._iframeWindow.document.querySelector('[data-jadense-action="attach"]').click()
   const main = Zotero.getMainWindow()

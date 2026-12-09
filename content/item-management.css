@@ -29,7 +29,6 @@
 .jdx-im-shell :is(input, progress) { accent-color: var(--jdx-green); }
 .jdx-im-shell .jdx-manager-actions { margin: 0; }
 .jdx-im-shell .jdx-manager-actions button:not(.jdx-manager-primary) { border-color: var(--jdx-line-strong); }
-:root:not([data-theme="dark"]) .jdx-im-shell .jdx-manager-primary { color: var(--jdx-text); }
 .jdx-im-header,
 .jdx-im-footer-row {
   display: flex;

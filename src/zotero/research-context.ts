@@ -207,7 +207,7 @@ export async function collectSourceForItem(
 /** 显式 ID 优先（包括空数组）；未指定 ID 时才读取 Zotero 当前选择。 */
 export async function collectChatSources(
   zotero: ResearchZotero,
-  input: { mode: "items" | "files" | "auto"; itemIDs?: number[]; signal?: AbortSignal; progress?: DocumentProgress },
+  input: { mode: "items" | "files" | "auto"; itemIDs?: number[]; includeText?: boolean; signal?: AbortSignal; progress?: DocumentProgress },
 ): Promise<ChatSource[]> {
   let selected: unknown[]
   if (input.itemIDs !== undefined) {
@@ -231,7 +231,7 @@ export async function collectChatSources(
   const collectAttachment = async (item: LocalItem) => {
     if (!positiveID(item.id)) return null
     // 同时选择父条目和附件、或拖入重复 ID 时，原生解析只执行一次。
-    if (!files.has(item.id)) files.set(item.id, await attachmentSource(zotero, item, true, input.signal, input.progress))
+    if (!files.has(item.id)) files.set(item.id, await attachmentSource(zotero, item, input.includeText === true, input.signal, input.progress))
     return files.get(item.id) ?? null
   }
   for (const selectedItem of selected) {

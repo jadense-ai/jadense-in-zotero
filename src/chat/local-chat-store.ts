@@ -65,7 +65,7 @@ export function updateLocalChatMessage(
   prefs: LocalChatPreferenceStore,
   id: string,
   messageId: string,
-  patch: Pick<Partial<LocalChatMessage>, 'text' | 'status' | 'interrupted' | 'research' | 'reading' | 'evidence'>,
+  patch: Pick<Partial<LocalChatMessage>, 'text' | 'status' | 'interrupted' | 'research' | 'reading' | 'literatureCoverage' | 'toolCalls' | 'parts' | 'evidence'>,
 ) {
   const repo = historyForPreferences(prefs),
     previous = repo.cached(id)?.messages.find((m) => m.id === messageId)

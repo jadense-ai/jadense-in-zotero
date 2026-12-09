@@ -101,23 +101,20 @@ describe("Zotero local research sources", () => {
     expect(main.getAttachments).not.toHaveBeenCalled()
   })
 
-  it("expands only selected parents' PDFs and preserves references when one extraction fails", async () => {
+  it("links only selected parents' PDFs without extracting their text", async () => {
     const main = paper(1, [2, 3, 4, 5, 6, 999])
     const mock = harness([
       main, attachment(2), attachment(3), attachment(4, "text/plain"), attachment(5, "application/pdf", 100),
       { ...attachment(6), libraryID: 99 },
     ], [main])
-    mock.getFullText.mockImplementation(async (id) => {
-      if (id === 3) throw new Error("C:\\private\\missing.pdf")
-      return { text: "Readable evidence.", extractedPages: 120, totalPages: 120 }
-    })
     const result = await collectChatSources(mock.zotero, { mode: "files" })
     expect(result.map((source) => source.itemID)).toEqual([1, 2, 3])
-    expect(mock.getFullText.mock.calls).toEqual([[2], [3]])
-    expect(result[1]).toMatchObject({ text: "", document: { totalPages: 120, readablePages: 120 }, warning: expect.stringContaining("120/120") })
+    expect(mock.getFullText).not.toHaveBeenCalled()
+    expect(result[1]).toMatchObject({ text: "", contentType: "application/pdf" })
+    expect(result[1]).not.toHaveProperty("document")
     expect(result[1]?.citation).toContain("Example study")
     expect(result[1]?.parentItem).toEqual({ itemID: 1, libraryID: 7, itemKey: "PAPER1", title: "Example study" })
-    expect(result[2]).toMatchObject({ kind: "file", text: "", warning: expect.stringContaining("提取失败") })
+    expect(result[2]).toMatchObject({ kind: "file", text: "" })
     expect(JSON.stringify(result)).not.toContain("private")
     expect(mock.getAll).not.toHaveBeenCalled()
   })
@@ -132,11 +129,11 @@ describe("Zotero local research sources", () => {
     expect(mock.getFullText).not.toHaveBeenCalled()
   })
 
-  it("extracts a PDF once when both its parent and duplicate attachment IDs are selected", async () => {
+  it("deduplicates a PDF locator when its parent and attachment IDs are selected", async () => {
     const mock = harness([paper(1, [2]), attachment(2)])
     const sources = await collectChatSources(mock.zotero, { mode: "files", itemIDs: [1, 2, 2] })
     expect(sources.map((source) => source.itemID)).toEqual([1, 2])
-    expect(mock.getFullText).toHaveBeenCalledTimes(1)
+    expect(mock.getFullText).not.toHaveBeenCalled()
   })
 
   it("files mode retains the explicitly selected PDF's parent metadata without expanding sibling attachments", async () => {
@@ -146,7 +143,7 @@ describe("Zotero local research sources", () => {
     expect(sources.map((source) => source.itemID)).toEqual([1, 2])
     expect(sources[1]?.parentItem?.itemID).toBe(1)
     expect(main.getAttachments).not.toHaveBeenCalled()
-    expect(mock.getFullText.mock.calls).toEqual([[2]])
+    expect(mock.getFullText).not.toHaveBeenCalled()
     const fileOnly = await collectChatSources(mock.zotero, { mode: "auto", itemIDs: [2] })
     expect(fileOnly.map((source) => source.itemID)).toEqual([2])
     expect(fileOnly[0]?.parentItem?.itemID).toBe(1)
@@ -162,13 +159,13 @@ describe("Zotero local research sources", () => {
     }
   })
 
-  it("auto mode expands neither paper attachments nor the rest of the library and reads selected text files", async () => {
+  it("auto mode links selected searchable attachments without reading their text", async () => {
     const main = paper(1, [2, 4])
     const text = attachment(2, "text/plain")
     Object.defineProperty(text, "attachmentText", { get: () => Promise.resolve("Plain text evidence") })
     const mock = harness([main, text, attachment(4)], [main, text])
     const result = await collectChatSources(mock.zotero, { mode: "auto" })
-    expect(result).toMatchObject([{ kind: "item", itemID: 1 }, { kind: "file", itemID: 2, text: "Plain text evidence" }])
+    expect(result).toMatchObject([{ kind: "item", itemID: 1 }, { kind: "file", itemID: 2, text: "" }])
     expect(main.getAttachments).not.toHaveBeenCalled()
     expect(mock.getFullText).not.toHaveBeenCalled()
     expect(mock.getAll).not.toHaveBeenCalled()

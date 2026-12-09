@@ -28,7 +28,7 @@ export const settingsGroups = {
       'translationInterface', 'selectionTranslationInterface', 'fullTranslationInterface',
       'translationCapacity', 'translationConfigVersion', 'translationSpeed', 'readingTranslationBudgets',
       'fullTranslationWarningAcknowledged', 'pdfTranslationMode', 'pdfLinkedScroll',
-      'referenceAIEnabled', 'itemManagement.rules', 'itemManagement.importHints', 'subscriptionState', 'accountInstallId',
+      'referenceAIEnabled', 'itemManagement.rules', 'itemManagement.importHints', 'lineage.citationsLimit', 'subscriptionState', 'accountInstallId',
       'cloudOCR.mineru', 'cloudOCR.glm', 'cloudOCR.siliconflow', 'cloudOCR.aliyun', 'cloudOCR.custom',
     ],
     relative: [

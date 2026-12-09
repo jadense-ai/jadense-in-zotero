@@ -571,6 +571,7 @@ def install_adapter(high_level, config, emit):
             except (ValueError, OSError) as error:
                 raise LocalCheckpointError('PDF_CACHE_UNREADABLE', 'Translation checkpoint could not be read; existing paid request identities were preserved.') from error
             self.stats = dict(total=0, completed=0, cacheHits=0, batches=0, repairs=0, batchTokens=[])
+            self.rebatch_cleared = False
 
         def save(self, outputs, batch_id=None, state=None):
             with self.lock:
@@ -597,6 +598,11 @@ def install_adapter(high_level, config, emit):
             """仅冻结尚待确认的请求；其余缓存缺失段跨原批次重新组批。"""
             row_map = {row['id']: row for row in rows}
             reserved = set()
+            if config.get('rebatchPending') and not getattr(self, 'rebatch_cleared', False):
+                # 新模型/服务下旧批边界不再适用；只清请求占位，不触碰已译正文。
+                self.cache.pop('__batches', None)
+                self.save({})
+                self.rebatch_cleared = True
             states = self.cache.get('__batches', {})
             # 旧状态没有 row_ids，使用原容量边界找回输入；不改变旧分片与缓存键。
             legacy = {digest([row['id'] for row in group]): [row['id'] for row in group]

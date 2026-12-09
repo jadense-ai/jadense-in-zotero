@@ -47,9 +47,10 @@ beforeEach(() => {
 })
 afterEach(async () => { await Promise.all(jobsToStop.splice(0).map(value => value.stop())); vi.unstubAllGlobals() })
 
-it('keeps zero-translation history readable and identifies a changed configuration before explicit fresh translation', async () => {
+it('resumes zero-translation history in place after a configuration change and still allows explicit fresh translation', async () => {
   const firstJobs = jobs(), first = await firstJobs.start(1)
   await vi.waitFor(() => expect(first.status).toBe('partial'))
+  const directory = vi.mocked(runPDFWorker).mock.calls[0][1].directory
   await firstJobs.stop()
   service('bing')
   vi.clearAllMocks()
@@ -57,16 +58,16 @@ it('keeps zero-translation history readable and identifies a changed configurati
   expect(restored.id).toBe(first.id)
   expect(runPDFWorker).not.toHaveBeenCalled()
   restoredJobs.retry(restored.id)
-  await vi.waitFor(() => expect(restored.status).toBe('error'))
-  expect(restored.blockedReason).toBe('configuration')
-  expect(restored.error).toMatch(/按当前设置重新翻译|Translate again with current settings/u)
-  expect(restored.error).not.toMatch(/原 PDF|The PDF/u)
-  expect(runPDFWorker).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(restored.status).toBe('partial'))
+  expect(restored.blockedReason).toBeUndefined()
+  expect(restored.error).toBeUndefined()
+  expect(runPDFWorker).toHaveBeenCalledOnce()
+  expect(vi.mocked(runPDFWorker).mock.calls[0][1]).toMatchObject({ directory, rebatchPending: true })
   expect(restored.coverage).toMatchObject({ translated: 0, failed: 151, preserved: 1 })
   const fresh = await restoredJobs.start(1, restored.mode, true)
   expect(fresh.id).not.toBe(restored.id)
   await vi.waitFor(() => expect(fresh.status).toBe('partial'))
-  expect(runPDFWorker).toHaveBeenCalledTimes(1)
+  expect(runPDFWorker).toHaveBeenCalledTimes(2)
   expect(restoredJobs.get(restored.id)?.artifact).toBeDefined()
 })
 

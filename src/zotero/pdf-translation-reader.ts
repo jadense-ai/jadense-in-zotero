@@ -7,7 +7,8 @@ import { pdfTranslationJobs, type PDFTranslationTask } from './pdf-translation-j
 import { uiText } from './ui-preferences'
 import { pdfTranslationNeedsRetranslation, pdfTranslationStatusView, type PDFStatusNotice } from './pdf-translation-status'
 import { observeTheme } from './ui-preferences'
-import { READER_UI_THEME_CSS } from './reader-ui-theme'
+import { applyReaderTheme, READER_UI_THEME_CSS } from './reader-ui-theme'
+import { observePDFReaderTheme, readPDFReaderTheme, type PDFReaderTheme } from './pdf-reader-theme'
 import { chromeContentUrl } from './chrome-registration'
 import type { ZoteroManagerWindow } from './manager-window'
 import { copyTextToClipboard } from './connection-display'
@@ -21,7 +22,7 @@ import { leaveOtherReadingMode, registerReadingMode, readingTransition } from '.
 export type PDFReadingState = { page: number; fraction: number; scale: number; rotation: number }
 type NativePDF = { pagesCount: number; currentPageNumber: number; currentScale: number; currentScaleValue: string; pagesRotation: number; container: HTMLElement; getPageView(index: number): { div: HTMLElement }; eventBus: { on(name: string, callback: () => void): void; off(name: string, callback: () => void): void } }
 type Reader = { itemID: number; _initPromise?: Promise<unknown>; _internalReader?: { _primaryView?: { initializedPromise?: Promise<unknown>; _iframeWindow?: Window & { PDFViewerApplication?: { pdfViewer?: NativePDF } } } } }
-type PDFView = { open(bytes: Uint8Array, notify: (state: PDFReadingState) => void, workerSource: string): Promise<number>; state(): PDFReadingState; set(state: PDFReadingState): void; find(query: string, again?: boolean): void; destroy(): Promise<void> }
+type PDFView = { open(bytes: Uint8Array, notify: (state: PDFReadingState) => void, workerSource: string): Promise<number>; state(): PDFReadingState; set(state: PDFReadingState): void; setTheme(theme: PDFReaderTheme): void; find(query: string, again?: boolean): void; destroy(): Promise<void> }
 type WireView = Omit<PDFView, 'open'> & { open(bytes: Uint8Array, notify: (state: string) => void, workerSource: string): Promise<number>; stateJSON(): string }
 const views = new Map<Reader, { taskID(): string | undefined; show(mode: 'compare' | 'inplace'): void; remove(): void }>()
 
@@ -62,6 +63,7 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
   const native = nativeWindow?.PDFViewerApplication?.pdfViewer
   const original = nativeWindow?.frameElement as HTMLElement | null, parent = original?.parentElement
   if (!native || !original || !parent) throw new Error(uiText('PDF 阅读器尚未就绪，请稍后重试。', 'PDF reader is not ready. Try again.'))
+  let readerTheme = readPDFReaderTheme(nativeWindow)
   const automaticPDFScale = /^(?:auto|page-width|page-fit|page-height)$/u.test(native.currentScaleValue) ? native.currentScaleValue : undefined
   const doc = parent.ownerDocument, win = doc.defaultView!, jobs = pdfTranslationJobs(host)
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K) => doc.createElementNS('http://www.w3.org/1999/xhtml', tag) as HTMLElementTagNameMap[K]
@@ -119,8 +121,8 @@ ${READER_UI_THEME_CSS}
 .jdx-pdf-status-chip .jdx-pdf-status-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jdx-pdf-status-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--jdx-reader-muted)}
 .jdx-pdf-status-chip[data-state=busy] .jdx-pdf-status-dot,.jdx-pdf-status-chip[data-state=success] .jdx-pdf-status-dot{background:var(--jdx-green)}
-.jdx-pdf-status-chip[data-state=warning] .jdx-pdf-status-dot{background:#c37d0d}
-.jdx-pdf-status-chip[data-state=error] .jdx-pdf-status-dot{background:#d45656}
+.jdx-pdf-status-chip[data-state=warning] .jdx-pdf-status-dot{background:var(--jdx-reader-warning,#b4690e)}
+.jdx-pdf-status-chip[data-state=error] .jdx-pdf-status-dot{background:var(--jdx-reader-error,#b92b22)}
 .jdx-pdf-status-chip.is-working .jdx-pdf-status-dot{animation:jdx-pdf-working 1.6s ease-in-out infinite}
 .jdx-pdf-status-chip .jdx-pdf-status-chevron{flex:none;width:14px;height:14px;color:var(--jdx-reader-muted)}
 .jdx-pdf-status-chip[aria-expanded=true] .jdx-pdf-status-chevron{transform:rotate(180deg)}
@@ -329,7 +331,19 @@ ${READER_UI_THEME_CSS}
     menu.addEventListener('click', dismiss)
     return () => { menuBinding.remove(); searchBinding.remove(); statusBinding.remove(); statusPopoverClosers = statusPopoverClosers.filter(close => close !== statusBinding.close); menu.removeEventListener('click', dismiss); more.removeEventListener('click', moreClick); search.removeEventListener('click', searchClick); statusChip.removeEventListener('click', statusClick) }
   }
-  const stopTheme = observeTheme(host, panel)
+  const applyNativeTheme = (root?: HTMLElement | null) => { if (root) applyReaderTheme(root, readerTheme) }
+  const stopPanelTheme = observeTheme(host, panel, () => applyNativeTheme(panel))
+  const stopReaderTheme = observePDFReaderTheme(nativeWindow!, theme => {
+    readerTheme = theme
+    applyNativeTheme(panel)
+    applyNativeTheme(detachedPanel)
+    try {
+      api?.setTheme(theme)
+    } catch {
+      // A translated document may already have been released with its window.
+    }
+  })
+  const stopTheme = () => { stopPanelTheme(); stopReaderTheme() }
   // 原控件始终留在来源文档，独立窗口使用副本，避免 Gecko 关闭窗口时销毁被跨文档移动的节点。
   const syncDetached = () => {
     if (!detachedPanel || detached?.closed) return
@@ -439,7 +453,7 @@ ${READER_UI_THEME_CSS}
        const budgetParent = copiedBudget.parentElement!
        copiedBudget.remove()
        const stopDetachedBudget = wireReadingBudgetSettings(host, budgetParent, ['pdf'])
-       body.append(detachedPanel); stopDetachedTheme = observeTheme(host, detachedPanel)
+       body.append(detachedPanel); stopDetachedTheme = observeTheme(host, detachedPanel, () => applyNativeTheme(detachedPanel))
        detachedObserverCleanup = () => { stopDetachedBudget(); unbindDetachedPopovers(); detachedScope?.destroy(); detachedScope = undefined }
       detachedObserver = new win.MutationObserver(syncDetached)
       const observerOptions = cloneControlOptions({ subtree: true, attributes: true, childList: true, characterData: true })
@@ -478,7 +492,9 @@ ${READER_UI_THEME_CSS}
     reflow.hidden = !hasOutput || task.status !== 'complete' || !/^zh(?:[-_]|$)/iu.test(task.languages?.targetLanguage ?? 'zh-CN')
     reflow.disabled = jobs.isActive(task.id)
     reflow.textContent = reflow.disabled && !reflow.hidden ? uiText('正在重新排版…', 'Reflowing…') : uiText('重新排版', 'Reflow translation')
-    retry.textContent = needsRetranslation ? regenerate.textContent : uiText('重试', 'Retry')
+    retry.textContent = needsRetranslation
+      ? regenerate.textContent
+      : task.blockedReason === 'configuration' ? uiText('补译', 'Resume') : uiText('重试', 'Retry')
     if (task.stage === 'finishing' && busy) cancel.disabled = true; else cancel.disabled = false
     taskAction.hidden = !busy && !resumeNeeded && mono.disabled
     taskAction.textContent = busy ? uiText('取消', 'Cancel') : resumeNeeded ? needsRetranslation ? retry.textContent : hasOutput ? uiText('补译', 'Resume') : uiText('重试', 'Retry') : uiText('保存译文', 'Save PDF')
@@ -517,10 +533,12 @@ ${READER_UI_THEME_CSS}
             // bootstrap 属于特权 compartment；内容 iframe 只能读取显式克隆的数据和导出回调。
             const utils = (globalThis as unknown as { Components: { utils: { cloneInto<T>(data: T, target: Window): T; exportFunction<T extends (...args: never[]) => unknown>(callback: T, target: Window): T } } }).Components.utils
             const clone = <T,>(data: T) => utils.cloneInto(data, window)
+            value.setTheme?.(clone(readerTheme))
             resolve({
               open(data, notify, source) { return value.open(clone(data), utils.exportFunction((state: string) => { lastReadingState = normalizedPDFState(JSON.parse(state)); notify(lastReadingState); updateZoom(); syncDetached() }, window), source) },
               state: () => lastReadingState = normalizedPDFState(JSON.parse(value.stateJSON())),
               set: state => { lastReadingState = normalizedPDFState(state); value.set(clone(state)); updateZoom(); syncDetached() },
+              setTheme: theme => value.setTheme?.(clone(theme)),
               find: (query, again) => value.find(query, again),
               destroy: () => value.destroy(),
             })

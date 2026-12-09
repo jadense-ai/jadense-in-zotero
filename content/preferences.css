@@ -1,3 +1,4 @@
+@import url("theme.css");
 @import url("settings.css");
 @import url("ui.css");
 @import url("translation-interface.css");
@@ -16,62 +17,39 @@
 /* 原生基础控件降低选择器权重，避免覆盖 settings.css 的共用尺度与容器断点。 */
 /* 仅插件 HTML 根节点覆盖主题；Zotero 设置窗口外框继续使用宿主主题。 */
 #jadense-in-zotero-preferences-pane {
-  /* 共享模型控件只继承本 pane 的主题，不改变 Zotero 外框。 */
-  --jdx-background: var(--jdx-pref-surface);
-  --jdx-text: var(--jdx-pref-text);
-  --jdx-muted: var(--jdx-pref-muted);
-  --jdx-placeholder: var(--jdx-pref-faint);
-  --jdx-surface: var(--jdx-pref-surface);
-  --jdx-subtle: var(--jdx-pref-subtle);
-  --jdx-surface-sunken: var(--jdx-pref-subtle);
-  --jdx-press-bg: var(--jdx-pref-hover);
-  --jdx-active-bg: var(--jdx-pref-active);
-  --jdx-red: var(--jdx-pref-error);
-  --jdx-line: var(--jdx-pref-line);
-  --jdx-line-strong: var(--jdx-pref-line-strong);
-  --jdx-hover-line: var(--jdx-pref-line-strong);
-  --jdx-green-deep: var(--jdx-pref-green-text);
-  --jdx-popup-shadow: 0 6px 18px rgb(17 21 16 / 0.12), 0 1px 4px rgb(17 21 16 / 0.08);
-  --jdx-pref-line: #d9e2dd;
-  --jdx-pref-surface: #ffffff;
-  --jdx-pref-text: #17211b;
-  --jdx-pref-muted: #53625a;
-  --jdx-pref-line-subtle: #eef2ef;
-  --jdx-pref-warning: #d9a514;
-  --jdx-pref-warning-text: #735c13;
-  --jdx-pref-faint: #9aa8a1;
-  --jdx-pref-error: #b42318;
-  --jdx-pref-subtle: #f1f4ef;
-  --jdx-pref-green-text: #0f7c56;
-  --jdx-pref-line-strong: #96aaa0;
-  --jdx-pref-hover: #f1f6f3;
-  --jdx-pref-active: #d4fae8;
-  --jdx-pref-success: #117a52;
-  --jdx-pref-disabled: #e6ece8;
-  color: var(--jdx-pref-text);
-  background: var(--jdx-pref-surface);
+  /* 共享模型与设置控件直接复用 theme.css 的统一亮暗色阶，不改变 Zotero 外框。 */
+  --jdx-pref-line: var(--jdx-line);
+  --jdx-pref-surface: var(--jdx-background);
+  --jdx-pref-text: var(--jdx-text);
+  --jdx-pref-muted: var(--jdx-muted);
+  --jdx-pref-line-subtle: var(--jdx-line);
+  --jdx-pref-warning: var(--jdx-warning);
+  --jdx-pref-warning-text: var(--jdx-warning-text);
+  --jdx-pref-faint: var(--jdx-placeholder);
+  --jdx-pref-error: var(--jdx-red);
+  --jdx-pref-subtle: var(--jdx-subtle);
+  --jdx-pref-green-text: var(--jdx-green-deep);
+  --jdx-pref-line-strong: var(--jdx-line-strong);
+  --jdx-pref-hover: var(--jdx-subtle);
+  --jdx-pref-active: var(--jdx-active-bg);
+  --jdx-pref-success: var(--jdx-green-deep);
+  --jdx-pref-disabled: var(--jdx-press-bg);
+  color-scheme: light;
+  color: var(--jdx-text);
+  background: var(--jdx-background);
   font-size: calc(13px * var(--jdx-font-scale, 1));
+  scrollbar-color: var(--jdx-scrollbar-thumb) transparent;
 }
 
 #jadense-in-zotero-preferences-pane[data-theme="dark"] {
-  --jdx-pref-line: #303a34;
-  --jdx-pref-surface: #111611;
-  --jdx-pref-text: #f1f5ef;
-  --jdx-pref-muted: #b0bdb4;
-  --jdx-pref-line-subtle: #26312a;
-  --jdx-pref-warning: #d9a514;
-  --jdx-pref-warning-text: #e0c174;
-  --jdx-pref-faint: #87968c;
-  --jdx-pref-error: #f5a097;
-  --jdx-pref-subtle: #182019;
-  --jdx-pref-green-text: #64d9a2;
-  --jdx-pref-line-strong: #586b5e;
-  --jdx-pref-hover: #1f2922;
-  --jdx-pref-active: #0f2a20;
-  --jdx-pref-success: #7fe0b2;
-  --jdx-pref-disabled: #26312a;
-  color: var(--jdx-pref-text);
-  background: var(--jdx-pref-surface);
+  color-scheme: dark;
+  color: var(--jdx-text);
+  background: var(--jdx-background);
+}
+
+#jadense-in-zotero-preferences-pane ::selection {
+  background: var(--jdx-selection-bg);
+  color: var(--jdx-text);
 }
 
 #jadense-in-zotero-preferences-pane {
@@ -252,7 +230,7 @@
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-pref-provider-list button[aria-selected="true"] {
-  border-color: rgb(22 207 140 / 0.4);
+  border-color: var(--jdx-accent-border-strong);
   color: var(--jdx-pref-green-text);
   background: var(--jdx-pref-active);
 }
@@ -374,8 +352,10 @@
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-pref-warning {
   margin: 0;
-  border-left: 3px solid var(--jdx-pref-warning);
-  padding-left: 9px;
+  border: 1px solid var(--jdx-warning-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--jdx-warning-bg);
   color: var(--jdx-pref-warning-text);
   font-size: calc(12px * var(--jdx-font-scale,1));
   line-height: 1.5;
@@ -408,7 +388,7 @@
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-pref-connection-status[data-state="connected"] .jdx-pref-status-dot {
-  background: #16cf8c;
+  background: var(--jdx-green);
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-pref-connection-status[data-state="checking"] .jdx-pref-status-dot {
@@ -493,7 +473,7 @@
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-pref-link:hover {
   background: none;
-  color: #16cf8c;
+  color: var(--jdx-green);
 }
 
 /* 帮助区:嵌入连接攻玉 section,避免把同一关注点拆成额外卡片。 */
@@ -518,23 +498,24 @@
   box-sizing: border-box;
   min-height: 34px;
   width: 100%;
-  border: 1px solid var(--jdx-pref-line);
+  border: 1px solid var(--jdx-pref-line-strong);
   border-radius: 6px;
   padding: 6px 9px;
   color: var(--jdx-pref-text);
-  background: var(--jdx-pref-surface);
+  background: var(--jdx-surface-sunken);
+  caret-color: var(--jdx-pref-text);
   font: inherit;
   font-weight: 400;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 :where(#jadense-in-zotero-preferences-pane) input:not(.jdx-model-select input):hover:not(:disabled) {
-  border-color: var(--jdx-pref-line-strong);
+  border-color: var(--jdx-hover-line);
 }
 
 :where(#jadense-in-zotero-preferences-pane) input:not(.jdx-model-select input):focus {
-  border-color: #16cf8c;
-  outline: 2px solid rgb(22 207 140 / 0.18);
+  border-color: var(--jdx-green);
+  outline: 2px solid var(--jdx-focus-ring);
   outline-offset: 0;
 }
 
@@ -557,11 +538,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border: 1px solid var(--jdx-pref-line);
+  border: 1px solid var(--jdx-pref-line-strong);
   border-radius: 6px;
   padding: 6px 9px;
   color: var(--jdx-pref-text);
-  background: var(--jdx-pref-surface);
+  background: var(--jdx-surface-sunken);
   font: inherit;
   font-weight: 400;
   text-align: left;
@@ -570,13 +551,13 @@
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-select-trigger:hover:not(:disabled) {
-  border-color: var(--jdx-pref-line-strong);
+  border-color: var(--jdx-hover-line);
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-select-trigger:focus-visible,
 :where(#jadense-in-zotero-preferences-pane) .jdx-select[data-open="true"] .jdx-select-trigger {
-  border-color: #16cf8c;
-  outline: 2px solid rgb(22 207 140 / 0.18);
+  border-color: var(--jdx-green);
+  outline: 2px solid var(--jdx-focus-ring);
   outline-offset: 0;
 }
 
@@ -614,8 +595,8 @@
   border: 1px solid var(--jdx-pref-line);
   border-radius: 8px;
   padding: 4px;
-  background: var(--jdx-pref-surface);
-  box-shadow: 0 6px 18px rgb(17 21 16 / 0.12), 0 1px 4px rgb(17 21 16 / 0.08);
+  background: var(--jdx-surface);
+  box-shadow: var(--jdx-popup-shadow);
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-select[data-open="true"] .jdx-select-popup {
@@ -673,7 +654,7 @@
   height: 16px;
   min-height: 0;
   margin-top: 3px;
-  accent-color: #16cf8c;
+  accent-color: var(--jdx-green);
 }
 
 :where(#jadense-in-zotero-preferences-pane) .jdx-pref-status {
@@ -694,7 +675,7 @@
   min-height: 34px;
   height: auto;
   white-space: normal;
-  border: 1px solid var(--jdx-pref-line);
+  border: 1px solid var(--jdx-pref-line-strong);
   border-radius: 6px;
   padding: 6px 12px;
   color: var(--jdx-pref-text);
@@ -704,13 +685,13 @@
 }
 
 :where(#jadense-in-zotero-preferences-pane) button:not(.jdx-model-select button):hover {
-  border-color: var(--jdx-pref-line-strong);
+  border-color: var(--jdx-hover-line);
   background: var(--jdx-pref-hover);
 }
 
 :where(#jadense-in-zotero-preferences-pane) button:not(.jdx-model-select button):focus-visible {
-  border-color: #16cf8c;
-  outline: 2px solid rgb(22 207 140 / 0.18);
+  border-color: var(--jdx-green);
+  outline: 2px solid var(--jdx-focus-ring);
   outline-offset: 0;
 }
 
@@ -742,7 +723,7 @@
 
 /* 参考文献 AI 设置与本地恢复：独立功能行，继承现有明暗主题。 */
 .jdx-reference-ai-setting { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 16px 0; border-top: 1px solid var(--jdx-line, var(--jdx-pref-line)); cursor: pointer; }
-.jdx-reference-ai-setting > input { width: 16px; height: 16px; margin: 0; accent-color: #16cf8c; }
+.jdx-reference-ai-setting > input { width: 16px; height: 16px; margin: 0; accent-color: var(--jdx-green); }
 .jdx-reference-ai-setting > span { font-weight: 600; }
 .jdx-reference-ai-setting > p { grid-column: 2; margin: 0; color: var(--jdx-muted, var(--jdx-pref-muted)); font-size: 12px; line-height: 1.6; }
 

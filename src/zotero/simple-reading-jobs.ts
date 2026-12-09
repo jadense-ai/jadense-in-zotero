@@ -137,7 +137,10 @@ export class SimpleReadingJobs {
       let task = fresh ? undefined : savedID ? this.get(savedID) : this.find(identity, languages)
       if (task && (!sameReadingSource(task, identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('原文结构已变化，请重新打开简阅。', 'The source structure changed. Reopen reading mode.'))
       if (task && this.running.has(task.id)) return task
-      if (task && task.configuration !== transport.configuration && task.configuration !== transport.legacyConfiguration && Object.keys(task.outputs).length < blocks.length) throw new Error(uiText('翻译配置已变化，请选择重新翻译以保存新版本。', 'Translation settings changed. Retranslate as a new version.'))
+      if (task && task.configuration !== transport.configuration && task.configuration !== transport.legacyConfiguration) {
+        task.configuration = transport.configuration
+        for (const request of task.requests) if (request.state === 'pending') request.state = 'failed'
+      }
       task ??= { ...identity, id: await requestHash(`${key}:${crypto.randomUUID()}`), version: 1, strategy: SIMPLE_READING_STRATEGY, createdAt: new Date().toISOString(), languages, configuration: transport.configuration, outputs: {}, requests: [], status: 'partial', total: blocks.length }
       task.outputs = usableReadingOutputs(task, blocks)
       this.tasks.set(task.id, task)

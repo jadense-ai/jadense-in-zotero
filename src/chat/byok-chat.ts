@@ -418,7 +418,9 @@ async function rejectedResponseFormat(response: Response, hasExplicitEffort: boo
     // output_config 同时承载 Anthropic 的 format 和 effort；档位拒绝不能触发格式降级重派。
     if (hasExplicitEffort && (/\beffort\b|reasoning_effort/i.test(message)
       || /output_config/i.test(message) && !/format|schema|json/i.test(message))) return false
-    return /response_format|json_schema|json_object|output_config|text\.format/i.test(message)
+    const schemaRejected = /invalid[_ ]json[_ ]schema/i.test(message)
+      || /invalid schema for (?:response_format|output_config|text\.format)|(?:response_format|output_config|text\.format).*(?:schema|json).*(?:invalid|not permitted|unsupported)/i.test(message)
+    return schemaRejected || /response_format|json_schema|json_object|output_config|text\.format/i.test(message)
       && /not supported|unsupported|not support|unknown (?:parameter|field)|unrecognized (?:parameter|field)|unexpected (?:keyword|field|parameter)|extra inputs are not permitted/i.test(message)
   } catch { return false }
 }

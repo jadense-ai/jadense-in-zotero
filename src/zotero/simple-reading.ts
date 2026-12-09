@@ -127,24 +127,24 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
 .jdx-simple-view .jdx-select-list{list-style:none;margin:0;padding:0}
 .jdx-simple-view .jdx-select-option{min-height:32px;padding:6px 8px;border-radius:5px;cursor:pointer}
 .jdx-simple-view .jdx-select-option[data-active=true]{background:var(--jdx-reader-hover)}
-.jdx-simple-view .jdx-select-option[aria-selected=true]{color:#16cf8c}
+.jdx-simple-view .jdx-select-option[aria-selected=true]{color:var(--jdx-reader-accent,#0e7a55)}
 .jdx-simple-view .jdx-select-option-description{display:none}
 .jdx-simple-language{margin-top:4px;padding-top:6px;border-top:1px solid var(--jdx-reader-line)}
 .jdx-simple-language-label{display:block;padding:2px 8px 5px;color:var(--jdx-reader-muted);font-size:calc(11px * var(--jdx-font-scale,1));font-weight:600}
 .jdx-simple-language button{display:block;width:100%;min-height:32px;border:0;padding:6px 8px;text-align:start}
-.jdx-simple-reading .jdx-simple-language button[aria-pressed=true]{background:var(--jdx-reader-hover);border:0;color:#16cf8c}
+.jdx-simple-reading .jdx-simple-language button[aria-pressed=true]{background:var(--jdx-reader-hover);border:0;color:var(--jdx-reader-accent,#0e7a55)}
 .jdx-simple-tools .jdx-simple-status-toggle{display:inline-flex;align-items:center;gap:6px;max-width:min(320px,42%);min-width:0;text-align:start;color:var(--jdx-reader-text)}
 .jdx-simple-status-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jdx-simple-status-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--jdx-reader-muted)}
-.jdx-simple-status-toggle[data-state=busy] .jdx-simple-status-dot,.jdx-simple-status-toggle[data-state=success] .jdx-simple-status-dot{background:#16cf8c}
-.jdx-simple-status-toggle[data-state=warning] .jdx-simple-status-dot{background:#c37d0d}
-.jdx-simple-status-toggle[data-state=error] .jdx-simple-status-dot{background:#d45656}
+.jdx-simple-status-toggle[data-state=busy] .jdx-simple-status-dot,.jdx-simple-status-toggle[data-state=success] .jdx-simple-status-dot{background:var(--jdx-reader-accent,#0e7a55)}
+.jdx-simple-status-toggle[data-state=warning] .jdx-simple-status-dot{background:var(--jdx-reader-warning,#b4690e)}
+.jdx-simple-status-toggle[data-state=error] .jdx-simple-status-dot{background:var(--jdx-reader-error,#b92b22)}
 .jdx-simple-status-chevron{flex:none;width:14px;height:14px;color:var(--jdx-reader-muted)}
 .jdx-simple-status-toggle[aria-expanded=true] .jdx-simple-status-chevron{transform:rotate(180deg)}
 @container(max-width:390px){.jdx-simple-tools{gap:3px;padding-inline:4px}.jdx-simple-view{width:88px;min-width:88px}.jdx-simple-tools .jdx-simple-task{max-width:58px}.jdx-simple-tools .jdx-simple-status-toggle{width:32px;min-width:32px;padding:0;justify-content:center}.jdx-simple-tools .jdx-simple-status-label,.jdx-simple-tools .jdx-simple-status-chevron{display:none}}
 .jdx-simple-reading button:hover{background:var(--jdx-reader-hover)}
-.jdx-simple-reading button[aria-pressed=true]{border-color:#16cf8c;background:var(--jdx-reader-active)}
-.jdx-simple-reading :focus-visible{outline:2px solid #16cf8c;outline-offset:1px}
+.jdx-simple-reading button[aria-pressed=true]{border-color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-active)}
+.jdx-simple-reading :focus-visible{outline:2px solid var(--jdx-reader-accent,#0e7a55);outline-offset:1px}
 .jdx-simple-reading button:disabled{opacity:.5}
 .jdx-simple-reading input{width:130px;min-width:60px}
 .jdx-simple-status{color:var(--jdx-reader-muted);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -167,8 +167,8 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     const html = target.documentElement
     html.dataset.colorScheme = dark ? 'dark' : 'light'
     html.style.colorScheme = dark ? 'dark' : 'light'
-    html.style.setProperty('--background-color', dark ? '#2E3440' : '#ffffff')
-    html.style.setProperty('--text-color', dark ? '#D8DEE9' : '#111510')
+    html.style.setProperty('--background-color', dark ? '#1a1b1e' : '#ffffff')
+    html.style.setProperty('--text-color', dark ? '#eceef1' : '#18181b')
   }
   cleanups.push(observeTheme(host, panel, updateMirrorTheme))
   const layout = () => {

@@ -11,6 +11,8 @@ export const JADENSE_TOOLS_MENU_ID = "jadense-in-zotero-tools-menu"
 export const JADENSE_COLLECTION_MENU_ID = "jadense-in-zotero-collection-menu"
 
 export type MenuCallbacks = {
+  openLineage?: (source: 'item' | 'collection' | 'none') => void
+  canOpenLineage?: (source: 'item' | 'collection') => boolean
   openManager: () => void
   configureConnection: () => void
   exportSelectedItems: () => void
@@ -43,6 +45,15 @@ export function buildJadenseMenuRegistrations(
     ...callbacks.inspectCollections,
   }
   return [
+    ...(callbacks.openLineage ? (['item', 'collection'] as const).map(source => ({
+      menuID: `jadense-in-zotero-lineage-${source}`, pluginID, target: `main/library/${source}`,
+      menus: [{
+        menuType: 'menuitem' as const, l10nArgs, l10nID: `jadense-in-zotero-menu-lineage-${source}`,
+        icon: chromeContentUrl('icons/logo-padded.png'),
+        onCommand: () => callbacks.openLineage?.(source),
+        onShowing: (_event: Event, context: { setEnabled?: (enabled: boolean) => void }) => context.setEnabled?.(callbacks.canOpenLineage?.(source) ?? true),
+      }],
+    })) : []),
     ...(callbacks.classifySelectedItems ? [{
       menuID: 'jadense-in-zotero-classification-menu',
       pluginID,
@@ -84,6 +95,10 @@ export function buildJadenseMenuRegistrations(
               l10nID: "jadense-in-zotero-menu-configure",
               onCommand: callbacks.configureConnection,
             },
+            ...(callbacks.openLineage ? [{
+              menuType: 'menuitem' as const, l10nArgs, l10nID: 'jadense-in-zotero-menu-lineage-tools',
+              onCommand: () => callbacks.openLineage?.('none'),
+            }] : []),
             ...(inspectItems ? [inspectItems] : []),
             ...(inspectCollections ? [inspectCollections] : []),
             ...(callbacks.exportDiagnostics ? [{

@@ -38,7 +38,7 @@ function fixture(options: { saved?: unknown; broken?: boolean; locale?: string }
     const render = register.mock.calls.find(([type]) => type === 'renderTextSelectionPopup')![1]
     render({ reader: { itemID: 11 }, doc, append: (node: HTMLElement) => doc.body.append(node),
       params: { annotation: { text: 'Original source', position: { pageIndex: 0 }, pageLabel: '1' } } })
-    const translate = doc.querySelector<HTMLButtonElement>('[data-jadense-reader-tools] button')!
+    const translate = doc.querySelector<HTMLButtonElement>('[data-jadense-reader-tools] [data-jadense-action="translate"]')!
     translate.click()
     const panel = doc.querySelector<HTMLElement>('[data-jadense-translation-panel]')!
     const result = panel.querySelector<HTMLElement>('.jadense-translation-result')!

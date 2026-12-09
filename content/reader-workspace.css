@@ -1,3 +1,4 @@
+@import url("theme.css");
 /* Reader 壳继承自制工作台控件和共享 Chat 样式；不更改宿主 chrome。 */
 .jdx-reader-workspace .jdx-reader-workspace-empty {
   height:100%; overflow:auto; align-items:center; text-align:center;
@@ -11,46 +12,17 @@
 .jdx-reader-translation-confirmation .jdx-reader-translation-status:not(:empty) { margin-top:12px; overflow-wrap:anywhere; }
 .jdx-reader-workspace {
   color-scheme: light;
-  --jdx-background: #ffffff;
-  --jdx-sidebar: #f7f8f5;
-  --jdx-text: #111510;
-  --jdx-muted: #53625a;
-  --jdx-subtle: #f1f4ef;
-  --jdx-line: #d9e2dd;
-  --jdx-line-strong: #b9c7c0;
-  --jdx-green-deep: #0f7c56;
-  --jdx-red: #b42318;
-  --jdx-blue: #2f66c5;
-  --jdx-surface: #ffffff;
-  --jdx-surface-sunken: #fbfcfb;
-  --jdx-active-bg: #d4fae8;
-  --jdx-active-text: #07351f;
-  --jdx-press-bg: #e6ece8;
-  --jdx-hover-line: #96aaa0;
-  --jdx-placeholder: #9aa8a1;
-  --jdx-popup-shadow: 0 6px 18px rgb(17 21 16 / 0.12), 0 1px 4px rgb(17 21 16 / 0.08);
+  scrollbar-color: var(--jdx-scrollbar-thumb) transparent;
 }
 
-/* 深色主题:由 manager-page.ts 按 Zotero 首选项写入 data-theme,保持绿灰镀铬的设计方向。 */
+/* 深色主题：由 observeTheme 按 Zotero 首选项写入 data-theme，统一复用 theme.css 色阶。 */
 .jdx-reader-workspace[data-theme="dark"] {
   color-scheme: dark;
-  --jdx-background: #202723;
-  --jdx-sidebar: #1a201c;
-  --jdx-text: #e4eae6;
-  --jdx-muted: #9aa8a1;
-  --jdx-subtle: #232b26;
-  --jdx-line: #303a34;
-  --jdx-line-strong: #42504a;
-  --jdx-green-deep: #4fe3ab;
-  --jdx-red: #f5a097;
-  --jdx-surface: #27312a;
-  --jdx-surface-sunken: #232b26;
-  --jdx-active-bg: #0f2e21;
-  --jdx-active-text: #8ff0c8;
-  --jdx-press-bg: #2b342f;
-  --jdx-hover-line: #55645d;
-  --jdx-placeholder: #66766d;
-  --jdx-popup-shadow: 0 6px 18px rgb(0 0 0 / 0.5), 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+.jdx-reader-workspace ::selection {
+  background: var(--jdx-selection-bg);
+  color: var(--jdx-text);
 }
 
 

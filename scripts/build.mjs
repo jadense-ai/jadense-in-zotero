@@ -27,7 +27,65 @@ import {
 await syncBrandAssets()
 const { facts, version, manifest } = await loadReleaseContext()
 // 工作台和启动入口直接导入雷达，依赖缺失会由构建器报告。
-const build = options => esbuild({ minify: true, ...options })
+const stripUnusedAiGatewayPlugin = {
+  name: 'strip-unused-ai-gateway',
+  setup(builder) {
+    builder.onResolve({ filter: /^@ai-sdk\/gateway$/ }, () => ({ path: 'gateway', namespace: 'browser-ai-gateway' }))
+    builder.onLoad({ filter: /.*/, namespace: 'browser-ai-gateway' }, () => ({
+      contents: `export class GatewayAuthenticationError extends Error {
+  static isInstance() { return false }
+}
+export class GatewayError extends Error {
+  static isInstance() { return false }
+}
+export const gateway = () => { throw new Error('Vercel AI Gateway is not bundled. Pass an explicit provider model.') }
+export const createGateway = gateway
+export default gateway`,
+      loader: 'js',
+    }))
+  },
+}
+// 插件始终显式传入 provider LanguageModel；Gateway 仅被 ai 的未使用字符串模型入口引用。
+const build = options => esbuild({
+  minify: true,
+  plugins: [stripUnusedAiGatewayPlugin],
+  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+  ...options,
+})
+// Supply native DOM globals to the bootstrap sandbox once the host window exists.
+const geckoWebGlobals = `(() => {
+  const globals = globalThis;
+  function appWindow() {
+    return globals.Zotero?.getMainWindow?.() ?? globals.Services?.wm?.getMostRecentWindow('navigator:browser');
+  }
+  const keys = [
+    'ReadableStream', 'WritableStream', 'TextDecoderStream', 'TextEncoderStream',
+    'Headers', 'Request', 'Response', 'AbortController', 'AbortSignal', 'DOMException', 'performance'
+  ];
+  for (const key of keys) {
+    if (typeof globals[key] !== 'undefined') continue;
+    Object.defineProperty(globals, key, {
+      configurable: true,
+      get() { return appWindow()?.[key]; }
+    });
+  }
+  if (typeof globals.TransformStream === 'undefined') {
+    // The SDK subclasses TransformStream during script evaluation, before Zotero
+    // opens its main window. Obtain the native constructor only upon actual use,
+    // preserving native instance branding and the SDK subclass prototype.
+    function DeferredTransformStream(...args) {
+      const native = appWindow()?.TransformStream;
+      if (typeof native !== 'function') throw new Error('Zotero Web Streams are not ready');
+      if (Object.getPrototypeOf(DeferredTransformStream.prototype) !== native.prototype) {
+        Object.setPrototypeOf(DeferredTransformStream.prototype, native.prototype);
+      }
+      return Reflect.construct(native, args, new.target);
+    }
+    Object.defineProperty(globals, 'TransformStream', {
+      value: DeferredTransformStream, configurable: true, writable: true
+    });
+  }
+})();`
 const builtAt = resolveBuiltAt()
 const buildID = `${version}-${builtAt.replace(/[^0-9]/g, '')}`
 const releasePaths = buildReleasePaths(facts, version)
@@ -39,7 +97,7 @@ await mkdir(releasePaths.versionDir, { recursive: true })
 // 私有工作区和源码归档使用同一份静态资源清单；额外本地文件不参与 XPI 打包。
 const staticResources = {
   content: [
-    'analysis.css', 'auto.svg', 'chat.css', 'chat-history.css', 'chat-history.xhtml', 'classification.css', 'classification.xhtml', 'icons/logo-padded.png',
+    'analysis.css', 'auto.svg', 'chat.css', 'chat-history.css', 'chat-history.xhtml', 'classification.css', 'classification.xhtml', 'lineage.css', 'lineage.xhtml', 'icons/logo-padded.png',
     'item-management.css', 'item-management-attachments.css', 'item-management.xhtml', 'manager.css', 'manager.xhtml', 'onboarding.css', 'onboarding-preview.css',
     'pdf-bookmarks.css', 'pdf-bookmarks.xhtml', 'pdf-outline-loader.mjs', 'pdf-translation-window.xhtml', 'preferences.css',
     'preferences.xhtml', 'reader-workspace.css', 'settings.css', 'status.css', 'toast.css',
@@ -56,7 +114,7 @@ const staticResources = {
   'content/pdf-translation': [
     'pyproject.toml', 'uv.lock', 'worker.py', 'batch_adapter.py', 'progressive_pipeline.py', 'chinese_typesetting.py',
     'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1',
-    'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'LICENSE',
+    'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'theme.mjs', 'LICENSE',
   ],
   locale: ['en-US', 'zh-CN'].flatMap(locale => ['jadense-in-zotero.ftl', 'jadense-item-management.ftl', 'jadense-item-management-tools.ftl'].map(file => `${locale}/${file}`)),
   _locales: ['en/messages.json', 'zh/messages.json'],
@@ -76,7 +134,7 @@ for (const [directory, names] of Object.entries(staticResources)) {
 const pdfRoot = path.join(projectRoot, 'node_modules/pdfjs-dist')
 const pdfTarget = path.join(buildDir, 'content/pdfjs')
 await mkdir(pdfTarget, { recursive: true })
-for (const name of ['viewer.html', 'viewer.mjs']) await cp(path.join(projectRoot, 'content/pdf-translation', name), path.join(pdfTarget, name))
+for (const name of ['viewer.html', 'viewer.mjs', 'theme.mjs']) await cp(path.join(projectRoot, 'content/pdf-translation', name), path.join(pdfTarget, name))
 await writeFile(path.join(pdfTarget, 'loader.mjs'), "import * as pdfjs from './pdf.mjs'; globalThis.__jadenseChatPdfJS = pdfjs;\n")
 for (const name of ['pdf.mjs', 'pdf.worker.mjs']) await cp(path.join(pdfRoot, 'build', name), path.join(pdfTarget, name))
 for (const name of ['pdf_viewer.mjs', 'pdf_viewer.css']) await cp(path.join(pdfRoot, 'web', name), path.join(pdfTarget, name))
@@ -98,6 +156,7 @@ for (const fileName of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
 
 await build({
   entryPoints: [path.join(projectRoot, "src/bootstrap.ts")],
+  banner: { js: geckoWebGlobals },
   outfile: path.join(buildDir, "bootstrap.js"),
   bundle: true,
   format: "iife",
@@ -149,6 +208,7 @@ await writeFile(preferencesCssPath, (await readFile(preferencesCssPath, 'utf8'))
   .replace('"ui.css"', `"ui.css?v=${uiRevision}"`))
 for (const [pageName, styles] of [
   ['classification', ['manager.css', 'ui.css', 'classification.css']],
+  ['lineage', ['manager.css', 'ui.css', 'lineage.css']],
   ['chat-history', ['manager.css', 'chat-history.css']],
   ['item-management', ['manager.css', 'ui.css', 'status.css', 'item-management.css', 'item-management-attachments.css']],
   ['pdf-bookmarks', ['manager.css', 'ui.css', 'status.css', 'pdf-bookmarks.css']],

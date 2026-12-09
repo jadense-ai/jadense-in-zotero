@@ -1,6 +1,6 @@
 /** 使用真实 Zotero 分支语义验证模型偏好迁移与共享翻译的外部行为。 */
 import { describe, expect, it, vi } from 'vitest'
-import { effectiveFeatureModelSelection, initializeFeatureModelSelections, migrateChatDefault0610, readFeatureModelSelection, saveFeatureModelSelection, saveAutoFollowChatModel, observeAiModelSettings } from './ai-settings'
+import { effectiveFeatureModelSelection, initializeFeatureModelSelections, migrateAutoFollowChatModel100, migrateChatDefault0610, readAutoFollowChatModel, readFeatureModelSelection, saveFeatureModelSelection, saveAutoFollowChatModel, observeAiModelSettings } from './ai-settings'
 import type { JadenseChatModelCatalog } from '@/jadense/api'
 import type { ZoteroLike } from './runtime'
 
@@ -51,6 +51,35 @@ describe('canonical AI model storage', () => {
     expect(migrateChatDefault0610(host, '0.6.10-retry')).toBe(true)
     expect(readFeatureModelSelection(host, 'chat')).toEqual({ route: 'byok', modelId: 'private-model' })
     expect(JSON.parse(String(values.get(key))).chatDefaultMigration0610).toBe(true)
+  })
+  it('restores default analysis follow once in 1.0.0 and preserves later opt-out', () => {
+    const { host, values } = fixture()
+    saveFeatureModelSelection(host, 'chat', model('chat'))
+    saveFeatureModelSelection(host, 'analysis', model('analysis'))
+    saveAutoFollowChatModel(host, false)
+    expect(migrateAutoFollowChatModel100(host, '0.8.5-previous')).toBe(false)
+    expect(readAutoFollowChatModel(host)).toBe(false)
+    expect(migrateAutoFollowChatModel100(host, '1.0.0-20261210')).toBe(true)
+    expect(readAutoFollowChatModel(host)).toBe(true)
+    expect(readFeatureModelSelection(host, 'chat')).toEqual(model('chat'))
+    expect(readFeatureModelSelection(host, 'analysis')).toEqual(model('analysis'))
+    expect(JSON.parse(String(values.get(key))).followChatMigration100).toBe(true)
+    saveAutoFollowChatModel(host, false)
+    expect(migrateAutoFollowChatModel100({ Prefs: host.Prefs }, '1.0.0-restart')).toBe(true)
+    expect(readAutoFollowChatModel(host)).toBe(false)
+  })
+  it('migrates a legacy opt-out and retries without marking a failed write complete', () => {
+    const { host, values } = fixture()
+    host.Prefs!.set('extensions.jadenseInZotero.autoFollowChatModel', false)
+    expect(readAutoFollowChatModel(host)).toBe(false)
+    const originalSet = host.Prefs!.set
+    host.Prefs!.set = () => { throw new Error('Synthetic disk failure') }
+    expect(migrateAutoFollowChatModel100(host, '1.0.0-first')).toBe(false)
+    expect(values.has(key)).toBe(false)
+    host.Prefs!.set = originalSet
+    expect(migrateAutoFollowChatModel100(host, '1.0.0-retry')).toBe(true)
+    expect(readAutoFollowChatModel(host)).toBe(true)
+    expect(JSON.parse(String(values.get(key))).followChatMigration100).toBe(true)
   })
   it('reads legacy effective translation without writes and migrates once to a global nonsecret record', () => {
     const { host, values } = fixture()

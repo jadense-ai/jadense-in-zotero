@@ -72,6 +72,10 @@ describe('text model classification', () => {
     const [request] = transport.client.send.mock.calls[0]
     expect(request).toMatchObject({ clientFeature: 'analysis', maxOutputTokens: 2048, requireComplete: true,
       responseFormat: { type: 'json_schema', fallback: 'text' } })
+    const schema = (request.responseFormat as { schema: Record<string, unknown> }).schema
+    expect(schema).toMatchObject({ type: 'object', additionalProperties: false, required: ['choice', 'confidence'] })
+    expect((schema.properties as Record<string, Record<string, unknown>>).confidence).toEqual({ type: ['number', 'null'] })
+    expect(JSON.stringify(schema)).not.toMatch(/"minimum"|"maximum"/u)
     expect(metadata(request.messages[0].text)).toEqual({
       paper: { title: 'Aerosol observations', abstract: 'Abstract', tags: ['AERONET'] },
       candidates: expect.arrayContaining([{ id: 'collection_2', path: ['Aerosol', '反演 / AERONET'] }]),

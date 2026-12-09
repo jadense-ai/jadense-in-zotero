@@ -71,10 +71,19 @@ async function verifyHistory(config) {
     const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs')
     const fixture = legacyFixture(config.oldVersion),
       raw = JSON.stringify(fixture)
+    const prefKey = 'extensions.jadenseInZotero.localChatState'
+    const fromSQLite = Number(config.oldVersion.split('.')[1]) >= 7
     if (config.phase === 'upgrade') {
       assert((await AddonManager.getAddonByID(config.id)).version === config.oldVersion, 'Expected previous release')
-      await wait(() => Zotero.__jadenseChatRuntime, 'Previous chat runtime unavailable')
-      Zotero.Prefs.set('extensions.jadenseInZotero.localChatState', raw)
+      const previous = await wait(() => Zotero.__jadenseChatRuntime, 'Previous chat runtime unavailable')
+      if (fromSQLite) {
+        await previous.history.ready()
+        for (const session of fixture.sessions) {
+          previous.history.create({ ...session, messages: [] }, session.id === fixture.activeSessionId)
+          for (const message of session.messages) previous.history.append(session.id, message)
+        }
+        await previous.history.flush()
+      } else Zotero.Prefs.set(prefKey, raw)
       const file = async (dir, name, body) => {
         const root = PathUtils.join(config.profile, dir)
         await IOUtils.makeDirectory(root, { ignoreExisting: true })
@@ -101,7 +110,18 @@ async function verifyHistory(config) {
     const history = await wait(() => Zotero.__jadenseChatRuntime?.history, 'Candidate history unavailable')
     await history.ready()
     assert((await AddonManager.getAddonByID(config.id)).version === config.version, 'Candidate version mismatch')
-    assert(Zotero.Prefs.get('extensions.jadenseInZotero.localChatState') === raw, 'Legacy backup changed')
+    if (!fromSQLite) {
+      // A complete import clears the old preference only after verifying its digest.
+      const { Sqlite } = ChromeUtils.importESModule('resource://gre/modules/Sqlite.sys.mjs')
+      const db = await Sqlite.openConnection({ path: PathUtils.join(config.profile, 'jadense-chat-history.sqlite') })
+      try {
+        const [digest] = await db.execute("SELECT value FROM metadata WHERE name='v1-import-digest'")
+        const expected = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)))]
+          .map(byte => byte.toString(16).padStart(2, '0')).join('')
+        assert(digest?.getResultByName('value') === expected, 'Legacy import digest did not match the original preference')
+        assert(!Zotero.Prefs.prefHasUserValue(prefKey), 'Verified legacy preference was not cleared')
+      } finally { await db.close() }
+    }
     for (const session of fixture.sessions) {
       const saved = await history.load(session.id)
       assert(saved?.messages.length === 5 && saved.title === session.title, 'Missing legacy session ' + session.id)
@@ -127,6 +147,19 @@ async function verifyHistory(config) {
       'Missing file',
     )
     report.verified = { sessions: 16, messages: 80, attachmentReferences: 2 }
+    const assistant = (await history.load('legacy-0')).messages.find(message => message.id === 'm-0-1')
+    if (config.phase === 'upgrade') {
+      history.update('legacy-0', { ...assistant, parts: [
+        { type: 'reasoning', id: 'qa-reasoning', status: 'complete', text: 'QA_REASONING_NOT_SEARCHABLE' },
+        { type: 'text', id: 'qa-answer', text: assistant.text },
+      ] })
+      await history.flush()
+    } else {
+      assert(assistant.parts?.length === 2 && assistant.parts[0].status === 'complete', 'Ordered parts lost on restart')
+      assert(!(await history.list({ scope: 'all', query: 'QA_REASONING_NOT_SEARCHABLE' })).items.length, 'Reasoning entered history search')
+    }
+    report.structuredParts = config.phase === 'restart' ? 'persisted-and-not-indexed' : 'written'
+    if (config.dataOnly) return
     if (config.scale && config.phase === 'upgrade') {
       // 大数据集只用于测量查询与渲染；升级保留性已用真实 v1 输入逐条验证。
       const { Sqlite } = ChromeUtils.importESModule('resource://gre/modules/Sqlite.sys.mjs')
@@ -153,7 +186,10 @@ async function verifyHistory(config) {
     }
     const expected = config.scale ? 50 : 16
     const chinese = config.phase === 'upgrade'
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', chinese ? 'light' : 'dark', true)
+    const settings = Zotero.__jadenseSettingsStore
+    const theme = chinese ? 'light' : 'dark'
+    if (settings?.managed('extensions.jadenseInZotero.theme')) await settings.setMany([{ key: 'extensions.jadenseInZotero.theme', value: theme }])
+    else Zotero.Prefs.set('extensions.jadenseInZotero.theme', theme, true)
     const started = Date.now()
     manager = main.openDialog(
       'chrome://jadense-in-zotero/content/manager.xhtml?section=chat',
@@ -214,7 +250,8 @@ async function verifyHistory(config) {
     if (config.phase === 'upgrade') {
       rows()[0].querySelector('[data-action="pin"]').click()
       await wait(
-        async () => (await history.list({ scope: 'pinned' })).items.some((s) => s.id === 'legacy-7'),
+        () => page.getElementById('jdx-history-list').getAttribute('aria-busy') === 'false'
+          && rows()[0]?.querySelector('[data-action="pin"]')?.getAttribute('aria-pressed') === 'true',
         'Save pin',
       )
     } else
@@ -244,6 +281,10 @@ async function verifyHistory(config) {
     report.dialogRows = expected
     report.library = config.scale ? { sessions: 10016, messages: 100080 } : report.verified
     await history.flush()
+    // Language applies on restart and is SQLite-backed once migrated.
+    if (chinese && settings?.managed('extensions.jadenseInZotero.displayLanguage')) {
+      await settings.setMany([{ key: 'extensions.jadenseInZotero.displayLanguage', value: 'en-US' }])
+    }
   } catch (error) {
     report.error = String(error)
     report.stack = String(error.stack)
@@ -321,7 +362,8 @@ for (const phase of ['upgrade', 'restart']) {
       phase,
       result,
       profile,
-      capture,
+      capture: args.includes('--screenshots') ? capture : undefined,
+      dataOnly: args.includes('--data-only'),
       scale: args.includes('--scale'),
       id,
       oldVersion: old.version,

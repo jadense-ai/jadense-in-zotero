@@ -542,6 +542,163 @@ export function planAnalysisInput(
   }
 }
 
+/** 跨模型继续时只适配未完成分块；已完成正文、摘要、章节与批注保持原样。 */
+export function rebalanceAnalysisPlanV3(
+  snapshot: PdfAnalysisSnapshot,
+  plan: AnalysisInputPlan,
+  nextInputTokens: number,
+  nextOutputTokens: number,
+  taskID?: string,
+): AnalysisInputPlan {
+  if (plan.version !== 3 || !plan.chunks?.length) {
+    return { ...plan, inputTokens: nextInputTokens, outputTokens: nextOutputTokens }
+  }
+  const completed = plan.chunks.filter(chunk => chunk.generation === 'complete')
+  const hasRetainedRepair = plan.chunks.some(chunk => chunk.generation !== 'complete' && Boolean(chunk.repair?.retained.trim()))
+  if (!completed.length && !hasRetainedRepair) {
+    return planAnalysisInput(
+      snapshot,
+      nextInputTokens,
+      nextOutputTokens,
+      plan.coverage,
+      plan.suggestedMaxAnnotations,
+      taskID,
+      plan.analysisMode,
+    )
+  }
+
+  const limit = resolveAnalysisChunkBudget(nextInputTokens)
+  const emptyChunk: AnalysisChunkPlan = {
+    index: 0,
+    ranges: [],
+    pageStart: 1,
+    pageEnd: 1,
+    requestID: crypto.randomUUID(),
+    operationID: `${taskID ?? 'analysis'}:chunk-v3:rebalance`,
+    generation: 'new',
+  }
+  const fixedCost = analysisPromptTokenCost(buildAnalysisChunkPrompt(
+    snapshot,
+    { coverage: plan.coverage, chunks: [emptyChunk], suggestedMaxAnnotations: plan.suggestedMaxAnnotations },
+    0,
+  )) + 8
+  const contentLimit = Math.max(1, limit - fixedCost)
+  const scope = taskID ?? crypto.randomUUID()
+  const rebalanced: AnalysisChunkPlan[] = []
+
+  const splitRanges = (chunk: AnalysisChunkPlan): AnalysisChunkPlan[] => {
+    type Piece = { from: number; to: number; start?: number; end?: number; text: string; tokens: number }
+    const pieces: Piece[] = []
+    for (const range of chunk.ranges) {
+      for (let index = range.from; index <= range.to; index += 1) {
+        const passage = snapshot.passages[index]
+        if (!passage) continue
+        const start = index === range.from ? Math.max(0, range.start ?? 0) : 0
+        const end = index === range.to ? Math.min(passage.text.length, range.end ?? passage.text.length) : passage.text.length
+        if (end <= start) continue
+        const text = passage.text.slice(start, end)
+        const tokens = (value: string) => Math.ceil(textTokenCost(JSON.stringify({
+          id: passage.id,
+          text: value,
+          pageIndex: passage.pageIndex,
+          pageLabel: passage.pageLabel,
+        }))) + 2
+        if (tokens(text) <= contentLimit) {
+          pieces.push({
+            from: index,
+            to: index,
+            ...(start ? { start } : {}),
+            ...(end < passage.text.length ? { end } : {}),
+            text,
+            tokens: tokens(text),
+          })
+          continue
+        }
+        const emptyTokens = tokens('')
+        for (const slice of capacitySlices(text, Math.max(1, contentLimit - emptyTokens), textTokenCost)) {
+          const nextStart = start + slice.start
+          const nextEnd = start + slice.end
+          pieces.push({
+            from: index,
+            to: index,
+            ...(nextStart ? { start: nextStart } : {}),
+            ...(nextEnd < passage.text.length ? { end: nextEnd } : {}),
+            text: slice.text,
+            tokens: tokens(slice.text),
+          })
+        }
+      }
+    }
+
+    const groups: Piece[][] = []
+    let group: Piece[] = []
+    let used = 0
+    for (const piece of pieces) {
+      if (group.length && used + piece.tokens > contentLimit) {
+        groups.push(group)
+        group = []
+        used = 0
+      }
+      group.push(piece)
+      used += piece.tokens
+    }
+    if (group.length) groups.push(group)
+
+    return groups.map((rows, index) => {
+      const passages = rows.flatMap(row => snapshot.passages[row.from] ? [snapshot.passages[row.from]] : [])
+      const pageStart = Math.min(...passages.map(passage => passage.pageIndex + 1))
+      const pageEnd = Math.max(...passages.map(passage => passage.pageIndex + 1))
+      const heading = passages.map(passageHeadingTitle).find(Boolean)
+      const first = index === 0 ? chunk.requestID : crypto.randomUUID()
+      return {
+        index: 0,
+        ranges: rows.map(({ from, to, start, end }) => ({ from, to, ...(start ? { start } : {}), ...(end ? { end } : {}) })),
+        pageStart,
+        pageEnd,
+        ...(heading ? { heading } : {}),
+        requestID: first,
+        ...(index === 0 && chunk.previousRequestID ? { previousRequestID: chunk.previousRequestID } : {}),
+        operationID: `${scope}:chunk-v3:${chunk.index}:rebalance:${index}`,
+        generation: 'new',
+        ...(index === 0 && chunk.repair?.retained.trim() && groups.length === 1 ? { repair: chunk.repair } : {}),
+        ...(index === 0 && chunk.resumes ? { resumes: chunk.resumes } : {}),
+      }
+    })
+  }
+
+  for (const chunk of [...plan.chunks].sort((a, b) => a.index - b.index)) {
+    if (chunk.generation === 'complete') {
+      rebalanced.push({ ...chunk })
+      continue
+    }
+    const promptCost = analysisPromptTokenCost(buildAnalysisChunkPrompt(
+      snapshot,
+      { ...plan, chunks: [...plan.chunks.filter(row => row.generation === 'complete'), chunk] },
+      plan.chunks.filter(row => row.generation === 'complete').length,
+    ))
+    if (promptCost <= limit) {
+      rebalanced.push({
+        ...chunk,
+        generation: 'new',
+        ...(chunk.repair?.retained.trim() ? {} : { repair: undefined }),
+        issue: undefined,
+        degradedWarning: undefined,
+      })
+    } else {
+      rebalanced.push(...splitRanges(chunk))
+    }
+  }
+  if (!rebalanced.length) {
+    return { ...plan, inputTokens: nextInputTokens, outputTokens: nextOutputTokens }
+  }
+  return {
+    ...plan,
+    inputTokens: nextInputTokens,
+    outputTokens: nextOutputTokens,
+    chunks: rebalanced.map((chunk, index) => ({ ...chunk, index })),
+  }
+}
+
 /** 从 v3 已完成分块按页序聚合 sourceNotes 与去重后的 annotationCandidates（支持渐进式部分预览与最终交付）。 */
 export function retainCompletedChunksV3(plan: AnalysisInputPlan): AnalysisSourceNote[] {
   if (plan.version !== 3 || !plan.chunks?.length) return plan.sourceNotes ?? []

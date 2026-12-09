@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5.xpi"><strong>下载 v0.8.5 插件 (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0.xpi"><strong>下载 v1.0.0 插件 (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
   <a href="docs/quick-start.md">快速入门</a> ·
   <a href="docs/installation.md">安装指南</a> ·
   <a href="docs/usage-guide.md">完整图文手册</a> ·
@@ -79,7 +79,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
    - 内置 **Bing、Google、Microsoft Edge、Google GTX、MyMemory 与本机 LibreTranslate** 共 [6 种免密钥翻译接口](docs/usage-guide.md#update-0618)，也可接入 AI 模型翻译。
 
 2. **AI 精读、原文溯源与图表解读**
-   - **[论文问答](docs/usage-guide.md#paper-chat)**：围绕当前论文提问，可同时关联文库内其他条目或本地 PDF / DOCX / Markdown 等文件；长 PDF 默认按上下文容量截取相关原文与指定页，也可改选分批概括全文。
+   - **[论文问答](docs/usage-guide.md#paper-chat)**：围绕当前论文提问，可同时关联文库内其他条目或本地 PDF / DOCX / Markdown 等文件。发送时只登记来源，模型按需在本机检索和读取相关页或页图。
    - **[证据溯源](docs/usage-guide.md#update-0619)**：按需开启后，回复附带行内数字角标，悬停预览原句，点击自动跳页并高亮 PDF 对应段落。
    - **[图表与公式解读](docs/usage-guide.md#figures)**：点击自动识别插图（需 Zotero 10.0.1+）或按快捷键框选区域，结合论文正文背景提问。
    - **[快捷指令与本地对话管理](docs/usage-guide.md#update-070)**：工作台与阅读器共享提示词快捷指令（支持自定义、排序、复制与批量删除）；对话存储在本地 SQLite 数据库，支持搜索标题与消息正文、跳转到命中消息、置顶、归档与还原。
@@ -178,10 +178,10 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 | 获取方式 | 适用人群 | 说明 |
 | --- | --- | --- |
-| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v0.8.5 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
-| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v0.8.5 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) |
-| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v0.8.5/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v1.0.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
+| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v1.0.0 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0) |
+| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v1.0.0/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
 
 > **下载注意**：Zotero 插件文件后缀必须为 **`.xpi`**。请勿将 GitHub 发布页底部的 `Source code (zip)` 或最外层离线 `.zip` 直接拖入 Zotero 安装。使用离线套装时，**只解压最外层套装**，里面的两个引擎 `.zip` 保持压缩状态供设置页导入。
 
@@ -190,7 +190,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 ### 2. 安装 `.xpi` 并确认入口
 
 1. 打开 Zotero 桌面端，点击顶部菜单 **工具 → 插件**（Tools → Plugins）。
-2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v0.8.5.xpi` 并按提示重启 Zotero。
+2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v1.0.0.xpi` 并按提示重启 Zotero。
 3. 点击 **工具 → Jadense → 打开攻玉工作台**，或点击 PDF 阅读器工具栏中的插件图标。首次打开工作台时会显示入门教学。也可从 **帮助 → 入门教学** 重新打开。
 
 <a id="local-engines"></a>
@@ -269,7 +269,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
   - **中文译文重新排版**：已完成的中文译文可在 **更多 → 保存 → 重新排版** 中基于本地缓存按段重新排版，不重新调用翻译接口。
 
 #### 3. AI 论文精读、证据溯源、图表解读与对话管理
-- **论文提问与多文档关联**：点阅读器顶栏 **提问** 打开侧栏，或拖选段落点 **引用选文**；可在输入框关联文库内其他论文或本地 PDF / DOCX / Markdown 文件（单文件上限 20 MB / 60,000 字符）。长 PDF 超出模型上下文时，默认按问题截取相关原文与指定页；如需全量概括，可在 **设置 → 功能配置 → 常规设置 → 关联 PDF 长文处理** 改为「分批概括全文」。
+- **论文提问与多文档关联**：点阅读器顶栏 **提问** 打开侧栏，或拖选段落点 **引用选文**；可在输入框关联文库内其他论文或本地 PDF / DOCX / Markdown 文件（单文件上限 20 MB）。发送时首包只提供来源清单；普通问候不发送正文或页图，需要原文时模型再检索并读取相关页，回答下方会显示实际覆盖范围。历史 PDF 上传若只保存了提取文字，仍可搜索和读取，页图需重新添加原文件。
 - **证据溯源**：在输入框下方打开 **证据溯源** 开关（默认关闭）再提问，回答中的关键依据将带行内数字角标——悬停预览原句，点击自动跳至 PDF 对应页并高亮原段。
 - **图表与公式解读**：点击自动识别插图（Zotero 10.0.1+）或按 `Ctrl+Alt+S`（macOS：`⌘+Alt+S`）手动框选区域，选择「开启新对话」或「追加到当前对话」；也可直接粘贴或拖入 PNG / JPEG 图片（每条消息最多新附 1 张）。
 - **快捷指令与对话历史管理**：点击输入框中的 **快捷指令** 可选用内置示例或自定义提示词，在 **设置 → 功能配置 → 快捷指令** 可排序、复制或批量删除。点击工作台对话列表旁的 **管理**（或阅读器 **管理对话**），可搜索全部历史对话的标题与正文、直接跳到命中消息，并执行置顶、归档、批量归档或还原。
@@ -298,14 +298,14 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 <a id="recent-releases"></a>
 
-<!-- release-summary:start -->
-- [v0.8.5](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) — 工作台与阅读器统一聊天样式，降低长对话内存占用；解析无有效输出时可保留分块并续作，改进本机记录与历史清理。
 ## 最近版本
 
+<!-- release-summary:start -->
+- [v1.0.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0) — 新增沿波讨源引用脉络、有序 AI 思考与文献步骤时间轴、全界面统一中性浅深主题，并同步 PDF 翻译与阅读器主题；文献解析默认跟随对话模型，升级时恢复一次。
+- [v0.8.5](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) — 工作台与阅读器统一聊天样式，降低长对话内存占用；解析无有效输出时可保留分块并续作，改进本机记录与历史清理。
 - [v0.8.4](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4) — 攻玉改用标准模型接口，统一模型与思考档位配置；翻译和解析按本地完成内容续作，并改进授权、余额和模型权限错误提示。
 - [v0.8.3](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.3) — 划词翻译浮窗改用紧凑双行标题，可在一次操作中重新翻译或停止；浮窗默认随内容伸缩，并在点击外部收起时取消未完成翻译。
 - [v0.8.2](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) — 新增文献条目检查与整理、附件匹配、导出和引文键维护，以及 PDF 大纲编辑与备份恢复。设置和凭据改用统一配置库与 Zotero 密码管理器，并修复 BYOK 解析输出上限。
-- [v0.8.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) — 订阅接入可查看 Codex 额度。订阅模型目录补齐专属模型，手动刷新失败时保留本机列表。
 [完整版本历史](CHANGELOG.md)
 <!-- release-summary:end -->
 
@@ -321,12 +321,12 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 ### 如何从旧版本升级？
 
-- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v0.8.5` 的 `.xpi` 并重启。已有设置、BYOK 密钥、本地引擎、笔记与翻译历史会自动迁移并保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
+- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v1.0.0` 的 `.xpi` 并重启。已有设置、BYOK 密钥、本地引擎、笔记与翻译历史会自动迁移并保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
 - **极早期版本（如 `0.3.2`，插件 ID `jadense-in-zotero@jadense.com`）**：新旧插件 ID 不同，Zotero 不会自动覆盖。**先在插件管理器禁用或移除旧版，再安装新版 `.xpi`**，切勿同时启用两者，也不要删除 Zotero profile 目录。
 
 ### 支持范围与客观限制
 
-- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v0.8.5 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5)
+- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v1.0.0 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0)
 - **使用限制**：扫描版 PDF 需启用 OCR 后才可用于解析、翻译或参考文献提取；PDF 对照翻译中的扫描页保留原文。AI 输出受原文提取质量与模型能力限制，关键数据、公式与结论请对照原 PDF 核实后再引用。单条聊天消息每次最多新附 1 张图片。打开历史记录查看旧对话或旧译文不会重发计费请求。
 
 ### 高频问答速览
@@ -369,3 +369,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 自 `v0.6.22` 起，本项目自有客户端代码与文档采用 [Apache-2.0](LICENSE) 协议，允许免费个人、学术及商业使用、修改与再分发（须按协议保留版权与声明）；品牌商标与可选外部在线服务独立管理。
 
 `content/pdf-translation/` 下的 Python 排版适配脚本沿用上游 `AGPL-3.0-or-later` 协议；其余第三方依赖、模型与图标素材遵循各自原许可。历史许可记录详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 沿波讨源
+
+从 Zotero 条目、分类、PDF 阅读操作或「工具 → Jadense」打开引用脉络；支持星图、时间河、列表和无需联网的离线演示。[功能指南](docs/citation-lineage.md)。

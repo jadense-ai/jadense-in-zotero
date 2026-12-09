@@ -72,3 +72,26 @@ it('keeps the readable document when a progressive replacement fails and release
   expect(viewer.setDocument).toHaveBeenLastCalledWith(documents[1])
   expect(destroyed[0]).toHaveBeenCalledOnce()
 })
+
+it('applies the native theme to the translated document', () => {
+  const container = { clientHeight: 700, scrollTop: 0 }
+  const variables = new Map<string, string>()
+  const root = { dataset: {} as Record<string, string>, style: { colorScheme: '', setProperty: (name: string, value: string) => variables.set(name, value) } }
+  const body = { dataset: {} as Record<string, string>, style: { colorScheme: '', setProperty: (name: string, value: string) => variables.set(name, value) } }
+  const window = { addEventListener() {}, JadensePDFView: undefined as unknown as { setTheme(theme: object): void } }
+  const source = readFileSync(new URL('../../content/pdf-translation/viewer.mjs', import.meta.url), 'utf8').replace(/^import .*$/gm, '')
+  runInNewContext(source, {
+    window, document: { getElementById: () => container, documentElement: root, body },
+    EventBus: class { on() {} }, PDFViewer: function () { return {} },
+    PDFLinkService: class { setViewer() {} }, PDFFindController: class {},
+    cancelAnimationFrame() {}, requestAnimationFrame() { return 1 },
+  })
+
+  window.JadensePDFView.setTheme({ id: 'dark', background: '#2e3440', foreground: '#d8dee9', dark: true, invertImages: false })
+
+  expect(root.dataset.colorScheme).toBe('dark')
+  expect(root.style.colorScheme).toBe('dark')
+  expect(variables.get('--background-color')).toBe('#2e3440')
+  expect(variables.get('--text-color')).toBe('#d8dee9')
+  expect(variables.get('--page-bg-color')).toBe('#2e3440')
+})

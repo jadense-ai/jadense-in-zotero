@@ -95,7 +95,6 @@
 .jdx-pdf-bookmarks-confirm .jdx-pdf-bookmarks-actions { margin-top: 8px; }
 .jdx-pdf-bookmarks button:focus-visible,
 .jdx-pdf-bookmarks input:focus-visible { outline: 2px solid var(--jdx-green-deep); outline-offset: 2px; }
-:root:not([data-theme="dark"]) .jdx-pdf-bookmarks .jdx-button-primary { color: var(--jdx-text); }
 @media (max-width: 570px) {
   .jdx-pdf-bookmarks { padding: 12px; }
   .jdx-pdf-bookmarks-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(108px, .8fr) minmax(0, 1fr); }

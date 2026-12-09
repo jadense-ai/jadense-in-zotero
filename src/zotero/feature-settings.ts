@@ -20,6 +20,7 @@ import { CHAT_DOCUMENT_MODE_PREF_KEY, readChatDocumentMode, saveChatDocumentMode
 import { bindChatQuickCommandSettings } from './chat-quick-commands-ui'
 import { observeOutlineTranslationMode, OUTLINE_TRANSLATION_MODE_PREF, readOutlineTranslationMode } from './outline-translation-mode'
 import { mountItemManagementSettings } from './item-management/settings-ui'
+import { mountLineageSettings } from './lineage-settings'
 
 export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, ocrRoot: HTMLElement, show: (ocr: boolean) => void) {
   if (!host) return () => {}
@@ -37,6 +38,7 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
     wireAnalysisSettings(host, root.querySelector('[data-feature-group="analysis"]')),
     wireReferenceAISetting(host, root.querySelector('[data-feature-group="analysis"]')),
     mountItemManagementSettings(host, root.querySelector('[data-item-management-settings]')),
+    mountLineageSettings(host, root.querySelector('[data-lineage-settings-host]')),
     mountClassificationSettings(root.querySelector<HTMLElement>('[data-classification-settings-host]'), () => {
       selectSettingsGroup(root, 'chat')
       const model = root.querySelector<HTMLElement>('[id$="feature-chat-model"] .jdx-select-trigger')

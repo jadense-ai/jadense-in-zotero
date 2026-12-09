@@ -38,10 +38,16 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   const toggle = manager.document.querySelector('[data-chat-evidence-toggle]')
   assert(toggle?.getAttribute('aria-pressed') === 'false', 'Evidence should default off')
   toggle.click()
+  await waitFor(() => toggle.getAttribute('aria-pressed') === 'true', 'Manager evidence setting committed')
   reader._iframeWindow.document.querySelector('[data-jadense-action="attach"]').click()
   const chat = await waitFor(() => main.document.querySelector('.jdx-reader-chat'), 'Reader Chat')
   const readerToggle = chat.querySelector('[data-chat-evidence-toggle]')
-  assert(readerToggle.getAttribute('aria-pressed') === 'true', 'Reader did not restore the preference')
+  await waitFor(() => readerToggle.getAttribute('aria-pressed') === 'true', 'Reader restored evidence preference')
+  readerToggle.click()
+  await waitFor(() => readerToggle.getAttribute('aria-pressed') === 'false' && toggle.getAttribute('aria-pressed') === 'false', 'Both surfaces reflect disabled evidence')
+  toggle.click()
+  await waitFor(() => toggle.getAttribute('aria-pressed') === 'true' && readerToggle.getAttribute('aria-pressed') === 'true', 'Both surfaces reflect enabled evidence')
+  report.checks.push('reader-manager-evidence-preference-roundtrip')
   const input = chat.querySelector('textarea')
   input.value = 'SYNTHETIC_EVIDENCE_QUESTION 请概括这篇论文的主要发现，并提供原文证据。'
   input.dispatchEvent(new main.Event('input', { bubbles: true }))
@@ -69,13 +75,25 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   assert(main.document.querySelector('.jdx-evidence-preview')?.textContent.includes(entry.quote), 'Original quote preview unavailable')
   await verifyPreviewLifecycle(button, main)
   // 真实焦点转入嵌套 PDF frame，不能依赖主文档接收到 frame 内的 pointerdown。
+  const pdfWindow = reader._internalReader._primaryView._iframeWindow
+  const pdfControl = pdfWindow.document.getElementById('viewerContainer') ?? pdfWindow.document.body
+  if (!pdfControl.hasAttribute('tabindex')) pdfControl.tabIndex = -1
+  const enterPDF = async () => {
+    // In Gecko, focusing an already-active frame's window does not model a
+    // keyboard user moving focus to an element in the PDF.
+    pdfWindow.focus()
+    pdfControl.focus({ preventScroll: true })
+    await waitFor(() => pdfWindow.document.activeElement === pdfControl && pdfWindow.document.hasFocus(), 'PDF control and its document own focus')
+  }
   main.focus(); button.focus()
   button.dispatchEvent(new main.MouseEvent('mouseover', { bubbles: true }))
-  reader._internalReader._primaryView._iframeWindow.focus()
+  await waitFor(() => main.document.activeElement === button && main.document.querySelector('.jdx-evidence-preview'), 'Citation owns focus before entering PDF')
+  await enterPDF()
   await waitFor(() => !main.document.querySelector('.jdx-evidence-preview'), 'Reader preview closed on PDF frame focus')
   main.focus()
-  openSources(button.closest('.jdx-chat-message'), main)
-  reader._internalReader._primaryView._iframeWindow.focus()
+  const panelBeforePDF = openSources(button.closest('.jdx-chat-message'), main)
+  await waitFor(() => panelBeforePDF.contains(main.document.activeElement), 'Source panel owns focus before entering PDF')
+  await enterPDF()
   await waitFor(() => !main.document.querySelector('.jdx-evidence-sources'), 'Reader source list closed on PDF frame focus')
   main.focus()
   await reader.navigate({ pageIndex: 1 })
@@ -220,7 +238,10 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   assert(!main.document.querySelector('.jdx-evidence-sources'), 'Escape left the source list open')
   // 合成历史只测试展示容量：24 个定位项不得增加消息正文高度，滚动归列表自身。
   const entries = Array.from({ length: 24 }, (_, index) => ({ ...comparison.evidence.entries[index % 2], id: `s1b${index + 1}` }))
-  const many = { ...comparison, id: comparison.id + '-many', text: entries.map((entry, index) => `论断 ${index + 1} [[evidence:${entry.id}]]`).join('。'), evidence: { entries } }
+  const manyText = entries.map((entry, index) => `论断 ${index + 1} [[evidence:${entry.id}]]`).join('。')
+  // Structured messages render their ordered parts, not the text fallback.
+  const many = { ...comparison, id: comparison.id + '-many', text: manyText,
+    parts: [{ type: 'text', id: 'synthetic-many-citations', text: manyText }], evidence: { entries } }
   await writeSmokeChatMessage(Zotero, session.id, many, true)
   const manyBody = await waitFor(() => chat.querySelector(`[data-message-id="${many.id}"]`), 'Many source fixture')
   const closedHeight = manyBody.getBoundingClientRect().height
@@ -228,6 +249,7 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   const list = sourcePanel.querySelector('.jdx-evidence-source-list')
   assert(list.scrollHeight > list.clientHeight && main.getComputedStyle(list).overflowY === 'auto', 'Many sources did not scroll independently')
   const manyRows = [...list.querySelectorAll('.jdx-evidence-source')]
+  assert(manyRows.length === entries.length, 'Not all structured citations are listed')
   for (let index = 0; index < manyRows.length; index++) {
     const row = manyRows[index], bounds = row.getBoundingClientRect()
     assert(row.querySelector('.jdx-evidence-source-quote').getBoundingClientRect().bottom <= bounds.bottom, 'Source text escaped its row')

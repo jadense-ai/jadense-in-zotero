@@ -57,8 +57,15 @@ markdown.renderer.rules.evidence = (tokens, index, _options, env) => {
   const numbers = env!.evidenceNumbers as Map<string, number>
   if (!numbers.has(entry.id)) numbers.set(entry.id, numbers.size + 1)
   const number = numbers.get(entry.id)!
-  const label = uiText(`引用 ${number}：${entry.source.title}，第 ${entry.pageLabel} 页，${entry.rects.length ? '定位原文段落' : '仅定位到页'}`, `Citation ${number}: ${entry.source.title}, page ${entry.pageLabel}, ${entry.rects.length ? 'open original passage' : 'page location only'}`)
-  return `<span class="jdx-evidence-link" data-evidence-id="${escape(entry.id)}" data-evidence-number="${number}" aria-label="${escape(label)}">${number}</span>`
+  const kind = entry.kind === 'image' ? uiText('页图', 'page image') : entry.kind === 'metadata' ? uiText('条目摘要', 'item abstract') : ''
+  const label = entry.kind === 'metadata'
+    ? uiText(`引用 ${number}：${entry.source.title}，条目摘要，定位 Zotero 条目`,
+        `Citation ${number}: ${entry.source.title}, item abstract, locate Zotero item`)
+    : uiText(`引用 ${number}：${entry.source.title}，第 ${entry.pageLabel} 页${kind ? `，${kind}` : ''}，${entry.rects.length ? '定位原文段落' : '仅定位到页'}`,
+        `Citation ${number}: ${entry.source.title}, page ${entry.pageLabel}${kind ? `, ${kind}` : ''}, ${entry.rects.length ? 'open original passage' : 'page location only'}`)
+  const tag = env?.evidencePlaceholder ? "span" : "button"
+  const buttonType = tag === "button" ? ' type="button"' : ""
+  return `<${tag}${buttonType} class="jdx-evidence-link" data-evidence-id="${escape(entry.id)}" data-evidence-number="${number}" aria-label="${escape(label)}">${number}</${tag}>`
 }
 
 // Streaming reparses earlier formulas on each update. Cache only successful,
@@ -202,9 +209,9 @@ markdown.renderer.rules.image = (tokens, index, _options, env) => {
 }
 
 /** 格式异常只降级这一段展示，不改变消息原文、存储或对话执行结果。 */
-export function renderChatMarkdown(text: string, documentAssets?: Record<string, string>, chatEvidence?: ChatEvidence): string {
+export function renderChatMarkdown(text: string, documentAssets?: Record<string, string>, chatEvidence?: ChatEvidence, options?: { evidenceNumbers?: Map<string, number>; evidencePlaceholder?: boolean }): string {
   try {
-    return markdown.render(text, { documentAssets, chatEvidence, evidenceNumbers: new Map<string, number>() })
+    return markdown.render(text, { documentAssets, chatEvidence, evidenceNumbers: options?.evidenceNumbers ?? new Map<string, number>(), evidencePlaceholder: options?.evidencePlaceholder })
   } catch {
     const escaped = markdown.utils.escapeHtml(text).replace(/\r?\n/g, "<br />")
     return `<p>${escaped}</p>`
@@ -235,10 +242,10 @@ function syncMarkdownChildren(target: Node, source: Node) {
 }
 
 /** 使用惰性 HTML 模板承接已禁用 HTML/危险资源的解析结果，兼容 Manager 的 XHTML 文档。 */
-export function updateChatMarkdown(target: HTMLElement, text: string, documentAssets?: Record<string, string>, chatEvidence?: ChatEvidence) {
+export function updateChatMarkdown(target: HTMLElement, text: string, documentAssets?: Record<string, string>, chatEvidence?: ChatEvidence, evidenceNumbers?: Map<string, number>) {
   const template = target.ownerDocument.createElement("template")
   try {
-    template.innerHTML = renderChatMarkdown(text, documentAssets, chatEvidence)
+    template.innerHTML = renderChatMarkdown(text, documentAssets, chatEvidence, { evidenceNumbers, evidencePlaceholder: true })
   } catch {
     // XHTML 中不可解析的控制字符只影响格式；仍保留这条消息，不中断对话。
     const paragraph = target.ownerDocument.createElement("p")

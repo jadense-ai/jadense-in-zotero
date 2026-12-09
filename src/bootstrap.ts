@@ -7,8 +7,10 @@ import { initializeSettingsStore, stopSettingsStore } from '@/zotero/settings-st
 import { initializeLocalRecords, localRecords, stopLocalRecords } from '@/zotero/local-records'
 import { PdfUploadAttempts } from '@/sync/pdf-upload-attempts'
 import { migrateTranslationConfiguration } from './zotero/translation-config-migration'
-import { byokSettingsMigration, migrateChatDefault0610 } from './zotero/ai-settings'
+import { byokSettingsMigration, migrateAutoFollowChatModel100, migrateChatDefault0610 } from './zotero/ai-settings'
 import { lifecycleTrace } from './zotero/lifecycle-diagnostics'
+import { openLineageWindow, closeLineageWindow } from './zotero/lineage-window'
+import { selectedLineageCollectionIDs, selectedLineageIDs } from './zotero/lineage-local'
 import { selectedClassificationIDs } from './zotero/classification'
 import { openClassificationWindow, closeClassificationWindow } from './zotero/classification-window'
 import { closeItemManagementWindows, openItemManagementWindow } from './zotero/item-management-window'
@@ -298,6 +300,11 @@ function registerMenus() {
         openClassificationWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, selectedClassificationIDs(Zotero), () => { openManager('settings-features', undefined, true) })
       },
       canClassifySelectedItems: () => selectedClassificationIDs(Zotero).length > 0,
+      openLineage: (seed = 'none') => {
+        const ids = seed === 'item' ? selectedLineageIDs(Zotero) : seed === 'collection' ? selectedLineageCollectionIDs(Zotero) : []
+        openLineageWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, ids)
+      },
+      canOpenLineage: seed => seed === 'item' ? selectedLineageIDs(Zotero).length > 0 : selectedLineageCollectionIDs(Zotero).length > 0,
       inspectItems: {
         onShowing: (event, context) => {
           const { main, refs } = itemManagementInvocation(Zotero, event, context)
@@ -409,6 +416,7 @@ async function startup(data: BootstrapData = {}) {
     if (state !== 'ready') throw new Error('SETTINGS_STORAGE_UNAVAILABLE')
     await migrateTranslationConfiguration(Zotero)
     await migrateChatDefault0610(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
+    await migrateAutoFollowChatModel100(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
   })
   await step('locale', () => { initializeUiLocale(Zotero); loadLocalizationIntoOpenWindows() })
   await step('settings_runtime', () => { startAccountAuthorizationRuntime(Zotero); startSettingsRuntime(Zotero) })
@@ -513,6 +521,7 @@ async function shutdown() {
     ['figures', () => { const remove = unregisterReaderFigureTools; unregisterReaderFigureTools = null; remove?.() }],
     ['reader', () => { const remove = unregisterReaderTools; unregisterReaderTools = null; remove?.() }],
     ['classification', () => closeClassificationWindow(Zotero)],
+    ['lineage', () => closeLineageWindow(Zotero)],
     ['item_management_windows', () => closeItemManagementWindows(Zotero)],
     ['item_attachments', () => stopAttachmentManagement(Zotero)],
     ['item_management', () => stopItemManagement(Zotero)],

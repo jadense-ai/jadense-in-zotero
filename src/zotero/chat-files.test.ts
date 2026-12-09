@@ -7,8 +7,12 @@ import { pruneChatFiles, readChatFile, readChatUpload, saveChatFile, wordXml } f
 
 afterEach(() => vi.unstubAllGlobals())
 function storage() {
-  const files = new Map<string, string>()
+  const files = new Map<string, string | Uint8Array>()
   const io = { makeDirectory: vi.fn(async () => {}), writeUTF8: vi.fn(async (path: string, text: string) => { files.set(path, text) }), readUTF8: vi.fn(async (path: string) => { if (!files.has(path)) throw Error('missing'); return files.get(path)! }), getChildren: vi.fn(async () => [...files.keys()]), remove: vi.fn(async (path: string) => { files.delete(path) }) }
+  Object.assign(io, {
+    write: vi.fn(async (path: string, bytes: Uint8Array) => { files.set(path, bytes) }),
+    read: vi.fn(async (path: string) => { const value = files.get(path); if (!(value instanceof Uint8Array)) throw Error('missing'); return value }),
+  })
   vi.stubGlobal('IOUtils', io)
   vi.stubGlobal('PathUtils', { profileDir: '/fixture', join: (...parts: string[]) => parts.join('/'), filename: (path: string) => path.split('/').at(-1) })
   return { files, io }
@@ -66,5 +70,21 @@ describe('chat files', () => {
     expect(long).toMatchObject({ text: 'x'.repeat(MAX_CHAT_FILE_TEXT + 10) })
     await expect(readChatUpload({ size: 21 * 1024 * 1024 } as File, doc)).rejects.toThrow('20 MB')
     await expect(readChatUpload(new File(['old'], 'notes.doc'), doc)).rejects.toThrow('.docx')
+  })
+  it('keeps an uploaded PDF original as local bytes without extracting its pages', async () => {
+    class Reader {
+      result: ArrayBuffer | null = null
+      onload?: () => void
+      readAsArrayBuffer(file: File) { void file.arrayBuffer().then(value => { this.result = value; this.onload?.() }) }
+    }
+    const doc = { defaultView: { FileReader: Reader } } as unknown as Document
+    const bytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55])
+    const upload = await readChatUpload(new File([bytes], 'paper.pdf', { type: 'application/pdf' }), doc)
+    expect(upload).toMatchObject({ mimeType: 'application/pdf', text: '', bytes })
+    storage()
+    const saved = await saveChatFile({ ...upload, size: bytes.byteLength } as typeof upload)
+    const restored = await readChatFile(saved.attachment)
+    expect(restored?.text).toBe('')
+    expect([...restored!.bytes!]).toEqual([...bytes])
   })
 })

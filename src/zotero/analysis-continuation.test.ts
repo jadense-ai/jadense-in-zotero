@@ -180,7 +180,7 @@ it('continues an acknowledged cancellation only after the user resumes, retainin
   await next.dispose()
 })
 
-it('keeps the original operation identity on a pending restart and refuses a different account', async () => {
+it('keeps the original operation identity on a pending restart and accepts an explicitly continued different account', async () => {
   const f = fixture(), task = newAnalysisTask(42), svc = services()
   Object.assign(task, { account: 'synthetic-owner', configuration: 'synthetic-model', route: 'jadense', generation: 'pending', snapshot: pdf })
   await f.store().save(task)
@@ -193,8 +193,9 @@ it('keeps the original operation identity on a pending restart and refuses a dif
   await f.store().save(other)
   const blocked = new AnalysisRuntime(f.host, input => runIndependentPaperAnalysis({ ...input, services: svc }), { store: f.store(), context: async () => ({ account: 'different-owner', configuration: 'synthetic-model', route: 'byok' }) })
   await blocked.start(42)
-  expect(svc.send).toHaveBeenCalledOnce()
-  expect(blocked.get(42)).toMatchObject({ error: true, resumable: true })
+  expect(svc.send).toHaveBeenCalledTimes(2)
+  expect(svc.send.mock.calls[1][0].clientRequestId).not.toBe(svc.send.mock.calls[0][0].clientRequestId)
+  expect(blocked.get(42)).toMatchObject({ error: false, resumable: false })
   blocked.dispose()
 })
 

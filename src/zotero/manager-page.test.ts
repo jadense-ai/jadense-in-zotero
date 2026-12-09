@@ -375,7 +375,7 @@ describe("reader document conversation lifecycle", () => {
     expect(manager).toContain("figureChatContexts = runtime.figures")
     expect(manager).toContain("buildFigureInterpretationRequest(text, figure)")
     expect(runtime).toContain("readChatImage(attachment)")
-    expect(runtime).toContain("images: [image]")
+    expect(runtime).toContain("images: image ? [image] : []")
     expect(runtime).toContain("image: stored.attachment")
     expect(manager).toContain("figureChatContexts.delete(session.id)")
     expect(runtime).toContain("this.figures.clear()")
@@ -1137,5 +1137,12 @@ describe("manager page state", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("links the parent PDF file alongside reader quotes and labels quote rows distinctly from on-demand PDFs", () => {
+    const manager = readFileSync(new URL("./manager-page.ts", import.meta.url), "utf8")
+    expect(manager).toMatch(/const quote = createQuoteSource\(source,[\s\S]*?const additions = fileAddition \? \[fileAddition, quote\] : \[quote\]/)
+    expect(manager).toMatch(/source\.kind === "quote"[\s\S]*?选文[\s\S]*?source\.contentType === "application\/pdf"/)
+    expect(manager).toContain('source.kind === "file" && !source.text && !source.document?.readablePages && Boolean(source.warning)')
   })
 })

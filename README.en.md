@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5.xpi"><strong>Download v0.8.5 Plugin (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5-windows-x64-offline.zip">Windows x64 Complete Offline ZIP</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0.xpi"><strong>Download v1.0.0 Plugin (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0-windows-x64-offline.zip">Windows x64 Complete Offline ZIP</a> ·
   <a href="docs/pdf-engine.en.md">PDF Engine Guide</a> ·
   <a href="docs/usage-guide.md">Illustrated Guide (中文)</a> ·
   <a href="docs/faq.md">FAQ (中文)</a>
@@ -78,7 +78,7 @@ Jadense in Zotero is an open-source research plugin for **Zotero Desktop (8.0–
    - Includes [6 built-in keyless machine translators](docs/usage-guide.md#update-0618) (**Bing, Google, Microsoft Edge, Google GTX, MyMemory, and local LibreTranslate**) alongside AI models.
 
 2. **Source-grounded AI Q&A and figure interpretation**
-   - **[Paper chat](docs/usage-guide.md#paper-chat)**: Discuss the active paper alongside additional Zotero items or local PDF / DOCX / Markdown files. Oversized PDFs default to context-aware passage selection, with optional batched full-text summarization.
+   - **[Paper chat](docs/usage-guide.md#paper-chat)**: Discuss the active paper alongside additional Zotero items or local PDF / DOCX / Markdown files. Sending registers sources only; the model searches and reads relevant pages or page images locally on demand.
    - **[Evidence tracing](docs/usage-guide.md#update-0619)**: Opt-in inline citation markers preview original passages on hover and jump to highlighted source text in the PDF on click.
    - **[Figure and equation capture](docs/usage-guide.md#figures)**: Click auto-detected figures (Zotero 10.0.1+) or capture any region by shortcut to ask questions with full paper context.
    - **[Quick commands and local conversation management](docs/usage-guide.md#update-070)**: Reusable prompt commands shared between workbench and reader (reorder, copy, bulk delete); local SQLite chat history with title/body full-text search, jump-to-message, pinning, archiving, and restore.
@@ -179,10 +179,10 @@ For illustrated installation steps and troubleshooting, see [docs/installation.m
 
 | Channel | Best for | Details |
 | --- | --- | --- |
-| **Standard plugin `.xpi`** | All platforms (Windows / macOS / Linux) starting with translation & AI Q&A | Download [v0.8.5 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5.xpi); add OCR or PDF layout engine later if needed |
-| **Windows x64 complete offline `.zip`** | Windows 64-bit (Intel/AMD) users needing parallel PDF / local OCR, or on restricted networks | Download [v0.8.5 offline `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.5/jadense-in-zotero-v0.8.5-windows-x64-offline.zip): bundles matching `.xpi`, PDF engine ZIP, local OCR ZIP, and an illustrated [PDF guide (Chinese)](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **Built-in update check & mirrors** | Existing users or regions where GitHub is slow | Open **Help → Check for updates** inside the workbench for GitHub, Baidu Netdisk, and Quark Drive links; checksums live on [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) |
-| **Build from source** | Developers or independent build verification | With Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build` (outputs to `release/zotero/v0.8.5/`); see [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **Standard plugin `.xpi`** | All platforms (Windows / macOS / Linux) starting with translation & AI Q&A | Download [v1.0.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0.xpi); add OCR or PDF layout engine later if needed |
+| **Windows x64 complete offline `.zip`** | Windows 64-bit (Intel/AMD) users needing parallel PDF / local OCR, or on restricted networks | Download [v1.0.0 offline `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.0/jadense-in-zotero-v1.0.0-windows-x64-offline.zip): bundles matching `.xpi`, PDF engine ZIP, local OCR ZIP, and an illustrated [PDF guide (Chinese)](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **Built-in update check & mirrors** | Existing users or regions where GitHub is slow | Open **Help → Check for updates** inside the workbench for GitHub, Baidu Netdisk, and Quark Drive links; checksums live on [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0) |
+| **Build from source** | Developers or independent build verification | With Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build` (outputs to `release/zotero/v1.0.0/`); see [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
 
 > **Packaging note**: Zotero plugins always end in **`.xpi`**. Do not try to install GitHub's `Source code (zip)` or the outer offline `.zip` directly in Zotero. When using the offline suite, **extract only the outer `.zip`** and leave the two inner engine `.zip` files compressed for import inside Settings.
 
@@ -191,7 +191,7 @@ For illustrated installation steps and troubleshooting, see [docs/installation.m
 ### 2. Install the `.xpi` and open the workbench
 
 1. In Zotero Desktop, open **Tools → Plugins**.
-2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v0.8.5.xpi`, and restart Zotero if prompted.
+2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v1.0.0.xpi`, and restart Zotero if prompted.
 3. Open **Tools → Jadense → Open Jadense Workspace** or click the plugin icon in the PDF reader toolbar. The interactive tutorial appears the first time you open the workbench. Reopen it anytime via **Help → Interactive tutorial**.
 
 <a id="local-engines"></a>
@@ -270,7 +270,7 @@ To use a ChatGPT subscription, go to **Settings → Subscriptions → Sign in to
   - **Chinese reflow**: For completed Chinese PDFs, choose **More → Save → Reflow translation** to rebuild layouts locally from cached passages without extra API calls.
 
 #### 3. AI paper chat, evidence tracing, figure capture & chat management
-- **Paper chat & multi-file context**: Click **Ask** in the reader toolbar or highlight text and choose **Quote selection**. Attach additional Zotero items or local PDF / DOCX / Markdown files (up to 20 MB / 60,000 extracted characters per upload). Oversized linked PDFs default to context-fit passage selection; switch to batched summarization under **Settings → Feature settings → General settings → Linked PDF long text**.
+- **Paper chat & multi-file context**: Click **Ask** in the reader toolbar or highlight text and choose **Quote selection**. Attach additional Zotero items or local PDF / DOCX / Markdown files (up to 20 MB per upload). The first request contains only a source list. Ordinary greetings send no page text or images; when source text is needed, the model searches and reads relevant pages locally, and the answer shows its actual coverage. Text-only records from older PDF uploads remain searchable, while page images require adding the original file again.
 - **Evidence tracing**: Enable **Evidence tracing** below the composer (off by default) before asking. Replies show inline citation numbers—hover to preview the cited sentence, click to jump to and highlight the passage in the PDF.
 - **Figure & equation capture**: Click an auto-detected figure (Zotero 10.0.1+) or press `Ctrl+Alt+S` (`⌘+Alt+S` on macOS) to frame any plot or equation, then start a new chat or append to the active one—or paste/drop PNG/JPEG images (one new image per message).
 - **Quick commands & conversation history**: Click **Quick commands** in the composer to insert built-in or saved prompts, and manage order/copy/bulk delete under **Settings → Feature settings → Quick commands**. Open **Manage** next to the workbench chat list (or **Manage conversations** in the reader) to search titles and message bodies, jump directly to matched messages, pin, archive, bulk archive, or restore chats.
@@ -299,14 +299,14 @@ Open **Settings → General** (synced with Zotero's native plugin preferences):
 
 <a id="recent-releases"></a>
 
-<!-- release-summary:start -->
-- [v0.8.5](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) — Consistent chat layout and lower long-chat memory use, resumable paper analysis after output stalls, and improved local storage and version cleanup.
 ## Recent releases
 
+<!-- release-summary:start -->
+- [v1.0.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0) — Citation Lineage, ordered AI reasoning and literature-step timelines, a unified neutral light/dark theme, and Reader-aware PDF translation theming; paper analysis follows Chat by default, restored once on upgrade.
+- [v0.8.5](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) — Consistent chat layout and lower long-chat memory use, resumable paper analysis after output stalls, and improved local storage and version cleanup.
 - [v0.8.4](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4) — Jadense uses standard model endpoints with shared model and thinking settings; translation and analysis resume from local progress, with clearer authorization, balance, and model access errors.
 - [v0.8.3](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.3) — The selection translation panel uses a compact two-row header with retranslate/stop controls, grows with its content, and cancels unfinished work when dismissed.
 - [v0.8.2](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.2) — Check and organize literature items, match attachments, export with Zotero translators, maintain citation keys, and edit PDF bookmarks with backup and restore. Settings and credentials use a shared store and Zotero's password manager, and BYOK analysis output limits are fixed.
-- [v0.8.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.1) — Check your Codex allowance in subscription settings. The catalog includes subscription-only models and keeps the local list if a manual refresh fails.
 [Full version history](CHANGELOG.md)
 <!-- release-summary:end -->
 
@@ -322,12 +322,12 @@ For detailed troubleshooting on HTTP error codes (401 / 403 / 404 / 429), scanne
 
 ### Upgrading from an older version
 
-- If your plugin ID is `jadense-in-zotero@jadense.cn`, install the `v0.8.5` `.xpi` in the same Zotero profile and restart. Existing settings, BYOK keys, local engines, notes, and translations are migrated and retained. Upgrading from a version before v0.7.0 imports remaining chats into the local SQLite database. [Migration and backup details](docs/usage-guide.md#update-070)
+- If your plugin ID is `jadense-in-zotero@jadense.cn`, install the `v1.0.0` `.xpi` in the same Zotero profile and restart. Existing settings, BYOK keys, local engines, notes, and translations are migrated and retained. Upgrading from a version before v0.7.0 imports remaining chats into the local SQLite database. [Migration and backup details](docs/usage-guide.md#update-070)
 - **Very early `.com` releases (such as `0.3.2`, ID `jadense-in-zotero@jadense.com`)**: Zotero will not overwrite a different plugin ID automatically. **Disable or remove the old plugin first, then install the new `.xpi`**—never enable both at once, and do not delete your Zotero profile folder.
 
 ### Compatibility and practical limits
 
-- The declared compatibility range is **Zotero Desktop 8.0–10.0.\***. [v0.8.5 release notes](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5)
+- The declared compatibility range is **Zotero Desktop 8.0–10.0.\***. [v1.0.0 release notes](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0)
 - **Practical limits**: Scanned PDFs require OCR before analysis, translation, or reference extraction can read text; scanned pages in parallel PDF translation remain in their original form. Always verify critical numbers, formulas, and claims against the source PDF before citing them. Each chat message supports one newly attached image. Viewing saved chat or translation history never resends billable requests.
 
 ### Quick FAQ
@@ -370,3 +370,7 @@ If you find this plugin useful, starring the repository or sharing it with colle
 Starting with `v0.6.22`, project-authored client code and documentation are released under the [Apache License 2.0](LICENSE), permitting personal, academic, and commercial use, modification, and redistribution subject to its notice requirements. Trademarks and optional external online services are managed separately.
 
 The Python layout-translation adapters under `content/pdf-translation/` retain their upstream `AGPL-3.0-or-later` license, while bundled libraries, models, and assets follow their respective licenses. Historical licensing is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Citation Lineage
+
+Explore citation links from Zotero items, collections, and the PDF Reader. Switch between the star map, timeline, and accessible list, or try the synthetic offline demo from Tools → Jadense. External OpenAlex lookups require in-window consent. [Usage guide (Chinese)](docs/citation-lineage.md).

@@ -3,6 +3,23 @@ import { settingsPrefs } from "./settings-store"
 import type { UiPreferenceHost } from './ui-preferences'
 
 export const SELECTION_PREF = 'extensions.jadenseInZotero.selectionExperience'
+export const SELECTION_ANNOTATION_STYLE_PREF = 'extensions.jadenseInZotero.selectionAnnotationStyle'
+export const SELECTION_ANNOTATION_COLORS = [
+  '#ffd400',
+  '#ff6666',
+  '#5fb236',
+  '#2ea8e5',
+  '#a28ae5',
+  '#e56eee',
+  '#f19837',
+  '#aaaaaa',
+] as const
+export type SelectionAnnotationType = 'highlight' | 'underline'
+export type SelectionAnnotationColor = typeof SELECTION_ANNOTATION_COLORS[number]
+export type SelectionAnnotationStyle = {
+  type: SelectionAnnotationType
+  color: SelectionAnnotationColor
+}
 export type SelectionPreferences = {
   placement: 'remember' | 'selection'
   behavior: 'wait' | 'translate' | 'quote'
@@ -31,4 +48,38 @@ function parseSelectionPreferences(raw: unknown): SelectionPreferences {
 export function saveSelectionPreferences(host: UiPreferenceHost, patch: Partial<SelectionPreferences>) {
   try { return settingsPrefs(host)?.update(SELECTION_PREF, raw => JSON.stringify({ ...parseSelectionPreferences(raw), ...patch }), true) }
   catch { /* A legacy preference can be unavailable while the reader is still usable. */ }
+}
+const DEFAULT_SELECTION_ANNOTATION_STYLE: SelectionAnnotationStyle = {
+  type: 'highlight',
+  color: SELECTION_ANNOTATION_COLORS[0],
+}
+
+/** 选文标注样式独立于选文交互；损坏或未知字段局部回退，不阻断原生批注。 */
+export function readSelectionAnnotationStyle(host: UiPreferenceHost): SelectionAnnotationStyle {
+  try { return parseSelectionAnnotationStyle(settingsPrefs(host)?.get(SELECTION_ANNOTATION_STYLE_PREF, true)) }
+  catch { return { ...DEFAULT_SELECTION_ANNOTATION_STYLE } }
+}
+
+function parseSelectionAnnotationStyle(raw: unknown): SelectionAnnotationStyle {
+  let value: Partial<SelectionAnnotationStyle> = {}
+  try {
+    const parsed = JSON.parse(String(raw || '{}'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) value = parsed
+  } catch { /* 损坏偏好回到默认。 */ }
+  return {
+    type: value.type === 'underline' ? 'underline' : 'highlight',
+    color: SELECTION_ANNOTATION_COLORS.includes(value.color as SelectionAnnotationColor)
+      ? value.color as SelectionAnnotationColor
+      : DEFAULT_SELECTION_ANNOTATION_STYLE.color,
+  }
+}
+
+export function saveSelectionAnnotationStyle(host: UiPreferenceHost, style: SelectionAnnotationStyle): boolean {
+  const normalized = parseSelectionAnnotationStyle(JSON.stringify(style))
+  try {
+    const prefs = settingsPrefs(host)
+    if (!prefs?.set) return false
+    prefs.set(SELECTION_ANNOTATION_STYLE_PREF, JSON.stringify(normalized), true)
+    return true
+  } catch { return false }
 }

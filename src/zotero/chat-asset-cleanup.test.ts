@@ -26,6 +26,7 @@ it('only removes unreferenced assets from deleted sessions and retains draft doc
     expect(remove.mock.calls).toEqual([
       ['/isolated/jadense-chat-images/' + ids[0] + '.txt'],
       ['/isolated/jadense-chat-files/' + ids[2] + '.json'],
+      ['/isolated/jadense-chat-files/' + ids[2] + '.bin'],
     ])
     expect(documents.mock.calls).toEqual([[ids[2]]])
     // 新上传的文件仍未进入历史，目录中其他文件始终不进入候选。
