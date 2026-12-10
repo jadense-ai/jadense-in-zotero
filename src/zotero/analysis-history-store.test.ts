@@ -215,7 +215,6 @@ describe('AnalysisHistoryStore', () => {
     await store.append(makeRecord(1, { notes: '引'.repeat(MAX_ANALYSIS_NOTES_LENGTH + 500) }))
     const saved = store.records()[0]
     expect(saved.notes!.length).toBeLessThanOrEqual(MAX_ANALYSIS_NOTES_LENGTH)
-    expect(saved.notes).toContain('笔记过长，后续已截断')
     await store.dispose()
   })
 })

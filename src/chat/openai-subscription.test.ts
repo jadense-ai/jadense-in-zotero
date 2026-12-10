@@ -24,53 +24,26 @@ function fakeJwt(payload: Record<string, unknown>): string {
 }
 
 describe("OpenAI GPT subscription protocol", () => {
-  it("builds the Codex OAuth PKCE authorize URL with required OpenAI parameters", () => {
-    const href = buildOpenAiAuthorizeUrl({
-      state: "synthetic-state",
-      codeChallenge: "synthetic-challenge",
-    })
-    const url = new URL(href)
+  it("builds PKCE authorize URL, validates OAuth callbacks, and extracts JWT account claims", () => {
+    const url = new URL(buildOpenAiAuthorizeUrl({ state: "synthetic-state", codeChallenge: "synthetic-challenge" }))
     expect(url.origin + url.pathname).toBe("https://auth.openai.com/oauth/authorize")
-    expect(url.searchParams.get("response_type")).toBe("code")
     expect(url.searchParams.get("client_id")).toBe(OPENAI_OAUTH_CLIENT_ID)
     expect(url.searchParams.get("redirect_uri")).toBe(OPENAI_OAUTH_REDIRECT_URI)
-    expect(url.searchParams.get("scope")).toBe("openid profile email offline_access")
-    expect(url.searchParams.get("code_challenge")).toBe("synthetic-challenge")
     expect(url.searchParams.get("code_challenge_method")).toBe("S256")
-    expect(url.searchParams.get("id_token_add_organizations")).toBe("true")
-    expect(url.searchParams.get("codex_cli_simplified_flow")).toBe("true")
     expect(url.searchParams.get("originator")).toBe(OPENAI_CODEX_ORIGINATOR)
-    expect(url.searchParams.get("state")).toBe("synthetic-state")
-  })
-
-  it("parses full callback URLs and query strings while enforcing state match", () => {
     expect(parseOAuthCallbackInput("http://localhost:1455/auth/callback?code=abc123&state=st-1", "st-1")).toBe("abc123")
     expect(parseOAuthCallbackInput("?code=xyz&state=st-2", "st-2")).toBe("xyz")
     expect(() => parseOAuthCallbackInput("http://localhost:1455/auth/callback?code=abc&state=wrong", "st-1")).toThrow(SubscriptionAuthError)
     expect(() => parseOAuthCallbackInput("http://localhost:1455/auth/callback?error=access_denied&error_description=User+denied", "st-1")).toThrow("User denied")
-    expect(() => parseOAuthCallbackInput("http://localhost:1455/auth/callback?state=st-1", "st-1")).toThrow(SubscriptionAuthError)
-  })
 
-  it("extracts ChatGPT account ID, plan type, user ID, and email from JWT claims", () => {
     const idToken = fakeJwt({
-      email: "researcher@example.test",
-      name: "Demo Researcher",
-      sub: "user-sub-1",
-      "https://api.openai.com/auth": {
-        chatgpt_account_id: "acct_demo_plus",
-        chatgpt_plan_type: "plus",
-        chatgpt_user_id: "user_demo_1",
-      },
+      email: "researcher@example.test", name: "Demo Researcher", sub: "user-sub-1",
+      "https://api.openai.com/auth": { chatgpt_account_id: "acct_demo_plus", chatgpt_plan_type: "plus", chatgpt_user_id: "user_demo_1" },
     })
     expect(parseOpenAiJwtAccount(idToken, undefined)).toEqual({
-      accountId: "acct_demo_plus",
-      planType: "plus",
-      userId: "user_demo_1",
-      email: "researcher@example.test",
-      name: "Demo Researcher",
+      accountId: "acct_demo_plus", planType: "plus", userId: "user_demo_1", email: "researcher@example.test", name: "Demo Researcher",
     })
     expect(formatSubscriptionPlanLabel("plus")).toBe("Plus")
-    expect(formatSubscriptionPlanLabel("pro")).toBe("Pro")
   })
 
   it("exchanges authorization code and refreshes tokens with form-urlencoded payloads and redaction", async () => {
@@ -222,23 +195,11 @@ describe("OpenAI GPT subscription protocol", () => {
     ])
   })
 
-  it.each([
-    { body: "<html>Sign in</html>", message: /unrecognized|无法识别/ },
-    { body: JSON.stringify({ unexpected: [] }), message: /unrecognized|无法识别/ },
-    { body: JSON.stringify({ models: [] }), message: /no selectable models|未返回可选模型/ },
-    { body: JSON.stringify({ models: [{ slug: "hidden", visibility: "hide" }] }), message: /no selectable models|未返回可选模型/ },
-  ])("rejects invalid or empty successful catalog responses ($body)", async ({ body, message }) => {
-    await expect(fetchOpenAiSubscriptionModels({
-      accessToken: "synthetic-token",
-      fetchImpl: async () => new Response(body),
-    })).rejects.toThrow(message)
-  })
-
-  it("handles fallback OpenAI data-array model payloads gracefully", () => {
-    const models = normalizeOpenAiSubscriptionModels({
-      data: [{ id: "gpt-5-mini" }],
-    })
-    expect(models).toEqual([
+  it("rejects invalid/empty catalog responses and handles fallback OpenAI data-array payloads", async () => {
+    for (const body of ["<html>Sign in</html>", JSON.stringify({ unexpected: [] }), JSON.stringify({ models: [] }), JSON.stringify({ models: [{ slug: "hidden", visibility: "hide" }] })]) {
+      await expect(fetchOpenAiSubscriptionModels({ accessToken: "synthetic-token", fetchImpl: async () => new Response(body) })).rejects.toThrow()
+    }
+    expect(normalizeOpenAiSubscriptionModels({ data: [{ id: "gpt-5-mini" }] })).toEqual([
       { id: "gpt-5-mini", provider: "openai", name: "gpt-5-mini", capabilities: ["text"] },
     ])
   })

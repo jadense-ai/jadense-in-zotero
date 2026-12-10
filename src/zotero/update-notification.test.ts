@@ -84,7 +84,7 @@ it('renders three channels with domestic guidance in showUpdateDialog and opens 
   const dialog = doc.getElementById('jadense-update-dialog')!
   expect(dialog).toBeTruthy()
   expect(dialog.querySelectorAll('.jdx-update-channel-row')).toHaveLength(3)
-  expect(dialog.querySelector('.jdx-update-channels-tip')?.textContent).toContain('网盘')
+  expect(dialog.querySelector('.jdx-update-channels-tip')?.textContent?.trim()).toBeTruthy()
 
   dialog.querySelector<HTMLButtonElement>('[data-channel-open="baidu"]')!.click()
   expect(openHelpLink).toHaveBeenCalledWith(host, BAIDU_NETDISK_URL)

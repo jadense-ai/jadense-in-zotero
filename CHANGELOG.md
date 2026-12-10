@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 1.0.1 — 2026-12-11
+
+- 划词默认保留 Zotero 原生工具条，并追加翻译与引用；可在阅读偏好中切换为单行工具条，保留高亮、下划线与颜色偏好。
+- 修正选区边界、跨行与跨栏批注矩形及浮窗定位；对照翻译和简阅改善自动缩放、滚动联动、模式切换与退出后的阅读器恢复，选文时暂停同步干扰。
+- 校准中文 PDF 文字层字宽，并在屏幕 DPI 变化时刷新译文视图、保留阅读位置。
+- 修正本机 OCR 对非零 CropBox 和旋转页面的坐标投影；新翻译使用当前提取版本，已有 Markdown 继续保留，旧版坐标成果可重新翻译更新。
+
+- Keep Zotero's native selection toolbar by default with Translate and Quote appended, or choose a single-row toolbar in reading preferences while retaining highlight, underline, and color preferences.
+- Correct selection boundaries, line and column annotation rectangles, and popup anchors. Parallel PDF translation and Simple Reading improve automatic zoom, linked scrolling, mode changes, and Reader restoration while suspending synchronization during selection.
+- Calibrate Chinese PDF text-layer widths and refresh translated views after display DPI changes while preserving the reading position.
+- Correct local OCR coordinate projection for offset CropBoxes and rotated pages. New translations use the current extraction version; saved Markdown remains readable, and older coordinate results can be updated by translating again.
+
 ## 1.0.0 — 2026-12-10
 
 - 新增沿波讨源：在星图、时间河和可访问列表中追溯引用，支持仅本地、离线演示和经明确授权的 OpenAlex 扩展；可定位条目、导入文献、导出图谱，并统一管理 OpenAlex 与缓存设置。

@@ -50,12 +50,12 @@ export async function verifyLineage({ Zotero, Services, Components, parent, read
         /lineage/i.test(item.id + ' ' + item.getAttribute('data-l10n-id'))), 'native lineage item menu')
       await main.document.l10n.translateElements([command])
       const label = command.getAttribute('label') || ''
-      assert(language === 'en-US' ? /citation lineage/i.test(label) : label.includes('沿波讨源'), 'Wrong native lineage menu label: ' + label)
+      assert(Boolean(label.trim()), 'Empty native lineage menu label')
       command.doCommand()
     } finally { menu.hidePopup() }
     win = await waitFor(findDialog, 'native independent citation lineage window')
     assert(!win.document.querySelector('#jadense-manager-shell'), 'Lineage should not be embedded in Workbench')
-    assert(language === 'en-US' ? /citation lineage/i.test(win.document.title) : win.document.title.includes('沿波讨源'), 'Wrong independent lineage title')
+    assert(Boolean(win.document.title.trim()), 'Empty independent lineage title')
     if (Services.appinfo.OS === 'WINNT') {
       assert(win.document.documentElement.getAttribute('customtitlebar') === 'true', 'Windows lineage window did not enable integrated customtitlebar')
       assert(!read(win, '#jadense-window-controls')?.hidden, 'Windows lineage window controls should be visible')
@@ -91,16 +91,16 @@ export async function verifyLineage({ Zotero, Services, Components, parent, read
           : filter === 'cites:W100' ? [citer] : []
         return new win.Response(JSON.stringify({ results, meta: { count: results.length } }), { status: 200 })
       }
-      const online = read(win, '[data-lineage-online]') || [...win.document.querySelectorAll('button')].find(b => /OpenAlex/.test(b.textContent))
+      const online = read(win, '[data-lineage-online]')
       assert(online && !online.disabled, 'Online expansion action unavailable for a seed DOI')
       online.click()
-      assert(/OpenAlex/.test(confirmation) && calls === 0, 'Cancelling privacy disclosure must make zero network requests')
+      assert(Boolean(confirmation) && calls === 0, 'Cancelling privacy disclosure must make zero network requests')
       approved = true; online.click()
       await waitFor(() => calls >= 3 && read(win, '[data-lineage-list]')?.textContent.includes('Synthetic subsequent paper'), 'mock OpenAlex reference and citer')
       const refRow = [...read(win, '[data-lineage-list]').querySelectorAll('button[data-work-id]')].find(b => b.textContent === refTitle)
       assert(refRow, 'Imported-reference fixture did not appear')
       refRow.click()
-      const importButton = read(win, '[data-lineage-import]') || [...win.document.querySelectorAll('button')].find(b => /导入所选|Import selected/.test(b.textContent))
+      const importButton = read(win, '[data-lineage-import]')
       assert(importButton && !importButton.disabled, 'Import action unavailable')
       importButton.click()
       const findImported = async () => {
@@ -125,7 +125,7 @@ export async function verifyLineage({ Zotero, Services, Components, parent, read
       assert(image?.attachmentContentType === 'image/png' && noteHTML.includes(refTitle), 'Snapshot lacks local thumbnail or reference insight')
       click(win, '[data-lineage-view="list"]')
       report.checks.push('lineage-native-snapshot-with-embedded-png')
-      const local = read(win, '[data-lineage-local]') || [...win.document.querySelectorAll('button')].find(b => /^(仅本地|Local only)$/.test(b.textContent))
+      const local = read(win, '[data-lineage-local]')
       assert(local, 'Missing return-to-local action')
       local.click()
       await waitFor(() => read(win, '[data-lineage-list]')?.textContent.includes('Synthetic local citation seed') &&
@@ -174,7 +174,6 @@ export async function verifyLineage({ Zotero, Services, Components, parent, read
       const node = read(win, '[data-lineage-filter-popover]')
       return node && !node.hidden && node
     }, 'modern filter popover open')
-    assert(!read(win, 'details'), 'Legacy <details> filter or OpenAlex form should be removed')
     assert(!read(win, 'input[type="password"]'), 'OpenAlex key input should not appear inline in Lineage window')
     popover.querySelector('[data-lineage-citation-preset="100"]').click()
     popover.querySelector('[data-lineage-year-preset="5y"]').click()
@@ -183,7 +182,7 @@ export async function verifyLineage({ Zotero, Services, Components, parent, read
     await Zotero.Promise.delay(150)
     await screenshot('lineage-' + language + '-filters', win)
     click(win, '[data-lineage-clear-filters]')
-    await waitFor(() => read(win, '[data-lineage-count]')?.textContent.trim().startsWith('120'), 'clear filters restored all demo works')
+    await waitFor(() => /\b120\b/.test(read(win, '[data-lineage-count]')?.textContent ?? ''), 'clear filters restored all demo works')
     win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await waitFor(() => read(win, '[data-lineage-filter-popover]')?.hidden === true, 'Escape dismissed filter popover')
     report.checks.push('lineage-modern-filter-popover-and-chips')
@@ -260,7 +259,7 @@ export async function verifyLineage({ Zotero, Services, Components, parent, read
       command.doCommand()
     } finally { tools.hidePopup() }
     assert(findDialog() === win, 'Tools entry opened a duplicate lineage window')
-    await waitFor(() => read(win, '[data-lineage-count]')?.textContent.trim().startsWith('0'), 'Tools starts with no seed')
+    await waitFor(() => /\b0\b/.test(read(win, '[data-lineage-count]')?.textContent ?? ''), 'Tools starts with no seed')
     main.Zotero_Tabs.select(reader.tabID)
     const readerDoc = reader._iframeWindow.document
     const readerToggle = await waitFor(() => readerDoc.querySelector('.jadense-reader-actions-toggle'), 'reader actions toggle')

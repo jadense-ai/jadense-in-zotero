@@ -24,16 +24,94 @@ export function snapshotPDFChars<T extends Char>(chars: T[], win?: { JSON?: Pick
   return chars
 }
 
+/** 同一文本行的字符应共享基线；明显错行、跨栏回顶或水平大间隙时另起矩形。 */
+export function shouldBreakLineRect(line: PdfRect, last: PdfRect, next: PdfRect): boolean {
+  const lastHeight = last[3] - last[1], nextHeight = next[3] - next[1]
+  const charMaxHeight = Math.max(lastHeight, nextHeight)
+  const charMinHeight = Math.min(lastHeight, nextHeight)
+  if (!(charMaxHeight > 0 && charMinHeight > 0)) return false
+  const lastWidth = last[2] - last[0], nextWidth = next[2] - next[0]
+  const charMaxWidth = Math.max(lastWidth, nextWidth)
+  const charMinWidth = Math.min(lastWidth, nextWidth)
+  const overlapY = Math.min(last[3], next[3]) - Math.max(last[1], next[1])
+  const overlapX = Math.min(last[2], next[2]) - Math.max(last[0], next[0])
+  const gapY = Math.max(0, Math.max(next[1] - last[3], last[1] - next[3]))
+  // 竖排边注和 90°/270° 旋转文字沿 Y 轴连续堆叠且 X 轴高度重叠；不依赖累计行高，防止吞并相邻竖列。
+  const verticalRun = charMinWidth > 0
+    && overlapX >= charMinWidth * .5
+    && Math.abs(next[0] - last[0]) <= charMaxWidth * .35
+    && Math.abs(next[0] - line[0]) <= charMaxWidth * .35
+    && line[2] - line[0] <= charMaxWidth * 2
+    && gapY <= charMaxWidth * 1.5
+  if (!verticalRun && Math.abs(next[1] - last[1]) > charMaxHeight * .7 && overlapY < charMinHeight * .25) return true
+  if (!verticalRun && next[0] < last[0] - 2
+    && next[0] < line[0] + Math.max(20, (line[2] - line[0]) / 2)
+    && Math.abs(next[1] - last[1]) > charMaxHeight * .35) return true
+  return next[0] - last[2] > Math.max(24, charMaxHeight * 2.5)
+}
+
+function textLayerCharWidth(char: string) {
+  if (/\s/u.test(char)) return .35
+  if (/[\u2e80-\u9fff\uf900-\ufaff\uff01-\uff60\u3000-\u303f]/u.test(char)) return 1
+  return .55
+}
+
+function textLayerRect(
+  transform: number[], width: number, height: number, advanceStart: number, advanceWidth: number,
+): PdfRect | undefined {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return undefined
+  const alongLength = Math.hypot(transform[0], transform[1])
+  const upLength = Math.hypot(transform[2], transform[3])
+  if (!(alongLength > 0 && upLength > 0)) return undefined
+  const alongX = transform[0] / alongLength, alongY = transform[1] / alongLength
+  const upX = transform[2] / upLength, upY = transform[3] / upLength
+  const baseX = transform[4] + alongX * advanceStart
+  const baseY = transform[5] + alongY * advanceStart
+  const points = [
+    [baseX - upX * height * .2, baseY - upY * height * .2],
+    [baseX + upX * height * .85, baseY + upY * height * .85],
+    [baseX + alongX * advanceWidth - upX * height * .2, baseY + alongY * advanceWidth - upY * height * .2],
+    [baseX + alongX * advanceWidth + upX * height * .85, baseY + alongY * advanceWidth + upY * height * .85],
+  ]
+  return [
+    Math.min(...points.map(point => point[0])),
+    Math.min(...points.map(point => point[1])),
+    Math.max(...points.map(point => point[0])),
+    Math.max(...points.map(point => point[1])),
+  ]
+}
+
 /** 原生 chars 不可用时直接读取 PDF.js 文字层；坐标来自原始文本块，不启动 OCR。 */
 export async function readPDFTextPage(pdf: TextLayerPDF, pageIndex: number) {
   const page = await pdf.getPage?.(pageIndex + 1)
   if (!page) throw new Error('PDF text layer unavailable')
   const content = await page.getTextContent()
-  const chars: Char[] = content.items.flatMap(item => {
+  const chars: Char[] = content.items.flatMap((item): Char[] => {
     if (typeof item.str !== 'string') return []
     const transform = item.transform, height = item.height ?? (transform ? Math.hypot(transform[2], transform[3]) : 0)
-    const rect = transform && transform[1] === 0 && transform[2] === 0 && item.width && height ? [transform[4], transform[5], transform[4] + item.width, transform[5] + height] : undefined
-    return [{ c: item.str, rect, spaceAfter: true, lineBreakAfter: item.hasEOL, fontSize: height }]
+    const width = item.width ?? 0
+    if (!transform?.length || transform.length < 6 || !(width > 0) || !(height > 0)) {
+      return [{ c: item.str, spaceAfter: true, lineBreakAfter: item.hasEOL, fontSize: height }]
+    }
+    const glyphs = Array.from(item.str)
+    if (!glyphs.length) {
+      return [{ c: item.str, spaceAfter: true, lineBreakAfter: item.hasEOL, fontSize: height }]
+    }
+    const weights = glyphs.map(textLayerCharWidth)
+    const totalWeight = weights.reduce((sum, value) => sum + value, 0)
+    let advance = 0
+    return glyphs.map((glyph, index) => {
+      const advanceWidth = totalWeight > 0 ? width * weights[index] / totalWeight : width / glyphs.length
+      const rect = textLayerRect(transform, width, height, advance, advanceWidth)
+      advance += advanceWidth
+      return {
+        c: glyph,
+        rect,
+        spaceAfter: index === glyphs.length - 1 && !item.hasEOL && !/\s/u.test(glyph),
+        lineBreakAfter: index === glyphs.length - 1 ? item.hasEOL : undefined,
+        fontSize: height,
+      }
+    })
   })
   return { chars, viewBox: page.view }
 }
@@ -112,8 +190,7 @@ export function textPage(chars: Char[], pageIndex: number, pageLabel: string): D
     }
     const rect = rectangle(char.inlineRect) ? char.inlineRect : char.rect
     // 字符级几何补足缺失的换行标记，不让数行文字聚成一个“巨大字号”的框。
-    if (bounds && lastRect && rectangle(rect) && rect[0] < lastRect[0] - 2 && rect[0] < bounds[0] + Math.max(20, (bounds[2] - bounds[0]) / 2)
-      && Math.abs(rect[1] - lastRect[1]) > Math.max(rect[3] - rect[1], lastRect[3] - lastRect[1]) * .7) flush(false)
+    if (bounds && lastRect && rectangle(rect) && shouldBreakLineRect(bounds, lastRect, rect)) flush(false)
     if (!text) start = index
     text += char.c
     if (rectangle(rect)) bounds = bounds ? [Math.min(bounds[0], rect[0]), Math.min(bounds[1], rect[1]), Math.max(bounds[2], rect[2]), Math.max(bounds[3], rect[3])] : [...rect]

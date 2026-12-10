@@ -5,7 +5,7 @@ import type { TranslationPage } from './document-store'
 import type { ZoteroLike } from './runtime'
 import { translationModelBudget, textTokenCost } from './model-budget'
 
-export const OCR_EXTRACTION_VERSION = 5
+export const OCR_EXTRACTION_VERSION = 6
 export const TRANSLATION_CAPACITY_PREF = 'extensions.jadenseInZotero.translationCapacity'
 export const DEFAULT_TRANSLATION_CONTEXT_WINDOW = 131072
 export const FORMULA_MARKER = /⟦F\d+⟧/gu

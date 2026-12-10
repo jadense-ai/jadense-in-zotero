@@ -209,7 +209,8 @@ export class DocumentJobs {
     checkCancelled(options.signal)
     checkCancelled(options.signal)
     const languages = kind === 'translation' ? options.languages ? normalizeTranslationLanguages(options.languages) : await readArticleTranslationLanguages(this.host, itemID) : undefined
-    let extractionID = kind === 'translation' ? options.extractionID || this.list('extraction').find(task => task.source.itemID === itemID && ['complete', 'partial'].includes(task.status))?.id : undefined
+    let extractionID = kind === 'translation' ? options.extractionID || this.list('extraction').find(task => task.source.itemID === itemID
+      && (task.extractionVersion ?? 0) >= OCR_EXTRACTION_VERSION && ['complete', 'partial'].includes(task.status))?.id : undefined
     if (kind === 'translation' && !extractionID) {
       extractionID = (await this.start('extraction', itemID, true, { signal: options.signal, onProgress: options.onProgress })).id
       checkCancelled(options.signal)
@@ -251,7 +252,8 @@ export class DocumentJobs {
         const source = { itemID, libraryID: item?.libraryID as number, itemKey: item?.key as string, title: String(item?.getField?.('title') || 'PDF'), modificationTime: await item?.attachmentModificationTime }
         await validateDocument(this.host as unknown as DocumentHost, source); checkCancelled(controller.signal)
         const literature = literatureIdentity(this.host, source)
-        task = { version: 1, id: crypto.randomUUID(), kind, source: { ...source, ...(literature ? { literature, title: literature.title } : {}) }, createdAt: new Date().toISOString(), status: 'running', totalPages: 0, completed: 0, total: 0, models: [], warnings: [] }
+        task = { version: 1, id: crypto.randomUUID(), kind, source: { ...source, ...(literature ? { literature, title: literature.title } : {}) }, createdAt: new Date().toISOString(), status: 'running', totalPages: 0, completed: 0, total: 0, models: [], warnings: [],
+          ...(kind === 'extraction' ? { extractionVersion: OCR_EXTRACTION_VERSION } : {}) }
         this.tasks.set(task.id, task); this.controllers.set(task.id, controller); await this.save(task)
         const report = (text: string) => { this.activity = text; this.phases.set(task!.id, text); options.onProgress?.(text); this.emit() }
         const raw = await waitForDocumentRead(readDocument(this.host, itemID, controller.signal, report, extractionOCREnabled(this.host, kind, options.useOCR)), controller.signal)
@@ -270,7 +272,8 @@ export class DocumentJobs {
             delete paragraph.formulas
           }
           const markdown = pages.flatMap(page => page.paragraphs.map(paragraph => paragraph.text)).join('\n\n')
-          task.storageWarning = !(await this.store.saveExtraction(task.id, { version: 1, markdown, pages, assets, ...(raw.ocr ? { ocr: raw.ocr } : {}) })) || task.storageWarning
+          task.storageWarning = !(await this.store.saveExtraction(task.id, { version: 1, markdown, pages, assets,
+            ...(raw.ocrVersion !== undefined ? { ocrVersion: raw.ocrVersion } : {}), ...(raw.ocr ? { ocr: raw.ocr } : {}) })) || task.storageWarning
           task.completed = task.total = pages.length; task.status = markdown.trim() && !task.warnings.length ? 'complete' : 'partial'
         } else {
           const refs = extractReferences(raw); task.total = refs.length

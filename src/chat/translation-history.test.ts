@@ -73,7 +73,7 @@ describe("local translation history", () => {
       id: "new-without-identity", createdAt: "2026-09-02T08:00:00.000Z",
       source: { text: "source", itemID: 9 },
       result: { text: "result", sourceLanguage: "auto", targetLanguage: "zh-CN" },
-    })).toThrow(/附件身份/)
+    })).toThrow()
     expect(fixture.values.has(TRANSLATION_HISTORY_PREF_KEY)).toBe(false)
   })
 

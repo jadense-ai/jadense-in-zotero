@@ -740,7 +740,7 @@ function recognitionProgress(progress: (text: string) => void) {
 /** 物理页码由数组序号决定；未知字段忽略，公式图片只接受本机生成的 PNG。 */
 export function projectOCR(result: OCRResult, source: PdfTextDocument['source']): PdfTextDocument {
   let next = 0
-  return { source, ocrVersion: 1, pages: result.pages.map((page, pageIndex) => ({ pageIndex, pageLabel: String(pageIndex + 1), lines: page.blocks.flatMap((block, blockIndex) => block.image ? [] : block.text.split(/\r?\n/u).filter(text => text.trim()).map((text, lineIndex) => ({ id: `ocr-line-${pageIndex}-${blockIndex}-${lineIndex}`, text, pageIndex, pageLabel: String(pageIndex + 1), rects: block.locations.flatMap(location => location.rects) }))),
+  return { source, ocrVersion: 2, pages: result.pages.map((page, pageIndex) => ({ pageIndex, pageLabel: String(pageIndex + 1), lines: page.blocks.flatMap((block, blockIndex) => block.image ? [] : block.text.split(/\r?\n/u).filter(text => text.trim()).map((text, lineIndex) => ({ id: `ocr-line-${pageIndex}-${blockIndex}-${lineIndex}`, text, pageIndex, pageLabel: String(pageIndex + 1), rects: block.locations.flatMap(location => location.rects) }))),
     paragraphs: page.blocks.map(block => {
       const id = `ocr-${next++}`, marker = `⟦${block.kind === 'picture' ? 'I' : 'F'}${next}⟧`
       const image = /^data:image\/png;base64,[a-z\d+/]+=*$/iu.test(block.image ?? '') ? block.image : undefined

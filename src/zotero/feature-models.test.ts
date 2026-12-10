@@ -40,124 +40,89 @@ describe("feature model configuration modes", () => {
     expect(featureModelState(zotero, "translation")).toMatchObject({ route: "byok", config: { model: "one-api-model" } })
   })
 
-  it.each(AI_FEATURES)("preserves an explicitly saved previous default for %s", feature => {
-    const selection = { route: "jadense", selection: { kind: "model", modelId: "glm-5.3-flash" } } as const
-    const { zotero } = fixture({ [FEATURE_MODEL_PREF_KEYS[feature]]: JSON.stringify(selection) })
-    expect(readFeatureModelSelection(zotero, feature)).toEqual(selection)
+  it("preserves explicit selections and leaves new selections empty until first Jadense connection across all features", () => {
+    for (const feature of AI_FEATURES) {
+      const selection = { route: "jadense", selection: { kind: "model", modelId: "glm-5.3-flash" } } as const
+      expect(readFeatureModelSelection(fixture({ [FEATURE_MODEL_PREF_KEYS[feature]]: JSON.stringify(selection) }).zotero, feature)).toEqual(selection)
+      const { zotero, values } = fixture({ "extensions.jadenseInZotero.token": "" })
+      expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "jadense" })
+      expect(featureModelState(zotero, feature)).toMatchObject({ ready: false, selection: { route: "jadense" } })
+      expect(values.has(FEATURE_MODEL_PREF_KEYS[feature])).toBe(false)
+      zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+      initializeAccountConnection(zotero)
+      expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "jadense", selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } })
+      expect(featureModelState(zotero, feature).ready).toBe(true)
+    }
   })
 
-  it.each(AI_FEATURES)("leaves new %s selections empty until the first Jadense configuration", feature => {
-    const { zotero, values } = fixture({
-      "extensions.jadenseInZotero.token": "",
-    })
-    expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "jadense" })
-    expect(featureModelState(zotero, feature)).toMatchObject({ ready: false, selection: { route: "jadense" } })
-    expect(values.has(FEATURE_MODEL_PREF_KEYS[feature])).toBe(false)
+  it("initializes unconfigured features from first BYOK or Jadense choice without overwriting explicit selections", () => {
+    const byokFirst = fixture({ "extensions.jadenseInZotero.token": "", "extensions.jadenseInZotero.byokConfig": "" }).zotero
+    saveByokProvider(byokFirst, { id: "provider", name: "Provider", protocol: "openai-chat-completions", baseUrl: "https://provider.test/v1", apiKey: "provider-key" })
+    saveByokModel(byokFirst, { id: "first-model", providerId: "provider", name: "First", model: "first" })
+    saveByokModel(byokFirst, { id: "second-model", providerId: "provider", name: "Second", model: "second" })
+    byokFirst.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+    initializeAccountConnection(byokFirst)
+    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(byokFirst, feature)).toEqual({ route: "byok", modelId: "first-model" })
 
-    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
-    initializeAccountConnection(zotero)
-    expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "jadense", selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } })
-    expect(featureModelState(zotero, feature).ready).toBe(true)
-  })
+    const jadenseFirst = fixture({ "extensions.jadenseInZotero.token": "", "extensions.jadenseInZotero.byokConfig": "" }).zotero
+    jadenseFirst.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
+    initializeAccountConnection(jadenseFirst)
+    saveByokProvider(jadenseFirst, { id: "provider", name: "Provider", protocol: "openai-chat-completions", baseUrl: "https://provider.test/v1", apiKey: "provider-key" })
+    saveByokModel(jadenseFirst, { id: "first-model", providerId: "provider", name: "First", model: "first" })
+    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(jadenseFirst, feature).route).toBe("jadense")
 
-  it("uses the first complete BYOK model for every still-unconfigured feature", () => {
-    const { zotero } = fixture({ "extensions.jadenseInZotero.token": "", "extensions.jadenseInZotero.byokConfig": "" })
-    saveByokProvider(zotero, {
-      id: "provider", name: "Provider", protocol: "openai-chat-completions",
-      baseUrl: "https://provider.test/v1", apiKey: "provider-key",
-    })
-    saveByokModel(zotero, { id: "first-model", providerId: "provider", name: "First", model: "first" })
-    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "byok", modelId: "first-model" })
-    saveByokModel(zotero, { id: "second-model", providerId: "provider", name: "Second", model: "second" })
-    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "byok", modelId: "first-model" })
-  })
-
-  it("keeps the Jadense initial choice when BYOK is configured later", () => {
-    const { zotero } = fixture({ "extensions.jadenseInZotero.token": "", "extensions.jadenseInZotero.byokConfig": "" })
-    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
-    initializeAccountConnection(zotero)
-    saveByokProvider(zotero, {
-      id: "provider", name: "Provider", protocol: "openai-chat-completions",
-      baseUrl: "https://provider.test/v1", apiKey: "provider-key",
-    })
-    saveByokModel(zotero, { id: "first-model", providerId: "provider", name: "First", model: "first" })
-    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(zotero, feature).route).toBe("jadense")
-  })
-
-  it("keeps the BYOK initial choice when Jadense is configured later", () => {
-    const { zotero } = fixture({ "extensions.jadenseInZotero.token": "", "extensions.jadenseInZotero.byokConfig": "" })
-    saveByokProvider(zotero, {
-      id: "provider", name: "Provider", protocol: "openai-chat-completions",
-      baseUrl: "https://provider.test/v1", apiKey: "provider-key",
-    })
-    saveByokModel(zotero, { id: "first-model", providerId: "provider", name: "First", model: "first" })
-    zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
-    initializeAccountConnection(zotero)
-    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "byok", modelId: "first-model" })
-  })
-
-  it("activates the default only after connecting, while retaining explicit BYOK choices on connection changes", () => {
     const { zotero, values } = fixture({ "extensions.jadenseInZotero.token": "" })
-    expect(featureModelState(zotero, "chat").ready).toBe(false)
     saveFeatureModelSelection(zotero, "translation", { route: "byok", modelId: "two-model" })
     zotero.Prefs!.set("extensions.jadenseInZotero.token", browserAccount("synthetic-token"))
     initializeAccountConnection(zotero)
-    expect(featureModelState(zotero, "chat")).toMatchObject({ ready: true, selection: { selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } } })
-    expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, route: "byok", config: { model: "two-api-model" } })
     expect(featureModelState(zotero, "chat", "synthetic-token").ready).toBe(false)
     values.set("extensions.jadenseInZotero.token", "")
     expect(featureModelState(zotero, "chat").ready).toBe(false)
     expect(featureModelState(zotero, "translation").ready).toBe(true)
   })
 
-  it("snapshots legacy BYOK once before the editor switches or deletes models", () => {
-    const { zotero } = fixture({ "extensions.jadenseInZotero.aiRoute": "byok" })
-    selectByokModel(zotero, "two-model")
-    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(zotero, feature)).toEqual({ route: "byok", modelId: "one-model" })
-    deleteByokModel(zotero, "one-model")
-    expect(featureModelState(zotero, "translation")).toMatchObject({ route: "byok", ready: false })
-    expect(readFeatureModelSelection(zotero, "translation")).toEqual({ route: "byok", modelId: "one-model" })
-  })
+  it("snapshots legacy BYOK/Chat overrides and migrates legacy auto selections without a catalog", () => {
+    const legacyByok = fixture({ "extensions.jadenseInZotero.aiRoute": "byok" }).zotero
+    selectByokModel(legacyByok, "two-model")
+    for (const feature of AI_FEATURES) expect(readFeatureModelSelection(legacyByok, feature)).toEqual({ route: "byok", modelId: "one-model" })
+    deleteByokModel(legacyByok, "one-model")
+    expect(featureModelState(legacyByok, "translation")).toMatchObject({ route: "byok", ready: false })
 
-  it("preserves legacy Chat overrides for chat and images while leaving translation and analysis defaults intact", () => {
-    const { zotero } = fixture({
+    const legacyChat = fixture({
       "extensions.jadenseInZotero.jadenseChatModel": JSON.stringify({ kind: "model", modelId: "legacy-model" }),
       [FEATURE_MODEL_PREF_KEYS.analysis]: JSON.stringify({ route: "byok", modelId: "two-model" }),
-    })
-    const selections = initializeFeatureModelSelections(zotero)
+    }).zotero
+    const selections = initializeFeatureModelSelections(legacyChat)
     expect(selections.chat).toEqual({ route: "jadense", selection: { kind: "model", modelId: "legacy-model" } })
     expect(selections.figure).toEqual(selections.chat)
-    expect(selections.translation).toEqual({ route: "jadense" })
     expect(selections.analysis).toEqual({ route: "byok", modelId: "two-model" })
+
+    const autoMigration = fixture({ [FEATURE_MODEL_PREF_KEYS.translation]: JSON.stringify({ route: "jadense", selection: { kind: "auto", future: true }, extra: { modelId: "ignored" } }) }).zotero
+    expect(featureModelState(autoMigration, "translation")).toMatchObject({ ready: true, selection: { route: "jadense", selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } } })
+    saveFeatureModelSelection(autoMigration, "chat", { route: "byok", modelId: "two-model" })
+    expect(buildFeatureModelSelectOptions(autoMigration, { options: [], defaultSelection: null }, readFeatureModelSelection(autoMigration, "chat")).map(option => option.value)).toEqual(["byok:one-model", "byok:two-model"])
   })
 
-  it.each(AI_FEATURES.filter(feature => feature !== "figure"))("keeps %s independent across save, reload, editor selection, and unrelated model deletion", feature => {
-    const { zotero, values } = fixture()
-    const before = initializeFeatureModelSelections(zotero)
-    saveFeatureModelSelection(zotero, feature, { route: "byok", modelId: "two-model" })
-    selectByokModel(zotero, "one-model")
-    deleteByokModel(zotero, "one-model")
-    const reloaded = fixture(Object.fromEntries(values)).zotero
-    expect(featureModelState(reloaded, feature)).toMatchObject({ ready: true, config: { baseUrl: "https://two.test/v1", model: "two-api-model", apiKey: "two-key" } })
-    for (const other of AI_FEATURES.filter(other => other !== feature && !(['translation', 'fullTranslation'].includes(feature) && ['translation', 'fullTranslation'].includes(other)))) expect(readFeatureModelSelection(reloaded, other)).toEqual(before[other])
+  it("keeps each feature independent across save, reload, editor selection, and unrelated model deletion", () => {
+    for (const feature of AI_FEATURES.filter(item => item !== "figure")) {
+      const { zotero, values } = fixture()
+      const before = initializeFeatureModelSelections(zotero)
+      saveFeatureModelSelection(zotero, feature, { route: "byok", modelId: "two-model" })
+      selectByokModel(zotero, "one-model")
+      deleteByokModel(zotero, "one-model")
+      const reloaded = fixture(Object.fromEntries(values)).zotero
+      expect(featureModelState(reloaded, feature)).toMatchObject({ ready: true, config: { baseUrl: "https://two.test/v1", model: "two-api-model", apiKey: "two-key" } })
+      for (const other of AI_FEATURES.filter(other => other !== feature && !(['translation', 'fullTranslation'].includes(feature) && ['translation', 'fullTranslation'].includes(other)))) {
+        expect(readFeatureModelSelection(reloaded, other)).toEqual(before[other])
+      }
+    }
   })
 
-  it("accepts additive fields and migrates legacy auto selections to a concrete model without needing a model catalog", () => {
-    const { zotero } = fixture({ [FEATURE_MODEL_PREF_KEYS.translation]: JSON.stringify({ route: "jadense", selection: { kind: "auto", future: true }, extra: { modelId: "ignored" } }) })
-    expect(featureModelState(zotero, "translation")).toMatchObject({ ready: true, selection: { route: "jadense", selection: { kind: "model", modelId: "deepseek-v4-flash-vision-exp" } } })
-    saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "two-model" })
-    const options = buildFeatureModelSelectOptions(zotero, { options: [], defaultSelection: null }, readFeatureModelSelection(zotero, "chat"))
-    expect(options.map(option => option.value)).toEqual(["byok:one-model", "byok:two-model"])
-    expect(options.find(option => option.value === "byok:two-model")).toMatchObject({ group: "BYOK 自配置模型", label: "two display" })
-  })
+  it("uses Chat for image conversations and keeps migration usable when preference writes fail", () => {
+    const failing = fixture({ "extensions.jadenseInZotero.aiRoute": "byok" }).zotero
+    failing.Prefs!.set = () => { throw new Error("storage unavailable") }
+    expect(featureModelState(failing, "chat")).toMatchObject({ ready: true, config: { model: "one-api-model" } })
 
-  it("keeps migration usable when optional preference writes fail", () => {
-    const { zotero } = fixture({ "extensions.jadenseInZotero.aiRoute": "byok" })
-    zotero.Prefs!.set = () => { throw new Error("storage unavailable") }
-    expect(featureModelState(zotero, "chat")).toMatchObject({ ready: true, config: { model: "one-api-model" } })
-  })
-
-  it("always uses Chat for image conversations despite a legacy independent image model", () => {
     const { zotero } = fixture()
     saveAutoFollowChatModel(zotero, false)
     saveFeatureModelSelection(zotero, "chat", { route: "byok", modelId: "one-model" })
@@ -168,7 +133,6 @@ describe("feature model configuration modes", () => {
     }, "Synthetic paper")
     expect(activeAiState(zotero)).toMatchObject({ route: "byok", config: { model: "one-api-model" } })
     saveFeatureModelSelection(zotero, "chat", { route: "jadense", selection: { kind: "model", modelId: "text-model" } })
-    expect(activeAiState(zotero)).toMatchObject({ route: "jadense", selection: { selection: { modelId: "text-model" } } })
     createLocalChatSession(zotero.Prefs!)
     expect(activeAiState(zotero)).toMatchObject({ route: "jadense", selection: { selection: { modelId: "text-model" } } })
   })

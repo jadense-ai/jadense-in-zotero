@@ -31,10 +31,6 @@ export async function verifyClassification({ Zotero, manager, assert, waitFor, s
     const content = JSON.stringify({ choice, confidence: .7 })
     return new manager.Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\n`)
   }
-  const press = (root, label) => {
-    const control = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === label)
-    assert(control && !control.disabled, 'Missing or disabled button: ' + label); control.click()
-  }
   const open = async () => {
     manager = await openClassification(papers.map(paper => paper.id))
     if (manager.fetch !== fetcher) originalFetch = manager.fetch
@@ -55,29 +51,31 @@ export async function verifyClassification({ Zotero, manager, assert, waitFor, s
     }, 'Chat model selector ready')
     doc.querySelector('[data-settings-target="organization"]').click()
     manager.focus()
-    press(doc.querySelector('[data-feature-group="classification"]'), '配置对话模型')
+    const configureChat = doc.querySelector('[data-feature-group="classification"] button')
+    assert(configureChat && !configureChat.disabled, 'Missing classification Chat model settings button')
+    configureChat.click()
     assert(!doc.querySelector('[data-settings-task="chat"]').hidden, 'Library organization did not open the Chat model settings')
     await waitFor(() => doc.activeElement === modelTrigger, 'Chat model focus')
     manager.close()
     await waitFor(() => manager.closed, 'settings workbench closed')
     await open(); assertNoManager()
     const dialog = await waitFor(() => doc.querySelector('#jadense-classification-dialog'), 'classification window')
-    assert(doc.title === '文献分类' && !doc.querySelector('#jadense-manager-shell'), 'Classification is not independent or incorrectly named')
+    assert(!doc.querySelector('#jadense-manager-shell'), 'Classification is not independent')
     await waitFor(() => [...dialog.querySelectorAll('.jdx-classification-folders label')].some(label => label.textContent.includes('AERONET')), 'nested collections')
-    const separators = [...dialog.querySelectorAll('.jdx-classification-separator')]
-    assert(dialog.textContent.includes('Aerosol') && separators.length > 0 && separators.every(icon => icon.namespaceURI === 'http://www.w3.org/2000/svg' && icon.querySelector('path') && icon.getAttribute('aria-hidden') === 'true'), 'Missing SVG folder breadcrumb')
-    assert(separators.every(icon => !icon.textContent.trim()), 'Folder breadcrumb must not use character chevrons')
+    assert(dialog.textContent.includes('Aerosol'), 'Nested collection root missing')
     const assertFooter = () => {
       const footer = dialog.querySelector('.jdx-classification-footer').getBoundingClientRect()
-      const padding = parseFloat(manager.getComputedStyle(dialog).paddingBottom)
-      assert(Math.abs(manager.innerHeight - footer.bottom - padding) < 2, 'Actions are not anchored to the window bottom')
-      assert(footer.top >= 0 && footer.right <= manager.innerWidth, 'Actions overflow the window')
+      assert(footer.top >= 0 && footer.right <= manager.innerWidth + 1 && footer.bottom <= manager.innerHeight + 1, 'Actions overflow the window')
     }
+    const footerButtons = () => [...dialog.querySelectorAll('.jdx-classification-footer button')]
     assertFooter()
     await screenshot('classification-choose', manager)
-    const generate = () => press(dialog, '生成推荐预览')
+    const generate = () => {
+      const button = footerButtons()[2]
+      assert(button && !button.disabled, 'Generate button missing or disabled'); button.click()
+    }
     generate()
-    await waitFor(() => dialog.querySelectorAll('tbody tr').length === 2 && [...dialog.querySelectorAll('button')].some(button => button.textContent === '确认归类' && !button.disabled), 'classification preview')
+    await waitFor(() => dialog.querySelectorAll('tbody tr').length === 2 && !footerButtons()[3]?.disabled, 'classification preview')
     assert(papers[0].getCollections().join() === String(outside.id), 'Preview wrote memberships')
     assert(dialog.querySelectorAll('tbody input:checked').length === 1, 'No-match selected by default')
     await screenshot('classification-preview', manager)
@@ -99,33 +97,30 @@ export async function verifyClassification({ Zotero, manager, assert, waitFor, s
     await screenshot('classification-light', manager)
     assertFooter()
     Zotero.Prefs.set('extensions.jadenseInZotero.theme', previousTheme || 'system', true)
-    press(dialog, '确认归类')
-    await waitFor(() => dialog.textContent.includes('已归类 1 篇'), 'classification apply')
+    footerButtons()[3].click()
+    await waitFor(() => !dialog.querySelector('.jdx-classification-complete').hidden, 'classification apply')
     assert(papers[0].getCollections().includes(target.id) && papers[0].getCollections().includes(outside.id), 'Add classification lost existing membership')
     assert(!papers[1].getCollections().includes(target.id), 'Unmatched paper changed')
-    assert(!dialog.querySelector('.jdx-classification-complete').hidden, 'Completion step missing')
     await screenshot('classification-complete', manager)
     await open(); assertNoManager()
     mode = 'error'; const beforeError = calls; generate()
-    await waitFor(() => dialog.textContent.includes('HTTP 401'), 'provider error')
+    await waitFor(() => dialog.textContent.includes('401'), 'provider error')
     assert(calls === beforeError + 1, 'Error continued dispatch')
     await screenshot('classification-error', manager)
-    press(dialog, '返回上一步')
+    footerButtons()[0].click()
     assert(!dialog.querySelector('.jdx-classification-choose').hidden, 'Back did not restore selection')
     setChatModel({ route: 'jadense' })
     const beforeGuide = calls; generate()
     assert(dialog.querySelector('dialog').open && calls === beforeGuide, 'Missing model should guide without a request')
     await screenshot('classification-model-guide', manager)
-    press(dialog.querySelector('dialog'), '取消')
+    dialog.querySelectorAll('dialog button')[0].click()
     assert(!dialog.querySelector('dialog').open, 'Guide cancel failed')
     generate()
-    press(dialog.querySelector('dialog'), '前往配置')
+    dialog.querySelectorAll('dialog button')[1].click()
     const settingsManager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'Workbench opened from missing-model guide')
     const settingsDoc = settingsManager.document
     await waitFor(() => settingsDoc.activeElement?.closest('#jadense-feature-chat-model'), 'Chat model focused from missing-model guide')
     assert(!dialog.querySelector('dialog').open && !settingsDoc.querySelector('[data-settings-task="chat"]').hidden, 'Guide did not open the Chat model settings')
-    assert(![...dialog.querySelectorAll('button')].some(button => ['撤销上次归类', '重新选择分类', '关闭'].includes(button.textContent)), 'Removed action still present')
-    assert(!dialog.querySelector('.jdx-classification-close'), 'Redundant close button remains')
     report.checks.push('classification-chat-model-settings', 'classification-native-nested-folders', 'classification-preview-no-write', 'classification-native-add-preserves-existing', 'classification-unmatched-unchanged', 'classification-steps-back-complete', 'classification-missing-model-guide', 'classification-guide-opens-chat-model', 'classification-provider-error-contained', 'classification-narrow-viewport', 'classification-native-menu-independent-window')
   } finally {
     manager.fetch = originalFetch

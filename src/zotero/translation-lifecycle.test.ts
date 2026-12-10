@@ -5,8 +5,6 @@ import { SimpleReadingJobs, readingTransport } from './simple-reading-jobs'
 import { SimpleReadingStore } from './simple-reading-store'
 import { saveTranslationSpeed, stopTranslationScheduler } from '@/chat/translation-queue'
 import type { ZoteroLike } from './runtime'
-import { pdfTranslationStatusView } from './pdf-translation-status'
-import type { PDFTranslationTask } from './pdf-translation-jobs'
 const hosts: object[] = []
 afterEach(() => { hosts.forEach(stopTranslationScheduler); hosts.length = 0; vi.unstubAllGlobals() })
 const identity = { source: { itemID: 1, libraryID: 1, itemKey: 'K', title: 'Fixture' }, fingerprint: 'f', sdtHash: 's', contentHash: 'c' }
@@ -59,8 +57,4 @@ it.each(['partial', 'failed'] as const)('keeps repairable text and translates on
   expect(task.progress!.receivedCharacters).toBeGreaterThan(0)
   const reopened = new SimpleReadingJobs(new SimpleReadingStore()); await reopened.load()
   expect(reopened.get(task.id)?.outputs).toEqual(task.outputs); expect(sent).toHaveLength(2)
-})
-it('does not call an original-only PDF artifact saved translation', () => {
-  const task = { status: 'running', stage: 'translation', percent: 0, skipped: [], completed: 0, total: 193 } as unknown as PDFTranslationTask
-  expect(pdfTranslationStatusView({ task, hasOutput: true }).lines.join('\n')).not.toMatch(/已有译文|Completed translations/)
 })

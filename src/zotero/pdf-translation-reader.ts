@@ -20,8 +20,8 @@ import { bindReaderControlPopover } from './reader-toolbar-menu'
 import { leaveOtherReadingMode, registerReadingMode, readingTransition } from './simple-reading-modes'
 
 export type PDFReadingState = { page: number; fraction: number; scale: number; rotation: number }
-type NativePDF = { pagesCount: number; currentPageNumber: number; currentScale: number; currentScaleValue: string; pagesRotation: number; container: HTMLElement; getPageView(index: number): { div: HTMLElement }; eventBus: { on(name: string, callback: () => void): void; off(name: string, callback: () => void): void } }
-type Reader = { itemID: number; _initPromise?: Promise<unknown>; _internalReader?: { _primaryView?: { initializedPromise?: Promise<unknown>; _iframeWindow?: Window & { PDFViewerApplication?: { pdfViewer?: NativePDF } } } } }
+type NativePDF = { pagesCount: number; currentPageNumber: number; currentScale: number; currentScaleValue: string; pagesRotation: number; container: HTMLElement; getPageView(index: number): { div: HTMLElement }; eventBus: { on(name: string, callback: () => void): void; off(name: string, callback: () => void): void; dispatch?(name: string, data?: unknown): void } }
+type Reader = { itemID: number; _initPromise?: Promise<unknown>; _internalReader?: { _primaryView?: { initializedPromise?: Promise<unknown>; resize?(): void; _resize?(): void; _iframeWindow?: Window & { PDFViewerApplication?: { pdfViewer?: NativePDF } } } } }
 type PDFView = { open(bytes: Uint8Array, notify: (state: PDFReadingState) => void, workerSource: string): Promise<number>; state(): PDFReadingState; set(state: PDFReadingState): void; setTheme(theme: PDFReaderTheme): void; find(query: string, again?: boolean): void; destroy(): Promise<void> }
 type WireView = Omit<PDFView, 'open'> & { open(bytes: Uint8Array, notify: (state: string) => void, workerSource: string): Promise<number>; stateJSON(): string }
 const views = new Map<Reader, { taskID(): string | undefined; show(mode: 'compare' | 'inplace'): void; remove(): void }>()
@@ -64,7 +64,8 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
   const original = nativeWindow?.frameElement as HTMLElement | null, parent = original?.parentElement
   if (!native || !original || !parent) throw new Error(uiText('PDF 阅读器尚未就绪，请稍后重试。', 'PDF reader is not ready. Try again.'))
   let readerTheme = readPDFReaderTheme(nativeWindow)
-  const automaticPDFScale = /^(?:auto|page-width|page-fit|page-height)$/u.test(native.currentScaleValue) ? native.currentScaleValue : undefined
+  const automaticScaleValue = () => /^(?:auto|page-width|page-fit|page-height)$/u.test(native.currentScaleValue) ? native.currentScaleValue : undefined
+  let automaticPDFScale = automaticScaleValue()
   const doc = parent.ownerDocument, win = doc.defaultView!, jobs = pdfTranslationJobs(host)
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K) => doc.createElementNS('http://www.w3.org/1999/xhtml', tag) as HTMLElementTagNameMap[K]
   const panel = element('section'), toolbar = element('div'), status = element('div'), embeddedFrame = element('iframe'), style = element('style')
@@ -135,9 +136,10 @@ ${READER_UI_THEME_CSS}
 @keyframes jdx-pdf-working{0%,100%{opacity:1}50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.jdx-pdf-status-chip.is-working .jdx-pdf-status-dot{animation:none}}
 .jdx-pdf-translation [hidden]{display:none!important}`
-  const previousWidth = original.style.width, previousVisibility = original.style.visibility, previousPosition = parent.style.position, previousTop = original.style.top, previousHeight = original.style.height, previousFramePosition = original.style.position
+  const previousWidth = original.style.width, previousLeft = original.style.left, previousVisibility = original.style.visibility, previousPosition = parent.style.position, previousTop = original.style.top, previousHeight = original.style.height, previousFramePosition = original.style.position
   if (win.getComputedStyle(parent).position === 'static') parent.style.position = 'relative'
   original.style.position = 'absolute'
+  original.style.left = '0'
   let currentMode = mode, showingOriginal = false, removed = false, task: PDFTranslationTask | undefined, api: PDFView | undefined, loadedID = '', loadingID = '', renderEpoch = 0
   let detached: Window | undefined, detachedPanel: HTMLElement | undefined, openingWindow = false, restoredAnchor: PDFReadingState | undefined, lastReadingState: PDFReadingState | undefined
   let stopDetachedTheme: (() => void) | undefined, detachedObserver: MutationObserver | undefined, detachedObserverCleanup: (() => void) | undefined
@@ -150,14 +152,30 @@ ${READER_UI_THEME_CSS}
   let preparation = new AbortController()
   let linked = settingsPrefs(host)?.get('extensions.jadenseInZotero.pdfLinkedScroll', true) !== false
   let activeSide: 'native' | 'translation' = 'native'
-  let manualZoom = false
+  let manualZoom = false, nativeSelecting = false, nativeResizeFrame = 0
   const cleanups: (() => void)[] = []
   // 输入决定主导侧；目标视图延迟发出的 PDF.js 事件不能反向拉回正在操作的视图。
   const trackIntent = (target: Window, side: typeof activeSide) => {
-    const activate = () => { activeSide = side }
+    const activate = (event: Event) => {
+      activeSide = side
+      if (side === 'native' && event.type === 'pointerdown' && ((event as PointerEvent).button ?? 0) === 0) nativeSelecting = true
+    }
+    const release = () => { if (side === 'native') nativeSelecting = false }
     const names = ['wheel', 'pointerdown', 'keydown', 'touchstart']
     for (const name of names) target.addEventListener(name, activate, true)
-    return () => { try { for (const name of names) target.removeEventListener(name, activate, true) } catch { /* 已关闭的内容窗口已自动释放监听。 */ } }
+    for (const name of ['pointerup', 'pointercancel', 'mouseup', 'blur']) {
+      target.addEventListener(name, release, true)
+      if (side === 'native') win.addEventListener(name, release, true)
+    }
+    return () => {
+      try {
+        for (const name of names) target.removeEventListener(name, activate, true)
+        for (const name of ['pointerup', 'pointercancel', 'mouseup', 'blur']) {
+          target.removeEventListener(name, release, true)
+          if (side === 'native') win.removeEventListener(name, release, true)
+        }
+      } catch { /* 已关闭的内容窗口已自动释放监听。 */ }
+    }
   }
   cleanups.push(trackIntent(nativeWindow!, 'native'))
   const control = <T extends HTMLElement>(node: T, id: string) => { node.dataset.pdfControl = id; return node }
@@ -180,27 +198,56 @@ ${READER_UI_THEME_CSS}
     const page = native.getPageView(index)?.div
     return normalizedPDFState({ page: index + 1, fraction: page ? (native.container.scrollTop - page.offsetTop) / page.offsetHeight : 0, scale: native.currentScale, rotation: native.pagesRotation })
   }
-  const setNative = (input: PDFReadingState) => {
+  const setNative = (input: PDFReadingState, syncScale = true) => {
     const value = normalizedPDFState(input)
     if (native.pagesRotation !== value.rotation) native.pagesRotation = value.rotation
-    if (Math.abs(native.currentScale - value.scale) > .001) native.currentScale = value.scale
+    if (syncScale && Math.abs(native.currentScale - value.scale) > .001) native.currentScale = value.scale
     const page = native.getPageView(value.page - 1)?.div
     if (page) native.container.scrollTop = page.offsetTop + page.offsetHeight * value.fraction
   }
   const fromNative = () => {
-    if (activeSide !== 'native' || !loadedID || !api || !(currentMode === 'compare' || showingOriginal)) return
+    const automatic = automaticScaleValue()
+    if (automatic) { automaticPDFScale = automatic; manualZoom = false }
+    if (nativeSelecting || activeSide !== 'native' || !loadedID || !api || !(currentMode === 'compare' || showingOriginal)) return
     if (linked || currentMode === 'inplace') api.set(nativeState())
   }
   const alignHeader = () => { const height = detached ? 0 : toolbar.offsetHeight; original.style.top = detached ? previousTop : `${height}px`; original.style.height = detached ? previousHeight : `calc(100% - ${height}px)` }
+  const dispatchNativeResizeNow = () => {
+    try {
+      const view = reader._internalReader?._primaryView
+      if (typeof view?.resize === 'function') view.resize()
+      else if (typeof view?._resize === 'function') view._resize()
+    } catch { /* 旧宿主没有显式重排入口。 */ }
+    try {
+      const target = nativeWindow as (Window & { Object?: ObjectConstructor }) | undefined
+      const payload = (target?.Object ? new target.Object() : {}) as { source?: unknown }
+      payload.source = target
+      native.eventBus.dispatch?.('resize', payload)
+    } catch { /* 事件总线不可用。 */ }
+    try {
+      const target = nativeWindow as Window | undefined
+      const EventConstructor = (target as unknown as { Event?: typeof Event } | undefined)?.Event ?? win.Event
+      if (target) target.dispatchEvent(new EventConstructor('resize'))
+    } catch { /* iframe 可能已销毁。 */ }
+  }
+  const notifyNativeResize = () => {
+    win.cancelAnimationFrame(nativeResizeFrame)
+    nativeResizeFrame = win.requestAnimationFrame(() => {
+      if (removed) return
+      dispatchNativeResizeNow()
+    })
+  }
   const fit = () => {
-    if (manualZoom || !automaticPDFScale || native.currentScaleValue !== automaticPDFScale || currentMode !== 'compare' || detached || !api) return
+    if (nativeSelecting || manualZoom || !automaticPDFScale || native.currentScaleValue !== automaticPDFScale || (currentMode === 'inplace' && !showingOriginal) || detached || !api) return
     const current = nativeState()
     native.currentScaleValue = automaticPDFScale
     const state = { ...current, scale: native.currentScale }
-    setNative(state); api.set(state)
+    setNative(state, false); api.set(state); notifyNativeResize()
   }
   const applyMode = (anchor = api && !showingOriginal ? api.state() : nativeState()) => {
-    original.style.width = !detached && currentMode === 'compare' && !showingOriginal && api ? '50%' : previousWidth
+    const nextWidth = !detached && currentMode === 'compare' && !showingOriginal && api ? '50%' : previousWidth
+    const widthChanged = original.style.width !== nextWidth
+    original.style.width = nextWidth
     original.style.visibility = !detached && currentMode === 'inplace' && !showingOriginal && api ? 'hidden' : previousVisibility
     frame.style.width = !detached && currentMode === 'compare' ? '50%' : '100%'
     frame.hidden = showingOriginal || !api
@@ -211,8 +258,18 @@ ${READER_UI_THEME_CSS}
     multiScreen.title = detached ? uiText('关闭独立译文窗口，返回双栏对照阅读。', 'Close the separate translation window and return to comparison.') : uiText('在独立窗口阅读译文，可拖到另一块屏幕。', 'Read the translated PDF in a separate window that can be moved to another screen.')
     alignHeader()
     // 独立滚动时，重挂载或进入多屏仍保留原文自己的缩放比例。
-    setNative(!linked ? { ...anchor, scale: native.currentScale } : anchor)
-    api?.set(anchor); updateZoom()
+    const automatic = !manualZoom ? automaticScaleValue() : undefined
+    if (automatic) {
+      automaticPDFScale = automatic
+      if (widthChanged || native.currentScaleValue !== automatic) native.currentScaleValue = automatic
+      setNative(anchor, false)
+      api?.set(linked ? { ...anchor, scale: native.currentScale } : anchor)
+    } else {
+      setNative(!linked ? { ...anchor, scale: native.currentScale } : anchor)
+      api?.set(anchor)
+    }
+    updateZoom()
+    notifyNativeResize()
   }
   const viewHost = control(element('div'), 'view'); viewHost.className = 'jdx-pdf-scope jdx-pdf-view'; primary.append(viewHost)
   const viewSelect = createJdxSelect(viewHost, { ariaLabel: uiText('阅读视图', 'Reading view') })
@@ -552,7 +609,11 @@ ${READER_UI_THEME_CSS}
       frame.hidden = false
       const workerResponse = await hostWindow.fetch('chrome://jadense-pdf-reader/content/viewer-worker.js')
       const restoring = Boolean(restoredAnchor), anchor = previousAPI?.state() ?? restoredAnchor ?? nativeState()
-      const pages = await api.open(bytes, state => { if (!current() || !loadedID || activeSide !== 'translation') return; if (linked || currentMode === 'inplace') setNative(linked ? state : { ...state, scale: native.currentScale }) }, await workerResponse.text())
+      const pages = await api.open(bytes, state => {
+        if (!current() || !loadedID || nativeSelecting || activeSide !== 'translation') return
+        const syncScale = linked && (manualZoom || !automaticPDFScale)
+        if (linked || currentMode === 'inplace') setNative(syncScale ? state : { ...state, scale: native.currentScale }, syncScale)
+      }, await workerResponse.text())
       if (!current()) return
       if (pages !== renderingTask.pages) throw new Error('Translated PDF page count changed')
       const finalAnchor = previousAPI ? lastReadingState ?? anchor : anchor
@@ -588,7 +649,9 @@ ${READER_UI_THEME_CSS}
     for (const cleanup of cleanups) cleanup()
     for (const name of ['updateviewarea', 'scalechanging', 'rotationchanging']) native.eventBus.off(name, fromNative)
     win.removeEventListener('pagehide', remove)
-    headerObserver.disconnect(); win.cancelAnimationFrame(fitFrame); disposeView(); panel.remove(); original.style.width = previousWidth; original.style.visibility = previousVisibility; original.style.top = previousTop; original.style.height = previousHeight; original.style.position = previousFramePosition; parent.style.position = previousPosition
+    headerObserver.disconnect(); win.cancelAnimationFrame(fitFrame); win.cancelAnimationFrame(nativeResizeFrame); disposeView(); panel.remove(); original.style.width = previousWidth; original.style.left = previousLeft; original.style.visibility = previousVisibility; original.style.top = previousTop; original.style.height = previousHeight; original.style.position = previousFramePosition; parent.style.position = previousPosition
+    try { if (!manualZoom && automaticPDFScale && native.currentScaleValue === automaticPDFScale) native.currentScaleValue = automaticPDFScale } catch { /* 已关闭窗口无需重算缩放。 */ }
+    dispatchNativeResizeNow()
   }
   frame.title = uiText('PDF 译文', 'Translated PDF'); frame.hidden = true
   panel.append(style, toolbar, overflow, searchPanel, status, frame); parent.append(panel)

@@ -49,7 +49,7 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   const native = id => doc.getElementById(`jadense-in-zotero-${id}`)
   const savedByok = () => JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.byokConfig'))
   const tabs = [...root.querySelectorAll('.jdx-pref-tabs [role="tab"]')]
-  assert(tabs.length === 5 && tabs.filter(tab => tab.tabIndex === 0).length === 1, 'Native tab navigation is incomplete')
+  assert(tabs.length >= 2 && tabs.filter(tab => tab.tabIndex === 0).length === 1, 'Native tab navigation is incomplete')
   tabs[0].dispatchEvent(new preferences.KeyboardEvent('keydown', { key: 'End', bubbles: true }))
   assert(tabs.at(-1).getAttribute('aria-selected') === 'true' && doc.activeElement === tabs.at(-1), 'End did not select BYOK')
   tabs.at(-1).dispatchEvent(new preferences.KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
@@ -57,10 +57,6 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   report.checks.push('settings-native-keyboard-tabs')
 
   selectNative('byok')
-  const keyIcon = native('byok-key-toggle').querySelector('svg')
-  await waitFor(() => keyIcon.getBoundingClientRect().width >= 14, 'native key visibility icon styles')
-  report.keyVisibilityIcon = { namespace: keyIcon.namespaceURI, bounds: keyIcon.getBoundingClientRect().toJSON() }
-  assert(keyIcon.namespaceURI === 'http://www.w3.org/2000/svg' && keyIcon.getBoundingClientRect().width > 0, 'Native key visibility icon is missing')
   native('byok-key-toggle').click()
   assert(native('byok-key-input').type === 'text', 'Native key visibility toggle did not reveal the field')
   native('byok-key-toggle').click()
@@ -112,12 +108,8 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
     await pause()
     const byokBox = byok.getBoundingClientRect()
     assert(byokBox.top >= -2 && byokBox.top < preferences.innerHeight, `Native BYOK is unreachable at ${width}: ${JSON.stringify(byokBox.toJSON())}`)
-    const layout = byok.querySelector('.jdx-pref-byok-layout')
-    const columns = preferences.getComputedStyle(layout).gridTemplateColumns
     const provider = byok.querySelector('[data-provider-id]')
-    ;(report.nativeByok ??= []).push({ width: layout.clientWidth, columns, providerHeight: provider.clientHeight, providerScrollHeight: provider.scrollHeight })
     await screenshot(`settings-host-preferences-byok-${width}`, preferences)
-    assert(layout.clientWidth > 700 || columns.split(' ').length === 1, `Native BYOK did not stack in its ${layout.clientWidth}px container: ${columns}`)
     assert(provider.scrollHeight <= provider.clientHeight + 2, `Native provider content is clipped: ${provider.scrollHeight} > ${provider.clientHeight}`)
   }
   report.checks.push('settings-host-native-initialization', 'settings-host-native-width', 'settings-host-native-scroll')

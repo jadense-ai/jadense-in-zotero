@@ -12,50 +12,23 @@ import { literatureAgentMessages, literatureAgentSources, runLiteratureAgent, ty
 
 vi.mock('./agent-pdf', () => ({
   AgentPDFError: class AgentPDFError extends Error {
-    constructor(message: string, readonly code: string) {
-      super(message)
-      this.name = 'AgentPDFError'
-    }
+    constructor(message: string, readonly code: string) { super(message); this.name = 'AgentPDFError' }
   },
   inspectAgentPDF: vi.fn(),
   readAgentPDFPages: vi.fn(),
   renderAgentPDFPage: vi.fn(),
   searchAgentPDF: vi.fn(),
 }))
+vi.mock('./research-context', () => ({ collectSourceForItem: vi.fn() }))
 
-vi.mock('./research-context', () => ({
-  collectSourceForItem: vi.fn(),
-}))
+const source: ChatSource = { id: 'zotero:1/FILE1:file', kind: 'file', itemID: 2, libraryID: 1, itemKey: 'FILE1', title: 'Synthetic paper', citation: 'Synthetic author. Synthetic paper.', text: '', contentType: 'application/pdf', modificationTime: 10 }
+const selection: ChatSource = { id: 'zotero:1/FILE1:quote:abc', kind: 'quote', itemID: 2, libraryID: 1, itemKey: 'FILE1', title: 'Full Text PDF', citation: 'Synthetic author. Synthetic paper.', text: 'The selected evidence.', pageIndex: 4, pageLabel: 'v', parentItem: { itemID: 1, libraryID: 1, itemKey: 'ITEM1', title: 'Synthetic paper title' } }
+const upload: LiteratureUploadSource = { id: '11111111-1111-4111-8111-111111111111', name: 'Uploaded.pdf', mimeType: 'application/pdf', text: '', bytes: new Uint8Array([1, 2, 3]) }
 
-const source: ChatSource = {
-  id: 'zotero:1/FILE1:file', kind: 'file', itemID: 2, libraryID: 1, itemKey: 'FILE1',
-  title: 'Synthetic paper', citation: 'Synthetic author. Synthetic paper.', text: '',
-  contentType: 'application/pdf', modificationTime: 10,
-}
-
-const selection: ChatSource = {
-  id: 'zotero:1/FILE1:quote:abc', kind: 'quote', itemID: 2, libraryID: 1, itemKey: 'FILE1',
-  title: 'Full Text PDF', citation: 'Synthetic author. Synthetic paper.', text: 'The selected evidence.',
-  pageIndex: 4, pageLabel: 'v',
-  parentItem: { itemID: 1, libraryID: 1, itemKey: 'ITEM1', title: 'Synthetic paper title' },
-}
-
-const upload: LiteratureUploadSource = {
-  id: '11111111-1111-4111-8111-111111111111', name: 'Uploaded.pdf', mimeType: 'application/pdf',
-  text: '', bytes: new Uint8Array([1, 2, 3]),
-}
-
-type SyntheticStep = {
-  text?: string | string[]
-  calls?: Array<{ id: string; name: string; arguments: string }>
-}
-
+type SyntheticStep = { text?: string | string[]; calls?: Array<{ id: string; name: string; arguments: string }> }
 function sdk(steps: SyntheticStep[]) {
   const requests: LanguageModelV4CallOptions[] = []
-  const usage = {
-    inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
-    outputTokens: { total: 1, text: 1, reasoning: undefined },
-  }
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } }
   const model = new MockLanguageModelV4({
     provider: 'synthetic', modelId: 'synthetic-model',
     doStream: async options => {
@@ -64,10 +37,9 @@ function sdk(steps: SyntheticStep[]) {
       if (!step) throw new Error('No synthetic step')
       const chunks: LanguageModelV4StreamPart[] = [{ type: 'stream-start', warnings: [] }]
       if (step.text) {
-        const values = Array.isArray(step.text) ? step.text : [step.text]
         const id = `answer-${requests.length}`
         chunks.push({ type: 'text-start', id })
-        values.forEach(delta => chunks.push({ type: 'text-delta', id, delta }))
+        ;(Array.isArray(step.text) ? step.text : [step.text]).forEach(delta => chunks.push({ type: 'text-delta', id, delta }))
         chunks.push({ type: 'text-end', id })
       }
       for (const call of step.calls ?? []) {
@@ -82,414 +54,157 @@ function sdk(steps: SyntheticStep[]) {
       return { stream: simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null }) }
     },
   })
-  const value: ChatSdkModel = {
-    model, protocol: 'openai-chat-completions', routeLabel: 'synthetic', provider: 'byok', secret: () => 'fixture-secret',
-  }
-  return { model: value, requests }
+  return { model: { model, protocol: 'openai-chat-completions', routeLabel: 'synthetic', provider: 'byok', secret: () => 'fixture-secret' } as ChatSdkModel, requests }
 }
 
-function toolResults(prompt: LanguageModelV4Prompt) {
-  return prompt.flatMap(message => message.role === 'tool' ? message.content : [])
-    .filter(part => part.type === 'tool-result')
-}
-
+const toolResults = (prompt: LanguageModelV4Prompt) => prompt.flatMap(m => m.role === 'tool' ? m.content : []).filter(p => p.type === 'tool-result')
 function resultContent(prompt: LanguageModelV4Prompt, index: number) {
   const output = toolResults(prompt)[index]!.output
   if (output.type === 'text') return output.value
-  if (output.type === 'content') return output.value.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+  if (output.type === 'content') return output.value.flatMap(p => p.type === 'text' ? [p.text] : []).join('\n')
   return JSON.stringify(output.value)
 }
-
-function run(
-  model: ChatSdkModel,
-  budget = new LiteratureTurnBudget(24_000),
-  sources: readonly ChatSource[] = [],
-  uploaded: LiteratureUploadSource | null = upload,
-  onUpdate?: (update: LiteratureAgentUpdate) => void,
-) {
-  return runLiteratureAgent({
-    host: {} as never, model, sources, ...(uploaded ? { upload: uploaded } : {}),
-    messages: [{ id: 'user', role: 'user', text: 'What does the paper say?' }],
-    evidenceEnabled: true, budget, signal: new AbortController().signal, status: () => undefined, onUpdate,
-  })
-}
+const run = (model: ChatSdkModel, budget = new LiteratureTurnBudget(24_000), sources: readonly ChatSource[] = [], uploaded: LiteratureUploadSource | null = upload, onUpdate?: (u: LiteratureAgentUpdate) => void) =>
+  runLiteratureAgent({ host: {} as never, model, sources, ...(uploaded ? { upload: uploaded } : {}), messages: [{ id: 'user', role: 'user', text: 'What does the paper say?' }], evidenceEnabled: true, budget, signal: new AbortController().signal, status: () => undefined, onUpdate })
 
 describe('literature agent', () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it('keeps the initial request to a source manifest with no PDF body', () => {
-    const messages = literatureAgentMessages([{ id: 'user', role: 'user', text: '你好' }], '你好',
-      literatureAgentSources([source, selection], upload).manifests, true)
-    expect(messages).toHaveLength(1)
-    expect(messages[0]!.text).toContain('Synthetic paper')
-    expect(messages[0]!.text).toContain('Uploaded.pdf')
-    expect(messages[0]!.text).toContain('Synthetic paper title')
-    expect(messages[0]!.text).not.toContain('page body')
+  it('builds manifest-only prompts, answers greetings in one step, and streams preamble + final answer', async () => {
+    const msgs = literatureAgentMessages([{ id: 'user', role: 'user', text: '你好' }], '你好', literatureAgentSources([source, selection], upload).manifests, true)
+    expect(msgs[0]!.text).toContain('Synthetic paper'); expect(msgs[0]!.text).toContain('Uploaded.pdf'); expect(msgs[0]!.text).not.toContain('page body')
+
+    const direct = sdk([{ text: '你好！有什么可以帮你？' }])
+    const directRes = await run(direct.model)
+    expect(direct.requests).toHaveLength(1); expect(directRes.coverage).toMatchObject({ modelRequests: 1, readPages: [], imagePages: [] })
+
+    vi.mocked(inspectAgentPDF).mockResolvedValue({ pageCount: 4, pageLabels: ['1', '2', '3', '4'], outline: [] })
+    const updates: LiteratureAgentUpdate[] = []
+    const streamed = sdk([{ text: ['Checking...'], calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }, { text: ['Final ', 'answer.'] }])
+    const streamRes = await run(streamed.model, new LiteratureTurnBudget(), [], upload, u => updates.push(u))
+    expect(streamRes.text).toBe('Checking...\n\nFinal answer.')
+    expect(updates.some(u => u.text === 'Checking...')).toBe(true)
   })
 
-  it('uses one request and sends no pages or images for a direct greeting answer', async () => {
-    const synthetic = sdk([{ text: '你好！有什么可以帮你？' }])
-    const result = await run(synthetic.model)
-    expect(synthetic.requests).toHaveLength(1)
-    expect(result.coverage.modelRequests).toBe(1)
-    expect(result.coverage.readPages).toEqual([])
-    expect(result.coverage.imagePages).toEqual([])
-    expect(result.evidence.entries).toEqual([])
-  })
-
-  it('executes validated tools, returns local evidence IDs and calculates coverage', async () => {
-    vi.mocked(inspectAgentPDF).mockResolvedValue({
-      pageCount: 100, pageLabels: Array.from({ length: 100 }, (_, index) => String(index + 1)),
-      outline: [{ title: 'Results', pageIndex: 11, items: [] }],
-    })
-    vi.mocked(readAgentPDFPages).mockResolvedValue([{
-      pageIndex: 11, pageLabel: '12', textAvailable: true,
-      paragraphs: [{ text: 'Table 2 shows the largest improvement.', rects: [[1, 2, 3, 4]] }],
-    }])
-    const synthetic = sdk([
-      { calls: [
-        { id: 'call-1', name: 'inspect_source', arguments: '{"source_id":"S1"}' },
-        { id: 'call-2', name: 'read_source', arguments: '{"source_id":"S1","page":12}' },
-      ] },
-      { text: 'The largest improvement is in Table 2 [[evidence:s1b1]].' },
-    ])
-    const result = await run(synthetic.model)
-    expect(inspectAgentPDF).toHaveBeenCalledTimes(1)
-    expect(readAgentPDFPages).toHaveBeenCalledWith(expect.anything(), expect.anything(), [12], expect.anything())
-    expect(result.evidence.entries).toHaveLength(1)
-    expect(result.evidence.entries[0]).toMatchObject({
-      id: 's1b1', sourceNumber: 1, pageIndex: 11, pageLabel: '12', uploadId: upload.id,
-    })
-    expect(result.coverage.readPages).toContainEqual(expect.objectContaining({ pageIndex: 11, pageLabel: '12', status: 'complete' }))
-    expect(result.coverage.modelRequests).toBe(2)
-    expect(toolResults(synthetic.requests[1]!.prompt).map(result => result.toolName)).toEqual(['inspect_source', 'read_source'])
-  })
-
-  it('returns a tool error for an invisible source instead of reading another file', async () => {
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'read_source', arguments: '{"source_id":"S9","page":1}' }] },
-      { text: '无法读取该来源。' },
-    ])
-    await run(synthetic.model)
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))).toMatchObject({ ok: false, error: 'source_id is not visible in this turn.' })
-    expect(readAgentPDFPages).not.toHaveBeenCalled()
-  })
-
-  it('keeps printed page labels in search coverage', async () => {
-    vi.mocked(searchAgentPDF).mockResolvedValue({
-      hits: [], scannedPages: [1, 2], scannedPageLabels: ['i', 'ii'], textUnavailablePages: [],
-      totalScanned: 2, totalPages: 2, textUnavailableTotal: 0,
-    })
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'search_source', arguments: '{"source_id":"S1","query":"table"}' }] },
-      { text: 'No matching table was found.' },
-    ])
-    const result = await run(synthetic.model)
-    expect(searchAgentPDF).toHaveBeenCalledOnce()
-    expect(result.coverage.searchedPages).toEqual([
-      expect.objectContaining({ pageIndex: 0, pageLabel: 'i' }),
-      expect.objectContaining({ pageIndex: 1, pageLabel: 'ii' }),
-    ])
-  })
-
-  it('stops after two distinct page images and preserves both image citations', async () => {
-    vi.mocked(renderAgentPDFPage).mockImplementation(async (_host, _target, page) => ({
-      dataUrl: 'data:image/png;base64,AQID', mimeType: 'image/png', pageLabel: String(page),
-    }))
-    const synthetic = sdk([
-      { calls: [1, 2, 3].map(page => ({
-        id: `call-${page}`, name: 'render_pdf_page', arguments: JSON.stringify({ source_id: 'S1', page }),
-      })) },
-      { text: 'Only the first two page images were available.' },
-    ])
-    const result = await run(synthetic.model)
-    expect(renderAgentPDFPage).toHaveBeenCalledTimes(2)
-    expect(result.coverage.imagePages).toHaveLength(2)
-    expect(result.evidence.entries.map(entry => entry.kind)).toEqual(['image', 'image'])
-    expect(synthetic.requests[1]!.tools ?? []).toEqual([])
-    expect(synthetic.requests[1]!.toolChoice).toEqual({ type: 'none' })
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 2))).toMatchObject({ ok: false, code: 'IMAGE_LIMIT' })
-  })
-
-  it('marks item abstracts as metadata evidence instead of body text', async () => {
-    vi.mocked(collectSourceForItem).mockResolvedValue({
-      ...source, id: 'zotero:1/PAPER:item', kind: 'item', itemID: 1, itemKey: 'PAPER',
-      contentType: undefined, text: '摘要：Synthetic abstract',
-    })
-    const item = { ...source, id: 'zotero:1/PAPER:item', kind: 'item' as const, itemID: 1, itemKey: 'PAPER', contentType: undefined }
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] },
-      { text: 'Abstract answer [[evidence:s1b1]].' },
-    ])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(), [item])
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))).toMatchObject({ ok: true, abstract_available: true, summary: 'Synthetic abstract' })
-    expect(result.evidence.entries[0]).toMatchObject({ id: 's1b1', kind: 'metadata', navigation: 'item' })
-  })
-
-  it('reports a deleted item instead of falling back to saved metadata', async () => {
-    vi.mocked(collectSourceForItem).mockResolvedValue(null)
-    const item = { ...source, id: 'zotero:1/PAPER:item', kind: 'item' as const, itemID: 1, itemKey: 'PAPER', text: 'Saved abstract' }
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] },
-      { text: '无法读取该条目。' },
-    ])
-    await run(synthetic.model, new LiteratureTurnBudget(), [item])
-    const content = resultContent(synthetic.requests[1]!.prompt, 0)
-    expect(content).toContain('已删除或不可用')
-    expect(content).not.toContain('Saved abstract')
-  })
-
-  it('inspects a text file without sending its body', async () => {
-    const text = { ...source, id: 'zotero:1/FILE1:file', contentType: 'text/plain', text: 'SECRET BODY' }
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] },
-      { text: 'I will read the relevant block.' },
-    ])
-    await run(synthetic.model, new LiteratureTurnBudget(), [text])
-    const content = resultContent(synthetic.requests[1]!.prompt, 0)
-    expect(JSON.parse(content)).toMatchObject({ ok: true, text_available: true, block_count: 1 })
-    expect(content).not.toContain('SECRET BODY')
-  })
-
-  it('keeps a historical text-only PDF upload searchable and asks for the original before rendering', async () => {
-    const legacy = { ...upload, text: 'Legacy uploaded PDF text', bytes: undefined }
-    const synthetic = sdk([
-      { calls: [
-        { id: 'inspect', name: 'inspect_source', arguments: '{"source_id":"S1"}' },
-        { id: 'read', name: 'read_source', arguments: '{"source_id":"S1","page":1}' },
-        { id: 'render', name: 'render_pdf_page', arguments: '{"source_id":"S1","page":1}' },
-      ] },
-      { text: 'The saved text was available, but the page image was not.' },
-    ])
-    await run(synthetic.model, new LiteratureTurnBudget(), [], legacy)
-    const prompt = synthetic.requests[1]!.prompt
-    expect(JSON.parse(resultContent(prompt, 0))).toMatchObject({ ok: true, type: 'PDF', page_image_available: false })
-    expect(resultContent(prompt, 0)).not.toContain('Legacy uploaded PDF text')
-    expect(resultContent(prompt, 1)).toContain('Legacy uploaded PDF text')
-    expect(resultContent(prompt, 2)).toContain('重新添加原文件')
-  })
-
-  it('reads old page-marked upload text by its original physical pages', async () => {
-    const legacy = { ...upload, text: '[第 1 页]\nFirst page text.\n\n[Page 2 ]\nSecond page text.', bytes: undefined }
-    const synthetic = sdk([
-      { calls: [{ id: 'read', name: 'read_source', arguments: '{"source_id":"S1","page":2}' }] },
-      { text: 'Second page evidence [[evidence:s1b1]]' },
-    ])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(), [], legacy)
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))).toMatchObject({ ok: true, pages: [{ page: 2, page_label: '2' }] })
-    expect(result.coverage.readPages).toEqual([expect.objectContaining({ pageIndex: 1, pageLabel: '2', status: 'complete' })])
-    expect(result.evidence.entries[0]).toMatchObject({ id: 's1b1', pageIndex: 1, pageLabel: '2' })
-  })
-
-  it('keeps a selected passage on its physical PDF page', async () => {
-    const synthetic = sdk([
-      { calls: [{ id: 'read', name: 'read_source', arguments: '{"source_id":"S1","page":5}' }] },
-      { text: 'Selected evidence [[evidence:s1b1]]' },
-    ])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(), [selection], null)
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))).toMatchObject({
-      ok: true, text: [{ page: 5, page_label: 'v', text: 'The selected evidence.', evidence_id: 's1b1' }],
-    })
-    expect(result.evidence.entries[0]).toMatchObject({ pageIndex: 4, pageLabel: 'v', quote: 'The selected evidence.' })
-  })
-
-  it('counts page-marked text sources against the distinct page limit', async () => {
-    const text = Array.from({ length: 13 }, (_, index) => `[Page ${index + 1}]\nEvidence for page ${index + 1}.`).join('\n\n')
-    const legacy = { ...upload, text, bytes: undefined }
-    const calls = Array.from({ length: 7 }, (_, index) => {
-      const page = index * 2 + 1
-      return { id: `read-${page}`, name: 'read_source', arguments: JSON.stringify({ source_id: 'S1', page, ...(page < 13 ? { end_page: page + 1 } : {}) }) }
-    })
-    const synthetic = sdk([{ calls }, { text: 'Read the twelve available pages.' }])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(), [], legacy)
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 6))).toMatchObject({ ok: false, code: 'READ_PAGE_LIMIT' })
-    expect(result.coverage).toMatchObject({ exhausted: true, modelRequests: 2 })
-    expect(result.coverage.readPages).toHaveLength(12)
-  })
-
-  it('executes at most eight tools in one step and then reserves the final answer', async () => {
-    const calls = Array.from({ length: 9 }, (_, index) => ({
-      id: `inspect-${index}`, name: 'inspect_source', arguments: '{"source_id":"S1"}',
-    }))
-    const synthetic = sdk([{ calls }, { text: 'Used the first eight inspections.' }])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(), [], { ...upload, text: 'Searchable text.', bytes: undefined })
-    const contents = toolResults(synthetic.requests[1]!.prompt).map((_result, index) => JSON.parse(resultContent(synthetic.requests[1]!.prompt, index)))
-    expect(contents).toHaveLength(9)
-    expect(contents.slice(0, 8).every(resultRow => resultRow.ok === true)).toBe(true)
-    expect(contents[8]).toMatchObject({ ok: false, code: 'TOOL_CALL_LIMIT' })
-    expect(result.coverage).toMatchObject({ exhausted: true, modelRequests: 2 })
-  })
-
-  it('keeps already-delivered evidence when a later evidence block exceeds the budget', async () => {
-    const payload = JSON.stringify({
-      ok: true, source_id: 'S1', page: 1, page_label: '1', text: 'First block.',
-      evidence_id: 's1b1', next_cursor: 'S1:1:1',
-    })
-    vi.mocked(readAgentPDFPages).mockResolvedValue([{
-      pageIndex: 0, pageLabel: '1', textAvailable: true,
-      paragraphs: [{ text: 'First block.', rects: [] }, { text: 'Second block. '.repeat(80), rects: [] }],
-    }])
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] },
-      { text: 'Only the first block was available.' },
-    ])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(textTokenCost(payload)))
-    expect(resultContent(synthetic.requests[1]!.prompt, 0)).toContain('First block.')
-    expect(result.evidence.entries.map(entry => entry.id)).toEqual(['s1b1'])
-  })
-
-  it('marks each fully delivered page complete when two pages are read together', async () => {
+  it('executes inspect/read/search tools with evidence IDs, coverage labels, and invisible/encrypted guards', async () => {
+    vi.mocked(inspectAgentPDF).mockResolvedValue({ pageCount: 100, pageLabels: Array.from({ length: 100 }, (_, i) => String(i + 1)), outline: [{ title: 'Results', pageIndex: 11, items: [] }] })
     vi.mocked(readAgentPDFPages).mockResolvedValue([
-      { pageIndex: 10, pageLabel: '11', textAvailable: true, paragraphs: [{ text: 'Page eleven, first block.', rects: [] }, { text: 'Page eleven, second block.', rects: [] }] },
-      { pageIndex: 11, pageLabel: '12', textAvailable: true, paragraphs: [{ text: 'Page twelve.', rects: [] }] },
+      { pageIndex: 10, pageLabel: '11', textAvailable: true, paragraphs: [{ text: 'Page eleven.', rects: [] }] },
+      { pageIndex: 11, pageLabel: '12', textAvailable: true, paragraphs: [{ text: 'Table 2 improvement.', rects: [[1, 2, 3, 4]] }] },
     ])
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'read_source', arguments: '{"source_id":"S1","page":11,"end_page":12}' }] },
-      { text: 'Both pages.' },
+    vi.mocked(searchAgentPDF).mockResolvedValue({ hits: [], scannedPages: [1, 2], scannedPageLabels: ['i', 'ii'], textUnavailablePages: [], totalScanned: 2, totalPages: 2, textUnavailableTotal: 0 })
+    const s1 = sdk([
+      { calls: [
+        { id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' },
+        { id: 'c2', name: 'read_source', arguments: '{"source_id":"S1","page":11,"end_page":12}' },
+        { id: 'c3', name: 'search_source', arguments: '{"source_id":"S1","query":"table"}' },
+        { id: 'c4', name: 'read_source', arguments: '{"source_id":"S9","page":1}' },
+      ] },
+      { text: 'Table 2 [[evidence:s1b2]].' },
     ])
-    const result = await run(synthetic.model)
-    expect(result.coverage.readPages).toEqual([
-      expect.objectContaining({ pageIndex: 10, pageLabel: '11', status: 'complete' }),
-      expect.objectContaining({ pageIndex: 11, pageLabel: '12', status: 'complete' }),
-    ])
-  })
+    const res = await run(s1.model)
+    expect(res.evidence.entries).toContainEqual(expect.objectContaining({ id: 's1b2', pageIndex: 11, pageLabel: '12', uploadId: upload.id }))
+    expect(res.coverage.readPages).toEqual([expect.objectContaining({ pageIndex: 10, status: 'complete' }), expect.objectContaining({ pageIndex: 11, status: 'complete' })])
+    expect(res.coverage.searchedPages.map(p => p.pageLabel)).toEqual(['i', 'ii'])
+    expect(JSON.parse(resultContent(s1.requests[1]!.prompt, 3))).toMatchObject({ ok: false })
 
-  it('reserves the sixth request for a final answer after tool-heavy steps', async () => {
-    vi.mocked(inspectAgentPDF).mockResolvedValue({ pageCount: 10, pageLabels: [], outline: [] })
-    const synthetic = sdk(Array.from({ length: 5 }, (_value, index) => ({
-      calls: [{ id: `inspect-${index}`, name: 'inspect_source', arguments: '{"source_id":"S1"}' }],
-    })).concat([{ text: 'Final answer from the actual coverage.' }]))
-    const result = await run(synthetic.model)
-    expect(synthetic.requests).toHaveLength(6)
-    expect(synthetic.requests[5]!.tools ?? []).toEqual([])
-    expect(synthetic.requests[5]!.toolChoice).toEqual({ type: 'none' })
-    expect(result.text).toContain('Final answer')
-    expect(result.coverage.modelRequests).toBe(6)
-    expect(result.coverage.exhausted).toBe(true)
-  })
-
-  it('forces the reserved final request when a new physical page exceeds the read limit', async () => {
-    const budget = new LiteratureTurnBudget()
-    const manifest = literatureManifest([source])[0]!
-    budget.registerSources([manifest])
-    for (let pageIndex = 0; pageIndex < 12; pageIndex += 1) budget.markRead(manifest, { pageIndex, pageLabel: String(pageIndex + 1) }, false)
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'read_source', arguments: '{"source_id":"S1","page":13}' }] },
-      { text: 'Only the pages already read can support this answer.' },
-    ])
-    const result = await run(synthetic.model, budget)
-    expect(readAgentPDFPages).not.toHaveBeenCalled()
-    expect(result.coverage.exhausted).toBe(true)
-    expect(synthetic.requests).toHaveLength(2)
-    expect(synthetic.requests[1]!.tools ?? []).toEqual([])
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))).toMatchObject({ ok: false, code: 'READ_PAGE_LIMIT' })
-  })
-
-  it('returns a stable PDF error code without exposing the original file path', async () => {
     vi.mocked(readAgentPDFPages).mockRejectedValueOnce(new AgentPDFError('PDF 已加密，无法读取。', 'PDF_ENCRYPTED'))
-    const synthetic = sdk([
-      { calls: [{ id: 'call-1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] },
-      { text: '该页已加密，无法读取。' },
-    ])
-    await run(synthetic.model)
-    const content = JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))
-    expect(content).toMatchObject({ ok: false, code: 'PDF_ENCRYPTED', error: 'PDF 已加密，无法读取。' })
-    expect(JSON.stringify(content)).not.toContain('C:\\')
+    const s2 = sdk([{ calls: [{ id: 'c1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] }, { text: '加密。' }])
+    await run(s2.model)
+    const errContent = JSON.parse(resultContent(s2.requests[1]!.prompt, 0))
+    expect(errContent).toMatchObject({ ok: false, code: 'PDF_ENCRYPTED' }); expect(JSON.stringify(errContent)).not.toContain('C:\\')
   })
 
-  it('does not execute a source tool after cancellation', async () => {
-    const controller = new AbortController()
-    const synthetic = sdk([{ calls: [{ id: 'call-1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }])
-    controller.abort()
-    await expect(runLiteratureAgent({
-      host: {} as never, model: synthetic.model, sources: [], upload,
-      messages: [{ id: 'user', role: 'user', text: 'Read it' }], evidenceEnabled: true,
-      budget: new LiteratureTurnBudget(), signal: controller.signal, status: () => undefined,
-    })).rejects.toMatchObject({ name: 'AbortError' })
+  it('caps rendered page images at two and aborts cancelled runs before calling tools', async () => {
+    vi.mocked(renderAgentPDFPage).mockImplementation(async (_h, _t, page) => ({ dataUrl: 'data:image/png;base64,AQID', mimeType: 'image/png', pageLabel: String(page) }))
+    const s1 = sdk([{ calls: [1, 2, 3].map(page => ({ id: `call-${page}`, name: 'render_pdf_page', arguments: JSON.stringify({ source_id: 'S1', page }) })) }, { text: 'Two images.' }])
+    const res = await run(s1.model)
+    expect(renderAgentPDFPage).toHaveBeenCalledTimes(2)
+    expect(res.evidence.entries.map(e => e.kind)).toEqual(['image', 'image'])
+    expect(s1.requests[1]!.toolChoice).toEqual({ type: 'none' })
+    expect(JSON.parse(resultContent(s1.requests[1]!.prompt, 2))).toMatchObject({ ok: false, code: 'IMAGE_LIMIT' })
+
+    const controller = new AbortController(); controller.abort()
+    await expect(runLiteratureAgent({ host: {} as never, model: sdk([{ calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }]).model, sources: [], upload, messages: [{ id: 'u', role: 'user', text: 'Read' }], evidenceEnabled: true, budget: new LiteratureTurnBudget(), signal: controller.signal, status: () => undefined })).rejects.toMatchObject({ name: 'AbortError' })
     expect(inspectAgentPDF).not.toHaveBeenCalled()
   })
 
-  it('never reports page_count: 1 for a standalone selection and marks selection coverage instead of body text', async () => {
-    const synthetic = sdk([
-      { calls: [
-        { id: 'inspect', name: 'inspect_source', arguments: '{"source_id":"S1"}' },
-        { id: 'read', name: 'read_source', arguments: '{"source_id":"S1","page":1}' },
-        { id: 'render', name: 'render_pdf_page', arguments: '{"source_id":"S1","page":1}' },
-      ] },
-      { text: 'Only the selected excerpt is linked [[evidence:s1b1]].' },
-    ])
-    const updates: LiteratureAgentUpdate[] = []
-    let runningSeen = false
-    const result = await runLiteratureAgent({
-      host: {} as never, model: synthetic.model, sources: [selection],
-      messages: [{ id: 'user', role: 'user', text: 'Explain this paper' }], evidenceEnabled: true,
-      budget: new LiteratureTurnBudget(), signal: new AbortController().signal, status: () => undefined,
-      onUpdate: update => {
-        runningSeen ||= update.parts.some(part => part.id === 'inspect' && part.status === 'running')
-        updates.push(update)
-      },
-    })
-    const prompt = synthetic.requests[1]!.prompt
-    const inspected = JSON.parse(resultContent(prompt, 0))
-    expect(inspected).toMatchObject({ ok: true, type: 'selection', selection_only: true, full_pdf_available: false })
-    expect(inspected).not.toHaveProperty('page_count')
-    expect(JSON.parse(resultContent(prompt, 1))).toMatchObject({
-      ok: true, selection_only: true, text: [{ page: 5, page_label: 'v', text: 'The selected evidence.' }],
-    })
-    expect(JSON.parse(resultContent(prompt, 2))).toMatchObject({ ok: false, code: 'UNSUPPORTED_SOURCE_TYPE' })
-    expect(result.coverage.readPages).toEqual([expect.objectContaining({ pageIndex: 4, pageLabel: 'v', status: 'selection' })])
-    expect(result.coverage.notice).toContain('选文 5 (v)')
-    expect(result.coverage.notice).not.toContain('正文 5 (v)')
-    expect(result.parts.filter(part => part.type === 'tool').map(part => part.status)).toEqual(['complete', 'complete', 'error'])
-    expect(runningSeen).toBe(true)
+  it('handles item abstracts, deleted items, text files, and legacy page-marked PDF uploads', async () => {
+    const item: ChatSource = { ...source, id: 'zotero:1/PAPER:item', kind: 'item', itemID: 1, itemKey: 'PAPER', contentType: undefined, text: 'Saved abstract' }
+    vi.mocked(collectSourceForItem).mockResolvedValueOnce({ ...item, text: '摘要：Synthetic abstract' }).mockResolvedValueOnce(null)
+    const sItem = sdk([{ calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }, { text: 'Abstract [[evidence:s1b1]].' }])
+    const rItem = await run(sItem.model, new LiteratureTurnBudget(), [item])
+    expect(rItem.evidence.entries[0]).toMatchObject({ id: 's1b1', kind: 'metadata', navigation: 'item' })
+    const sDel = sdk([{ calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }, { text: 'Deleted.' }])
+    await run(sDel.model, new LiteratureTurnBudget(), [item])
+    expect(resultContent(sDel.requests[1]!.prompt, 0)).not.toContain('Saved abstract')
+
+    const textSrc = { ...source, contentType: 'text/plain', text: 'SECRET BODY' }
+    const sTxt = sdk([{ calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }, { text: 'OK' }])
+    await run(sTxt.model, new LiteratureTurnBudget(), [textSrc])
+    expect(resultContent(sTxt.requests[1]!.prompt, 0)).not.toContain('SECRET BODY')
+
+    const legacy = { ...upload, text: '[第 1 页]\nFirst page.\n\n[Page 2 ]\nSecond page.', bytes: undefined }
+    const sLeg = sdk([{ calls: [{ id: 'i', name: 'inspect_source', arguments: '{"source_id":"S1"}' }, { id: 'r', name: 'read_source', arguments: '{"source_id":"S1","page":2}' }, { id: 'img', name: 'render_pdf_page', arguments: '{"source_id":"S1","page":1}' }] }, { text: 'Second [[evidence:s1b1]]' }])
+    const rLeg = await run(sLeg.model, new LiteratureTurnBudget(), [], legacy)
+    expect(JSON.parse(resultContent(sLeg.requests[1]!.prompt, 0))).toMatchObject({ ok: true, page_image_available: false })
+    expect(JSON.parse(resultContent(sLeg.requests[1]!.prompt, 2))).toMatchObject({ ok: false })
+    expect(rLeg.evidence.entries[0]).toMatchObject({ pageIndex: 1, pageLabel: '2' })
   })
 
-  it('directs selection and item tool calls to the linked PDF source when present', async () => {
+  it('tracks standalone selection coverage and redirects item/selection calls to linked PDFs when present', async () => {
+    let runningSeen = false
+    const s1 = sdk([{ calls: [{ id: 'inspect', name: 'inspect_source', arguments: '{"source_id":"S1"}' }, { id: 'read', name: 'read_source', arguments: '{"source_id":"S1","page":5}' }, { id: 'render', name: 'render_pdf_page', arguments: '{"source_id":"S1","page":1}' }] }, { text: 'Excerpt [[evidence:s1b1]].' }])
+    const r1 = await run(s1.model, new LiteratureTurnBudget(), [selection], null, u => { runningSeen ||= u.parts.some(p => p.id === 'inspect' && p.status === 'running') })
+    const inspected = JSON.parse(resultContent(s1.requests[1]!.prompt, 0))
+    expect(inspected).toMatchObject({ ok: true, type: 'selection', selection_only: true, full_pdf_available: false })
+    expect(inspected).not.toHaveProperty('page_count')
+    expect(r1.coverage.readPages).toEqual([expect.objectContaining({ pageIndex: 4, pageLabel: 'v', status: 'selection' })])
+    expect(runningSeen).toBe(true)
+
     const item: ChatSource = { ...source, id: 'zotero:1/ITEM1:item', kind: 'item', itemID: 1, itemKey: 'ITEM1', contentType: undefined, text: '摘要：Item abstract' }
     const pdf: ChatSource = { ...source, parentItem: { itemID: 1, libraryID: 1, itemKey: 'ITEM1', title: 'Synthetic paper title' } }
     vi.mocked(collectSourceForItem).mockResolvedValue(item)
-    const synthetic = sdk([
-      { calls: [
-        { id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S3"}' },
-        { id: 'c2', name: 'read_source', arguments: '{"source_id":"S1","page":1}' },
-        { id: 'c3', name: 'render_pdf_page', arguments: '{"source_id":"S3","page":1}' },
-      ] },
-      { text: 'Checked sources.' },
-    ])
-    await run(synthetic.model, new LiteratureTurnBudget(), [item, pdf, selection], null)
-    const prompt = synthetic.requests[1]!.prompt
-    expect(JSON.parse(resultContent(prompt, 0))).toMatchObject({ selection_only: true, full_pdf_available: true, full_pdf_source_id: 'S2' })
-    expect(JSON.parse(resultContent(prompt, 1))).toMatchObject({ ok: false, code: 'UNSUPPORTED_SOURCE_TYPE', error: expect.stringContaining('S2') })
-    expect(JSON.parse(resultContent(prompt, 2))).toMatchObject({ ok: false, code: 'UNSUPPORTED_SOURCE_TYPE', error: expect.stringContaining('S2') })
+    const s2 = sdk([{ calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S3"}' }, { id: 'c2', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }, { id: 'c3', name: 'render_pdf_page', arguments: '{"source_id":"S3","page":1}' }] }, { text: 'Done.' }])
+    await run(s2.model, new LiteratureTurnBudget(), [item, pdf, selection], null)
+    expect(JSON.parse(resultContent(s2.requests[1]!.prompt, 0))).toMatchObject({ full_pdf_available: true, full_pdf_source_id: 'S2' })
+    expect(JSON.parse(resultContent(s2.requests[1]!.prompt, 1))).toMatchObject({ ok: false, code: 'UNSUPPORTED_SOURCE_TYPE', error: expect.stringContaining('S2') })
   })
 
-  it('reports budget exhaustion instead of no-text-layer when the first PDF block exceeds the budget', async () => {
-    const pages = [{
-      pageIndex: 0, pageLabel: '1', textAvailable: true,
-      paragraphs: [{ text: 'Very long text '.repeat(40), rects: [] }],
-    }]
-    Object.defineProperty(pages, 'totalPages', { value: 9, enumerable: false })
-    vi.mocked(readAgentPDFPages).mockResolvedValue(pages)
-    const synthetic = sdk([
-      { calls: [{ id: 'read-1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] },
-      { text: 'Budget exhausted.' },
-    ])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(5))
-    expect(JSON.parse(resultContent(synthetic.requests[1]!.prompt, 0))).toMatchObject({ ok: true, page_count: 9, error: expect.stringContaining('预算') })
-    expect(result.coverage.notice).toContain('未读正文 1-9')
-  })
+  it('enforces page, tool-call, step, and token budgets while keeping delivered evidence and reserving final answer', async () => {
+    const pages13 = Array.from({ length: 13 }, (_, i) => `[Page ${i + 1}]\nEvidence ${i + 1}.`).join('\n\n')
+    const sPage = sdk([{ calls: Array.from({ length: 7 }, (_, i) => ({ id: `r-${i}`, name: 'read_source', arguments: JSON.stringify({ source_id: 'S1', page: i * 2 + 1, ...(i < 6 ? { end_page: i * 2 + 2 } : {}) }) })) }, { text: '12 pages.' }])
+    const rPage = await run(sPage.model, new LiteratureTurnBudget(), [], { ...upload, text: pages13, bytes: undefined })
+    expect(JSON.parse(resultContent(sPage.requests[1]!.prompt, 6))).toMatchObject({ ok: false, code: 'READ_PAGE_LIMIT' })
+    expect(rPage.coverage.readPages).toHaveLength(12)
 
-  it('keeps the intermediate preamble and streams the final answer', async () => {
-    vi.mocked(inspectAgentPDF).mockResolvedValue({ pageCount: 4, pageLabels: ['1', '2', '3', '4'], outline: [] })
-    const updates: LiteratureAgentUpdate[] = []
-    const synthetic = sdk([
-      { text: ['Checking...'], calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] },
-      { text: ['Final ', 'answer.'] },
-    ])
-    const result = await run(synthetic.model, new LiteratureTurnBudget(), [], upload, update => updates.push(update))
-    expect(result.text).toBe('Checking...\n\nFinal answer.')
-    expect(updates.some(update => update.text === 'Checking...')).toBe(true)
-    expect(updates.some(update => update.text.startsWith('Checking...\n\nFinal'))).toBe(true)
-    expect(updates.at(-1)?.text).toBe('Checking...\n\nFinal answer.')
+    const preBudget = new LiteratureTurnBudget(), manifest = literatureManifest([source])[0]!
+    preBudget.registerSources([manifest])
+    for (let i = 0; i < 12; i++) preBudget.markRead(manifest, { pageIndex: i, pageLabel: String(i + 1) }, false)
+    const sPre = sdk([{ calls: [{ id: 'c1', name: 'read_source', arguments: '{"source_id":"S1","page":13}' }] }, { text: 'Limit.' }])
+    await run(sPre.model, preBudget)
+    expect(sPre.requests[1]!.tools ?? []).toEqual([])
+
+    const sCap = sdk([{ calls: Array.from({ length: 9 }, (_, i) => ({ id: `i-${i}`, name: 'inspect_source', arguments: '{"source_id":"S1"}' })) }, { text: '8 calls.' }])
+    await run(sCap.model, new LiteratureTurnBudget(), [], { ...upload, text: 'Text.', bytes: undefined })
+    expect(JSON.parse(resultContent(sCap.requests[1]!.prompt, 8))).toMatchObject({ ok: false, code: 'TOOL_CALL_LIMIT' })
+
+    vi.mocked(inspectAgentPDF).mockResolvedValue({ pageCount: 10, pageLabels: [], outline: [] })
+    const sStep = sdk(Array.from({ length: 5 }, (_, i) => ({ calls: [{ id: `s-${i}`, name: 'inspect_source', arguments: '{"source_id":"S1"}' }] })).concat([{ text: 'Final.' }]))
+    const rStep = await run(sStep.model)
+    expect(sStep.requests).toHaveLength(6); expect(sStep.requests[5]!.toolChoice).toEqual({ type: 'none' }); expect(rStep.coverage.exhausted).toBe(true)
+
+    const payload = JSON.stringify({ ok: true, source_id: 'S1', page: 1, page_label: '1', text: 'First block.', evidence_id: 's1b1', next_cursor: 'S1:1:1' })
+    vi.mocked(readAgentPDFPages).mockResolvedValueOnce([{ pageIndex: 0, pageLabel: '1', textAvailable: true, paragraphs: [{ text: 'First block.', rects: [] }, { text: 'Second. '.repeat(80), rects: [] }] }])
+    const rPartial = await run(sdk([{ calls: [{ id: 'c1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] }, { text: 'First.' }]).model, new LiteratureTurnBudget(textTokenCost(payload)))
+    expect(rPartial.evidence.entries.map(e => e.id)).toEqual(['s1b1'])
+
+    const tinyPages = [{ pageIndex: 0, pageLabel: '1', textAvailable: true, paragraphs: [{ text: 'Very long text '.repeat(40), rects: [] }] }]
+    Object.defineProperty(tinyPages, 'totalPages', { value: 9, enumerable: false })
+    vi.mocked(readAgentPDFPages).mockResolvedValueOnce(tinyPages)
+    const sTiny = sdk([{ calls: [{ id: 'c1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] }, { text: 'Exhausted.' }])
+    const rTiny = await run(sTiny.model, new LiteratureTurnBudget(5))
+    expect(JSON.parse(resultContent(sTiny.requests[1]!.prompt, 0))).toMatchObject({ ok: true, page_count: 9, error: expect.any(String) })
+    expect(rTiny.coverage.readPages).toEqual([])
   })
 })

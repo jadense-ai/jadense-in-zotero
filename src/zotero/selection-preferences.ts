@@ -1,4 +1,5 @@
 import { settingsPrefs } from "./settings-store"
+import { trySettingsWrite } from "./settings-save"
 /** 选文交互偏好：仅保存展示配置与用户几何，不保存选文或自动触发状态。 */
 import type { UiPreferenceHost } from './ui-preferences'
 
@@ -20,11 +21,13 @@ export type SelectionAnnotationStyle = {
   type: SelectionAnnotationType
   color: SelectionAnnotationColor
 }
+export type SelectionToolbarStyle = 'native' | 'single-row'
 export type SelectionPreferences = {
   placement: 'remember' | 'selection'
   behavior: 'wait' | 'translate' | 'quote'
   pinned: boolean
   heightMode: 'auto' | 'manual'
+  toolbarStyle: SelectionToolbarStyle
   geometry?: { left: number; top: number; width: number; height: number }
 }
 export function readSelectionPreferences(host: UiPreferenceHost): SelectionPreferences {
@@ -41,6 +44,7 @@ function parseSelectionPreferences(raw: unknown): SelectionPreferences {
     behavior: value.behavior === 'translate' || value.behavior === 'quote' ? value.behavior : 'wait',
     pinned: value.pinned === true,
     heightMode: value.heightMode === 'manual' ? 'manual' : 'auto',
+    toolbarStyle: value.toolbarStyle === 'single-row' ? 'single-row' : 'native',
     ...(geometry && [geometry.left, geometry.top, geometry.width, geometry.height].every(Number.isFinite)
       && geometry.width > 0 && geometry.height > 0 ? { geometry } : {}),
   }
@@ -48,6 +52,15 @@ function parseSelectionPreferences(raw: unknown): SelectionPreferences {
 export function saveSelectionPreferences(host: UiPreferenceHost, patch: Partial<SelectionPreferences>) {
   try { return settingsPrefs(host)?.update(SELECTION_PREF, raw => JSON.stringify({ ...parseSelectionPreferences(raw), ...patch }), true) }
   catch { /* A legacy preference can be unavailable while the reader is still usable. */ }
+}
+export function readSelectionToolbarStyle(host: UiPreferenceHost | null): SelectionToolbarStyle {
+  return host ? readSelectionPreferences(host).toolbarStyle : 'native'
+}
+export function saveSelectionToolbarStyle(host: UiPreferenceHost | null, value: unknown): boolean | Promise<boolean> {
+  const prefs = settingsPrefs(host)
+  if (!prefs?.writable(SELECTION_PREF)) return false
+  const toolbarStyle: SelectionToolbarStyle = value === 'single-row' ? 'single-row' : 'native'
+  return trySettingsWrite(() => prefs.update(SELECTION_PREF, raw => JSON.stringify({ ...parseSelectionPreferences(raw), toolbarStyle }), true))
 }
 const DEFAULT_SELECTION_ANNOTATION_STYLE: SelectionAnnotationStyle = {
   type: 'highlight',

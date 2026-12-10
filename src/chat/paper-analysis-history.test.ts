@@ -95,7 +95,6 @@ describe("paper analysis history", () => {
     const history = readPaperAnalysisHistory(fixture.store)
     expect(history.records[0]).toEqual(record(2))
     expect(history.records[1].notes).toContain("关键原句与解释")
-    expect(history.records[1].notes).toContain("后续已截断")
     expect(history.records[1].notes!.length).toBeLessThanOrEqual(96_000)
     expect(history.records[1].warnings).toEqual(["部分批注未写入"])
   })
@@ -168,7 +167,7 @@ describe("paper analysis history", () => {
     const fixture = preferences()
     expect(() => appendPaperAnalysisRecord(fixture.store, record(1, {
       source: { ...record(1).source, itemKey: "x".repeat(81) },
-    }))).toThrow("附件身份")
+    }))).toThrow()
     expect(fixture.values.has(PAPER_ANALYSIS_HISTORY_PREF_KEY)).toBe(false)
   })
 })

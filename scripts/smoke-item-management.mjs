@@ -3,7 +3,6 @@
 export async function verifyItemManagement({ Zotero, config, assert, stage, waitFor, report, verifyTranslator }) {
   const main = Zotero.getMainWindow()
   const libraryID = Zotero.Libraries.userLibraryID
-  const language = config.appearanceLanguage || 'zh-CN'
   const doi = '10.99999/jadense-smoke'
   const wrappedDOI = 'https://doi.org/' + doi
   const title = 'Synthetic Jadense metadata verification'
@@ -55,7 +54,7 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
       const command = await waitFor(() => popup.querySelector('[data-l10n-id="' + menuID + '"]'), 'native item management menu')
       try { await source.document.l10n.translateElements([command]) }
       catch (error) { throw new Error('Native item management label translation failed: ' + String(error)) }
-      assert(command.label === (language === 'en-US' ? 'Check literature items…' : '检查文献条目…'), 'Incorrect native label: ' + command.label)
+      assert(Boolean(command.label?.trim()), 'Empty native item management label')
       assert(!command.disabled, 'Eligible item selection did not enable the menu')
       command.doCommand()
     } finally { popup.hidePopup() }

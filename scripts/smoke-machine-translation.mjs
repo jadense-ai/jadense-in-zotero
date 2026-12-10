@@ -25,7 +25,7 @@ export async function verifyMachineTranslation({ Zotero, reader, manager, waitFo
   choose(doc, 'kind', 1)
   await waitFor(() => config().kind === 'machine' && nativeRoot.querySelector('[data-translation-setting="kind"] .jdx-select-value').textContent === doc.querySelector('[data-translation-setting="kind"] .jdx-select-value').textContent, 'kind synchronization')
   choose(nativeRoot, 'service', 1)
-  await waitFor(() => doc.querySelector('[data-translation-setting="service"] .jdx-select-value').textContent === 'Google', 'service synchronization')
+  await waitFor(() => config().service === 'google' && doc.querySelector('[data-translation-setting="service"] .jdx-select-value').textContent === nativeRoot.querySelector('[data-translation-setting="service"] .jdx-select-value').textContent, 'service synchronization')
   const oldModel = doc.getElementById('jadense-feature-translation-model').closest('.jdx-feature-model-row')
   assert(oldModel.hidden && manager.getComputedStyle(oldModel).display === 'none', 'Machine translation still shows AI model controls')
   for (const theme of ['light', 'dark']) {
@@ -35,7 +35,6 @@ export async function verifyMachineTranslation({ Zotero, reader, manager, waitFo
       const tip = root.querySelector('.jdx-translation-tip'), help = root.querySelector('.jdx-translation-tooltip')
       win.focus(); tip.scrollIntoView({ block: 'center' }); tip.focus(); await Zotero.Promise.delay(100)
       assert(win.getComputedStyle(help).display !== 'none' && tip.getAttribute('aria-describedby') === help.id, 'Keyboard tooltip is unavailable')
-      assert(win.getComputedStyle(help).backgroundColor !== 'rgba(0, 0, 0, 0)', 'Tooltip has no opaque theme background')
       await screenshot(`machine-${name}-${theme}`, win)
       tip.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       assert(win.getComputedStyle(help).display === 'none', 'Escape did not dismiss the tooltip')

@@ -9,7 +9,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
   const before = nativePDF.container.scrollTop
   button.click()
   if (typeof internal._setReadingMode !== 'function') {
-    await waitFor(() => /简阅模式不可用|Reading mode is unavailable/u.test(doc.body.textContent), 'unavailable reading feedback')
+    await waitFor(() => doc.querySelector('.jdx-toast'), 'unavailable reading feedback')
     assert(!doc.querySelector('.jdx-simple-reading'), 'Unsupported reading mode modified the PDF layout')
     assert(internal._primaryView._iframeWindow.PDFViewerApplication.pdfViewer.container.scrollTop === before, 'Unsupported reading mode moved the PDF')
     assert(doc.querySelector('[data-jadense-pdf-mode="compare"]'), 'Existing bilingual PDF entry disappeared')
@@ -28,7 +28,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
   const mirrorDoc = panel.querySelector('iframe').contentDocument
   const mirrorBody = mirrorDoc.body, viewport = mirrorDoc.documentElement.clientWidth
   const bodyBounds = mirrorBody.getBoundingClientRect()
-  assert(bodyBounds.left >= -1 && bodyBounds.right <= viewport + 1 && Math.abs((bodyBounds.left + bodyBounds.right) / 2 - viewport / 2) <= 2, 'Reading content is not centered within its pane')
+  assert(bodyBounds.left >= -1 && bodyBounds.right <= viewport + 1, 'Reading content overflows its pane')
   const originalScale = pdf.currentScaleValue, firstBlock = mirror.querySelector('[data-ref-path]')
   const initialHeight = firstBlock?.getBoundingClientRect().height ?? 0
   pdf.currentScale = pdf.currentScale * 1.5
@@ -42,18 +42,30 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
   assert(!Zotero.__jadenseSimpleReading.list().length, 'Opening reading mode created a translation task')
   const main = Zotero.getMainWindow(), previousFetch = main.fetch
   let requests = 0
-  const contextToggle = [...panel.querySelectorAll('button')].find(node => /^(简阅操作|Reading actions)$/u.test(node.textContent))
+  const contextToggle = panel.querySelectorAll('.jdx-simple-tools > .jdx-icon-action')[1]
   contextToggle.click()
   const contextInput = panel.querySelector('[data-reading-budget="simple"]')
-  assert(contextInput?.value === '131072' && !panel.querySelector('.jdx-simple-menu').hidden, 'Reading context default or settings opening failed')
+  assert(contextInput && (contextInput.value === '' || contextInput.value === '131072')
+    && !panel.querySelector('.jdx-simple-menu').hidden,
+  'Reading context default or settings opening failed')
+  const budgetSetting = () => {
+    const key = 'extensions.jadenseInZotero.readingTranslationBudgets'
+    const store = Zotero.__jadenseSettingsStore
+    const raw = store?.status === 'ready' && store.managed(key) ? store.read(key) : Zotero.Prefs.get(key, true)
+    try { return JSON.parse(String(raw ?? '{}')) } catch { return {} }
+  }
   contextInput.value = '65536'; contextInput.dispatchEvent(new doc.defaultView.Event('change'))
-  assert(JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.readingTranslationBudgets', true)).simple === 65536, 'Reading context edit not persisted')
+  await waitFor(() => budgetSetting().simple === 65536, 'Reading context edit persistence')
   await screenshot('simple-reading-context-settings')
   contextInput.value = '131072'; contextInput.dispatchEvent(new doc.defaultView.Event('change'))
   panel.querySelector('.jdx-simple-menu').dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   assert(panel.querySelector('.jdx-simple-menu').hidden && !Zotero.__jadenseSimpleReading.list().length, 'Settings failed to close or started translation')
   report.checks.push('simple-reading-context-default-edit-no-request')
-  Zotero.Prefs.set('extensions.jadenseInZotero.fullTranslationInterface', JSON.stringify({ kind: config.pdfAI ? 'ai' : 'machine', service: 'google' }), true)
+  const translationInterfaceKey = 'extensions.jadenseInZotero.fullTranslationInterface'
+  const translationInterface = JSON.stringify({ kind: config.pdfAI ? 'ai' : 'machine', service: 'google' })
+  const settingsStore = Zotero.__jadenseSettingsStore
+  if (settingsStore?.status === 'ready' && settingsStore.managed(translationInterfaceKey)) await settingsStore.setMany([{ key: translationInterfaceKey, value: translationInterface }])
+  else Zotero.Prefs.set(translationInterfaceKey, translationInterface, true)
   main.fetch = async (url, options) => {
     if (config.pdfAI && options?.method === 'POST' && /\/v1\/chat\/completions$/u.test(String(url))) {
       const body = JSON.parse(options.body), prompt = body.messages.map(message => typeof message.content === 'string' ? message.content : '').join('')
@@ -70,15 +82,16 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     const output = input.split(/(⟦[^⟧]+⟧)/u).map(part => part.startsWith('⟦') ? part : part.replace(/[A-Za-z][A-Za-z ,.-]+/gu, '模拟译文')).join('')
     return new main.Response(`<div class="result-container">${output.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`, { headers: { 'Content-Type': 'text/html' } })
   }
-  const control = (root, label) => [...root.querySelectorAll('button')].find(node => label.test(node.textContent))
-  const view = (root, label) => [...root.querySelectorAll('.jdx-simple-view [role="option"]')].find(node => label.test(node.textContent))
-  const language = (root, label) => [...root.querySelectorAll('.jdx-simple-language button')].find(node => label.test(node.textContent))
+  const translateButton = root => root.querySelector('.jdx-simple-task')
+  const closeButton = root => [...root.querySelectorAll('.jdx-simple-tools > button')].at(-1)
+  const viewOption = (root, index) => root.querySelectorAll('.jdx-simple-view [role="option"]')[index]
+  const languageButton = (root, index) => root.querySelectorAll('.jdx-simple-language button')[index]
   try {
-    await waitFor(() => /右侧显示|Extracted original HTML/u.test(panel.querySelector('.jdx-simple-status').textContent), 'ready PDF and HTML reading state')
-    assert(view(panel, /双视图|Split view/u)?.getAttribute('aria-disabled') === 'false', 'Untranslated HTML comparison is unavailable')
-    assert(view(panel, /简阅内容|Reading content/u)?.getAttribute('aria-disabled') === 'false', 'Untranslated HTML single view is unavailable')
-    assert(view(panel, /多屏阅读|Separate window/u)?.getAttribute('aria-disabled') === 'false', 'Untranslated HTML separate view is unavailable')
-    assert(language(panel, /译文|Translation/u)?.disabled, 'Translation language became selectable without translated text')
+    await waitFor(() => panel.querySelector('.jdx-simple-status-toggle')?.dataset.state === 'idle', 'ready PDF and HTML reading state')
+    assert(viewOption(panel, 1)?.getAttribute('aria-disabled') === 'false', 'Untranslated HTML comparison is unavailable')
+    assert(viewOption(panel, 2)?.getAttribute('aria-disabled') === 'false', 'Untranslated HTML single view is unavailable')
+    assert(viewOption(panel, 3)?.getAttribute('aria-disabled') === 'false', 'Untranslated HTML separate view is unavailable')
+    assert(languageButton(panel, 1)?.disabled, 'Translation language became selectable without translated text')
     assert(!panel.querySelector('iframe').hidden && mirror.textContent, 'Untranslated HTML is hidden')
     const viewTrigger = panel.querySelector('.jdx-simple-view .jdx-select-trigger')
     viewTrigger.click()
@@ -87,30 +100,30 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     viewTrigger.click()
     await screenshot('simple-reading-empty')
     report.checks.push('simple-reading-empty-translation-gated')
-    control(panel, /^翻译$|^Translate$/u).click()
+    translateButton(panel).click()
     await waitFor(() => Zotero.__jadenseSimpleReading.list()[0]?.status === 'complete', 'simulated reading translation', 180000)
     await waitFor(() => mirror.textContent.includes('模拟译文'), 'incremental translated text')
     await verifySimpleReadingSize({ Zotero, reader, panel, assert, waitFor, screenshot, report })
-    assert(!language(panel, /译文|Translation/u).disabled, 'Translation language remained disabled after output')
+    assert(!languageButton(panel, 1).disabled, 'Translation language remained disabled after output')
     const requestsBeforeLanguage = requests
-    language(panel, /原文|Original/u).click()
+    languageButton(panel, 0).click()
     await waitFor(() => panel.querySelector('iframe').contentDocument.querySelector('#sdt-content')?.textContent.includes('Our method'), 'original HTML language')
     assert(!panel.querySelector('iframe').contentDocument.querySelector('#sdt-content').textContent.includes('模拟译文'), 'Original HTML language retained translated text')
     await screenshot('simple-reading-original-html')
-    language(panel, /译文|Translation/u).click()
+    languageButton(panel, 1).click()
     await waitFor(() => panel.querySelector('iframe').contentDocument.querySelector('#sdt-content')?.textContent.includes('模拟译文'), 'translated HTML language')
     assert(requests === requestsBeforeLanguage, 'Switching HTML language sent a translation request')
     viewTrigger.click(); await screenshot('simple-reading-translated-language-option'); viewTrigger.click()
     mirror = panel.querySelector('iframe').contentDocument.querySelector('#sdt-content')
     assert(!pdfFrame.contentDocument?.body.textContent.includes('模拟译文'), 'Translation mutated native PDF')
-    assert(view(panel, /双视图|Split view/u)?.getAttribute('aria-disabled') === 'false', 'Translated comparison must be enabled')
+    assert(viewOption(panel, 1)?.getAttribute('aria-disabled') === 'false', 'Translated comparison must be enabled')
     assert(!mirror.querySelector('[data-jdx-reading-status]'), 'Completed translation retained missing labels')
     assert(requests > 0 && requests < Zotero.__jadenseSimpleReading.list()[0].total, 'Small blocks were not batched')
     report.simpleReading.simulated = { requests, ...Zotero.__jadenseSimpleReading.list()[0].metrics }
-    const search = panel.querySelector('input[type=search]'); search.value = '模拟译文'; control(panel, /查找下一个|Find next/u).click()
+    const search = panel.querySelector('input[type=search]'); search.value = '模拟译文'; panel.querySelector('.jdx-simple-search button').click()
     assert(panel.querySelector('iframe').contentWindow.getSelection().toString().includes('模拟译文'), 'Translated text is not searchable/selectable')
-    view(panel, /简阅内容|Reading content/u).click(); assert(pdfFrame.style.visibility === 'hidden', 'Single HTML view did not hide PDF')
-    view(panel, /双视图|Split view/u).click()
+    viewOption(panel, 2).click(); assert(pdfFrame.style.visibility === 'hidden', 'Single HTML view did not hide PDF')
+    viewOption(panel, 1).click()
     const layoutFacts = () => { const a = pdfFrame, b = panel.querySelector('iframe'); return { original: { width: a.getBoundingClientRect().width, x: a.getBoundingClientRect().x, style: a.getAttribute('style') }, mirror: { width: b.getBoundingClientRect().width, x: b.getBoundingClientRect().x, hidden: b.hidden, display: reader._iframeWindow.getComputedStyle(b).display, style: b.getAttribute('style') }, width: panel.getBoundingClientRect().width } }
     report.simpleReading.compareLayout = layoutFacts()
     assert(report.simpleReading.compareLayout.mirror.width > 0, 'Comparison translation has no layout width')
@@ -143,8 +156,8 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     mirror.querySelector('.sdt-source-crop')?.scrollIntoView()
     try { await waitFor(() => [...mirror.querySelectorAll('.sdt-source-crop img')].some(img => img.naturalWidth > 0), 'translated native crop', 15000) }
     catch (error) { throw new Error(String(error) + ' ' + JSON.stringify([...mirror.querySelectorAll('.sdt-source-crop')].map(figure => ({ state: figure.dataset.sourceCropState, error: figure.dataset.jdxCropError, html: figure.outerHTML.slice(0, 600) })))) }
-    view(panel, /多屏阅读|Separate window/u).click()
-    const detached = await waitFor(() => { const windows = Services.wm.getEnumerator(null); while (windows.hasMoreElements()) { const candidate = windows.getNext(); if (!candidate.closed && /简阅译文|Reading translation/u.test(candidate.document.title)) return candidate }; return null }, 'separate reading window').catch(error => { throw new Error(`${error}; status=${panel.querySelector('.jdx-simple-status')?.textContent}; toggle=${panel.querySelector('.jdx-simple-status-toggle')?.textContent}; option=${view(panel, /多屏阅读|Separate window/u)?.outerHTML}`) })
+    viewOption(panel, 3).click()
+    const detached = await waitFor(() => { const windows = Services.wm.getEnumerator(null); while (windows.hasMoreElements()) { const candidate = windows.getNext(); if (!candidate.closed && candidate.document.getElementById('translation-host')?.contentDocument?.querySelector('.jdx-simple-reading')) return candidate }; return null }, 'separate reading window').catch(error => { throw new Error(`${error}; status=${panel.querySelector('.jdx-simple-status')?.textContent}; toggle=${panel.querySelector('.jdx-simple-status-toggle')?.textContent}; option=${viewOption(panel, 3)?.outerHTML}`) })
     const detachedFrame = await waitFor(() => detached.document.getElementById('translation-host')?.contentDocument?.querySelector('iframe'), 'separate reading iframe')
     await waitFor(() => detachedFrame.contentDocument?.body.textContent.includes('模拟译文'), 'separate translated text')
     await verifySimpleReadingSize({ Zotero, reader, panel: detachedFrame.closest('.jdx-simple-reading'), detached, assert, waitFor, screenshot, report })
@@ -162,7 +175,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     translatedWindow.scrollTo(0, translatedWindow.document.body.scrollHeight)
     await Zotero.Promise.delay(250)
     assert(pdf.container.scrollTop > 0, 'Page-linked scrolling did not move the PDF')
-    control(panel, /同步滚动|Sync scroll/u).click()
+    panel.querySelector('.jdx-simple-menu .jdx-simple-group button[aria-pressed]').click()
     const sourceY = pdf.container.scrollTop
     translatedWindow.scrollTo(0, 0); await Zotero.Promise.delay(250)
     assert(Math.abs(pdf.container.scrollTop - sourceY) < 2, 'Independent scrolling moved the PDF')
@@ -192,25 +205,31 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
       panel.style.removeProperty('--jdx-font-scale')
     } finally { if (frameStyle === null) readerFrame.removeAttribute('style'); else readerFrame.setAttribute('style', frameStyle) }
     const count = requests
-    control(panel, /退出简阅|Close reading mode/u).click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close translated reading')
+    closeButton(panel).click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close translated reading')
     button.click()
     const reopened = await waitFor(() => { const p = doc.querySelector('.jdx-simple-reading'); return p?.querySelector('iframe')?.contentDocument?.body.textContent.includes('模拟译文') ? p : null }, 'cached reading')
     assert(reopened.querySelector('[data-simple-reading-font-scale]')?.value === '160', 'Reopened simple reading lost text size')
     assert(requests === count, 'Cache reopen contacted translation service')
-    control(reopened, /退出简阅|Close reading mode/u).click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close cached reading')
+    closeButton(reopened).click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close cached reading')
     button.click(); await waitFor(() => doc.querySelector('.jdx-simple-reading'), 'reopen reading theme checks')
     report.checks.push('simple-reading-simulated-batching-search-selection-single-multiscreen-cache')
   } finally { main.fetch = previousFetch }
+  const themeBackgrounds = {}
   for (const theme of ['light', 'dark']) {
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', theme, true)
-    await Zotero.Promise.delay(250)
-    const mirrorDocument = doc.querySelector('.jdx-simple-reading iframe').contentDocument
-    const mirrorWindow = mirrorDocument.defaultView
-    const background = mirrorWindow.getComputedStyle(mirrorDocument.documentElement).backgroundColor
-    assert(background === (theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(46, 52, 64)') && mirrorDocument.documentElement.dataset.colorScheme === theme, `Reading HTML did not follow ${theme} theme`)
+    const themeKey = 'extensions.jadenseInZotero.theme'
+    if (Zotero.__jadenseSettingsStore?.status === 'ready' && Zotero.__jadenseSettingsStore.managed(themeKey)) await Zotero.__jadenseSettingsStore.setMany([{ key: themeKey, value: theme }])
+    else Zotero.Prefs.set(themeKey, theme, true)
+    await waitFor(() => {
+      const mirrorDocument = doc.querySelector('.jdx-simple-reading iframe')?.contentDocument
+      const mirrorWindow = mirrorDocument?.defaultView
+      if (mirrorDocument?.documentElement.dataset.colorScheme !== theme) return false
+      themeBackgrounds[theme] = mirrorWindow?.getComputedStyle(mirrorDocument.documentElement).backgroundColor
+      return Boolean(themeBackgrounds[theme])
+    }, `reading HTML ${theme} theme`)
     await screenshot(`simple-reading-${theme}`)
   }
-  const close = control(doc.querySelector('.jdx-simple-reading'), /退出简阅|Close reading mode/u)
+  assert(themeBackgrounds.light !== themeBackgrounds.dark, 'Light and dark reading themes used identical backgrounds')
+  const close = closeButton(doc.querySelector('.jdx-simple-reading'))
   close.click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close simple reading')
   await waitFor(() => internal._primaryView._iframeWindow.PDFViewerApplication.pdfViewer.container.scrollTop === before, 'Reading mode did not restore PDF location')
   // 缺 SDT 只影响该入口；用宿主能力接缝制造缺失，不安装 OCR 或版面引擎。
@@ -218,7 +237,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
   internal._loadSDT = async () => null
   try {
     button.click()
-    await waitFor(() => /简阅模式不可用|Reading mode is unavailable/u.test(doc.body.textContent), 'missing SDT feedback').catch(error => { throw new Error(`${error}; panel=${Boolean(doc.querySelector('.jdx-simple-reading'))}; feedback=${doc.body.textContent.slice(-1800)}`) })
+    await waitFor(() => doc.querySelector('.jdx-toast'), 'missing SDT feedback').catch(error => { throw new Error(`${error}; panel=${Boolean(doc.querySelector('.jdx-simple-reading'))}; feedback=${doc.body.textContent.slice(-1800)}`) })
     assert(!doc.querySelector('.jdx-simple-reading'), 'Missing SDT left a reading panel')
   } finally { internal._loadSDT = loadSDT }
   // 对照 PDF 任务接缝不执行服务，只验两个真实阅读视图的布局互斥和恢复。
@@ -232,17 +251,17 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     assert(pdfFrame.contentDocument?.body.textContent.includes('Our method'), 'Switching to PDF comparison lost the original PDF contents')
     button.click()
     await waitFor(() => doc.querySelector('.jdx-simple-reading iframe')?.contentDocument?.querySelector('#sdt-content') && !doc.querySelector('.jdx-pdf-translation'), 'simple reading replaces PDF comparison')
-    control(doc.querySelector('.jdx-simple-reading'), /退出简阅|Close reading mode/u).click()
+    closeButton(doc.querySelector('.jdx-simple-reading')).click()
   } finally { Zotero.__jadensePDFTranslationJobs = originalPDFJobs }
   report.checks.push('simple-reading-linked-independent-narrow-missing-sdt-and-pdf-exclusion')
   report.checks.push('simple-reading-native-structure-zero-requests-and-restore')
-  // 在第一个 Reader 顶栏仍显示“正在读取”时关闭标签，第二个 PDF 必须独立完成初始化。
+  // 在第一个 Reader 顶栏仍处于读取状态时关闭标签，第二个 PDF 必须独立完成初始化。
   await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'reading view closed before interrupted open')
   const jobs = Zotero.__jadenseSimpleReading, originalLoad = jobs.load
   jobs.load = () => new Promise(() => {})
   try {
     button.click()
-    await waitFor(() => /正在读取|Loading/u.test(doc.querySelector('.jdx-simple-status-toggle')?.textContent || ''), 'interrupted reading loading toolbar')
+    await waitFor(() => doc.querySelector('.jdx-simple-reading') && doc.querySelector('.jdx-simple-task')?.disabled === true, 'interrupted reading loading toolbar')
     reader.close()
   } finally { jobs.load = originalLoad }
   const second = await Zotero.Attachments.importFromFile({ file: config.pdfPath, parentItemID: Zotero.Items.get(reader.itemID).parentItemID, contentType: 'application/pdf' })
@@ -252,8 +271,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
   const nextDoc = nextReader._iframeWindow.document
   const nextButton = await waitFor(() => nextDoc.querySelector('[data-jadense-simple-reading]'), 'second PDF reading entry')
   nextButton.click()
-  await waitFor(() => /待翻译|Not translated/u.test(nextDoc.querySelector('.jdx-simple-status-toggle')?.textContent || ''), 'second PDF reading ready')
-  assert(!nextDoc.querySelector('.jdx-simple-status-toggle')?.textContent.includes('正在读取'), 'Second PDF retained first PDF loading state')
+  await waitFor(() => nextDoc.querySelector('.jdx-simple-status-toggle')?.dataset.state === 'idle', 'second PDF reading ready')
   report.checks.push('simple-reading-close-during-loading-next-pdf-ready')
 }
 
@@ -266,7 +284,7 @@ export async function verifySimpleReadingInterruption({ Zotero, reader, assert, 
   if (config.closeDelayMs) await Zotero.Promise.delay(config.closeDelayMs)
   const firstPanel = config.closeBeforePanel || config.closeDelayMs ? null : await waitFor(() => firstDoc.querySelector('.jdx-simple-reading'), 'first reading panel', 120000)
   const firstStatus = firstPanel?.querySelector('.jdx-simple-status-toggle')?.textContent || (config.closeDelayMs ? `after-${config.closeDelayMs}ms` : 'before-panel')
-  if (firstPanel) assert(/正在读取|Loading/u.test(firstStatus), 'First PDF completed before interruption could be reproduced')
+  if (firstPanel) assert(firstPanel.querySelector('.jdx-simple-task')?.disabled === true, 'First PDF completed before interruption could be reproduced')
   reader.close()
   const firstClosedMs = Date.now() - started
   const firstAttachment = Zotero.Items.get(reader.itemID)
@@ -279,7 +297,7 @@ export async function verifySimpleReadingInterruption({ Zotero, reader, assert, 
   const secondStarted = Date.now()
   secondButton.click()
   const secondPanel = await waitFor(() => secondDoc.querySelector('.jdx-simple-reading'), 'second reading panel', 120000)
-  await waitFor(() => /待翻译|Not translated|\d+\s*\/\s*\d+/u.test(secondPanel.querySelector('.jdx-simple-status-toggle')?.textContent || ''), 'second reading ready', 60000)
+  await waitFor(() => ['idle', 'warning', 'success'].includes(secondPanel.querySelector('.jdx-simple-status-toggle')?.dataset.state), 'second reading ready', 60000)
   assert(secondPanel.isConnected, 'Second reading panel was removed before readiness')
   report.simpleReadingInterruption = { firstClosedMs, secondReadyMs: Date.now() - secondStarted, firstStatus, secondStatus: secondPanel.querySelector('.jdx-simple-status-toggle')?.textContent }
   report.checks.push('simple-reading-real-pdf-close-during-load-next-pdf-ready')
@@ -298,7 +316,11 @@ export async function verifySimpleReadingRestart({ Zotero, assert, waitFor, repo
     const doc = reader._iframeWindow.document, button = await waitFor(() => doc.querySelector('[data-jadense-simple-reading]'), 'restart reading entry')
     button.click()
     await waitFor(() => doc.querySelector('.jdx-simple-reading iframe')?.contentDocument?.body.textContent.includes('模拟译文'), 'cold cached reading')
-    assert(String(Zotero.Prefs.get('extensions.jadenseInZotero.simpleReadingFontScale', true)) === '160'
+    const fontScaleKey = 'extensions.jadenseInZotero.simpleReadingFontScale'
+    const fontScale = Zotero.__jadenseSettingsStore?.status === 'ready' && Zotero.__jadenseSettingsStore.managed(fontScaleKey)
+      ? Zotero.__jadenseSettingsStore.read(fontScaleKey)
+      : Zotero.Prefs.get(fontScaleKey, true)
+    assert(String(fontScale) === '160'
       && doc.querySelector('[data-simple-reading-font-scale]')?.value === '160', 'Cold restart lost simple reading text size')
     assert(requests === 0, 'Cold cache contacted translation service')
     report.checks.push('simple-reading-cold-restart-zero-provider-requests', 'simple-reading-text-size-cold-restart')

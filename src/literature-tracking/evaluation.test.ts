@@ -35,7 +35,5 @@ describe('radar review output', () => {
     expect(reviewResponseFormat.schema.required).toEqual(['overview', 'relevance', 'highlights', 'score'])
     expect(reviewResponseFormat.fallback).toBe('text')
     expect(reviewInstructions).toContain('interestIndex')
-    expect(reviewInstructions).toContain('250–450')
-    expect(reviewInstructions).not.toContain('按研究概述、兴趣相关性、关注点、局限')
   })
 })

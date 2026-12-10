@@ -3,7 +3,7 @@ import unittest
 import tempfile
 from pathlib import Path
 from server import model_files, model_check, runtime_versions
-from server import formula_text, normalize_document, model_environment, selection_regions, selection_image
+from server import formula_text, normalize_document, model_environment, project_pdf_bbox, selection_regions, selection_image
 from unittest.mock import patch
 import os
 from types import SimpleNamespace
@@ -202,6 +202,63 @@ class FormulaTests(unittest.TestCase):
     def test_prose_remains_translatable(self):
         for text in ("The result is x = 2.", "结果 = 实验结果", "值 = 2", "This is an equation", "We use x = 2"):
             self.assertFalse(formula_text(text), text)
+
+
+class OcrProjectionTests(unittest.TestCase):
+    def test_projects_crop_box_offsets_in_all_page_rotations(self):
+        crop = [36, 48, 576, 744]
+        local = [10, 20, 110, 70]
+        self.assertEqual(project_pdf_bbox(local, (540, 696), crop, 0), [46, 68, 146, 118])
+        self.assertEqual(project_pdf_bbox(local, (696, 540), crop, 90), [506, 58, 556, 158])
+        self.assertEqual(project_pdf_bbox([10, 20, 110, 600], (540, 696), crop, 90), [46, 68, 146, 648])
+        self.assertEqual(project_pdf_bbox(local, (540, 696), crop, 180), [466, 674, 566, 724])
+        self.assertEqual(project_pdf_bbox(local, (696, 540), crop, 270), [56, 634, 106, 734])
+        self.assertEqual(project_pdf_bbox(local, (540, 696), [576, 744, 36, 48], 0), [46, 68, 146, 118])
+
+    def test_keeps_full_page_coordinates_without_adding_crop_offsets_twice(self):
+        bbox = type("Box", (), {"l": 46, "b": 68, "r": 146, "t": 118})()
+        self.assertEqual(project_pdf_bbox(bbox, (612, 792), [36, 48, 576, 744], 0), [46, 68, 146, 118])
+
+    def test_normalize_document_uses_page_geometry_for_block_coordinates(self):
+        class Box:
+            l, b, r, t = 10, 20, 110, 70
+            def to_bottom_left_origin(self, **_options):
+                return self
+
+        item = SimpleNamespace(label="text", text="Located text", prov=[SimpleNamespace(page_no=1, bbox=Box())])
+        document = SimpleNamespace(
+            iterate_items=lambda: [(item, 0)],
+            pages={1: SimpleNamespace(size=SimpleNamespace(width=540, height=696))},
+        )
+        blocks = normalize_document(document, 2, {"crop_bbox": [36, 48, 576, 744], "rotation": 0})
+        self.assertEqual(blocks[0]["locations"], [{"pageIndex": 2, "rects": [[46, 68, 146, 118]]}])
+
+    def test_formula_crop_uses_the_rotated_display_page_without_reapplying_crop_offset(self):
+        class Box:
+            l, b, r, t = 10, 20, 110, 70
+            def to_bottom_left_origin(self, **_options):
+                return self
+            def to_top_left_origin(self, page_height):
+                return SimpleNamespace(l=self.l, b=page_height - self.b, r=self.r, t=page_height - self.t)
+
+        class Image:
+            width, height = 1392, 1080
+            crops = []
+            def crop(self, rect):
+                self.crops.append(rect)
+                return self
+            def save(self, stream, format):
+                stream.write(b"synthetic PNG")
+
+        item = SimpleNamespace(label="formula", text="x = 2", prov=[SimpleNamespace(page_no=1, bbox=Box())])
+        image = Image()
+        document = SimpleNamespace(
+            iterate_items=lambda: [(item, 0)],
+            pages={1: SimpleNamespace(size=SimpleNamespace(width=696, height=540), image=SimpleNamespace(pil_image=image))},
+        )
+        blocks = normalize_document(document, 1, {"crop_bbox": [36, 48, 576, 744], "rotation": 90})
+        self.assertEqual(blocks[0]["locations"], [{"pageIndex": 1, "rects": [[506, 58, 556, 158]]}])
+        self.assertEqual(image.crops, [(20, 940, 220, 1040)])
 
 
 class ReadinessTests(unittest.TestCase):

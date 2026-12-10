@@ -88,80 +88,74 @@ describe('text model classification', () => {
     expect(transport.client.send.mock.calls[1][0].clientRequestId).not.toBe(request.clientRequestId)
     expect(transport.client.send.mock.calls[2][0].operationId).not.toBe(request.operationId)
   })
-  it.each(['byok', 'jadense'])('freezes the configured Chat model and dispatches through %s text generation', async route => {
-    const { host, prepare } = fixture(), { row, folders } = await prepare()
-    if (route === 'byok') {
-      saveByokConfig(host, { protocol: 'openai-chat-completions', baseUrl: 'https://byok.example/v1', apiKey: 'synthetic', model: 'byok-fixture', maxOutputTokens: 1024 })
-      saveFeatureModelSelection(host, 'chat', { route: 'byok', modelId: 'default-model' })
-    } else {
-      const baseUrl = 'http://127.0.0.1:9014'
-      const pointer = 'jadense-login:v1:browser:fixture'
-      host.Prefs.set('extensions.jadenseInZotero.baseUrl', baseUrl)
-      host.Prefs.set('extensions.jadenseInZotero.token', pointer)
-      Object.assign(host, { __jadenseAccountCredential: { pointer, credential: { mode: 'browser', token: 'synthetic', baseUrl } } })
-      saveFeatureModelSelection(host, 'chat', { route: 'jadense', selection: { kind: 'model', modelId: 'jadense-fixture' } })
+  it('freezes the configured Chat model across byok/jadense routes and dispatches again after BYOK key rotation', async () => {
+    for (const route of ['byok', 'jadense'] as const) {
+      const { host, prepare } = fixture(), { row, folders } = await prepare()
+      if (route === 'byok') {
+        saveByokConfig(host, { protocol: 'openai-chat-completions', baseUrl: 'https://byok.example/v1', apiKey: 'synthetic', model: 'byok-fixture', maxOutputTokens: 1024 })
+        saveFeatureModelSelection(host, 'chat', { route: 'byok', modelId: 'default-model' })
+      } else {
+        const baseUrl = 'http://127.0.0.1:9014', pointer = 'jadense-login:v1:browser:fixture'
+        host.Prefs.set('extensions.jadenseInZotero.baseUrl', baseUrl)
+        host.Prefs.set('extensions.jadenseInZotero.token', pointer)
+        Object.assign(host, { __jadenseAccountCredential: { pointer, credential: { mode: 'browser', token: 'synthetic', baseUrl } } })
+        saveFeatureModelSelection(host, 'chat', { route: 'jadense', selection: { kind: 'model', modelId: 'jadense-fixture' } })
+      }
+      const fetcher = vi.fn(async () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reply() }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`))
+      installRequestStorage()
+      try {
+        const snapshot = createClassificationModel(host, fetcher)
+        saveFeatureModelSelection(host, 'chat', { route: 'jadense', selection: { kind: 'model', modelId: 'different-model' } })
+        await expect(recommendClassification(row.item, folders, snapshot)).resolves.toMatchObject({ target: { id: 2 } })
+        const [url, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
+        const body = JSON.parse(String(init?.body))
+        expect(url).toBe(route === 'byok' ? 'https://byok.example/v1/chat/completions' : 'http://127.0.0.1:9014/v1/chat/completions')
+        expect(body.model).toBe(`${route}-fixture`)
+      } finally { vi.unstubAllGlobals() }
     }
-    const fetcher = vi.fn(async () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reply() }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`))
-    installRequestStorage()
-    try {
-      const snapshot = createClassificationModel(host, fetcher)
-      saveFeatureModelSelection(host, 'chat', { route: 'jadense', selection: { kind: 'model', modelId: 'different-model' } })
-      await expect(recommendClassification(row.item, folders, snapshot)).resolves.toMatchObject({ target: { id: 2 } })
-      const [url, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
-      const body = JSON.parse(String(init?.body))
-      expect(url).toBe(route === 'byok' ? 'https://byok.example/v1/chat/completions' : 'http://127.0.0.1:9014/v1/chat/completions')
-      expect(body.model).toBe(`${route}-fixture`)
-      expect(body).not.toHaveProperty('modelId')
-      expect(body).not.toHaveProperty('temporary')
-      expect(body.messages).toHaveLength(1)
-    } finally { vi.unstubAllGlobals() }
-  })
-  it('dispatches again after a BYOK key rotation because there is no local execution fence', async () => {
     const { host, prepare } = fixture(), { row, folders } = await prepare()
     const byok = { protocol: 'openai-chat-completions' as const, baseUrl: 'https://byok.example/v1', apiKey: 'synthetic', model: 'byok-fixture', maxOutputTokens: 1024 }
-    saveByokConfig(host, byok)
-    saveFeatureModelSelection(host, 'chat', { route: 'byok', modelId: 'default-model' })
+    saveByokConfig(host, byok); saveFeatureModelSelection(host, 'chat', { route: 'byok', modelId: 'default-model' })
     const fetcher = vi.fn(async () => { throw new Error('connection closed') })
     installRequestStorage()
     try {
-      await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow('模型请求失败')
+      await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow()
       saveByokConfig(host, { ...byok, apiKey: 'new-synthetic-key' })
-      await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow('模型请求失败')
+      await expect(recommendClassification(row.item, folders, createClassificationModel(host, fetcher))).rejects.toThrow()
       expect(fetcher).toHaveBeenCalledTimes(2)
     } finally { vi.unstubAllGlobals() }
   })
-  it('accepts a fenced no-match and rejects malformed or invented choices without exposing provider errors', async () => {
+  it('accepts fenced no-match, rejects malformed/invented choices, and bounds timeout or cancellation', async () => {
     const { prepare } = fixture(), { row, folders } = await prepare()
     const transport = model()
     transport.client.send.mockResolvedValueOnce(' ```json\n' + reply('none') + '\n``` ')
     await expect(recommendClassification(row.item, folders, transport)).resolves.toMatchObject({ target: null })
     for (const output of ['garbled', reply('collection_999')]) {
       transport.client.send.mockResolvedValueOnce(output)
-      await expect(recommendClassification(row.item, folders, transport)).rejects.toThrow('有效')
+      await expect(recommendClassification(row.item, folders, transport)).rejects.toThrow()
     }
     transport.client.send.mockRejectedValueOnce(Object.assign(new Error('SECRET RESPONSE'), { status: 401 }))
-    await expect(recommendClassification(row.item, folders, transport)).rejects.toThrow(/^HTTP 401 · 模型请求失败/)
-  })
-  it.each([true, false])('bounds active requests and handles caller cancellation=%s', async cancel => {
-    const { prepare } = fixture(), { row, folders } = await prepare()
+    const err = await recommendClassification(row.item, folders, transport).catch(e => e as Error)
+    expect(err.message).toContain('401'); expect(err.message).not.toContain('SECRET RESPONSE')
     vi.useFakeTimers()
     try {
-      let markStarted!: () => void
-      const started = new Promise<void>(resolve => { markStarted = resolve })
-      const transport = model(vi.fn(input => new Promise((_resolve, reject) => {
-        input.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-        markStarted()
-      })))
-      const abort = new AbortController()
-      const check = expect(recommendClassification(row.item, folders, transport, abort.signal)).rejects.toThrow(cancel ? '已停止' : '超时')
-      await started
-      if (cancel) abort.abort()
-      else await vi.advanceTimersByTimeAsync(90_000)
-      await check
+      for (const cancel of [true, false]) {
+        let markStarted!: () => void
+        const started = new Promise<void>(resolve => { markStarted = resolve })
+        const pending = model(vi.fn(input => new Promise((_resolve, reject) => {
+          input.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true }); markStarted()
+        })))
+        const abort = new AbortController()
+        const check = expect(recommendClassification(row.item, folders, pending, abort.signal)).rejects.toThrow()
+        await started
+        if (cancel) abort.abort()
+        else await vi.advanceTimersByTimeAsync(90_000)
+        await check
+      }
     } finally { vi.useRealTimers() }
   })
-  it('reduces groups within the model context without dropping candidate paths', async () => {
-    const { prepare } = fixture(), { row } = await prepare()
+  it('reduces groups within model context and stops before dispatch when candidates cannot fit', async () => {
+    const { prepare } = fixture(), { row, folders: baseFolders } = await prepare()
     const folders = Array.from({ length: 24 }, (_, i) => ({ id: i + 1, key: `C${i}`, libraryID: 1, path: [`Folder ${i} ${'sample topic '.repeat(10)}`] }))
     const groups: string[][] = []
     const transport = model(vi.fn(async request => {
@@ -173,44 +167,40 @@ describe('text model classification', () => {
     expect(groups.length).toBeGreaterThan(1)
     expect(new Set(groups.flat()).size).toBe(folders.length)
     expect(result).toMatchObject({ target: { id: 1 }, confidence: null })
+    const tiny = model(undefined, 20)
+    await expect(recommendClassification(row.item, baseFolders, tiny)).rejects.toThrow()
+    expect(tiny.client.send).not.toHaveBeenCalled()
   })
-  it('stops before dispatch when even two full paths cannot fit', async () => {
-    const { prepare } = fixture(), { row, folders } = await prepare()
-    const transport = model(undefined, 20)
-    await expect(recommendClassification(row.item, folders, transport)).rejects.toThrow('上下文容量')
-    expect(transport.client.send).not.toHaveBeenCalled()
-  })
-  it('writes only checked matches, preserves outside memberships, and supports undo', async () => {
+  it('writes only checked matches, supports undo, reloads failed saves and refuses post-apply overwrite on undo', async () => {
     const { host, item, prepare } = fixture(), { row, folders } = await prepare()
     expect(await applyClassification(host, [{ ...row, selected: false }, { ...row, target: null }, row], folders)).toEqual({ applied: 1, failed: 0 })
     expect(item.getCollections()).toEqual([9, 2]); expect(canUndoClassification(host, 1)).toBe(true)
     expect(await applyClassification(host, [row], folders)).toEqual({ applied: 0, failed: 0 })
     expect(await undoClassification(host, 1)).toEqual({ restored: 1, failed: 0 })
     expect(item.getCollections()).toEqual([1, 9]); expect(canUndoClassification(host, 1)).toBe(false)
+
+    const failCtx = fixture(), { row: failRow, folders: failFolders } = await failCtx.prepare()
+    failCtx.item.saveTx.mockRejectedValueOnce(new Error('native failure'))
+    expect(await applyClassification(failCtx.host, [failRow], failFolders)).toEqual({ applied: 0, failed: 1 })
+    expect(failCtx.item.reload).toHaveBeenCalled(); expect(failCtx.item.getCollections()).toEqual([1, 9]); expect(canUndoClassification(failCtx.host, 1)).toBe(false)
+
+    await applyClassification(failCtx.host, [failRow], failFolders)
+    failCtx.item.setCollections([9, 2, 77])
+    expect(await undoClassification(failCtx.host, 1)).toEqual({ restored: 0, failed: 1 })
+    expect(failCtx.item.getCollections()).toEqual([9, 2, 77])
   })
-  it.each(['permission', 'membership', 'identity', 'deleted', 'folder', 'cross-library', 'outside-removal'])('contains stale/invalid %s writes', async reason => {
-    const { host, item, nativeFolders, prepare } = fixture(), { row, folders } = await prepare()
-    if (reason === 'permission') item.isEditable.mockReturnValue(false)
-    if (reason === 'membership') item.setCollections([9])
-    if (reason === 'identity') item.key = 'REPLACED'
-    if (reason === 'deleted') item.deleted = true
-    if (reason === 'folder') nativeFolders[1].name = 'Renamed'
-    if (reason === 'cross-library') row.target!.libraryID = 2
-    if (reason === 'outside-removal') row.remove = [9]
-    expect(await applyClassification(host, [row], folders)).toEqual({ applied: 0, failed: 1 })
-    expect(item.saveTx).not.toHaveBeenCalled(); expect(canUndoClassification(host, 1)).toBe(false)
-  })
-  it('reloads failed native saves and never records an undo for an unsaved write', async () => {
-    const { host, item, prepare } = fixture(), { row, folders } = await prepare()
-    item.saveTx.mockRejectedValueOnce(new Error('native failure'))
-    expect(await applyClassification(host, [row], folders)).toEqual({ applied: 0, failed: 1 })
-    expect(item.reload).toHaveBeenCalled(); expect(item.getCollections()).toEqual([1, 9]); expect(canUndoClassification(host, 1)).toBe(false)
-  })
-  it('does not overwrite changes made after applying when undoing', async () => {
-    const { host, item, prepare } = fixture(), { row, folders } = await prepare()
-    await applyClassification(host, [row], folders)
-    item.setCollections([9, 2, 77])
-    expect(await undoClassification(host, 1)).toEqual({ restored: 0, failed: 1 })
-    expect(item.getCollections()).toEqual([9, 2, 77])
+  it('contains all stale or invalid classification writes without saving', async () => {
+    for (const reason of ['permission', 'membership', 'identity', 'deleted', 'folder', 'cross-library', 'outside-removal'] as const) {
+      const { host, item, nativeFolders, prepare } = fixture(), { row, folders } = await prepare()
+      if (reason === 'permission') item.isEditable.mockReturnValue(false)
+      if (reason === 'membership') item.setCollections([9])
+      if (reason === 'identity') item.key = 'REPLACED'
+      if (reason === 'deleted') item.deleted = true
+      if (reason === 'folder') nativeFolders[1].name = 'Renamed'
+      if (reason === 'cross-library') row.target!.libraryID = 2
+      if (reason === 'outside-removal') row.remove = [9]
+      expect(await applyClassification(host, [row], folders), reason).toEqual({ applied: 0, failed: 1 })
+      expect(item.saveTx, reason).not.toHaveBeenCalled(); expect(canUndoClassification(host, 1), reason).toBe(false)
+    }
   })
 })

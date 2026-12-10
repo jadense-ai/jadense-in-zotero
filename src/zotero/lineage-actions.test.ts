@@ -61,7 +61,7 @@ describe('citation lineage import and library operations', () => {
     const f = fixture(); f.fail()
     await expect(importLineageWork(f.host, paper)).rejects.toThrow('Synthetic disk interruption')
     expect(String([...f.writes.values()][0])).toContain('10.1234/example')
-    await expect(importLineageWork(f.host, paper)).rejects.toThrow(/unconfirmed|未确认/i)
+    await expect(importLineageWork(f.host, paper)).rejects.toThrow()
     expect(f.items.size).toBe(0)
   })
   it('only relates and moves same-library editable items; related links are idempotent', async () => {

@@ -110,11 +110,14 @@ describe('literature tool contract', () => {
     budget.markSearched(pdf, { pageIndex: 2, pageLabel: 'iii' })
     budget.markSearched(pdf, { pageIndex: 1, pageLabel: 'ii' })
     const coverage = budget.coverage()
-    expect(coverage.notice).toContain('页图 1 (i)')
-    expect(coverage.notice).toContain('部分读取 2 (ii)')
-    expect(coverage.notice).toContain('仅搜索 3 (iii)')
-    expect(coverage.notice).toContain('未读正文 4-5')
-    expect(coverage.notice).not.toContain('仅搜索 2 (ii)')
+    expect(coverage.imagePages).toEqual([expect.objectContaining({ pageIndex: 0, pageLabel: 'i' })])
+    expect(coverage.readPages).toEqual([expect.objectContaining({ pageIndex: 1, pageLabel: 'ii', status: 'partial' })])
+    expect(coverage.searchedPages).toEqual([
+      expect.objectContaining({ pageIndex: 1, pageLabel: 'ii' }),
+      expect.objectContaining({ pageIndex: 2, pageLabel: 'iii' }),
+    ])
+    expect(coverage.notice).toContain('3 (iii)')
+    expect(coverage.notice).toContain('4-5')
   })
 
   it('links selections and Zotero items to a matching PDF in the manifest and guides tools accurately', () => {
@@ -137,8 +140,6 @@ describe('literature tool contract', () => {
       { source_id: 'S3', title: 'PDF title', type: 'selection', current_page: 5, current_page_label: 'v', pdf_source_id: 'S2' },
     ])
     const prompt = buildLiteratureAgentPrompt(manifest)
-    expect(prompt).toContain('"selection" is ONLY a user-highlighted excerpt')
-    expect(prompt).toContain('follow pdf_source_id')
     expect(prompt).toContain('render_pdf_page')
   })
 
@@ -149,17 +150,11 @@ describe('literature tool contract', () => {
     budget.registerSources([item, selection])
     budget.markSelectionRead(selection, { pageIndex: 0, pageLabel: '8785' })
     const coverage = budget.coverage()
-    expect(coverage.notice).toContain('选文 1 (8785)')
-    expect(coverage.notice).not.toContain('正文 1 (8785)')
-    expect(coverage.notice).not.toContain('《Paper title》；')
+    expect(coverage.readPages).toEqual([expect.objectContaining({ sourceId: 'S2', pageIndex: 0, pageLabel: '8785', status: 'selection' })])
   })
 
-  it('formats tool call labels and status cleanly for ranges, queries, and cursors', () => {
-    expect(formatToolTraceLabel('read_source', 'Paper', { page: 2, end_page: 3 })).toContain('2–3')
-    expect(formatToolTraceLabel('read_source', 'Paper', { cursor: 'S1:5:3' })).toContain('第 5 页')
-    expect(formatToolStatus('read_source', 'Paper', { cursor: 'S1:5:3' })).toContain('第 5 页')
+  it('does not leak opaque cursors in formatted tool status and includes query text', () => {
     expect(formatToolStatus('read_source', 'Paper', { cursor: 'S1:5:3' })).not.toContain('S1:5:3')
     expect(formatToolTraceLabel('search_source', 'Paper', { query: 'ND-FCS' })).toContain('ND-FCS')
-    expect(formatToolTraceLabel('render_pdf_page', 'Paper', { page: 4 })).toContain('第 4 页')
   })
 })

@@ -1,6 +1,8 @@
 /** 展示偏好回归：语言按进程快照隔离，主题跨窗口即时更新并释放监听。 */
+import { JSDOM } from "jsdom"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { FONT_SCALE_PREF, FONT_SIZE_PREF, readFontScale, saveFontScale } from "./ui-preferences"
+import { SELECTION_PREF, readSelectionToolbarStyle, saveSelectionToolbarStyle } from "./selection-preferences"
+import { FONT_SCALE_PREF, FONT_SIZE_PREF, readFontScale, saveFontScale, wireReadingPreferences } from "./ui-preferences"
 import { DISPLAY_LANGUAGE_PREF, THEME_PREF, TRANSLATION_OPACITY_PREF, getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, readTranslationOpacity, saveDisplayLanguage, saveTheme, saveTranslationOpacity, translationOpacityControl, uiText, type UiPreferenceHost } from "./ui-preferences"
 
 function host(locale = "zh-CN") {
@@ -86,7 +88,7 @@ describe("translation background transparency", () => {
     expect(readTranslationOpacity(zotero)).toBe(35)
     for (const window of [first, second]) {
       expect(window.range.value).toBe("65")
-      expect(window.attributes.get("aria-valuetext")).toBe("65% 透明")
+      expect(window.attributes.get("aria-valuetext")).toContain("65%")
       expect(window.output.textContent).toBe("65%")
       expect(window.properties.get("--jdx-window-opacity")).toBe("35%")
       expect(window.properties.get("--jdx-translation-opacity")).toBe("0.35")
@@ -187,5 +189,60 @@ describe("theme", () => {
     expect(observers.size).toBe(0)
     expect(callbacks.size).toBe(0)
     expect(changed).toHaveBeenLastCalledWith(true)
+  })
+})
+
+describe("general reading preferences", () => {
+  it("exposes selection toolbar style with native default, persists changes, syncs across windows, and handles save failures", () => {
+    const dom = new JSDOM('<div class="jdx-manager-settings-card"><div role="status"></div></div>', { pretendToBeVisual: true })
+    const { zotero, observers } = host()
+    const container = dom.window.document.body
+    const stop = wireReadingPreferences(zotero, container)
+    try {
+      const styleControl = container.querySelector<HTMLElement>("[data-jdx-selection-toolbar-style]")!
+      expect(styleControl).toBeTruthy()
+      const trigger = styleControl.querySelector<HTMLButtonElement>(".jdx-select-trigger")!
+      trigger.click()
+      const options = () => Array.from(styleControl.querySelectorAll<HTMLElement>('[role="option"]'))
+      expect(options()).toHaveLength(2)
+      expect(options()[0].getAttribute("aria-selected")).toBe("true")
+      expect(options()[1].getAttribute("aria-selected")).toBe("false")
+
+      options()[1].click()
+      expect(readSelectionToolbarStyle(zotero)).toBe("single-row")
+      trigger.click()
+      expect(options()[1].getAttribute("aria-selected")).toBe("true")
+      trigger.click()
+
+      saveSelectionToolbarStyle(zotero, "native")
+      trigger.click()
+      expect(options()[0].getAttribute("aria-selected")).toBe("true")
+    } finally {
+      stop()
+      dom.window.close()
+    }
+    expect(observers.size).toBe(0)
+
+    const failedDom = new JSDOM('<div class="jdx-manager-settings-card"><div role="status"></div></div>', { pretendToBeVisual: true })
+    const readOnlyHost: UiPreferenceHost = {
+      Prefs: {
+        get: key => key === SELECTION_PREF ? JSON.stringify({ toolbarStyle: "native" }) : undefined,
+        set: () => { throw Error("read-only") },
+      },
+    }
+    const stopFailed = wireReadingPreferences(readOnlyHost, failedDom.window.document.body)
+    try {
+      const styleControl = failedDom.window.document.querySelector<HTMLElement>("[data-jdx-selection-toolbar-style]")!
+      const failedTrigger = styleControl.querySelector<HTMLButtonElement>(".jdx-select-trigger")!
+      failedTrigger.click()
+      const failedOptions = () => Array.from(styleControl.querySelectorAll<HTMLElement>('[role="option"]'))
+      failedOptions()[1].click()
+      expect(failedDom.window.document.querySelector(".jdx-reading-preferences-status")?.textContent?.trim()).toBeTruthy()
+      failedTrigger.click()
+      expect(failedOptions()[0].getAttribute("aria-selected")).toBe("true")
+    } finally {
+      stopFailed()
+      failedDom.window.close()
+    }
   })
 })

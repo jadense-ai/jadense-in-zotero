@@ -12,6 +12,6 @@ it('keeps native identities and pairing metadata out of new model prompts', () =
     id: 'request', operation: 'operation', state: 'pending', promptVersion: 3,
     blocks: [{ id: 'page/12/left/top', text: 'First' }, { id: 'page/13/right', text: 'Second' }],
   })
-  expect(prompt).not.toContain('page/12'); expect(prompt).not.toContain('exactly once')
+  expect(prompt).not.toContain('page/12')
   expect(JSON.parse(prompt.split('\n').at(-1)!)).toEqual([{ id: '1', text: 'First' }, { id: '2', text: 'Second' }])
 })

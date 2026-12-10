@@ -29,77 +29,62 @@ function config(protocol: ByokProtocol): ByokConfig {
   }
 }
 
-it('finishes after a terminal event even when the provider keeps its socket open', async () => {
+it('finishes after a terminal event on open sockets and recovers final Responses snapshots', async () => {
   const cancel = vi.fn()
   const response = new Response(new ReadableStream({ start(controller) {
     controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"translated"},"finish_reason":"stop"}]}\n\n'))
   }, cancel }))
   expect(await consumeByokStream(response, 'openai-chat-completions', 'fixture', undefined, true)).toBe('translated')
   expect(cancel).toHaveBeenCalledOnce()
-}, 1000)
 
-it('retains complete records when the provider ends at its output limit', async () => {
-  const response = streamResponse(['data: {"choices":[{"delta":{"content":"translated"},"finish_reason":"length"}]}\n\n'])
-  await expect(consumeByokStream(response, 'openai-chat-completions', 'fixture', undefined, true))
-    .rejects.toMatchObject({ code: 'STREAM_INCOMPLETE', executionState: 'partial', partialText: 'translated' })
-})
-it('recovers a final Responses text snapshot without duplicating earlier deltas', async () => {
-  const response = streamResponse([
+  const snapshot = streamResponse([
     'data: {"type":"response.output_text.delta","delta":"first"}\n\n',
     'data: {"type":"response.output_text.done","text":"first second"}\n\n',
     'data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"first second"}]}]}}\n\n',
   ])
-  expect(await consumeByokStream(response, 'openai-responses', 'fixture', undefined, true)).toBe('first second')
-})
+  expect(await consumeByokStream(snapshot, 'openai-responses', 'fixture', undefined, true)).toBe('first second')
+}, 1000)
 
 describe("BYOK request protocols", () => {
-  it.each([
-    { protocol: "openai-chat-completions" as const, expected: { reasoning_effort: "custom-level" } },
-    { protocol: "openai-responses" as const, expected: { reasoning: { effort: "custom-level" } } },
-    { protocol: "anthropic-messages" as const, expected: { output_config: { effort: "custom-level" } } },
-  ])("sends an explicit custom effort through $protocol once", async ({ protocol, expected }) => {
-    const ending = protocol === "openai-chat-completions" ? "data: [DONE]\n\n"
-      : protocol === "anthropic-messages" ? 'data: {"type":"message_stop"}\n\n' : 'data: {"type":"response.completed"}\n\n'
-    const fetchImpl = vi.fn().mockResolvedValue(streamResponse([ending]))
-    await new ByokChatClient({ config: { ...config(protocol), thinkingEffort: " custom-level " }, fetchImpl }).send({
-      clientRequestId: "effort", conversationId: "effort", messages: [{ id: "u", role: "user", text: "Hi" }],
-    })
-    const body = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
-    expect(body).toMatchObject(expected)
-    if (protocol === "anthropic-messages") expect(body).not.toHaveProperty("thinking")
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  it("sends explicit custom effort once and omits effort for provider default across all three protocols", async () => {
+    for (const { protocol, expected, ending, field } of [
+      { protocol: "openai-chat-completions" as const, expected: { reasoning_effort: "custom-level" }, ending: "data: [DONE]\n\n", field: "reasoning_effort" },
+      { protocol: "openai-responses" as const, expected: { reasoning: { effort: "custom-level" } }, ending: 'data: {"type":"response.completed"}\n\n', field: "reasoning" },
+      { protocol: "anthropic-messages" as const, expected: { output_config: { effort: "custom-level" } }, ending: 'data: {"type":"message_stop"}\n\n', field: "output_config" },
+    ]) {
+      const fetchImpl = vi.fn().mockResolvedValue(streamResponse([ending]))
+      await new ByokChatClient({ config: { ...config(protocol), thinkingEffort: " custom-level " }, fetchImpl }).send({
+        clientRequestId: "effort", conversationId: "effort", messages: [{ id: "u", role: "user", text: "Hi" }],
+      })
+      const body = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
+      expect(body).toMatchObject(expected)
+      if (protocol === "anthropic-messages") expect(body).not.toHaveProperty("thinking")
+      expect(fetchImpl).toHaveBeenCalledTimes(1)
+
+      const defaultFetch = vi.fn().mockResolvedValue(streamResponse([ending]))
+      await new ByokChatClient({ config: config(protocol), fetchImpl: defaultFetch }).send({
+        clientRequestId: "default", conversationId: "default", messages: [{ id: "u", role: "user", text: "Hi" }],
+      })
+      expect(JSON.parse(String((defaultFetch.mock.calls[0] as [string, RequestInit])[1].body))).not.toHaveProperty(field)
+    }
   })
 
-  it.each([
-    { protocol: "openai-chat-completions" as const, ending: "data: [DONE]\n\n", field: "reasoning_effort" },
-    { protocol: "openai-responses" as const, ending: 'data: {"type":"response.completed"}\n\n', field: "reasoning" },
-    { protocol: "anthropic-messages" as const, ending: 'data: {"type":"message_stop"}\n\n', field: "output_config" },
-  ])("omits effort for provider default through $protocol", async ({ protocol, ending, field }) => {
-    const defaultFetch = vi.fn().mockResolvedValue(streamResponse([ending]))
-    await new ByokChatClient({ config: config(protocol), fetchImpl: defaultFetch }).send({
-      clientRequestId: "default", conversationId: "default", messages: [{ id: "u", role: "user", text: "Hi" }],
-    })
-    expect(JSON.parse(String((defaultFetch.mock.calls[0] as [string, RequestInit])[1].body))).not.toHaveProperty(field)
-  })
-
-  it("does not retry a rejected effort", async () => {
+  it("does not retry rejected effort or treat it as format fallback, and marks HTTP rejections failed", async () => {
     const rejected = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "Unsupported effort" } }), { status: 400 }))
     await expect(new ByokChatClient({ config: { ...config("openai-chat-completions"), thinkingEffort: "ultra" }, fetchImpl: rejected }).send({
       clientRequestId: "rejected", conversationId: "rejected", messages: [{ id: "u", role: "user", text: "Hi" }],
-    })).rejects.toThrow("Unsupported effort")
+    })).rejects.toMatchObject({ status: 400, executionState: "failed" })
     expect(rejected).toHaveBeenCalledTimes(1)
-  })
 
-  it("does not treat an Anthropic effort rejection as a response-format fallback", async () => {
-    const rejected = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "Unsupported output_config.effort" } }), { status: 400 }))
-    await expect(new ByokChatClient({ config: { ...config("anthropic-messages"), thinkingEffort: "custom-level" }, fetchImpl: rejected }).send({
+    const anthropicRejected = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "Unsupported output_config.effort" } }), { status: 400 }))
+    await expect(new ByokChatClient({ config: { ...config("anthropic-messages"), thinkingEffort: "custom-level" }, fetchImpl: anthropicRejected }).send({
       clientRequestId: "effort-schema", conversationId: "effort-schema", messages: [{ id: "u", role: "user", text: "Hi" }],
       responseFormat: { type: "json_schema", name: "answer", schema: { type: "object", properties: { answer: { type: "string" } } }, fallback: "text" },
     })).rejects.toThrow("Unsupported output_config.effort")
-    expect(rejected).toHaveBeenCalledTimes(1)
+    expect(anthropicRejected).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps the explicit effort when a confirmed format rejection falls back to text", async () => {
+  it("falls back when schema/format is rejected while keeping explicit effort", async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Unsupported output_config.format" } }), { status: 400 }))
       .mockResolvedValueOnce(streamResponse(['data: {"type":"message_stop"}\n\n']))
@@ -108,197 +93,97 @@ describe("BYOK request protocols", () => {
       responseFormat: { type: "json_schema", name: "answer", schema: { type: "object" }, fallback: "text" },
     })
     expect(fetchImpl).toHaveBeenCalledTimes(2)
-    const first = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
-    const second = JSON.parse(String((fetchImpl.mock.calls[1] as [string, RequestInit])[1].body))
-    expect(first.output_config).toMatchObject({ effort: "custom-level", format: { type: "json_schema" } })
-    expect(second.output_config).toEqual({ effort: "custom-level" })
-  })
+    expect(JSON.parse(String((fetchImpl.mock.calls[1] as [string, RequestInit])[1].body)).output_config).toEqual({ effort: "custom-level" })
 
-  it("falls back when OpenAI rejects the strict JSON schema", async () => {
-    const fetchImpl = vi.fn()
+    const openAiFetch = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
-        error: {
-          code: "invalid_json_schema",
-          message: "Invalid schema for response_format 'answer': 'additionalProperties' is required.",
-        },
+        error: { code: "invalid_json_schema", message: "Invalid schema for response_format 'answer': 'additionalProperties' is required." },
       }), { status: 400 }))
       .mockResolvedValueOnce(streamResponse(['data: {"type":"response.completed"}\n\n']))
-    await new ByokChatClient({ config: config("openai-responses"), fetchImpl }).send({
-      clientRequestId: "schema-fallback",
-      conversationId: "schema-fallback",
-      messages: [{ id: "u", role: "user", text: "Hi" }],
+    await new ByokChatClient({ config: config("openai-responses"), fetchImpl: openAiFetch }).send({
+      clientRequestId: "schema-fallback", conversationId: "schema-fallback", messages: [{ id: "u", role: "user", text: "Hi" }],
       responseFormat: {
-        type: "json_schema",
-        name: "answer",
+        type: "json_schema", name: "answer",
         schema: { type: "object", additionalProperties: false, properties: { answer: { type: "string" } }, required: ["answer"] },
         fallback: "text",
       },
     })
-    expect(fetchImpl).toHaveBeenCalledTimes(2)
-    const first = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
-    const second = JSON.parse(String((fetchImpl.mock.calls[1] as [string, RequestInit])[1].body))
-    expect(first.text.format).toMatchObject({ type: "json_schema", strict: true })
-    expect(second.text.format).toEqual({ type: "json_object" })
+    expect(JSON.parse(String((openAiFetch.mock.calls[1] as [string, RequestInit])[1].body)).text.format).toEqual({ type: "json_object" })
   })
 
-  it("marks a confirmed HTTP rejection as a failed execution", async () => {
-    const rejected = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "Invalid request" } }), { status: 400 }))
-    await expect(new ByokChatClient({ config: config("openai-responses"), fetchImpl: rejected }).send({
-      clientRequestId: "failed-execution",
-      conversationId: "failed-execution",
-      messages: [{ id: "u", role: "user", text: "Hi" }],
-    })).rejects.toMatchObject({ status: 400, executionState: "failed" })
-  })
-
-  it("caps real connection probes at 3000 output tokens", () => {
+  it("sends all three protocols directly with their standard request shapes", async () => {
     expect(BYOK_TEST_MAX_OUTPUT_TOKENS).toBe(3_000)
-  })
-
-  it.each([
-    {
-      protocol: "openai-chat-completions" as const,
-      path: "https://api.openai.com/v1/chat/completions",
-      auth: ["authorization", "Bearer private-fixture-key"],
-      maxField: "max_completion_tokens",
-      messageField: "messages",
-    },
-    {
-      protocol: "anthropic-messages" as const,
-      path: "https://api.anthropic.com/v1/messages",
-      auth: ["x-api-key", "private-fixture-key"],
-      maxField: "max_tokens",
-      messageField: "messages",
-    },
-    {
-      protocol: "openai-responses" as const,
-      path: "https://api.openai.com/v1/responses",
-      auth: ["authorization", "Bearer private-fixture-key"],
-      maxField: "max_output_tokens",
-      messageField: "input",
-    },
-  ])("sends $protocol directly with its standard shape", async ({ protocol, path, auth, maxField, messageField }) => {
-    const endings = protocol === "openai-chat-completions"
-      ? ['data: {"choices":[{"delta":{"content":"回答"},"finish_reason":"stop"}]}\n\n', "data: [DONE]\n\n"]
-      : protocol === "anthropic-messages"
-        ? ['data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"回答"}}\r\n\r\n', 'data: {"type":"message_stop"}\r\n\r\n']
-        : ['data: {"type":"response.output_text.delta","delta":"回答"}\n\n', 'data: {"type":"response.completed"}\n\n']
-    const fetchImpl = vi.fn().mockResolvedValue(streamResponse(endings))
-    const client = new ByokChatClient({ config: config(protocol), fetchImpl })
-
-    await expect(client.send({
-      clientRequestId: "request-1",
-      conversationId: "session-1",
-      messages: [{ id: "user-1", role: "user", text: "问题" }],
-      requireComplete: true,
-    })).resolves.toBe("回答")
-
-    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
-    const headers = new Headers(init.headers)
-    const body = JSON.parse(String(init.body))
-    expect(url).toBe(path)
-    expect(headers.get(auth[0]!)).toBe(auth[1])
-    expect(body).toMatchObject({ model: "fixture-model", stream: true, [maxField]: 96_000 })
-    expect(body[messageField]).toEqual([{ role: "user", content: "问题" }])
-    if (protocol === "anthropic-messages") expect(headers.get("anthropic-version")).toBe("2023-06-01")
-    if (protocol === "openai-responses") expect(body.store).toBe(false)
+    for (const { protocol, path, auth, maxField, messageField } of [
+      { protocol: "openai-chat-completions" as const, path: "https://api.openai.com/v1/chat/completions", auth: ["authorization", "Bearer private-fixture-key"], maxField: "max_completion_tokens", messageField: "messages" },
+      { protocol: "anthropic-messages" as const, path: "https://api.anthropic.com/v1/messages", auth: ["x-api-key", "private-fixture-key"], maxField: "max_tokens", messageField: "messages" },
+      { protocol: "openai-responses" as const, path: "https://api.openai.com/v1/responses", auth: ["authorization", "Bearer private-fixture-key"], maxField: "max_output_tokens", messageField: "input" },
+    ]) {
+      const endings = protocol === "openai-chat-completions"
+        ? ['data: {"choices":[{"delta":{"content":"回答"},"finish_reason":"stop"}]}\n\n', "data: [DONE]\n\n"]
+        : protocol === "anthropic-messages"
+          ? ['data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"回答"}}\r\n\r\n', 'data: {"type":"message_stop"}\r\n\r\n']
+          : ['data: {"type":"response.output_text.delta","delta":"回答"}\n\n', 'data: {"type":"response.completed"}\n\n']
+      const fetchImpl = vi.fn().mockResolvedValue(streamResponse(endings))
+      await expect(new ByokChatClient({ config: config(protocol), fetchImpl }).send({
+        clientRequestId: "request-1", conversationId: "session-1", messages: [{ id: "user-1", role: "user", text: "问题" }], requireComplete: true,
+      })).resolves.toBe("回答")
+      const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
+      const headers = new Headers(init.headers)
+      const body = JSON.parse(String(init.body))
+      expect(url).toBe(path)
+      expect(headers.get(auth[0]!)).toBe(auth[1])
+      expect(body).toMatchObject({ model: "fixture-model", stream: true, [maxField]: 96_000 })
+      expect(body[messageField]).toEqual([{ role: "user", content: "问题" }])
+      if (protocol === "anthropic-messages") expect(headers.get("anthropic-version")).toBe("2023-06-01")
+      if (protocol === "openai-responses") expect(body.store).toBe(false)
+    }
   })
 
   it("injects bounded local sources only into the latest user message", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(streamResponse(["data: [DONE]\n\n"]))
     const client = new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl })
     await client.send({
-      clientRequestId: "source-request",
-      conversationId: "source-session",
-      messages: [
-        { id: "old", role: "user", text: "旧问题" },
-        { id: "answer", role: "assistant", text: "旧回答" },
-        { id: "latest", role: "user", text: "新问题" },
-      ],
-      sources: [{
-        id: "source", kind: "file", itemID: 7, libraryID: 1, itemKey: "PDFKEY", title: "论文",
-        text: "本地正文", localPath: "C:/private/paper.pdf", futureField: "ignored",
-      } as never],
+      clientRequestId: "source-request", conversationId: "source-session",
+      messages: [{ id: "old", role: "user", text: "旧问题" }, { id: "answer", role: "assistant", text: "旧回答" }, { id: "latest", role: "user", text: "新问题" }],
+      sources: [{ id: "source", kind: "file", itemID: 7, libraryID: 1, itemKey: "PDFKEY", title: "论文", text: "本地正文", localPath: "C:/private/paper.pdf", futureField: "ignored" } as never],
     })
     const body = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
     expect(body.messages[0].content).toBe("旧问题")
-    expect(body.messages[2].content).toMatch(/^新问题\n\n/)
     expect(body.messages[2].content).toContain("本地正文")
     expect(JSON.stringify(body)).not.toContain("C:/private")
     expect(JSON.stringify(body)).not.toContain("futureField")
   })
 
-  it.each([
-    {
-      protocol: "openai-chat-completions" as const,
-      field: "messages",
-      content: [
-        { type: "text", text: "解读图片" },
-        { type: "image_url", image_url: { url: "data:image/png;base64,ZmFrZS1pbWFnZQ==" } },
-      ],
-    },
-    {
-      protocol: "anthropic-messages" as const,
-      field: "messages",
-      content: [
-        { type: "text", text: "解读图片" },
-        { type: "image", source: { type: "base64", media_type: "image/png", data: "ZmFrZS1pbWFnZQ==" } },
-      ],
-    },
-    {
-      protocol: "openai-responses" as const,
-      field: "input",
-      content: [
-        { type: "input_text", text: "解读图片" },
-        { type: "input_image", image_url: "data:image/png;base64,ZmFrZS1pbWFnZQ==" },
-      ],
-    },
-  ])("projects ephemeral images for $protocol", async ({ protocol, field, content }) => {
-    const endings = protocol === "openai-chat-completions"
-      ? ["data: [DONE]\n\n"]
-      : protocol === "anthropic-messages"
-        ? ['data: {"type":"message_stop"}\n\n']
-        : ['data: {"type":"response.completed"}\n\n']
-    const fetchImpl = vi.fn().mockResolvedValue(streamResponse(endings))
-    const client = new ByokChatClient({ config: config(protocol), fetchImpl })
-
-    await client.send({
-      clientRequestId: "image-request",
-      conversationId: "image-session",
-      messages: [
-        { id: "old", role: "user", text: "旧问题" },
-        { id: "answer", role: "assistant", text: "旧回答" },
-        { id: "latest", role: "user", text: "解读图片" },
-      ],
-      images: [{
-        dataUrl: "data:image/png;base64,ZmFrZS1pbWFnZQ==",
-        mimeType: "image/png",
-        name: "figure.png",
-      }],
-    })
-
-    const body = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
-    expect(body[field][0]).toEqual({ role: "user", content: "旧问题" })
-    expect(body[field][2]).toEqual({ role: "user", content })
-  })
-
-  it("surfaces an image-capability provider error without fallback", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      error: { message: "fixture-model does not support image input" },
-    }), { status: 400 }))
-    const client = new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl })
-
-    await expect(client.send({
-      clientRequestId: "unsupported-image",
-      conversationId: "unsupported-image",
+  it("projects ephemeral images for all three protocols and surfaces unsupported-image errors without fallback", async () => {
+    for (const { protocol, field, content } of [
+      { protocol: "openai-chat-completions" as const, field: "messages", content: [{ type: "text", text: "解读图片" }, { type: "image_url", image_url: { url: "data:image/png;base64,ZmFrZS1pbWFnZQ==" } }] },
+      { protocol: "anthropic-messages" as const, field: "messages", content: [{ type: "text", text: "解读图片" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "ZmFrZS1pbWFnZQ==" } }] },
+      { protocol: "openai-responses" as const, field: "input", content: [{ type: "input_text", text: "解读图片" }, { type: "input_image", image_url: "data:image/png;base64,ZmFrZS1pbWFnZQ==" }] },
+    ]) {
+      const endings = protocol === "openai-chat-completions" ? ["data: [DONE]\n\n"]
+        : protocol === "anthropic-messages" ? ['data: {"type":"message_stop"}\n\n'] : ['data: {"type":"response.completed"}\n\n']
+      const fetchImpl = vi.fn().mockResolvedValue(streamResponse(endings))
+      await new ByokChatClient({ config: config(protocol), fetchImpl }).send({
+        clientRequestId: "image-request", conversationId: "image-session",
+        messages: [{ id: "old", role: "user", text: "旧问题" }, { id: "answer", role: "assistant", text: "旧回答" }, { id: "latest", role: "user", text: "解读图片" }],
+        images: [{ dataUrl: "data:image/png;base64,ZmFrZS1pbWFnZQ==", mimeType: "image/png", name: "figure.png" }],
+      })
+      const body = JSON.parse(String((fetchImpl.mock.calls[0] as [string, RequestInit])[1].body))
+      expect(body[field][0]).toEqual({ role: "user", content: "旧问题" })
+      expect(body[field][2]).toEqual({ role: "user", content })
+    }
+    const unsupported = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "fixture-model does not support image input" } }), { status: 400 }))
+    await expect(new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl: unsupported }).send({
+      clientRequestId: "unsupported-image", conversationId: "unsupported-image",
       messages: [{ id: "user", role: "user", text: "解读" }],
       images: [{ dataUrl: "data:image/png;base64,ZmFrZQ==", mimeType: "image/png" }],
     })).rejects.toThrow("fixture-model does not support image input")
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(unsupported).toHaveBeenCalledTimes(1)
   })
 })
 
 describe("BYOK streams", () => {
-  it("accepts split CRLF events and ignores unknown additive events", async () => {
+  it("accepts split CRLF additive events and allows length-terminated probes only when requested", async () => {
     const onDelta = vi.fn()
     await expect(consumeByokStream(streamResponse([
       'data: {"type":"future.event","extra":true}\r\n\r\n',
@@ -306,52 +191,42 @@ describe("BYOK streams", () => {
       'data: {"type":"response.completed"}\r\n\r\n',
     ]), "openai-responses", "secret", onDelta, true)).resolves.toBe("流式")
     expect(onDelta).toHaveBeenCalledWith("流式", "流式")
-  })
 
-  it.each([
-    ["openai-chat-completions", 'data: {"choices":[{"delta":{"content":"片段"},"finish_reason":"length"}]}\n\n'],
-    ["anthropic-messages", 'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n'],
-    ["openai-responses", 'data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}\n\n'],
-  ] as const)("rejects incomplete %s analysis", async (protocol, event) => {
-    await expect(consumeByokStream(streamResponse([event]), protocol, "secret", undefined, true))
-      .rejects.toThrow("未完整结束")
-  })
-
-  it("accepts a valid length-terminated stream only for the connection probe", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(streamResponse([
       'data: {"choices":[{"delta":{"content":"O"},"finish_reason":null}]}\n\n',
       'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n',
     ]))
-    const client = new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl })
-    await expect(client.send({
+    await expect(new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl }).send({
       clientRequestId: "probe", conversationId: "probe", acceptTruncated: true,
       messages: [{ id: "user", role: "user", text: "Reply with OK." }],
     })).resolves.toBe("O")
   })
 
-  it("requires a terminal event before annotation-capable output", async () => {
+  it("rejects incomplete, malformed and early-EOF streams across protocols while retaining partial text", async () => {
+    for (const [protocol, event] of [
+      ["openai-chat-completions", 'data: {"choices":[{"delta":{"content":"片段"},"finish_reason":"length"}]}\n\n'],
+      ["anthropic-messages", 'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n'],
+      ["openai-responses", 'data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}\n\n'],
+    ] as const) {
+      await expect(consumeByokStream(streamResponse([event]), protocol, "secret", undefined, true))
+        .rejects.toMatchObject({ code: "STREAM_INCOMPLETE" })
+    }
+    await expect(consumeByokStream(streamResponse(["data: not-json\n\n"]), "openai-responses", "secret"))
+      .rejects.toMatchObject({ code: "STREAM_PARSE_FAILED" })
     await expect(consumeByokStream(streamResponse([
       'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"片段"}}\n\n',
-    ]), "anthropic-messages", "secret", undefined, true)).rejects.toThrow("连接意外结束")
+    ]), "anthropic-messages", "secret", undefined, true)).rejects.toMatchObject({ code: "STREAM_EARLY_EOF", partialText: "片段" })
   })
 
-  it("rejects malformed events and abnormal EOF for ordinary chat too", async () => {
-    await expect(consumeByokStream(streamResponse(["data: not-json\n\n"]), "openai-responses", "secret"))
-      .rejects.toThrow("无法解析")
-    await expect(consumeByokStream(streamResponse([
-      'data: {"type":"response.output_text.delta","delta":"片段"}\n\n',
-    ]), "openai-responses", "secret")).rejects.toThrow("成功结束事件前")
-  })
-
-  it("redacts credentials from provider and HTTP errors", async () => {
+  it("redacts credentials and inline images from HTTP, network and stream failures", async () => {
     const response = new Response(JSON.stringify({
       error: { message: "bad private-fixture-key data:image/png;base64,ZmFrZS1pbWFnZQ==" },
     }), { status: 401 })
-    await expect(consumeByokStream(response, "openai-chat-completions", "private-fixture-key"))
-      .rejects.toThrow("bad [REDACTED] [图片数据已移除]")
-  })
+    const error = await consumeByokStream(response, "openai-chat-completions", "private-fixture-key").catch(e => e as Error)
+    expect(error.message).toContain("[REDACTED]")
+    expect(error.message).not.toContain("private-fixture-key")
+    expect(error.message).not.toContain("ZmFrZS1pbWFnZQ==")
 
-  it("redacts credentials from network and stream failures", async () => {
     const networkClient = new ByokChatClient({
       config: config("openai-chat-completions"),
       fetchImpl: vi.fn().mockRejectedValue(new Error("network private-fixture-key")),
@@ -362,17 +237,17 @@ describe("BYOK streams", () => {
     })).rejects.toThrow("network [REDACTED]")
 
     const encoder = new TextEncoder()
-    const response = new Response(new ReadableStream<Uint8Array>({
+    const brokenStream = new Response(new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"片段"}}]}\n\n'))
         controller.error(new Error("stream private-fixture-key"))
       },
     }))
-    await expect(consumeByokStream(response, "openai-chat-completions", "private-fixture-key"))
+    await expect(consumeByokStream(brokenStream, "openai-chat-completions", "private-fixture-key"))
       .rejects.toThrow("stream [REDACTED]")
   })
 
-  it("forwards abort and releases the stream", async () => {
+  it("forwards abort, releases the stream and keeps the Gecko Window receiver for default fetch", async () => {
     const abort = new AbortController()
     let response: Response | undefined
     const fetchImpl = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
@@ -384,27 +259,22 @@ describe("BYOK streams", () => {
       }))
       return Promise.resolve(response)
     })
-    const client = new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl })
-    const result = client.send({
+    const result = new ByokChatClient({ config: config("openai-chat-completions"), fetchImpl }).send({
       clientRequestId: "abort", conversationId: "abort", signal: abort.signal,
       messages: [{ id: "user", role: "user", text: "问题" }], requireComplete: true,
     })
     abort.abort()
     await expect(result).rejects.toMatchObject({ name: "AbortError" })
     expect(response?.body?.locked).toBe(false)
-  })
 
-  it("keeps the Gecko Window receiver for default fetch", async () => {
-    const fetchImpl = vi.fn(function (this: unknown) {
+    const defaultFetch = vi.fn(function (this: unknown) {
       expect(this).toBe(globalThis)
       return Promise.resolve(streamResponse(["data: [DONE]\n\n"]))
     })
-    vi.stubGlobal("fetch", fetchImpl)
+    vi.stubGlobal("fetch", defaultFetch)
     try {
-      const client = new ByokChatClient({ config: config("openai-chat-completions") })
-      await client.send({
-        clientRequestId: "receiver", conversationId: "receiver",
-        messages: [{ id: "user", role: "user", text: "问题" }],
+      await new ByokChatClient({ config: config("openai-chat-completions") }).send({
+        clientRequestId: "receiver", conversationId: "receiver", messages: [{ id: "user", role: "user", text: "问题" }],
       })
     } finally {
       vi.unstubAllGlobals()

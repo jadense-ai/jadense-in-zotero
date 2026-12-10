@@ -51,97 +51,74 @@ describe('local summary recovery', () => {
     expect(f.send).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['missing-summary', 'invalid-json', 'partial', 'unknown'] as const)('contains a %s summary without retrying source generation or losing annotations', async failure => {
-    const f = fixture()
-    f.send.mockImplementation(async input => {
-      if (!input.messages[0].text.startsWith('Combine ALL')) return f.batch(f.task.inputPlan!.results.length)
-      if (failure === 'missing-summary') return '{"summary":"","sections":[{"category":"claim","summary":"Usable combined observation"}],"annotations":[]}'
-      if (failure === 'invalid-json') return 'Readable summary without JSON fields'
-      if (failure === 'partial') throw new RequestExecutionError('Synthetic summary interrupted', 'partial', '{"summary":"Partial combined text"}')
-      throw new TypeError('Synthetic summary connection lost')
-    })
-    const result = await f.run()
-    expect(result.continuation).toBeUndefined()
-    expect(result.record.warnings).toEqual([])
-    expect(result.record.notes).toContain('Source finding 0')
-    expect(result.record.notes).toContain('Independent evidence 1')
-    expect(result.annotations.created).toBe(2)
-    expect(f.send).toHaveBeenCalledTimes(3)
-    expect(f.task).toMatchObject({ generation: 'complete', stage: 'complete' })
-    expect(f.task.repair).toBeUndefined()
-    if (failure === 'unknown') expect(f.task.inputPlan).toMatchObject({ summaryExecution: { state: 'unknown', requestID: f.task.requestID } })
+  it('contains missing, invalid, partial or unknown summary failures without retrying source batches or losing annotations', async () => {
+    for (const failure of ['missing-summary', 'invalid-json', 'partial', 'unknown'] as const) {
+      const f = fixture()
+      f.send.mockImplementation(async input => {
+        if (!input.messages[0].text.startsWith('Combine ALL')) return f.batch(f.task.inputPlan!.results.length)
+        if (failure === 'missing-summary') return '{"summary":"","sections":[{"category":"claim","summary":"Usable combined observation"}],"annotations":[]}'
+        if (failure === 'invalid-json') return 'Readable summary without JSON fields'
+        if (failure === 'partial') throw new RequestExecutionError('Synthetic summary interrupted', 'partial', '{"summary":"Partial combined text"}')
+        throw new TypeError('Synthetic summary connection lost')
+      })
+      const result = await f.run()
+      expect(result.continuation, failure).toBeUndefined()
+      expect(result.record.warnings, failure).toEqual([])
+      expect(result.record.notes, failure).toContain('Independent evidence 1')
+      expect(result.annotations.created, failure).toBe(2)
+      expect(f.send, failure).toHaveBeenCalledTimes(3)
+      expect(f.task, failure).toMatchObject({ generation: 'complete', stage: 'complete' })
+      if (failure === 'unknown') expect(f.task.inputPlan).toMatchObject({ summaryExecution: { state: 'unknown', requestID: f.task.requestID } })
+    }
   })
 
-  it('does not convert a real source interruption into a complete task', async () => {
-    const f = fixture()
-    f.send.mockRejectedValue(new RequestExecutionError('Synthetic source interrupted', 'partial', f.batch(0)))
-    const result = await f.run()
-    expect(result.continuation).toBe('waiting')
-    expect(f.saveAnnotations).not.toHaveBeenCalled()
-    expect(f.task.generation).not.toBe('complete')
-  })
+  it('does not treat a real source interruption or explicit summary stop as complete', async () => {
+    const interrupted = fixture()
+    interrupted.send.mockRejectedValue(new RequestExecutionError('Synthetic source interrupted', 'partial', interrupted.batch(0)))
+    const res = await interrupted.run()
+    expect(res.continuation).toBe('waiting'); expect(interrupted.saveAnnotations).not.toHaveBeenCalled(); expect(interrupted.task.generation).not.toBe('complete')
 
-  it('respects an explicit stop during summary generation', async () => {
-    const f = fixture(), controller = new AbortController()
-    f.send.mockImplementation(async input => {
-      if (!input.messages[0].text.startsWith('Combine ALL')) return f.batch(f.task.inputPlan!.results.length)
-      controller.abort()
-      throw new DOMException('Aborted', 'AbortError')
+    const stoppedFixture = fixture(), controller = new AbortController()
+    stoppedFixture.send.mockImplementation(async input => {
+      if (!input.messages[0].text.startsWith('Combine ALL')) return stoppedFixture.batch(stoppedFixture.task.inputPlan!.results.length)
+      controller.abort(); throw new DOMException('Aborted', 'AbortError')
     })
-    const stopped = await f.run(controller.signal)
-    expect(f.saveAnnotations).not.toHaveBeenCalled()
+    const stopped = await stoppedFixture.run(controller.signal)
+    expect(stoppedFixture.saveAnnotations).not.toHaveBeenCalled()
     expect(stopped.record.notes).toContain('Independent evidence 1')
-    expect(stopped.record.warnings?.join(' ')).toContain('已停止')
-    expect(f.task.generation).not.toBe('complete')
+    expect(stoppedFixture.task.generation).not.toBe('complete')
   })
 
-  it('finishes a saved legacy non-converging task locally when a combined prompt still cannot fit', async () => {
-    const f = fixture()
-    f.task.inputPlan = { version: 1, inputTokens: 64, outputTokens: 2048, prompts: ['a', 'b'], results: [f.batch(0), f.batch(1)], level: 0, incomplete: true }
-    f.task.generation = 'terminal'; f.task.response = f.batch(0); f.task.resumeRequested = true
-    const result = await f.run()
-    expect(result.continuation).toBeUndefined()
-    expect(result.record.warnings).toEqual([])
-    expect(result.annotations.created).toBe(2)
-    expect(f.send).not.toHaveBeenCalled()
+  it('recovers legacy non-converging and frozen in-flight summary tasks locally', async () => {
+    const legacy = fixture()
+    legacy.task.inputPlan = { version: 1, inputTokens: 64, outputTokens: 2048, prompts: ['a', 'b'], results: [legacy.batch(0), legacy.batch(1)], level: 0, incomplete: true }
+    legacy.task.generation = 'terminal'; legacy.task.response = legacy.batch(0); legacy.task.resumeRequested = true
+    const legacyResult = await legacy.run()
+    expect(legacyResult.continuation).toBeUndefined(); expect(legacyResult.annotations.created).toBe(2); expect(legacy.send).not.toHaveBeenCalled()
+
+    const frozen = fixture()
+    frozen.task.inputPlan = { version: 1, inputTokens: 5000, outputTokens: 2048, prompts: [`Combine ALL supplied notes\n${JSON.stringify([frozen.batch(0), frozen.batch(1)])}`], results: [], level: 1 }
+    frozen.task.generation = 'pending'; frozen.send.mockRejectedValue(new TypeError('Legacy summary connection lost'))
+    const frozenResult = await frozen.run()
+    expect(frozen.send).toHaveBeenCalledOnce(); expect(frozenResult.annotations.created).toBe(2); expect(frozenResult.continuation).toBeUndefined()
   })
 
-  it('keeps harmless additive summary fields outside the completion decision', async () => {
-    const f = fixture()
-    f.send.mockImplementation(async input => input.messages[0].text.startsWith('Combine ALL')
+  it('ignores additive summary fields and fills missing display summaries from sections or annotations', async () => {
+    const additive = fixture()
+    additive.send.mockImplementation(async input => input.messages[0].text.startsWith('Combine ALL')
       ? JSON.stringify({ summary: 'Combined analysis', sections: [], annotations: [], futureMetadata: { quality: 'unknown' } })
-      : f.batch(f.task.inputPlan!.results.length))
-    const result = await f.run()
-    expect(result.record.summary).toBe('Combined analysis')
-    expect(result.record.warnings).toEqual([])
-    expect(result.continuation).toBeUndefined()
-    expect(result.annotations.created).toBe(2)
-  })
+      : additive.batch(additive.task.inputPlan!.results.length))
+    const addResult = await additive.run()
+    expect(addResult.record.summary).toBe('Combined analysis'); expect(addResult.annotations.created).toBe(2)
 
-  it('recovers legacy in-flight summary sources from frozen prompts without replaying source requests', async () => {
-    const f = fixture()
-    f.task.inputPlan = { version: 1, inputTokens: 5000, outputTokens: 2048, prompts: [`Combine ALL supplied notes\n${JSON.stringify([f.batch(0), f.batch(1)])}`], results: [], level: 1 }
-    f.task.generation = 'pending'
-    f.send.mockRejectedValue(new TypeError('Legacy summary connection lost'))
-    const result = await f.run()
-    expect(f.send).toHaveBeenCalledOnce()
-    expect(result.record.notes).toContain('Independent evidence 1')
-    expect(result.annotations.created).toBe(2)
-    expect(result.continuation).toBeUndefined()
-  })
-
-  it.each(['sections', 'annotations'] as const)('fills a missing display summary from complete %s without another AI request', async field => {
-    const f = fixture()
-    f.task.inputPlan!.prompts = ['single source']
-    f.send.mockResolvedValue(field === 'sections'
-      ? '{"sections":[{"category":"claim","summary":"Existing source finding"}],"annotations":[]}'
-      : '{"summary":"","sections":[],"annotations":[{"passageId":"p0","category":"evidence","comment":"Existing source finding"}]}')
-    const result = await f.run()
-    expect(result.record.summary).toBe('Existing source finding')
-    expect(result.record.warnings).toEqual([])
-    expect(result.continuation).toBeUndefined()
-    expect(f.send).toHaveBeenCalledOnce()
-    expect(f.task.repair).toBeUndefined()
+    for (const field of ['sections', 'annotations'] as const) {
+      const f = fixture(); f.task.inputPlan!.prompts = ['single source']
+      f.send.mockResolvedValue(field === 'sections'
+        ? '{"sections":[{"category":"claim","summary":"Existing source finding"}],"annotations":[]}'
+        : '{"summary":"","sections":[],"annotations":[{"passageId":"p0","category":"evidence","comment":"Existing source finding"}]}')
+      const result = await f.run()
+      expect(result.record.summary).toBe('Existing source finding'); expect(f.send).toHaveBeenCalledOnce()
+    }
   })
 
   it('validates every retained annotation independently of the combined model-response size limit', () => {

@@ -79,7 +79,8 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   let starting = false, ready = false
   let historyState: 'ready' | 'slow' | 'failed' = 'ready'
   let mirrorPosition: { id: string; fraction: number } | undefined
-  let pdfScaleAtOpen = 0, mirrorZoomFrame = 0, synchronizing = false
+  let pdfScaleAtOpen = 0, mirrorZoomFrame = 0, synchronizing = false, syncReleaseTimer: ReturnType<typeof setTimeout> | undefined
+  let nativeSelecting = false, nativeResizeFrame = 0
   // 以双栏建立后的 PDF 倍率为基准，语言重建和多屏共用同一正文缩放比例。
   const syncMirrorZoom = () => {
     const target = frame.contentDocument?.documentElement
@@ -101,7 +102,8 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     win.requestAnimationFrame(() => { synchronizing = false })
   })
   cleanups.push(() => appearance.remove())
-  const automaticPDFScale = /^(?:auto|page-width|page-fit|page-height)$/u.test(native.pdf.currentScaleValue) ? native.pdf.currentScaleValue : undefined
+  const automaticScaleValue = () => /^(?:auto|page-width|page-fit|page-height)$/u.test(native.pdf.currentScaleValue) ? native.pdf.currentScaleValue : undefined
+  let automaticPDFScale = automaticScaleValue()
   const panel = element(doc, 'section', 'jdx-simple-reading'), toolbar = element(doc, 'div', 'jdx-simple-tools'), status = element(doc, 'div', 'jdx-simple-status'), embeddedFrame = element(doc, 'iframe'), style = element(doc, 'style')
   let frame = embeddedFrame, openingWindow = false
   panel.setAttribute('data-jadense-reader-theme', ''); panel.setAttribute('aria-label', uiText('简阅模式', 'Reading mode')); status.setAttribute('role', 'status')
@@ -171,15 +173,33 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     html.style.setProperty('--text-color', dark ? '#eceef1' : '#18181b')
   }
   cleanups.push(observeTheme(host, panel, updateMirrorTheme))
+  const dispatchNativeResizeNow = () => {
+    try {
+      const target = native.baseWindow as (Window & { Object?: ObjectConstructor }) | undefined
+      const payload = (target?.Object ? new target.Object() : {}) as { source?: unknown }
+      payload.source = target
+      native.pdf.eventBus.dispatch?.('resize', payload)
+    } catch { /* 旧宿主没有事件总线重排入口。 */ }
+    try {
+      const target = native.baseWindow
+      const EventConstructor = (target as unknown as { Event?: typeof Event } | undefined)?.Event ?? win.Event
+      if (target) target.dispatchEvent(new EventConstructor('resize'))
+    } catch { /* iframe 可能已关闭。 */ }
+  }
   const layout = () => {
     if (disposed) return
     const top = toolbar.offsetHeight
-    original.style.position = 'absolute'; original.style.top = `${top}px`; original.style.height = `calc(100% - ${top}px)`
+    original.style.position = 'absolute'; original.style.left = '0'; original.style.top = `${top}px`; original.style.height = `calc(100% - ${top}px)`
     original.style.width = mode === 'compare' && !detached ? '50%' : '100%'; original.style.visibility = mode === 'translation' && !detached ? 'hidden' : 'visible'
     frame.hidden = mode === 'source' && !detached
     frame.style.width = detached || mode === 'translation' ? '100%' : '50%'
     linkedButton.hidden = mode !== 'compare' && !detached
     viewSelect.setValue(detached ? 'multi' : mode)
+    win.cancelAnimationFrame(nativeResizeFrame)
+    nativeResizeFrame = win.requestAnimationFrame(() => {
+      if (disposed) return
+      dispatchNativeResizeNow()
+    })
   }
   // 沿用对照翻译的单行主栏与 Reader 输入弹层；SDT 没有 PDF 导出，保留自己的阅读操作。
   const menu = element(doc, 'div', 'jdx-simple-budget jdx-simple-menu'), searchPanel = element(doc, 'div', 'jdx-simple-budget jdx-simple-search')
@@ -344,7 +364,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     return index
   }
   const fitPDF = () => {
-    if (!automaticPDFScale || native.pdf.currentScaleValue !== automaticPDFScale || mode === 'translation' || detached) return
+    if (nativeSelecting || !automaticPDFScale || native.pdf.currentScaleValue !== automaticPDFScale || mode === 'translation' || detached) return
     const index = pageAtPDFTop(), page = native.pdf.getPageView(index)?.div
     const fraction = page?.offsetHeight ? (native.pdf.container.scrollTop - page.offsetTop) / page.offsetHeight : 0
     native.pdf.currentScaleValue = automaticPDFScale
@@ -352,7 +372,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     if (resized) native.pdf.container.scrollTop = resized.offsetTop + resized.offsetHeight * Math.max(0, Math.min(1, fraction))
   }
   const syncPages = (side: typeof activeSide) => {
-    if (!linked || !mirror || mode !== 'compare' || synchronizing || detached) return
+    if (!linked || !mirror || mode !== 'compare' || synchronizing || detached || nativeSelecting) return
     if (side === 'source') {
       const page = pageAtPDFTop(), index = native.pages.findIndex(mapped => mapped.includes(page))
       const target = index < 0 ? null : mirror.root.querySelector<HTMLElement>(`[data-ref-path="${index}"]`)
@@ -365,7 +385,8 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
       if (!target) return
       synchronizing = true; native.pdf.container.scrollTop = target.offsetTop
     }
-    win.requestAnimationFrame(() => { synchronizing = false })
+    clearTimeout(syncReleaseTimer)
+    syncReleaseTimer = setTimeout(() => { synchronizing = false }, 120)
   }
   async function buildMirror() {
     assertReadingOpen(signal)
@@ -381,7 +402,12 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     syncMirrorZoom()
     cropCleanup = observeReadingCrops(mirror.root, native.createCrops(), native.baseWindow)
     const a = native.baseWindow!, b = target.defaultView!, translated = mirror.root
-    const inputA = () => { activeSide = 'source' }, inputB = () => { activeSide = 'translation' }
+    const inputA = (event: Event) => {
+      activeSide = 'source'
+      if (event.type === 'pointerdown' && ((event as PointerEvent).button ?? 0) === 0) nativeSelecting = true
+    }
+    const inputB = () => { activeSide = 'translation' }
+    const releaseA = () => { nativeSelecting = false }
     const scrollA = () => { if (activeSide === 'source') syncPages('source') }
     const scrollB = () => {
       const anchor = native.blocks.map(block => translated.querySelector<HTMLElement>(`[data-ref-path="${block.id}"]`)).find(el => el && el.getBoundingClientRect().bottom > 0)
@@ -389,8 +415,19 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
       if (activeSide === 'translation') syncPages('translation')
     }
     for (const event of ['wheel', 'pointerdown', 'keydown']) { a?.addEventListener(event, inputA, true); b.addEventListener(event, inputB, true) }
+    for (const event of ['pointerup', 'pointercancel', 'mouseup', 'blur']) {
+      a?.addEventListener(event, releaseA, true)
+      win.addEventListener(event, releaseA, true)
+    }
     native.pdf.container.addEventListener('scroll', scrollA); b.addEventListener('scroll', scrollB)
-    scrollCleanup = () => { for (const event of ['wheel', 'pointerdown', 'keydown']) { a?.removeEventListener(event, inputA, true); b.removeEventListener(event, inputB, true) }; native.pdf.container.removeEventListener('scroll', scrollA); b.removeEventListener('scroll', scrollB) }
+    scrollCleanup = () => {
+      for (const event of ['wheel', 'pointerdown', 'keydown']) { a?.removeEventListener(event, inputA, true); b.removeEventListener(event, inputB, true) }
+      for (const event of ['pointerup', 'pointercancel', 'mouseup', 'blur']) {
+        a?.removeEventListener(event, releaseA, true)
+        win.removeEventListener(event, releaseA, true)
+      }
+      native.pdf.container.removeEventListener('scroll', scrollA); b.removeEventListener('scroll', scrollB)
+    }
     const position = mirrorPosition
     if (position) win.requestAnimationFrame(() => {
       if (disposed) return
@@ -442,10 +479,14 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   })
   const close = async () => {
     if (disposed) return
-    disposed = true; readers.delete(reader); scrollCleanup?.(); cropCleanup?.(); mirror?.remove(); cleanups.forEach(fn => fn()); detached?.close(); panel.remove()
+    disposed = true; readers.delete(reader); clearTimeout(syncReleaseTimer); win.cancelAnimationFrame(nativeResizeFrame)
+    scrollCleanup?.(); cropCleanup?.(); mirror?.remove(); cleanups.forEach(fn => fn()); detached?.close(); panel.remove()
     if (originalStyle === null) original.removeAttribute('style'); else original.setAttribute('style', originalStyle)
     parent.style.position = parentPosition
-    if (!readerClosed && !signal.aborted) await native.restore()
+    if (!readerClosed && !signal.aborted) {
+      await native.restore()
+      dispatchNativeResizeNow()
+    }
   }
   // 关闭也必须进入同一队列；原生 SDT 销毁未完成时，立即重开会读到失效的 iframe。
   toolbar.append(actionIcon(action(doc, uiText('退出简阅', 'Close reading mode'), () => { void readingTransition(reader, close) }), 'close'))
@@ -472,8 +513,12 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     fitPDF()
     pdfScaleAtOpen = native.pdf.currentScale
     syncMirrorZoom()
-    native.pdf.eventBus.on('scalechanging', scheduleMirrorZoom)
-    cleanups.push(() => { native.pdf.eventBus.off('scalechanging', scheduleMirrorZoom); win.cancelAnimationFrame(mirrorZoomFrame) })
+    const nativeScaleChanged = () => {
+      automaticPDFScale = automaticScaleValue()
+      scheduleMirrorZoom()
+    }
+    native.pdf.eventBus.on('scalechanging', nativeScaleChanged)
+    cleanups.push(() => { native.pdf.eventBus.off('scalechanging', nativeScaleChanged); win.cancelAnimationFrame(mirrorZoomFrame) })
     scheduleFit()
     statusLabel.textContent = uiText('正在读取简阅历史', 'Loading reading history')
     const historyLoad = jobs.load()

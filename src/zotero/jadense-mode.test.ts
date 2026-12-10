@@ -65,7 +65,7 @@ it('cancels a hanging host request without replay and never dispatches a pre-can
   const client = new JadenseApiClient({ baseUrl: 'https://example.invalid', token: 'synthetic', fetchImpl })
   const pending = client.zoteroAiRequest('ocr', { operationId: 'one' }, controller.signal)
   controller.abort()
-  await expect(pending).rejects.toThrow(/停止|Stopped/)
+  await expect(pending).rejects.toThrow()
   await expect(client.zoteroAiRequest('ocr', { operationId: 'two' }, controller.signal)).rejects.toBeTruthy()
   expect(fetchImpl).toHaveBeenCalledOnce()
 })

@@ -6,7 +6,8 @@ export const READER_UI_THEME_CSS = `
 [data-jadense-reader-theme][data-theme="light"] {
   color-scheme:light;--jdx-reader-text:#18181b;--jdx-reader-muted:#5b5d63;
   --jdx-reader-background:#ffffff;--jdx-reader-surface:#f5f5f4;
-  --jdx-reader-selection-surface:#ffffff;--jdx-reader-selection-border:rgba(24,24,27,.14);--jdx-reader-selection-shadow:rgba(18,18,22,.14);
+  --jdx-reader-selection-surface:#ffffff;--jdx-reader-selection-border:rgba(24,24,27,.12);--jdx-reader-selection-shadow:rgba(18,18,22,.12);--jdx-reader-selection-shadow-sm:rgba(18,18,22,.06);
+  --jdx-reader-mode-track:rgba(24,24,27,.06);--jdx-reader-mode-active:#ffffff;--jdx-reader-swatch-border:rgba(24,24,27,.16);
   --jdx-reader-hover:rgba(24,24,27,.06);--jdx-reader-active:rgba(24,24,27,.11);
   --jdx-reader-accent:#0e7a55;--jdx-reader-accent-soft:rgba(14,122,85,.10);
   --jdx-reader-border:rgba(24,24,27,.16);--jdx-reader-line:rgba(24,24,27,.11);
@@ -15,7 +16,8 @@ export const READER_UI_THEME_CSS = `
 [data-jadense-reader-theme][data-theme="dark"] {
   color-scheme:dark;--jdx-reader-text:#eceef1;--jdx-reader-muted:#9499a3;
   --jdx-reader-background:#1a1b1e;--jdx-reader-surface:#23252a;
-  --jdx-reader-selection-surface:#23252a;--jdx-reader-selection-border:rgba(236,238,241,.14);--jdx-reader-selection-shadow:rgba(0,0,0,.46);
+  --jdx-reader-selection-surface:#23252a;--jdx-reader-selection-border:rgba(236,238,241,.14);--jdx-reader-selection-shadow:rgba(0,0,0,.48);--jdx-reader-selection-shadow-sm:rgba(0,0,0,.28);
+  --jdx-reader-mode-track:rgba(236,238,241,.08);--jdx-reader-mode-active:#32353d;--jdx-reader-swatch-border:rgba(255,255,255,.18);
   --jdx-reader-hover:rgba(236,238,241,.08);--jdx-reader-active:rgba(236,238,241,.14);
   --jdx-reader-accent:#5be2b1;--jdx-reader-accent-soft:rgba(47,209,152,.14);
   --jdx-reader-border:rgba(236,238,241,.16);--jdx-reader-line:rgba(236,238,241,.11);

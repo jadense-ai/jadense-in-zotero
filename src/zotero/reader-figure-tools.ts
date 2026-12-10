@@ -626,11 +626,12 @@ class FigureViewController {
     const pageLeft = Number.isFinite(pageRect.left) ? pageRect.left : pageRect.x
     const pageTop = Number.isFinite(pageRect.top) ? pageRect.top : pageRect.y
     if (!Number.isFinite(pageLeft) || !Number.isFinite(pageTop)) return null
+    const offsetLeft = page.div?.clientLeft || 0, offsetTop = page.div?.clientTop || 0
     return {
-      left: pageLeft + Math.min(first[0], second[0]),
-      top: pageTop + Math.min(first[1], second[1]),
-      right: pageLeft + Math.max(first[0], second[0]),
-      bottom: pageTop + Math.max(first[1], second[1]),
+      left: pageLeft + offsetLeft + Math.min(first[0], second[0]),
+      top: pageTop + offsetTop + Math.min(first[1], second[1]),
+      right: pageLeft + offsetLeft + Math.max(first[0], second[0]),
+      bottom: pageTop + offsetTop + Math.max(first[1], second[1]),
     }
   }
 
@@ -713,8 +714,9 @@ class FigureViewController {
     const viewport = page?.viewport
     const box = page?.div?.getBoundingClientRect()
     if (!box || !viewport?.convertToPdfPoint) return null
-    const x = Math.max(0, Math.min(viewport.width ?? box.right - box.left, clientX - box.left))
-    const y = Math.max(0, Math.min(viewport.height ?? box.bottom - box.top, clientY - box.top))
+    const left = box.left + (page?.div?.clientLeft || 0), top = box.top + (page?.div?.clientTop || 0)
+    const x = Math.max(0, Math.min(viewport.width ?? box.right - box.left, clientX - left))
+    const y = Math.max(0, Math.min(viewport.height ?? box.bottom - box.top, clientY - top))
     try { return point(viewport.convertToPdfPoint(x, y)) } catch { return null }
   }
 

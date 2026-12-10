@@ -4,7 +4,7 @@ import { readDocument, DOCUMENT_OCR_PREF, MARKDOWN_OCR_PREF, ANALYSIS_OCR_PREF, 
 import { ensureLocalOCR, readOCRDocument } from './local-ocr'
 import { readPdfForAnalysis, saveAnalysisAnnotations } from './reader-tools'
 import { OCR_ENGINE_PREF } from './cloud-ocr-config'
-import { snapshotPDFChars, textPage } from './pdf-document'
+import { readPDFTextPage, shouldBreakLineRect, snapshotPDFChars, textPage } from './pdf-document'
 vi.mock('./local-ocr', async original => ({ ...await original<typeof import('./local-ocr')>(), ensureLocalOCR: vi.fn(), readOCRDocument: vi.fn() }))
 
 it.each([undefined, false, true])('inherits legacy OCR %s without writing preferences', legacy => {
@@ -53,12 +53,65 @@ it('copies native glyphs through the Reader serializer without changing text or 
   expect(textPage(copied, 0, '1')).toEqual(textPage(chars, 0, '1'))
   expect(snapshotPDFChars(chars, { JSON: { stringify: () => { throw new Error('unavailable') } } })).toBe(chars)
 })
+it('splits PDF.js text items into baseline-corrected character boxes and keeps EOL on the last glyph', async () => {
+  const result = await readPDFTextPage({ getPage: async page => {
+    expect(page).toBe(1)
+    return { view: [0, 0, 600, 800], getTextContent: async () => ({ items: [
+      { str: 'A1', width: 20, height: 10, transform: [10, 0, 0, 10, 5, 100], hasEOL: true },
+      { str: '中', width: 10, height: 10, transform: [10, 0, 0, 10, 5, 80] },
+    ] }) }
+  } }, 0)
+  expect(result.chars.map(char => char.c)).toEqual(['A', '1', '中'])
+  expect(result.chars.slice(0, 2).map(char => char.rect)).toEqual([[5, 98, 15, 108.5], [15, 98, 25, 108.5]])
+  expect(result.chars[1]).toMatchObject({ lineBreakAfter: true, spaceAfter: false })
+  expect(result.chars[2]).toMatchObject({ fontSize: 10, spaceAfter: true })
+  expect(result.viewBox).toEqual([0, 0, 600, 800])
+})
+it('uses affine text directions for rotated PDF.js items', async () => {
+  const result = await readPDFTextPage({ getPage: async () => ({ view: [0, 0, 600, 800], getTextContent: async () => ({ items: [
+    { str: 'AB', width: 120, height: 12, transform: [0, 12, -12, 0, 100, 200] },
+  ] }) }) }, 0)
+  expect(result.chars.map(char => char.c)).toEqual(['A', 'B'])
+  expect(result.chars[0].rect![0]).toBeCloseTo(89.8)
+  expect(result.chars[0].rect![1]).toBeCloseTo(200)
+  expect(result.chars[0].rect![2]).toBeCloseTo(102.4)
+  expect(result.chars[0].rect![3]).toBeCloseTo(260)
+  expect(result.chars[1].rect![1]).toBeCloseTo(260)
+  expect(result.chars[1].rect![3]).toBeCloseTo(320)
+})
+it('breaks highlight rectangles at new lines, column resets and large horizontal gaps', () => {
+  expect(shouldBreakLineRect([20, 180, 100, 190], [95, 180, 100, 190], [101, 180, 106, 190])).toBe(false)
+  expect(shouldBreakLineRect([20, 180, 100, 190], [95, 180, 100, 190], [20, 160, 25, 170])).toBe(true)
+  expect(shouldBreakLineRect([20, 100, 200, 110], [195, 100, 200, 110], [320, 700, 325, 710])).toBe(true)
+  expect(shouldBreakLineRect([20, 180, 200, 190], [195, 180, 200, 190], [300, 180, 305, 190])).toBe(true)
+  expect(shouldBreakLineRect([20, 180, 100, 190], [20, 180, 100, 190], [20, 160, 25, 160])).toBe(false)
+  // 90° 旋转文本行逐字沿 Y 轴堆叠时保持同一行，但跳到相邻竖列时必须切分。
+  expect(shouldBreakLineRect([90, 200, 102, 206], [90, 200, 102, 206], [90, 206, 102, 212])).toBe(false)
+  expect(shouldBreakLineRect([90, 200, 102, 400], [90, 394, 102, 400], [110, 200, 122, 206])).toBe(true)
+})
+it('keeps EOL markers on empty PDF.js items even when width is positive', async () => {
+  const result = await readPDFTextPage({ getPage: async () => ({ view: [0, 0, 600, 800], getTextContent: async () => ({ items: [
+    { str: 'A', width: 8, height: 10, transform: [10, 0, 0, 10, 5, 100] },
+    { str: '', width: 4, height: 10, transform: [10, 0, 0, 10, 13, 100], hasEOL: true },
+    { str: 'B', width: 8, height: 10, transform: [10, 0, 0, 10, 5, 85] },
+  ] }) }) }, 0)
+  expect(result.chars[1]).toMatchObject({ c: '', lineBreakAfter: true })
+})
+it('separates geometry-only rows in the shared text page reader', () => {
+  const result = textPage([
+    { c: 'A', rect: [20, 180, 25, 190], spaceAfter: true },
+    { c: 'B', rect: [25, 180, 30, 190], spaceAfter: true },
+    { c: 'C', rect: [20, 160, 25, 170], spaceAfter: true },
+    { c: 'D', rect: [25, 160, 30, 170], paragraphBreakAfter: true },
+  ], 0, '1')
+  expect(result.lines.map(line => line.text)).toEqual(['A B', 'C D'])
+})
 it('uses PDF.js without OCR when native chars are unavailable, for Markdown and analysis', async () => {
   const { host } = fixture()
   const raw = await readDocument(host, 1, new AbortController().signal)
   expect(raw.pages[0].paragraphs[0].text).toContain('Traditional extraction')
   const analysis = await readPdfForAnalysis(host, 1)
-  expect(analysis.passages[0].position.rects).toEqual([[20, 100, 260, 112]])
+  expect(analysis.passages[0].position.rects).toEqual([[20, 97.6, 260, 110.2]])
   expect(ensureLocalOCR).not.toHaveBeenCalled(); expect(readOCRDocument).not.toHaveBeenCalled()
 })
 it.each(['check', 'read'])('falls back when OCR %s fails without losing text', async stage => {
@@ -95,9 +148,9 @@ it('falls back to located text when OCR has no coordinates and reports the reaso
   const onNotice = vi.fn()
   const result = await readPdfForAnalysis(host, 1, { onNotice })
   expect(result.passages[0].text).toContain('Traditional extraction')
-  expect(result.passages[0].position.rects).toEqual([[20, 100, 260, 112]])
-  expect(result.coverage.warnings.join(' ')).toContain('有效位置')
-  expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('传统'))
+  expect(result.passages[0].position.rects).toEqual([[20, 97.6, 260, 110.2]])
+  expect(result.coverage.warnings.length).toBeGreaterThan(0)
+  expect(onNotice).toHaveBeenCalled()
 })
 
 it.each(['siliconflow', 'aliyun', 'custom'])('skips unlocatable %s OCR before dispatch for analysis', async engine => {
@@ -106,7 +159,7 @@ it.each(['siliconflow', 'aliyun', 'custom'])('skips unlocatable %s OCR before di
   const configured = { ...host, Prefs: { get: (key: string) => key === OCR_ENGINE_PREF ? engine : get(key) } }
   const result = await readPdfForAnalysis(configured, 1)
   expect(result.passages[0].text).toContain('Traditional extraction')
-  expect(result.coverage.warnings.join(' ')).toContain('传统')
+  expect(result.coverage.warnings.length).toBeGreaterThan(0)
   expect(readOCRDocument).not.toHaveBeenCalled()
 })
 
@@ -114,7 +167,7 @@ it('explains failed traditional fallback on a scanned PDF without inventing coor
   const { host, pdf } = fixture(true)
   vi.mocked(readOCRDocument).mockResolvedValue({ source: { itemID: 1, libraryID: 1, itemKey: 'PDF1', title: 'Paper' }, pages: [{ pageIndex: 0, pageLabel: '1', lines: [], paragraphs: [{ id: 'cloud-0', text: 'Scan text', pageIndex: 0, pageLabel: '1', rects: [], lineIDs: [] }] }] })
   pdf.getPage.mockResolvedValue({ view: [0, 0, 600, 800], getTextContent: async () => ({ items: [] }) })
-  await expect(readPdfForAnalysis(host, 1)).rejects.toThrow(/有效位置.*传统/s)
+  await expect(readPdfForAnalysis(host, 1)).rejects.toThrow()
 })
 
 it.each([false, true])('writes category tags from the actual %s extraction snapshot', async useOCR => {

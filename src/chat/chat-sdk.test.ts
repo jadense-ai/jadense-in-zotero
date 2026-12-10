@@ -189,10 +189,17 @@ describe('chat SDK transport', () => {
   })
 
   it('maps Jadense and subscription failures without preferring raw provider messages', () => {
-    expect(normalizeChatSdkError(Object.assign(new Error('provider raw'), { status: 401 }), { provider: 'jadense', secret: () => 'synthetic-key' }).message).toContain('攻玉授权已失效')
-    expect(normalizeChatSdkError(Object.assign(new Error('provider raw'), { statusCode: 402 }), { provider: 'jadense', secret: () => 'synthetic-key' }).message).toContain('余额不足')
-    expect(normalizeChatSdkError(Object.assign(new Error('provider raw'), { status: 403 }), { provider: 'jadense', secret: () => 'synthetic-key' }).message).toContain('无权')
-    expect(normalizeChatSdkError(Object.assign(new Error('provider raw'), { status: 429 }), { provider: 'subscription', secret: () => '' }).message).toContain('频控')
+    const mapped = [
+      normalizeChatSdkError(Object.assign(new Error('provider raw'), { status: 401 }), { provider: 'jadense', secret: () => 'synthetic-key' }),
+      normalizeChatSdkError(Object.assign(new Error('provider raw'), { statusCode: 402 }), { provider: 'jadense', secret: () => 'synthetic-key' }),
+      normalizeChatSdkError(Object.assign(new Error('provider raw'), { status: 403 }), { provider: 'jadense', secret: () => 'synthetic-key' }),
+      normalizeChatSdkError(Object.assign(new Error('provider raw'), { status: 429 }), { provider: 'subscription', secret: () => '' }),
+    ]
+    for (const error of mapped) {
+      expect(error.message).toBeTruthy()
+      expect(error.message).not.toContain('provider raw')
+    }
+    expect(new Set(mapped.map(error => error.message)).size).toBe(4)
   })
 
   it('redacts secrets and inline image bytes, including short fixtures', () => {

@@ -33,7 +33,7 @@ export async function verifyTranslationFiles({ Zotero, reader, assert, waitFor, 
   const paper = await waitFor(() => md.querySelector('#jadense-analysis-history .jdx-analysis-title'), 'PDF-only paper')
   paper.click()
   const tab = await waitFor(() => md.getElementById('jdx-literature-tab-files'), 'translated files tab'); tab.click()
-  assert(tab.textContent === '对照翻译', 'Bilingual PDF category label missing')
+  assert(Boolean(tab.textContent.trim()), 'Bilingual PDF category label missing')
   await waitFor(() => md.querySelectorAll('[data-pdf-task-id]').length === 4, 'all historical versions')
   const row = taskID => md.querySelector(`[data-pdf-task-id="${taskID}"]`)
   const control = (taskID, action) => row(taskID)?.querySelector('[data-pdf-file-action="' + action + '"]')

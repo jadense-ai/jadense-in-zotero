@@ -67,10 +67,17 @@ export async function verifySelectionTranslationSize({ Zotero, reader, panel, as
 export async function verifySimpleReadingSize({ Zotero, reader, panel, detached, assert, waitFor, screenshot, report }) {
   const doc = panel.ownerDocument, win = doc.defaultView
   const key = 'extensions.jadenseInZotero.simpleReadingFontScale'
+  const themeKey = 'extensions.jadenseInZotero.theme'
+  const store = Zotero.__jadenseSettingsStore
+  const read = key => store?.status === 'ready' && store.managed(key) ? store.read(key) : Zotero.Prefs.get(key, true)
+  const write = (key, value) => Promise.resolve(store?.status === 'ready' && store.managed(key)
+    ? store.setMany([{ key, value }])
+    : value === undefined ? Zotero.Prefs.clear(key, true) : Zotero.Prefs.set(key, value, true))
   const range = panel.querySelector('[data-simple-reading-font-scale]')
-  const control = pattern => [...panel.querySelectorAll('button')].find(button => pattern.test(button.getAttribute('aria-label') || button.textContent))
-  const toggle = detached ? control(/^(文字大小|Text size)$/u) : control(/^(简阅操作|Reading actions)$/u)
-  const smaller = control(/^(减小文字|Decrease text size)$/u), larger = control(/^(增大文字|Increase text size)$/u), reset = control(/^(恢复默认文字大小|Reset text size)$/u)
+  const toggle = detached
+    ? panel.querySelector('.jdx-simple-detached-tools .jdx-icon-action')
+    : panel.querySelectorAll('.jdx-simple-tools > .jdx-icon-action')[1]
+  const [smaller, reset, larger] = panel.querySelectorAll('.jdx-simple-font-actions button')
   assert(range && toggle && smaller && larger && reset, 'Simple reading size controls are missing')
   const frame = panel.querySelector('iframe'), mirrorDoc = frame.contentDocument
   const scale = () => Number(mirrorDoc.documentElement.style.getPropertyValue('--scale'))
@@ -85,7 +92,7 @@ export async function verifySimpleReadingSize({ Zotero, reader, panel, detached,
   set(160)
   await waitFor(() => Math.abs(scale() - baseline * 1.6) < .003, 'simple reading text scale increases')
   assert(pdf.currentScale === pdfScale, 'Simple reading size changed the original PDF scale')
-  assert(String(Zotero.Prefs.get(key, true)) === '160' && range.getAttribute('aria-valuetext') === '160%', 'Simple reading size was not saved or announced')
+  await waitFor(() => String(read(key)) === '160' && range.getAttribute('aria-valuetext') === '160%', 'simple reading size save and announcement')
   if (detached) {
     larger.click()
     await waitFor(() => reader._iframeWindow.document.querySelector('[data-simple-reading-font-scale]')?.value === '170', 'simple reading main and detached size synchronization')
@@ -94,13 +101,13 @@ export async function verifySimpleReadingSize({ Zotero, reader, panel, detached,
     larger.click(); assert(range.value === '170', 'Simple reading increase action failed')
     smaller.click(); assert(range.value === '160', 'Simple reading decrease action failed')
   }
-  const previousTheme = Zotero.Prefs.get('extensions.jadenseInZotero.theme', true)
+  const previousTheme = read(themeKey)
   for (const theme of ['light', 'dark']) {
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', theme, true)
+    await write(themeKey, theme)
     await Zotero.Promise.delay(120)
     await screenshot('simple-reading-text-size-160-' + (detached ? 'detached-' : '') + theme, detached || reader._iframeWindow)
   }
-  if (previousTheme === undefined) Zotero.Prefs.clear('extensions.jadenseInZotero.theme', true); else Zotero.Prefs.set('extensions.jadenseInZotero.theme', previousTheme, true)
+  await write(themeKey, previousTheme)
   set(80); assert(smaller.disabled, 'Simple reading lower boundary remained enabled')
   set(200); assert(larger.disabled, 'Simple reading upper boundary remained enabled')
   reset.click()

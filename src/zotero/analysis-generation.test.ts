@@ -81,33 +81,23 @@ it('does not restart the no-text and operation budgets when a transient error re
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('retries explicit throttling twice, honors Retry-After and stops after exhaustion', async () => {
+it('retries 429 with Retry-After, stops immediately on non-retryable 4xx, and cancels backoff on abort', async () => {
+  for (const status of [400, 401, 402, 403, 404, 422]) {
+    const send = vi.fn(async () => { throw Object.assign(new Error('Failure'), { status }) })
+    await expect(generateAnalysis({ signal: new AbortController().signal, send })).rejects.toThrow('Failure')
+    expect(send).toHaveBeenCalledOnce()
+  }
   vi.useFakeTimers()
   const error = Object.assign(new Error('Limited'), { status: 429, retryAfter: '3' })
-  const send = vi.fn(async () => { throw error })
-  const result = expect(generateAnalysis({ signal: new AbortController().signal, send })).rejects.toThrow('Limited')
-  await vi.advanceTimersByTimeAsync(2999)
-  expect(send).toHaveBeenCalledOnce()
-  await vi.advanceTimersByTimeAsync(3002)
-  await result
-  expect(send).toHaveBeenCalledTimes(3)
-})
+  const retrySend = vi.fn(async () => { throw error })
+  const retryResult = expect(generateAnalysis({ signal: new AbortController().signal, send: retrySend })).rejects.toThrow('Limited')
+  await vi.advanceTimersByTimeAsync(2999); expect(retrySend).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(3002); await retryResult; expect(retrySend).toHaveBeenCalledTimes(3)
 
-it.each([400, 401, 402, 403, 404, 422])('stops immediately without replaying status %s', async status => {
-  const send = vi.fn(async () => { throw Object.assign(new Error('Failure'), { status }) })
-  await expect(generateAnalysis({ signal: new AbortController().signal, send })).rejects.toThrow('Failure')
-  expect(send).toHaveBeenCalledOnce()
-})
-
-it('cancels retry backoff immediately and never dispatches again', async () => {
-  vi.useFakeTimers()
-  const controller = new AbortController(), send = vi.fn(async () => { throw Object.assign(new Error('Limited'), { status: 429 }) })
-  const result = expect(generateAnalysis({ signal: controller.signal, send })).rejects.toMatchObject({ name: 'AbortError' })
-  await vi.advanceTimersByTimeAsync(1)
-  controller.abort(); await result
-  await vi.advanceTimersByTimeAsync(300_000)
-  expect(send).toHaveBeenCalledOnce()
-  expect(vi.getTimerCount()).toBe(0)
+  const controller = new AbortController(), cancelSend = vi.fn(async () => { throw Object.assign(new Error('Limited'), { status: 429 }) })
+  const cancelResult = expect(generateAnalysis({ signal: controller.signal, send: cancelSend })).rejects.toMatchObject({ name: 'AbortError' })
+  await vi.advanceTimersByTimeAsync(1); controller.abort(); await cancelResult
+  await vi.advanceTimersByTimeAsync(300_000); expect(cancelSend).toHaveBeenCalledOnce(); expect(vi.getTimerCount()).toBe(0)
 })
 
 it('uses real progress for idle timeout but always enforces the total deadline', async () => {

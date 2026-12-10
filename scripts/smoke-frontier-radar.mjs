@@ -62,7 +62,10 @@ async function inspect(config) {
         throw new Error('Unexpected fixture request: ' + address)
       }
       if (!await runtime.saveProfile({...runtime.store.state.profile,sources:['arxiv'],keywords:['fixture screening'],review:false,automatic:false})) throw new Error('Could not save live fixture profile')
-      const button = await until(() => Array.from(doc.querySelectorAll('.discovery-empty-actions button')).find(value => /开始发现|start discovery/i.test(value.textContent) && !value.disabled), 'Live tracking unavailable')
+      const button = await until(() => {
+        const node = doc.querySelector('.discovery-empty-actions button')
+        return node && !node.disabled ? node : undefined
+      }, 'Live tracking unavailable')
       button.click()
       const run = await until(() => {
         const latest = runtime.store.state.runs[0]
@@ -79,7 +82,7 @@ async function inspect(config) {
     if (config.phase === 'demo') {
       const menu = await until(() => doc.querySelector('.lt-page header:not([hidden]) .lt-menu-anchor > button'), 'More menu')
       menu.click()
-      const demo = Array.from(doc.querySelectorAll('.lt-page [role="menuitem"]')).find(item => /离线演示|offline demo/i.test(item.textContent))
+      const demo = doc.querySelector('.lt-page [role="menuitem"]')
       if (!demo || demo.disabled) throw new Error('Offline demo action unavailable')
       demo.click()
       await until(() => runtime.store.state.runs[0]?.status === 'complete', 'Offline replay did not finish')

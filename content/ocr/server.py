@@ -20,7 +20,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = 1
-EXTRACTION_REVISION = 5
+EXTRACTION_REVISION = 6
 
 
 def setup_progress(stage, **values):
@@ -219,7 +219,59 @@ def formula_text(text):
                     or word.lower() in {"sin", "cos", "tan", "log", "exp", "lim", "max", "min"} for word in words))
 
 
-def normalize_document(document, page_index):
+def _bbox_values(bbox):
+    if all(hasattr(bbox, key) for key in ("l", "b", "r", "t")):
+        return bbox.l, bbox.b, bbox.r, bbox.t
+    return tuple(bbox)
+
+
+def project_pdf_bbox(bbox, page_size, crop_bbox, rotation):
+    """把 Docling 的 CropBox 局部左下坐标还原为未旋转 PDF 用户空间。"""
+    left, bottom, right, top = _bbox_values(bbox)
+    visual_width, visual_height = page_size
+    cx0, cy0, cx1, cy1 = crop_bbox
+    x0, x1 = min(cx0, cx1), max(cx0, cx1)
+    y0, y1 = min(cy0, cy1), max(cy0, cy1)
+    crop_width, crop_height = x1 - x0, y1 - y0
+    rotation = int(rotation) % 360
+    if rotation not in (0, 90, 180, 270):
+        rotation = 0
+
+    # 某些后端直接在完整页面坐标中给出 bbox；只有尺寸明确对应 CropBox 时才平移。
+    # 90°/270° 页面若后端上报未交换的 (crop_width, crop_height)，说明其坐标已反旋转，
+    # 仅叠加 CropBox 原点而不做二次旋转，避免将 Y 轴裁切到 crop_width。
+    is_rotated_box = abs(visual_width - crop_height) <= 1 and abs(visual_height - crop_width) <= 1
+    is_unrotated_box = abs(visual_width - crop_width) <= 1 and abs(visual_height - crop_height) <= 1
+    if rotation in (90, 270):
+        if is_rotated_box:
+            effective_rotation = rotation
+        elif is_unrotated_box:
+            effective_rotation = 0
+        else:
+            return [min(left, right), min(bottom, top), max(left, right), max(bottom, top)]
+    else:
+        if not is_unrotated_box:
+            return [min(left, right), min(bottom, top), max(left, right), max(bottom, top)]
+        effective_rotation = rotation
+
+    def map_point(u, v):
+        max_u, max_v = (crop_height, crop_width) if effective_rotation in (90, 270) else (crop_width, crop_height)
+        u = max(0.0, min(max_u, u))
+        v = max(0.0, min(max_v, v))
+        if effective_rotation == 0:
+            return x0 + u, y0 + v
+        if effective_rotation == 90:
+            return x1 - v, y0 + u
+        if effective_rotation == 180:
+            return x1 - u, y1 - v
+        return x0 + v, y1 - u
+
+    a = map_point(left, bottom)
+    b = map_point(right, top)
+    return [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+
+
+def normalize_document(document, page_index, page_geometry=None):
     """按 Docling body 阅读顺序投影，坐标转成 PDF 左下原点；不暴露模型对象。"""
     blocks = []
     for item, _level in document.iterate_items():
@@ -234,7 +286,15 @@ def normalize_document(document, page_index):
         locations = []
         for source in prov:
             bbox = source.bbox.to_bottom_left_origin(page_height=page.size.height)
-            locations.append({"pageIndex": page_index, "rects": [[bbox.l, bbox.b, bbox.r, bbox.t]]})
+            rect = [bbox.l, bbox.b, bbox.r, bbox.t]
+            if page_geometry:
+                crop_bbox = page_geometry.get("crop_bbox")
+                rotation = page_geometry.get("rotation", 0)
+                if crop_bbox:
+                    rect = project_pdf_bbox(
+                        rect, (page.size.width, page.size.height), crop_bbox, rotation,
+                    )
+            locations.append({"pageIndex": page_index, "rects": [rect]})
         text = getattr(item, "text", "")
         marker = getattr(item, "marker", "")
         if label == "list_item" and marker and not text.lstrip().startswith(marker):
@@ -268,8 +328,18 @@ def convert(path, result_path, progress_path):
         from docling.datamodel.accelerator_options import AcceleratorOptions, AcceleratorDevice
         from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
         import pypdfium2
-        pdf = pypdfium2.PdfDocument(path)
-        total = len(pdf); pdf.close()
+        with pypdfium2.PdfDocument(path) as pdf:
+            total = len(pdf)
+            geometries = []
+            for index in range(total):
+                page = pdf[index]
+                try:
+                    geometries.append({
+                        "crop_bbox": [float(value) for value in page.get_bbox()],
+                        "rotation": int(page.get_rotation()) % 360,
+                    })
+                finally:
+                    page.close()
         options = PdfPipelineOptions(do_ocr=True, generate_page_images=True, images_scale=2)
         options.ocr_options = RapidOcrOptions(force_full_page_ocr=True)
         options.layout_options = LayoutObjectDetectionOptions.from_preset("layout_egret_large")
@@ -285,7 +355,10 @@ def convert(path, result_path, progress_path):
             result = converter.convert(path, page_range=(index + 1, index + 1))
             if str(result.status).split(".")[-1].lower() != "success":
                 raise RuntimeError(f"OCR page {index + 1} was not fully converted")
-            pages.append({"pageIndex": index, "blocks": normalize_document(result.document, index)})
+            pages.append({
+                "pageIndex": index,
+                "blocks": normalize_document(result.document, index, geometries[index]),
+            })
         temp = Path(result_path + ".tmp")
         temp.write_text(json.dumps({"version": VERSION, "pages": pages}, ensure_ascii=False), encoding="utf8")
         temp.replace(result_path)

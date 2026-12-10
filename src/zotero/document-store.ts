@@ -15,7 +15,7 @@ export type DocumentTask = {
   translationBudget?: { contextWindow: number; sourceTokens: number; maxOutputTokens: number }
   extractionID?: string
 }
-export type ExtractedDocument = { version: 1; markdown: string; pages: DocumentPage[]; assets: string[]; ocr?: import('./pdf-document').PdfTextDocument['ocr'] }
+export type ExtractedDocument = { version: 1; markdown: string; pages: DocumentPage[]; assets: string[]; ocrVersion?: number; ocr?: import('./pdf-document').PdfTextDocument['ocr'] }
 export type TranslationPage = DocumentPage & { translations: Record<string, string>; pieces: Array<{ id: string; paragraphID: string; text: string }> }
 export type TaskIO = {
   makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown>

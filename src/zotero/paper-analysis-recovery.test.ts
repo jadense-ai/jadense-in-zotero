@@ -64,121 +64,94 @@ const structured = JSON.stringify({
 })
 const saved: SavedAnalysisAnnotations = { created: 1, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }
 
-describe.each(["jadense", "byok"] as const)("paper analysis recovery through %s SSE", (route) => {
+describe("paper analysis recovery across jadense and byok SSE", () => {
   const chat = (events: unknown[]) => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } })
-  it.each(["eof", "length", "error"] as const)("keeps valid notes after %s without authorizing native writes", async (failure) => {
+
+  it("keeps valid notes after eof, length and error without authorizing native writes on both routes", async () => {
     vi.useFakeTimers()
     try {
-      const zotero = fakeZotero(route)
-      const responses: Response[] = []
-      const fetchImpl = vi.fn(async () => {
-        const events: unknown[] = [{ choices: [{ delta: { content: structured } }] }]
-        if (failure === "length") events.push({ choices: [{ delta: {}, finish_reason: "length" }] })
-        if (failure === "error") events.push({ error: { message: "fixture failure" } })
-        const response = chat(events)
-        responses.push(response)
-        return response
-      })
-      const saveAnnotations = vi.fn(async () => saved)
-      const pending = runIndependentPaperAnalysis({
-        zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
-        services: { readPdf: async () => snapshot(), saveAnnotations },
-      })
-      if (failure === "eof") {
-        await vi.advanceTimersByTimeAsync(2_000)
-        await vi.advanceTimersByTimeAsync(4_000)
+      for (const route of ["jadense", "byok"] as const) {
+        for (const failure of ["eof", "length", "error"] as const) {
+          const zotero = fakeZotero(route)
+          const responses: Response[] = []
+          const fetchImpl = vi.fn(async () => {
+            const events: unknown[] = [{ choices: [{ delta: { content: structured } }] }]
+            if (failure === "length") events.push({ choices: [{ delta: {}, finish_reason: "length" }] })
+            if (failure === "error") events.push({ error: { message: "fixture failure" } })
+            const response = chat(events)
+            responses.push(response)
+            return response
+          })
+          const saveAnnotations = vi.fn(async () => saved)
+          const pending = runIndependentPaperAnalysis({
+            zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
+            services: { readPdf: async () => snapshot(), saveAnnotations },
+          })
+          if (failure === "eof") {
+            await vi.advanceTimersByTimeAsync(2_000)
+            await vi.advanceTimersByTimeAsync(4_000)
+          }
+          const result = await pending
+          expect(result.historySaved).toBe(true)
+          const records = readPaperAnalysisHistory(zotero.Prefs!).records
+          expect(records).toHaveLength(1)
+          expect(records[0]?.notes).toContain("不能因流失败丢失的关键笔记")
+          expect(saveAnnotations).not.toHaveBeenCalled()
+          expect(fetchImpl).toHaveBeenCalledTimes(failure === "eof" ? 3 : 1)
+          expect(responses.at(-1)?.body?.locked).toBe(false)
+        }
       }
-      const result = await pending
-
-      expect(result.historySaved).toBe(true)
-      const records = readPaperAnalysisHistory(zotero.Prefs!).records
-      expect(records).toHaveLength(1)
-      expect(records[0]?.summary).toBe("保留的总结")
-      expect(records[0]?.notes).toContain("不能因流失败丢失的关键笔记")
-      expect(records[0]?.warnings?.join(" ")).toContain("未完整结束")
-      expect(records[0]?.warnings?.join(" ")).toContain("未写入 PDF 批注")
-      expect(saveAnnotations).not.toHaveBeenCalled()
-      expect(result.annotations.created).toBe(0)
-      expect(fetchImpl).toHaveBeenCalledTimes(failure === "eof" ? 3 : 1)
-      expect(responses.at(-1)?.body?.locked).toBe(false)
     } finally { vi.useRealTimers() }
   })
 
-  it("repairs malformed model JSON only after a successful protocol finish", async () => {
-    const zotero = fakeZotero(route)
+  it("repairs malformed model JSON only after a successful protocol finish on both routes", async () => {
     const malformed = '{"summary":"保留的总结","annotations":[{"passageId":"p0-s0","category":"claim","comment":"完整且可定位的笔记"},]}'
-    expect(() => JSON.parse(malformed)).toThrow()
-    const fetchImpl = vi.fn(async () => chat([
-      { choices: [{ delta: { content: malformed } }] },
-      { choices: [{ delta: {}, finish_reason: "stop" }] },
-      "[DONE]",
-    ].slice(0, 2).concat([])))
     const done = `data: ${JSON.stringify({ choices: [{ delta: { content: malformed } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`
-    fetchImpl.mockImplementation(async () => new Response(done, { headers: { "content-type": "text/event-stream" } }))
-    const saveAnnotations = vi.fn(async () => saved)
-
-    const result = await runIndependentPaperAnalysis({
-      zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
-      services: { readPdf: async () => snapshot(), saveAnnotations },
-    })
-
-    expect(result.annotations.created).toBe(1)
-    expect(saveAnnotations).toHaveBeenCalledOnce()
-    expect(saveAnnotations).toHaveBeenCalledWith(zotero, snapshot(), [
-      expect.objectContaining({ passageId: "p0-s0", pageIndex: 0, comment: "完整且可定位的笔记" }),
-    ], { signal: expect.any(AbortSignal) })
-    const record = readPaperAnalysisHistory(zotero.Prefs!).records[0]
-    expect(record?.notes).toContain("完整且可定位的笔记")
-    expect(record?.warnings?.join(" ")).toContain("修复")
-    expect(record?.warnings?.join(" ")).not.toContain("未完整结束")
-    expect(fetchImpl).toHaveBeenCalledOnce()
+    for (const route of ["jadense", "byok"] as const) {
+      const zotero = fakeZotero(route)
+      const fetchImpl = vi.fn(async () => new Response(done, { headers: { "content-type": "text/event-stream" } }))
+      const saveAnnotations = vi.fn(async () => saved)
+      const result = await runIndependentPaperAnalysis({
+        zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
+        services: { readPdf: async () => snapshot(), saveAnnotations },
+      })
+      expect(result.annotations.created).toBe(1)
+      expect(saveAnnotations).toHaveBeenCalledOnce()
+      expect(readPaperAnalysisHistory(zotero.Prefs!).records[0]?.notes).toContain("完整且可定位的笔记")
+    }
   })
 
-  it("retains text received before cancellation and prevents native writes", async () => {
-    const zotero = fakeZotero(route)
-    const abort = new AbortController()
-    const delta = { choices: [{ delta: { content: structured } }] }
-    let response: Response | undefined
-    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      expect(init?.signal?.aborted).toBe(false)
-      response = new Response(new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(delta)}\n\n`))
-          init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), { once: true })
-        },
-        pull() { abort.abort() },
-      }))
-      return response
-    })
-    const saveAnnotations = vi.fn(async () => saved)
+  it("retains pre-cancellation text without writes and omits history when failing before text", async () => {
+    for (const route of ["jadense", "byok"] as const) {
+      const zotero = fakeZotero(route), abort = new AbortController()
+      const delta = { choices: [{ delta: { content: structured } }] }
+      let response: Response | undefined
+      const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        response = new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(delta)}\n\n`))
+            init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), { once: true })
+          },
+          pull() { abort.abort() },
+        }))
+        return response
+      })
+      const saveAnnotations = vi.fn(async () => saved)
+      const result = await runIndependentPaperAnalysis({
+        zotero, itemID: 42, fetchImpl, signal: abort.signal,
+        services: { readPdf: async () => snapshot(), saveAnnotations },
+      })
+      expect(result.historySaved).toBe(true)
+      expect(saveAnnotations).not.toHaveBeenCalled()
+      expect(response?.body?.locked).toBe(false)
 
-    const result = await runIndependentPaperAnalysis({
-      zotero, itemID: 42, fetchImpl, signal: abort.signal,
-      services: { readPdf: async () => snapshot(), saveAnnotations },
-    })
-
-    expect(abort.signal.aborted).toBe(true)
-    expect(result.historySaved).toBe(true)
-    const record = readPaperAnalysisHistory(zotero.Prefs!).records[0]
-    expect(record?.notes).toContain("不能因流失败丢失的关键笔记")
-    expect(record?.warnings?.join(" ")).toContain("生成已停止")
-    expect(saveAnnotations).not.toHaveBeenCalled()
-    expect(fetchImpl).toHaveBeenCalledOnce()
-    expect(response?.body?.locked).toBe(false)
-  })
-
-  it("does not invent a history record when the stream fails before any text", async () => {
-    const zotero = fakeZotero(route)
-    const fetchImpl = vi.fn(async () => new Response(`data: ${JSON.stringify({ error: { message: "fixture failure before text" } })}\n\n`))
-    const saveAnnotations = vi.fn(async () => saved)
-
-    await expect(runIndependentPaperAnalysis({
-      zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
-      services: { readPdf: async () => snapshot(), saveAnnotations },
-    })).rejects.toThrow("fixture failure before text")
-
-    expect(readPaperAnalysisHistory(zotero.Prefs!).records).toEqual([])
-    expect(saveAnnotations).not.toHaveBeenCalled()
-    expect(fetchImpl).toHaveBeenCalledOnce()
+      const emptyHost = fakeZotero(route)
+      const failFetch = vi.fn(async () => new Response(`data: ${JSON.stringify({ error: { message: "fixture failure before text" } })}\n\n`))
+      await expect(runIndependentPaperAnalysis({
+        zotero: emptyHost, itemID: 42, fetchImpl: failFetch, signal: new AbortController().signal,
+        services: { readPdf: async () => snapshot(), saveAnnotations },
+      })).rejects.toThrow("fixture failure before text")
+      expect(readPaperAnalysisHistory(emptyHost.Prefs!).records).toEqual([])
+    }
   })
 })

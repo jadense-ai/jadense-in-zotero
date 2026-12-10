@@ -29,16 +29,17 @@ function fakePDF(window: Window) {
 it('gates empty and loading views, marks missing paragraphs, and clears markers after translation', async () => {
   const window = new JSDOM('<div><iframe id="pdf"></iframe><iframe id="sdt"></iframe></div>', { pretendToBeVisual: true }).window
   const frame = window.document.querySelector<HTMLIFrameElement>('#pdf')!, doc = window.document.querySelector<HTMLIFrameElement>('#sdt')!.contentDocument!
+  frame.style.left = '13px'
   frame.style.display = 'none' // 宿主切到 SDT 时临时隐藏 PDF。
   frame.contentDocument!.body.textContent = 'Original PDF'
   doc.body.style.inlineSize = '1800px' // 原生全宽 SDT 的尺寸不能直接继承到右侧半栏。
   doc.body.innerHTML = '<article id="sdt-content"><p data-ref-path="0">First paragraph</p><p data-ref-path="1">Second paragraph</p></article>'
   const root = doc.querySelector<HTMLElement>('article')!, blocks = readingBlocks(root)
   const identity: ReadingIdentity = { source: { itemID: 1, itemKey: 'PDF', libraryID: 1, title: 'Paper' }, fingerprint: 'file', sdtHash: 'sdt', contentHash: 'content' }
-  const restore = vi.fn(async () => {})
+  const restore = vi.fn(async () => { frame.style.left = '13px' })
   const showPDF = vi.fn(async () => { frame.style.display = 'block' })
   const pdf = fakePDF(window as unknown as Window)
-  vi.mocked(acquireNativeReading).mockResolvedValue({ root, frame, pdfFrameStyle: 'display: block;', blocks, identity, authors: [], restore, showPDF, pdf, pages: [[0], [0]], view: {}, baseWindow: undefined, createCrops: () => undefined })
+  vi.mocked(acquireNativeReading).mockResolvedValue({ root, frame, pdfFrameStyle: 'left: 13px; display: block;', blocks, identity, authors: [], restore, showPDF, pdf, pages: [[0], [0]], view: {}, baseWindow: undefined, createCrops: () => undefined })
   vi.mocked(pdfSource).mockResolvedValue({ source: identity.source, fingerprint: 'file' } as Awaited<ReturnType<typeof pdfSource>>)
   const files = new Map<string, string>()
   const platform = { IOUtils: { exists: async () => true, makeDirectory: async () => {}, writeUTF8: async (file: string, text: string) => { files.set(file, text) }, readUTF8: async (file: string) => files.get(file)!, getChildren: async () => [...files.keys()] }, PathUtils: { profileDir: 'test', join: (...parts: string[]) => parts.join('/'), filename: (file: string) => file.split('/').at(-1)! } } as unknown as PDFPlatform
@@ -58,25 +59,27 @@ it('gates empty and loading views, marks missing paragraphs, and clears markers 
   const opening = openSimpleReading(host, reader)
   await vi.waitFor(() => expect(finishLoading).toBeTypeOf('function'))
   const panel = window.document.querySelector<HTMLElement>('.jdx-simple-reading')!
-  const button = (name: RegExp) => Array.from(panel.querySelectorAll('button')).find(node => name.test(node.textContent!))!
-  expect(panel.querySelector('.jdx-simple-status')?.textContent).toMatch(/正在读取简阅内容|Loading reading content/u)
-  expect(panel.querySelector('.jdx-simple-status-toggle')?.textContent).toMatch(/正在读取简阅历史|Loading reading history/u)
-  button(/^(翻译|Translate)$/u).click()
+  expect(frame.style.left).toBe('0px')
+  await vi.waitFor(() => expect(pdf.eventBus.dispatch).toHaveBeenCalledWith('resize', expect.anything()))
+  const translateButton = panel.querySelector<HTMLButtonElement>('.jdx-simple-task')!
+  const closeButton = Array.from(panel.querySelectorAll<HTMLButtonElement>('.jdx-simple-tools > button')).at(-1)!
+  expect(panel.querySelector<HTMLElement>('.jdx-simple-status-toggle')?.dataset.state).toBeUndefined()
+  translateButton.click()
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(send).not.toHaveBeenCalled()
-  expect(button(/^(翻译|Translate)$/u).disabled).toBe(true)
+  expect(translateButton.disabled).toBe(true)
   finishLoading(); await opening
-  expect(button(/^(翻译|Translate)$/u).disabled).toBe(false)
+  expect(translateButton.disabled).toBe(false)
   const view = panel.querySelector<HTMLElement>('.jdx-simple-view')!
-  const viewOption = (label: RegExp) => Array.from(view.querySelectorAll<HTMLElement>('[role="option"]')).find(node => label.test(node.textContent!))!
-  const languageButton = (label: RegExp) => Array.from(view.querySelectorAll<HTMLButtonElement>('.jdx-simple-language button')).find(node => label.test(node.textContent!))!
+  const viewOptions = Array.from(view.querySelectorAll<HTMLElement>('[role="option"]'))
+  const [originalLangBtn, translatedLangBtn] = Array.from(view.querySelectorAll<HTMLButtonElement>('.jdx-simple-language button'))
   expect(showPDF).toHaveBeenCalledOnce()
-  expect(view.querySelectorAll('[role="option"]')).toHaveLength(4)
+  expect(viewOptions).toHaveLength(4)
   expect(view.querySelector('.jdx-simple-language')).not.toBeNull()
-  expect(languageButton(/译文|Translation/u).disabled).toBe(true)
-  expect(view.querySelector('.jdx-select-value')?.textContent).toMatch(/双视图|Split view/u)
-  expect(viewOption(/简阅内容|Reading content/u).getAttribute('aria-disabled')).toBe('false')
-  expect(viewOption(/多屏阅读|Separate window/u).getAttribute('aria-disabled')).toBe('false')
+  expect(translatedLangBtn.disabled).toBe(true)
+  expect(viewOptions[1].getAttribute('aria-selected')).toBe('true')
+  expect(viewOptions[2].getAttribute('aria-disabled')).toBe('false')
+  expect(viewOptions[3].getAttribute('aria-disabled')).toBe('false')
   expect(panel.querySelector('iframe')?.hidden).toBe(false)
   expect(panel.querySelector('iframe')?.contentDocument?.body.textContent).toContain('First paragraph')
   const readingDocument = panel.querySelector('iframe')!.contentDocument!
@@ -94,26 +97,27 @@ it('gates empty and loading views, marks missing paragraphs, and clears markers 
   expect(pdf.currentScale).toBe(1.5)
   expect(frame.contentDocument?.body.textContent).toBe('Original PDF')
   expect(send).not.toHaveBeenCalled()
-  button(/^(翻译|Translate)$/u).click()
+  translateButton.click()
   await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
-  expect(viewOption(/双视图|Split view/u).getAttribute('aria-disabled')).toBe('false'); expect(panel.querySelector('iframe')?.hidden).toBe(false)
+  expect(viewOptions[1].getAttribute('aria-disabled')).toBe('false'); expect(panel.querySelector('iframe')?.hidden).toBe(false)
   release({ '0': '第一段译文' })
   await vi.waitFor(() => expect(jobs.list()[0].status).toBe('partial'))
-  expect(viewOption(/双视图|Split view/u).getAttribute('aria-disabled')).toBe('false')
+  expect(viewOptions[1].getAttribute('aria-disabled')).toBe('false')
   const mirror = panel.querySelector('iframe')!.contentDocument!
   expect(mirror.querySelector('[data-ref-path="0"]')?.textContent).toBe('第一段译文')
-  expect(mirror.querySelector('[data-ref-path="1"]')?.textContent).toMatch(/未翻译|Not translated/u)
-  expect(languageButton(/译文|Translation/u).disabled).toBe(false)
+  expect(mirror.querySelector('[data-ref-path="1"] [data-jdx-reading-status]')).not.toBeNull()
+  expect(mirror.querySelector<HTMLElement>('[data-ref-path="1"]')?.dataset.jdxTranslationState).toBe('missing')
+  expect(translatedLangBtn.disabled).toBe(false)
   const requestsBeforeLanguage = send.mock.calls.length
-  languageButton(/原文|Original/u).click()
+  originalLangBtn.click()
   await vi.waitFor(() => expect(mirror.querySelector('[data-ref-path="0"]')?.textContent).toBe('First paragraph'))
   expect(mirror.documentElement.style.getPropertyValue('--scale')).toBe('1.95')
-  expect(languageButton(/原文|Original/u).getAttribute('aria-pressed')).toBe('true')
+  expect(originalLangBtn.getAttribute('aria-pressed')).toBe('true')
   expect(send).toHaveBeenCalledTimes(requestsBeforeLanguage)
-  languageButton(/译文|Translation/u).click()
+  translatedLangBtn.click()
   await vi.waitFor(() => expect(mirror.querySelector('[data-ref-path="0"]')?.textContent).toBe('第一段译文'))
   expect(send).toHaveBeenCalledTimes(requestsBeforeLanguage)
-  viewOption(/多屏阅读|Separate window/u).click()
+  viewOptions[3].click()
   const detachedDocument = detachedWindow.document.querySelector('iframe')!.contentDocument!
   await vi.waitFor(() => expect(detachedDocument.querySelector<HTMLIFrameElement>('.jdx-simple-reading iframe')?.contentDocument?.documentElement.style.getPropertyValue('--scale')).toBe('1.95'))
   const detachedSize = detachedDocument.querySelector<HTMLInputElement>('[data-simple-reading-font-scale]')!
@@ -128,22 +132,24 @@ it('gates empty and loading views, marks missing paragraphs, and clears markers 
   expect(mirror.querySelector('[data-ref-path="0"]')?.textContent).toBe('第一段译文')
   expect(root.textContent).toBe('First paragraphSecond paragraph')
   expect(frame.contentDocument?.body.textContent).toBe('Original PDF')
-  viewOption(/简阅内容|Reading content/u).click(); expect(frame.style.visibility).toBe('hidden')
+  viewOptions[2].click(); expect(frame.style.visibility).toBe('hidden')
   send.mockImplementation(async (_task, request) => Object.fromEntries(request.blocks.map(block => [block.id, '补译成果'])))
-  button(/仅补译|Translate missing/u).click()
+  translateButton.click()
   await vi.waitFor(() => expect(jobs.list()[0].status).toBe('complete'))
   expect(mirror.querySelector('[data-jdx-reading-status]')).toBeNull()
   expect(mirror.querySelector('[data-ref-path="1"]')?.textContent).toBe('补译成果')
   let restored!: () => void
-  restore.mockImplementationOnce(() => new Promise<void>(resolve => { restored = resolve }))
+  restore.mockImplementationOnce(() => new Promise<void>(resolve => { restored = () => { frame.style.left = '13px'; resolve() } }))
   const acquisitions = vi.mocked(acquireNativeReading).mock.calls.length
-  button(/退出简阅|Close reading mode/u).click()
+  closeButton.click()
   await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce())
   expect(frame.style.display).toBe('block')
+  expect(frame.style.left).toBe('13px')
   const reopening = openSimpleReading(host, reader)
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(acquireNativeReading).toHaveBeenCalledTimes(acquisitions)
   restored(); await reopening
+  expect(frame.style.left).toBe('0px')
   expect(acquireNativeReading).toHaveBeenCalledTimes(acquisitions + 1)
   expect(window.document.querySelector<HTMLInputElement>('[data-simple-reading-font-scale]')?.value).toBe('160')
   expect(window.document.querySelector<HTMLIFrameElement>('.jdx-simple-reading iframe')?.contentDocument?.documentElement.style.getPropertyValue('--scale')).toBe('1.6')
@@ -174,7 +180,7 @@ it('abandons an opening reader when its PDF closes and still opens another PDF',
   const second = openSimpleReading(host, { itemID: 2, _iframeWindow: secondWindow as unknown as Window })
   await second
   expect(firstWindow.document.querySelector('.jdx-simple-reading')).toBeNull()
-  expect(secondWindow.document.querySelector('.jdx-simple-status-toggle')?.textContent).toMatch(/待翻译|Not translated/u)
+  expect(secondWindow.document.querySelector<HTMLElement>('.jdx-simple-status-toggle')?.dataset.state).toBe('idle')
   expect(oldNative.restore).not.toHaveBeenCalled()
   stopSimpleReadingReaders(); firstWindow.close(); secondWindow.close()
 })
@@ -197,13 +203,13 @@ it('clears the loading toolbar when a PDF closes during history loading', async 
   const load = jobs.load.bind(jobs)
   vi.spyOn(jobs, 'load').mockImplementationOnce(() => new Promise<void>(() => {})).mockImplementationOnce(load)
   const first = openSimpleReading(host, { itemID: 1, _iframeWindow: firstWindow as unknown as Window })
-  await vi.waitFor(() => expect(firstWindow.document.querySelector('.jdx-simple-status-toggle')?.textContent).toMatch(/正在读取|Loading/u))
+  await vi.waitFor(() => expect(firstWindow.document.querySelector<HTMLButtonElement>('.jdx-simple-task')?.disabled).toBe(true))
   firstWindow.dispatchEvent(new firstWindow.Event('unload'))
   expect(await Promise.race([first.then(() => 'closed'), new Promise(resolve => setTimeout(() => resolve('stuck'), 50))])).toBe('closed')
   expect(firstWindow.document.querySelector('.jdx-simple-reading')).toBeNull()
   expect(firstNative.restore).not.toHaveBeenCalled()
   await openSimpleReading(host, { itemID: 2, _iframeWindow: secondWindow as unknown as Window })
-  expect(secondWindow.document.querySelector('.jdx-simple-status-toggle')?.textContent).toMatch(/待翻译|Not translated/u)
+  expect(secondWindow.document.querySelector<HTMLElement>('.jdx-simple-status-toggle')?.dataset.state).toBe('idle')
   stopSimpleReadingReaders(); firstWindow.close(); secondWindow.close()
 })
 
@@ -225,11 +231,12 @@ it('lets the original PDF open when reading history stalls, then applies late hi
   await vi.waitFor(() => expect(finishLoading).toBeTypeOf('function'))
   await opening
   const toolbar = window.document.querySelector<HTMLElement>('.jdx-simple-status-toggle')!
-  expect(toolbar.textContent).toMatch(/历史读取较慢|History is slow/u)
-  const translate = Array.from(window.document.querySelectorAll<HTMLButtonElement>('.jdx-simple-reading button')).find(button => /^(翻译|Translate)$/u.test(button.textContent!))!
+  const slowStatus = toolbar.textContent
+  expect(toolbar.dataset.state).toBe('idle')
+  const translate = window.document.querySelector<HTMLButtonElement>('.jdx-simple-task')!
   expect(translate.disabled).toBe(false)
   finishLoading()
-  await vi.waitFor(() => expect(toolbar.textContent).not.toMatch(/历史读取较慢|History is slow/u))
-  expect(toolbar.textContent).toMatch(/待翻译|Not translated/u)
+  await vi.waitFor(() => expect(toolbar.textContent).not.toBe(slowStatus))
+  expect(toolbar.dataset.state).toBe('idle')
   stopSimpleReadingReaders(); window.close()
 })

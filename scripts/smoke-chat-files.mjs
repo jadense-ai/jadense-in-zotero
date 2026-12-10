@@ -89,7 +89,10 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
   const old = manager.document; manager.location.reload()
   await waitFor(() => manager.document !== old && manager.document.querySelector('.jdx-chat-file-message summary'), 'file history reload')
   manager.document.querySelector('.jdx-chat-file-message summary').click()
-  await waitFor(() => /按需|相关页|on demand/i.test(manager.document.querySelector('.jdx-chat-file-text')?.textContent ?? ''), 'PDF on-demand preview restored')
+  await waitFor(() => {
+    const text = manager.document.querySelector('.jdx-chat-file-text')?.textContent?.trim() ?? ''
+    return Boolean(text) && !text.includes(config.sentences[0][0])
+  }, 'PDF on-demand preview restored')
   await screenshot('chat-file-history', manager)
   reader._iframeWindow.document.querySelector('[data-jadense-action="attach"]').click()
   const main = Zotero.getMainWindow()

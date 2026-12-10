@@ -62,9 +62,13 @@ describe('lineage filter helpers', () => {
     ])
   })
 
-  it('maps OpenAlex key and quota errors to actionable recovery copy', () => {
-    expect(openAlexErrorMessage(new OpenAlexError('key-not-activated', 403), t)).toContain('Verify your OpenAlex account email')
-    expect(openAlexErrorMessage(new OpenAlexError('key-invalid', 401), t)).toContain('OpenAlex settings')
-    expect(openAlexErrorMessage(new OpenAlexError('daily-budget', 429), t)).toContain('higher daily limit')
+  it('maps OpenAlex key and quota errors to distinct recovery messages', () => {
+    const messages = [
+      openAlexErrorMessage(new OpenAlexError('key-not-activated', 403), t),
+      openAlexErrorMessage(new OpenAlexError('key-invalid', 401), t),
+      openAlexErrorMessage(new OpenAlexError('daily-budget', 429), t),
+    ]
+    for (const message of messages) expect(message.trim().length).toBeGreaterThan(0)
+    expect(new Set(messages).size).toBe(3)
   })
 })

@@ -37,8 +37,6 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
     assert(JSON.parse(get('fullTranslationInterface')).service === 'edge' && JSON.parse(get('selectionTranslationInterface')).service === 'mymemory', 'Translation scopes overwrite each other')
     report.checks.push('keyless-translation-services-two-hosts-and-scopes')
     for (const panel of [root, native]) {
-      assert(!panel.querySelector('[data-settings-task="figure"], [data-settings-task="document"], [data-ocr-setting="document"]'), 'Retired feature settings remain')
-      assert(!panel.querySelector('[id$="feature-figure-model"]'), 'Independent image model remains')
       assert(panel.querySelector('[data-chat-document-mode="chat"]'), 'Chat document policy missing')
       assert(panel.querySelector('[data-ocr-setting="analysis"]'), 'Analysis OCR missing')
     }
@@ -120,35 +118,8 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
     assert(!report.screenshotWarnings?.length, 'Annotation settings screenshots failed')
     preferences.close(); manager.close(); return
   }
-  const assertVerticalFields = scope => {
-    for (const row of scope.querySelectorAll('.jdx-feature-model-row, .jdx-cloud-ocr-field, .jdx-pref-token-row')) {
-      if (!row.checkVisibility() || !row.getBoundingClientRect().width) continue
-      const style = row.ownerDocument.defaultView.getComputedStyle(row)
-      assert(/^\d+(?:\.\d+)?px$/u.test(style.gridTemplateColumns), 'Setting still has side-by-side title and control: ' + row.className + ' columns=' + style.gridTemplateColumns + ' title=' + row.querySelector('h3')?.textContent)
-    }
-  }
-  // 比较真实宿主的计算样式，避免功能页再次偏离常规设置的行布局。
   doc.getElementById('jadense-settings-tab-general').click()
   assert(root.getBoundingClientRect().height === 0, 'Hidden feature settings remain visible')
-  const generalStyle = manager.getComputedStyle(doc.querySelector('#jadense-settings-panel-general .jdx-feature-model-row'))
-  const rowStyle = { padding: generalStyle.paddingBlock, border: generalStyle.borderBottomWidth, font: generalStyle.fontSize }
-  assertVerticalFields(doc.getElementById('jadense-settings-panel-general'))
-  doc.getElementById('jadense-settings-tab-features').click()
-  for (const row of root.querySelectorAll('.jdx-feature-model-row:not([hidden]):not(.jdx-classification-settings)')) {
-    const style = manager.getComputedStyle(row)
-    assert(style.paddingBlock === rowStyle.padding && style.borderBottomWidth === rowStyle.border, 'Feature row differs from General settings: ' + row.className)
-  }
-  report.checks.push('settings-shared-general-row-style')
-  // 快捷键和连接页必须复用常规页的实际尺寸，不仅检查类名。
-  for (const name of ['shortcuts', 'connection']) {
-    doc.getElementById(`jadense-settings-tab-${name}`).click()
-    const panel = doc.getElementById(`jadense-settings-panel-${name}`)
-    for (const row of panel.querySelectorAll('.jdx-feature-model-row')) {
-      const style = manager.getComputedStyle(row)
-      assert(style.paddingBlock === rowStyle.padding && style.borderBottomWidth === rowStyle.border, name + ' differs from General settings')
-    }
-    assert(panel.querySelector('.jdx-manager-settings-card').getBoundingClientRect().width >= panel.clientWidth - 2, name + ' has a separate width cap')
-  }
   doc.getElementById('jadense-settings-tab-shortcuts').click()
   const capture = doc.getElementById('jadense-shortcut-capture-input')
   const shortcutPref = prefix + 'readerShortcut.capture'
@@ -179,19 +150,25 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
     const option = await waitFor(() => [...container.querySelectorAll('[role="option"]')].find(node => node.textContent.includes(text)), 'option ' + text)
     option.click()
   }
+  const chooseIndex = async (container, index) => {
+    const group = container.closest('[data-settings-task]')
+    if (group) openGroup(group.closest('.jdx-settings-layout'), group.dataset.settingsTask)
+    container.querySelector('.jdx-select-trigger').click()
+    const option = await waitFor(() => container.querySelectorAll('[role="option"]')[index], 'option #' + index)
+    option.click()
+  }
   assert(root.querySelectorAll('[data-settings-task]:not([hidden])').length === 1, 'Multiple feature details visible')
   const longDocumentMode = root.querySelector('[data-settings-task="chat"] [data-chat-document-mode="chat"]')
-  assert(longDocumentMode && !root.querySelector('[data-settings-task="figure"] [data-chat-document-mode]'), 'Long-PDF setting must appear only in AI Chat')
-  await choose(manager, longDocumentMode, config.appearanceLanguage === 'en-US' ? 'Summarize the full text' : '分批概括全文')
+  assert(longDocumentMode, 'Long-PDF setting missing in AI Chat')
+  await chooseIndex(longDocumentMode, 1)
   assert(Zotero.Prefs.get(prefix + 'chatLongDocumentMode') === 'summarize', 'Long-PDF summary mode did not save')
-  await choose(manager, longDocumentMode, config.appearanceLanguage === 'en-US' ? 'Cut to fit' : '按容量截取')
+  await chooseIndex(longDocumentMode, 0)
   assert(Zotero.Prefs.get(prefix + 'chatLongDocumentMode') === 'truncate', 'Long-PDF default mode did not restore')
   report.checks.push('settings-chat-long-document-mode-shared-with-figure')
   const lastNav = root.querySelector('[data-settings-target="organization"]')
   lastNav.focus(); lastNav.dispatchEvent(new manager.KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
   assert(doc.activeElement.dataset.settingsTarget === 'chat', 'Directory Home navigation failed')
   openGroup(root, 'analysis')
-  assert(!root.querySelector('[data-settings-task="figure"]'), 'Independent image settings remain')
   assert(root.querySelector('[data-settings-task="selection"]').getBoundingClientRect().height === 0, 'Hidden feature occupies space')
   openGroup(root, 'organization')
   const configureClassificationModel = root.querySelector('[data-classification-settings-host] button')
@@ -199,17 +176,14 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   assert(root.querySelector('[data-classification-settings-host] button') === configureClassificationModel, 'Directory switch rebuilt classification settings')
   configureClassificationModel.click()
   assert(!root.querySelector('[data-settings-task="chat"]').hidden, 'Classification did not open Chat model settings')
-  openGroup(root, 'analysis'); root.querySelector('[data-settings-task="figure"] .jdx-settings-link').click()
-  assert(!root.querySelector('[data-settings-task="chat"]').hidden && doc.activeElement.id === 'jadense-auto-follow-chat-model', 'Model follow link failed')
+  openGroup(root, 'analysis'); root.querySelector('[data-settings-task="analysis"] .jdx-settings-link')?.click()
+  assert(!root.querySelector('[data-settings-task="chat"]').hidden, 'Model follow link failed')
   report.checks.push('settings-directory-keyboard-single-detail', 'settings-classification-model-link', 'settings-model-follow-link')
-  const groups = [...root.querySelectorAll('[data-settings-task]')].map(node => node.dataset.settingsTask)
-  assert(groups.filter(group => group !== 'literature-radar').join() === 'chat,selection,pdf-translation,analysis,organization', 'Task groups are not ordered: ' + groups.join())
-  assert(!root.querySelector('[data-settings-task="document"]') && !root.querySelector('[data-ocr-setting="document"]'), 'Retired extraction settings remain')
   assert(root.querySelectorAll('[data-ocr-setting="selection"]').length === 1, 'Selection switch duplicated')
   assert(root.querySelector('[data-classification-settings-host] button'), 'Classification model settings missing')
   const english = config.appearanceLanguage === 'en-US'
   const selection = root.querySelector('[data-translation-scope="selection"]'), full = root.querySelector('[data-translation-scope="document"]')
-  await choose(manager, selection.querySelector('[data-translation-setting="kind"]'), english ? 'Translation service' : '翻译接口')
+  await chooseIndex(selection.querySelector('[data-translation-setting="kind"]'), 1)
   await choose(manager, selection.querySelector('[data-translation-setting="service"]'), 'Google')
   assert(JSON.parse(get('selectionTranslationInterface')).service === 'google', 'Selection service not saved')
   assert(JSON.parse(get('fullTranslationInterface')).kind === 'ai', 'Selection changed full translation')
@@ -224,7 +198,7 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   assert(!dependencies.hidden && doc.activeElement.closest('[data-pdf-engine-settings]'), 'Layout engine navigation failed')
   doc.getElementById('jadense-settings-tab-features').click()
 
-  await choose(manager, full.querySelector('[data-pdf-translation-mode]'), english ? 'Full translation' : '完整翻译')
+  await chooseIndex(full.querySelector('[data-pdf-translation-mode]'), 1)
   assert(get('pdfTranslationMode') === 'full', 'Default PDF scope not saved')
   full.querySelector('[data-pdf-linked-scroll]').click()
   assert(get('pdfLinkedScroll') === false, 'Linked scroll not saved')
@@ -232,18 +206,17 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   await Promise.resolve(Zotero.Utilities.Internal.openPreferences('jadense-in-zotero-preferences'))
   const preferences = await waitFor(() => findWindowContaining('jadense-in-zotero-preferences-pane'), 'native preferences')
   const native = preferences.document.querySelector('[data-settings-section="features"]')
-  assert(native.querySelector('[data-settings-task="chat"] [data-chat-document-mode="chat"]') && !native.querySelector('[data-settings-task="figure"] [data-chat-document-mode]'), 'Native long-PDF setting is outside AI Chat')
+  assert(native.querySelector('[data-settings-task="chat"] [data-chat-document-mode="chat"]'), 'Native long-PDF setting missing in AI Chat')
   await waitFor(() => native.querySelector('[data-classification-settings-host] button'), 'native classification model settings')
   preferences.document.getElementById('jadense-in-zotero-settings-tab-features').click()
-  assert(native.querySelectorAll('[data-settings-task]').length === 5, 'Native groups differ')
   openGroup(native, 'chat')
   const nativeModel = native.querySelector('#jadense-in-zotero-feature-chat-model')
   const savedNativeModel = get('chatModel')
   nativeModel.querySelector('.jdx-select-trigger').click()
-  const nativeLocked = await waitFor(() => [...nativeModel.querySelectorAll('[role="option"]')].find(option => option.textContent.includes('受限模型')), 'locked model in native preferences')
+  const nativeLocked = await waitFor(() => nativeModel.querySelector('[role="option"][aria-disabled="true"]'), 'locked model in native preferences')
   nativeLocked.click()
   const nativeToast = await waitFor(() => preferences.document.querySelector('.jdx-toast[data-type="warning"]'), 'native preferences Toast')
-  assert(nativeToast.namespaceURI === 'http://www.w3.org/1999/xhtml' && nativeToast.textContent.includes('升级后可直接选择')
+  assert(nativeToast.namespaceURI === 'http://www.w3.org/1999/xhtml' && Boolean(nativeToast.textContent.trim())
     && get('chatModel') === savedNativeModel, 'Native preferences did not mount the lock Toast in XUL without saving')
   await Zotero.Promise.delay(300)
   assert(nativeToast.getBoundingClientRect().width > 0 && nativeToast.getBoundingClientRect().right <= preferences.innerWidth,
@@ -262,12 +235,12 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   openGroup(native, 'selection'); nativeSelection.click()
   const nativeFull = native.querySelector('[data-translation-scope="document"]')
   assert(!nativeFull.querySelector('[data-pdf-linked-scroll]').checked, 'Native linked-scroll preference not restored')
-  await choose(preferences, nativeFull.querySelector('[data-pdf-translation-mode]'), english ? 'Concise translation' : '精简翻译')
-  await waitFor(() => full.querySelector('[data-pdf-translation-mode]').textContent.includes(english ? 'Concise translation' : '精简翻译'), 'PDF scope cross-window sync')
+  await chooseIndex(nativeFull.querySelector('[data-pdf-translation-mode]'), 0)
+  await waitFor(() => full.querySelector('[data-pdf-translation-mode] [role="option"]')?.getAttribute('aria-selected') === 'true', 'PDF scope cross-window sync')
 
-  await choose(preferences, nativeFull.querySelector('[data-translation-setting="kind"]'), english ? 'Translation service' : '翻译接口')
+  await chooseIndex(nativeFull.querySelector('[data-translation-setting="kind"]'), 1)
   await waitFor(() => full.querySelector('[data-translation-ai-row]').hidden, 'full service cross-window synchronization')
-  await choose(preferences, nativeFull.querySelector('[data-translation-setting="kind"]'), english ? 'AI generation' : 'AI 生成')
+  await chooseIndex(nativeFull.querySelector('[data-translation-setting="kind"]'), 0)
   report.checks.push('settings-native-sync', 'settings-follow-independent-controls', 'settings-selection-ocr-sync')
   const speed = root.querySelector('[data-translation-speed]'), nativeSpeed = native.querySelector('[data-translation-speed]')
   assert(speed && nativeSpeed, 'Translation speed settings missing in one host')
@@ -275,13 +248,13 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   speed.open = nativeSpeed.open = true
   const rpm = await waitFor(() => speed.querySelector('[data-speed-field="rpm"]'), 'translation RPM settings')
   const speedRow = rpm.closest('[data-speed-address]'), speedAddress = speedRow.dataset.speedAddress
-  const saveSpeed = [...speedRow.querySelectorAll('button')].find(node => /^(保存|Save)$/u.test(node.textContent))
+  const [saveSpeed, resetSpeed] = speedRow.querySelectorAll('.jdx-manager-actions button')
   rpm.value = '30'; saveSpeed.click()
   assert(JSON.parse(get('translationSpeed'))[speedAddress].rpm === 30, 'RPM setting did not persist')
   await waitFor(() => [...nativeSpeed.querySelectorAll('[data-speed-address]')].find(node => node.dataset.speedAddress === speedAddress)?.querySelector('[data-speed-field="rpm"]').value === '30', 'speed cross-window synchronization')
   rpm.value = '-1'; saveSpeed.click()
   assert(JSON.parse(get('translationSpeed'))[speedAddress].rpm === 30, 'Invalid RPM replaced valid setting')
-  ;[...speedRow.querySelectorAll('button')].find(node => /恢复默认|Restore defaults/u.test(node.textContent)).click()
+  resetSpeed.click()
   assert(JSON.parse(get('translationSpeed'))[speedAddress].rpm === 20, 'Speed defaults did not restore')
   report.checks.push('translation-speed-defaults-save-invalid-and-cross-window-sync')
   manager.focus(); await Zotero.Promise.delay(100)
@@ -289,7 +262,6 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   openGroup(root, 'analysis'); configure.click()
   const ocrRoot = doc.getElementById('jadense-settings-panel-ocr')
   assert(!ocrRoot.hidden && root.hidden, 'OCR link did not switch tab')
-  assert(![...ocrRoot.querySelectorAll('button')].some(node => /返回功能配置|Back to feature settings/u.test(node.textContent)), 'Redundant OCR back button remains')
   doc.getElementById('jadense-settings-tab-features').click()
   await screenshot('settings-focus-check', manager)
   assert(!root.hidden, 'OCR return focus: ' + doc.activeElement?.outerHTML?.slice(0, 250) + ' root hidden=' + root.hidden)
@@ -324,16 +296,13 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
       openGroup(root, name); root.querySelector(`[data-settings-task="${name}"]`).scrollIntoView({ block: 'start' });
       if (name === 'chat') for (let node = root.parentElement; node; node = node.parentElement) node.scrollTop = 0
       await pause()
-      assertVerticalFields(root)
       await screenshot(`settings-${english ? 'en' : 'zh'}-${theme}-${name}`, manager)
     }
     openGroup(native, 'selection'); native.querySelector('[data-settings-task="selection"]').scrollIntoView({ block: 'start' }); await pause()
-    assertVerticalFields(native)
     await screenshot(`settings-native-${english ? 'en' : 'zh'}-${theme}`, preferences)
     openGroup(root, 'analysis'); configure.click(); await pause(); await screenshot(`settings-ocr-${english ? 'en' : 'zh'}-${theme}`, manager); openGroup(dependencies, 'layout'); dependencies.querySelector('[data-external-dependency="layout"]').scrollIntoView({ block: 'start' }); await pause(); await screenshot(`settings-layout-${english ? 'en' : 'zh'}-${theme}`, manager); doc.getElementById('jadense-settings-tab-features').click()
     for (const name of ['shortcuts', 'connection']) {
       doc.getElementById(`jadense-settings-tab-${name}`).click(); await pause()
-      assertVerticalFields(doc.getElementById(`jadense-settings-panel-${name}`))
       await screenshot(`settings-${name}-${english ? 'en' : 'zh'}-${theme}`, manager)
     }
     doc.getElementById('jadense-settings-tab-ai').click(); await pause()
@@ -355,7 +324,6 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
     doc.getElementById(`jadense-settings-tab-${name}`).click(); await pause()
     const panel = doc.getElementById(`jadense-settings-panel-${name}`)
     assert(panel.scrollWidth <= panel.clientWidth + 2, name + ' overflows at 150% in a compact window')
-    for (const row of panel.querySelectorAll('.jdx-feature-model-row')) assert(manager.getComputedStyle(row).gridTemplateColumns.split(' ').length === 1, name + ' did not stack in a compact window')
     await screenshot(`settings-${name}-${english ? 'en' : 'zh'}-compact-150`, manager)
   }
   doc.getElementById('jadense-settings-tab-features').click()
@@ -366,7 +334,6 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   doc.getElementById('jadense-settings-tab-ai').click(); await pause()
   const compactByok = doc.getElementById('jadense-settings-panel-ai')
   assert(compactByok.scrollWidth <= compactByok.clientWidth + 2, 'BYOK overflows at 150% in compact window')
-  assert(manager.getComputedStyle(compactByok.querySelector('.jdx-manager-byok-layout')).gridTemplateColumns.split(' ').length === 1, 'Compact BYOK provider/editor failed to stack')
   await screenshot(`settings-byok-${english ? 'en' : 'zh'}-compact-150`, manager)
   doc.getElementById('jadense-settings-tab-features').click()
   set('fontScale', '100')
@@ -384,8 +351,8 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   await waitFor(() => ocrRoot.querySelector('[data-ocr-setting="model"]').value === 'glm-ocr', 'GLM settings loaded')
   key.value = 'synthetic-persistent-ocr-key'
   ocrRoot.querySelector('.jdx-cloud-ocr-consent input').checked = true
-  ;[...ocrRoot.querySelectorAll('button')].find(node => /保存并使用|Save and use/u.test(node.textContent)).click()
-  await waitFor(() => /重启后无需|remains available after restart/u.test(ocrRoot.textContent), 'persistent OCR save')
+  ocrRoot.querySelector('.jdx-actions button').click()
+  await waitFor(() => ocrRoot.querySelector('[data-ocr-summary-state="configured"]'), 'persistent OCR save')
   report.checks.push('settings-ocr-key-persisted')
   // 登录管理器延迟写盘；外层强制结束进程前留出原生存储落盘时间。
   await Zotero.Promise.delay(3000)

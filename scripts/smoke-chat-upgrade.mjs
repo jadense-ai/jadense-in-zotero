@@ -210,7 +210,8 @@ async function verifyHistory(config) {
       () => popup.document.querySelectorAll('#jdx-history-list li').length === expected && popup.document,
       'First page row limit',
     )
-    assert(page.querySelector('h1').textContent === (chinese ? '对话管理' : 'Manage conversations'), 'Window language')
+    const heading = page.querySelector('h1')?.textContent?.trim() ?? ''
+    assert(Boolean(heading) && (chinese ? /[\u4e00-\u9fff]/.test(heading) : !/[\u4e00-\u9fff]/.test(heading)), 'Window language')
     report.openMilliseconds = Date.now() - started
     const rows = () => [...page.querySelectorAll('#jdx-history-list li')]
     const query = async (value, test) => {

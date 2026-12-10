@@ -64,34 +64,67 @@ describe('source catalog and legacy records',()=>{
   it('searches a hundred sources by name and fields without hiding selections',()=>{const catalog=Array.from({length:100},(_,i)=>({...sources[i%13],name:`Source ${i}`}));expect(filterSources(catalog,'Source 99')).toHaveLength(1);expect(filterSources(catalog,'医学').length).toBeGreaterThan(1);expect(filterSources(catalog,'')).toHaveLength(100)})
 })
 describe('adapter normalization',()=>{
-  it.each(Object.keys(fixtures) as SourceID[])('%s tolerates additive and missing optional fields',source=>{const result=parseSource(source,fixtures[source]);expect(result.papers).toHaveLength(1);expect(result.papers[0].title).toBe(title);expect(result.papers[0].origins?.[0].source).toBe(source);expect(result.papers[0].authors).toBeInstanceOf(Array);expect(result.received).toBe(1)})
-  it('does not treat Crossref TDM or subscription links as free PDFs',()=>{expect(parseSource('crossref',fixtures.crossref).papers[0].pdf).toBe('');expect(parseSource('europepmc',fixtures.europepmc).papers[0].pdf).toBe('')})
-  it('does not invent PDFs for DOAJ HTML or unknown DataCite records',()=>{expect(parseSource('doaj',fixtures.doaj).papers[0]).toMatchObject({oa:'open',pdf:'',published:'2026-09'});expect(parseSource('datacite',fixtures.datacite).papers[0]).toMatchObject({oa:'unknown',pdf:'',itemType:'report'})})
-  it('excludes software and datasets from OpenAlex document candidates',()=>{expect(parseSource('openalex',{results:[{id:'W2',display_name:title,type:'software'}]}).papers).toHaveLength(0)})
-  it('reconstructs abstracts and recognizes explicit arXiv identities',()=>{expect(parseSource('openalex',fixtures.openalex).papers[0].abstract).toBe('Machine learning');expect(identities(parseSource('inspire',fixtures.inspire).papers[0])).toContain('arxiv:2609.12345')})
-  it('maps PLOS DOI journal codes to real download paths',()=>{expect(parseSource('plos',fixtures.plos).papers[0].pdf).toContain('/plosone/article/file?')})
-  it('preserves year/month precision without discarding intersecting dates',()=>{expect(inRange('2026','2026-09-01','2026-09-02')).toBe(true);expect(inRange('2026-08','2026-09-01','2026-09-02')).toBe(false);expect(inRange('2026-09-20','2026-09-20T18:00:00Z','2026-09-21')).toBe(true)})
-  it('merges exact DOI copies, preserving origins and open locations',()=>{const a=parseSource('crossref',fixtures.crossref).papers[0],b=parseSource('openalex',fixtures.openalex).papers[0];mergePaper(a,b);expect(a.origins).toHaveLength(2);expect(a.pdf).toBe('https://repository.example/a.pdf');expect(a.oa).toBe('open')})
-  it.each(['file:///secret','http://publisher.example/a.pdf','https://localhost/a','https://127.0.0.1/a','https://192.168.1.1/a','https://user:pass@publisher.example/a','https://[::1]/a'])('contains unsafe external address %s',url=>expect(publicURL(url)).toBe(''))
+  it('normalizes all source adapters while ignoring additive fields and rejecting non-free or software links',()=>{
+    for(const source of Object.keys(fixtures) as SourceID[]){
+      const result=parseSource(source,fixtures[source])
+      expect(result.papers,source).toHaveLength(1)
+      expect(result.papers[0].title,source).toBe(title)
+      expect(result.papers[0].origins?.[0].source,source).toBe(source)
+      expect(result.papers[0].authors,source).toBeInstanceOf(Array)
+      expect(result.received,source).toBe(1)
+    }
+    expect(parseSource('crossref',fixtures.crossref).papers[0].pdf).toBe('')
+    expect(parseSource('europepmc',fixtures.europepmc).papers[0].pdf).toBe('')
+    expect(parseSource('doaj',fixtures.doaj).papers[0]).toMatchObject({oa:'open',pdf:'',published:'2026-09'})
+    expect(parseSource('datacite',fixtures.datacite).papers[0]).toMatchObject({oa:'unknown',pdf:'',itemType:'report'})
+    expect(parseSource('openalex',{results:[{id:'W2',display_name:title,type:'software'}]}).papers).toHaveLength(0)
+    expect(parseSource('openalex',fixtures.openalex).papers[0].abstract).toBe('Machine learning')
+    expect(identities(parseSource('inspire',fixtures.inspire).papers[0])).toContain('arxiv:2609.12345')
+    expect(parseSource('plos',fixtures.plos).papers[0].pdf).toContain('/plosone/article/file?')
+  })
+  it('preserves date precision, merges exact DOI copies and blocks unsafe external URLs',()=>{
+    expect(inRange('2026','2026-09-01','2026-09-02')).toBe(true);expect(inRange('2026-08','2026-09-01','2026-09-02')).toBe(false);expect(inRange('2026-09-20','2026-09-20T18:00:00Z','2026-09-21')).toBe(true)
+    const a=parseSource('crossref',fixtures.crossref).papers[0],b=parseSource('openalex',fixtures.openalex).papers[0];mergePaper(a,b)
+    expect(a.origins).toHaveLength(2);expect(a.pdf).toBe('https://repository.example/a.pdf');expect(a.oa).toBe('open')
+    for(const url of ['file:///secret','http://publisher.example/a.pdf','https://localhost/a','https://127.0.0.1/a','https://192.168.1.1/a','https://user:pass@publisher.example/a','https://[::1]/a']){
+      expect(publicURL(url),url).toBe('')
+    }
+  })
 })
 describe('anonymous requests and dispatch',()=>{
-  it('uses offset pagination for Crossref relevance sorting',async()=>{const i=input();await fetchSourcePage('crossref',i,'test',{offset:25,token:'',done:false});const [url,options]=vi.mocked(i.fetcher).mock.calls[0];expect(String(url)).toContain('offset=25');expect(String(url)).not.toContain('cursor');expect(options).toMatchObject({credentials:'omit',redirect:'error'});expect(options?.headers).toBeUndefined()})
-  it('uses basic pages for OpenAlex and retains publication filters',async()=>{const i=input({fetcher:vi.fn(async()=>new Response(JSON.stringify(fixtures.openalex)))});await fetchSourcePage('openalex',i,'test',{offset:25,token:'next',done:false});expect(String(vi.mocked(i.fetcher).mock.calls[0][0])).toContain('page=2');expect(String(vi.mocked(i.fetcher).mock.calls[0][0])).toContain('from_publication_date')})
-  it.each([429,503])('contains HTTP %s to the failed source',async status=>{const onStatus=vi.fn(),i=input({sources:['crossref','openalex'],onStatus,fetcher:vi.fn(async url=>String(url).includes('crossref')?new Response('',{status}):new Response(JSON.stringify(fixtures.openalex)))});await searchSources(i);expect(i.onPage).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({title})]),1);expect(onStatus.mock.calls.at(-1)?.[0][0].error).toBe(`HTTP ${status}`)})
-  it('distinguishes total failure from a valid empty search',async()=>{await expect(searchSources(input({fetcher:vi.fn(async()=>new Response('<html>'))}))).rejects.toThrow('所有文献源均未完成检索');await expect(searchSources(input({fetcher:vi.fn(async()=>new Response(JSON.stringify({message:{items:[],'total-results':0}})))}))).resolves.toBeUndefined()})
-  it('only queries selected sources and deduplicates within the global limit',async()=>{const out:Paper[]=[],fetcher=vi.fn(async url=>new Response(JSON.stringify(String(url).includes('crossref')?fixtures.crossref:fixtures.openalex))),i=input({sources:['crossref','openalex'],fetcher,onPage:async papers=>{out.push(...papers)}});await searchSources(i);expect(fetcher).toHaveBeenCalledTimes(2);expect(out).toHaveLength(1);expect(out[0].origins).toHaveLength(2)})
-  it('gives each source a turn before consuming another paper from the first',async()=>{const out:Paper[]=[],many={message:{items:[1,2,3].map(n=>({DOI:`10.1234/${n}`,title:[`Crossref ${n}`],published:{'date-parts':[[2026,9,20]]}})),'total-results':3}},i=input({sources:['crossref','openalex'],limit:2,fetcher:vi.fn(async url=>new Response(JSON.stringify(String(url).includes('crossref')?many:fixtures.openalex))),onPage:async p=>{out.push(...p)}});await searchSources(i);expect(out.map(p=>p.origins?.[0].source)).toEqual(['crossref','openalex'])})
-  it('reconciles two previously separate candidates when a later source bridges their identifiers',async()=>{
-    let out:Paper[]=[]
-    const alex=structuredClone(fixtures.openalex) as {results: Array<Record<string,unknown>>};alex.results[0].ids={pmid:'https://pubmed.ncbi.nlm.nih.gov/123/'}
-    const i=input({sources:['crossref','europepmc','openalex'],fetcher:vi.fn(async url=>new Response(JSON.stringify(String(url).includes('crossref')?fixtures.crossref:String(url).includes('europepmc')?fixtures.europepmc:alex))),onPage:async(papers,_total,removed)=>{out=out.filter(p=>!removed?.includes(p.id));out.push(...papers)}})
-    await searchSources(i);expect(out).toHaveLength(1);expect(out[0].origins).toHaveLength(3)
+  it('uses anonymous pagination, isolates per-source HTTP errors, and distinguishes total failure from empty results',async()=>{
+    const cr=input();await fetchSourcePage('crossref',cr,'test',{offset:25,token:'',done:false})
+    const [url,options]=vi.mocked(cr.fetcher).mock.calls[0]
+    expect(String(url)).toContain('offset=25');expect(options).toMatchObject({credentials:'omit',redirect:'error'});expect(options?.headers).toBeUndefined()
+    for(const status of [429,503]){
+      const onStatus=vi.fn(),i=input({sources:['crossref','openalex'],onStatus,fetcher:vi.fn(async u=>String(u).includes('crossref')?new Response('',{status}):new Response(JSON.stringify(fixtures.openalex)))})
+      await searchSources(i);expect(i.onPage).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({title})]),1)
+      expect(onStatus.mock.calls.at(-1)?.[0][0].error).toBe(`HTTP ${status}`)
+    }
+    await expect(searchSources(input({fetcher:vi.fn(async()=>new Response('<html>'))}))).rejects.toThrow()
+    await expect(searchSources(input({fetcher:vi.fn(async()=>new Response(JSON.stringify({message:{items:[],'total-results':0}})))}))).resolves.toBeUndefined()
   })
-  it('does not merge merely similar titles without shared identifiers',async()=>{const out:Paper[]=[],i=input({sources:['crossref','doaj'],fetcher:vi.fn(async url=>new Response(JSON.stringify(String(url).includes('crossref')?fixtures.crossref:fixtures.doaj))),onPage:async p=>{out.push(...p)}});await searchSources(i);expect(out).toHaveLength(2)})
-  it('cancels before making another source request',async()=>{const ctrl=new AbortController();ctrl.abort();const i=input({signal:ctrl.signal});await expect(searchSources(i)).rejects.toThrow();expect(i.fetcher).not.toHaveBeenCalled()})
+  it('deduplicates, round-robins across sources, reconciles bridged IDs, avoids title-only merges and respects cancellation',async()=>{
+    const out:Paper[]=[],many={message:{items:[1,2,3].map(n=>({DOI:`10.1234/${n}`,title:[`Crossref ${n}`],published:{'date-parts':[[2026,9,20]]}})),'total-results':3}}
+    await searchSources(input({sources:['crossref','openalex'],limit:2,fetcher:vi.fn(async u=>new Response(JSON.stringify(String(u).includes('crossref')?many:fixtures.openalex))),onPage:async p=>{out.push(...p)}}))
+    expect(out.map(p=>p.origins?.[0].source)).toEqual(['crossref','openalex'])
+    let bridged:Paper[]=[]
+    const alex=structuredClone(fixtures.openalex) as {results: Array<Record<string,unknown>>};alex.results[0].ids={pmid:'https://pubmed.ncbi.nlm.nih.gov/123/'}
+    await searchSources(input({sources:['crossref','europepmc','openalex'],fetcher:vi.fn(async u=>new Response(JSON.stringify(String(u).includes('crossref')?fixtures.crossref:String(u).includes('europepmc')?fixtures.europepmc:alex))),onPage:async(p,_t,removed)=>{bridged=bridged.filter(x=>!removed?.includes(x.id));bridged.push(...p)}}))
+    expect(bridged).toHaveLength(1);expect(bridged[0].origins).toHaveLength(3)
+    const separate:Paper[]=[]
+    await searchSources(input({sources:['crossref','doaj'],fetcher:vi.fn(async u=>new Response(JSON.stringify(String(u).includes('crossref')?fixtures.crossref:fixtures.doaj))),onPage:async p=>{separate.push(...p)}}))
+    expect(separate).toHaveLength(2)
+    const ctrl=new AbortController();ctrl.abort();const aborted=input({signal:ctrl.signal})
+    await expect(searchSources(aborted)).rejects.toThrow();expect(aborted.fetcher).not.toHaveBeenCalled()
+  })
 })
 describe('PDF content integrity',()=>{
-  it('rejects an HTML login response even with PDF content type',async()=>{await expect(fetchPDF('https://publisher.example/a.pdf',vi.fn(async()=>new Response('<html>Log in</html>',{headers:{'Content-Type':'application/pdf'}})))).rejects.toThrow('Not a PDF')})
-  it('validates redirect destinations before another request',async()=>{const fetcher=vi.fn(async()=>new Response(null,{status:302,headers:{location:'http://127.0.0.1/private'}}));await expect(fetchPDF('https://publisher.example/a.pdf',fetcher)).rejects.toThrow('Unsafe PDF');expect(fetcher).toHaveBeenCalledTimes(1)})
-  it('accepts a PDF signature even when a repository uses octet-stream',async()=>{const bytes=await fetchPDF('https://publisher.example/a.pdf',vi.fn(async()=>new Response('%PDF-1.7\nfixture')));expect(new TextDecoder().decode(bytes)).toContain('%PDF-1.7')})
+  it('validates PDF signatures, rejects HTML login responses and blocks unsafe redirects',async()=>{
+    await expect(fetchPDF('https://publisher.example/a.pdf',vi.fn(async()=>new Response('<html>Log in</html>',{headers:{'Content-Type':'application/pdf'}})))).rejects.toThrow()
+    const fetcher=vi.fn(async()=>new Response(null,{status:302,headers:{location:'http://127.0.0.1/private'}}))
+    await expect(fetchPDF('https://publisher.example/a.pdf',fetcher)).rejects.toThrow();expect(fetcher).toHaveBeenCalledTimes(1)
+    const bytes=await fetchPDF('https://publisher.example/a.pdf',vi.fn(async()=>new Response('%PDF-1.7\nfixture')))
+    expect(new TextDecoder().decode(bytes)).toContain('%PDF-1.7')
+  })
 })

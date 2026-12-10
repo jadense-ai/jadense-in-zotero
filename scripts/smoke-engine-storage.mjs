@@ -4,7 +4,10 @@ export async function verifyEngineStorage({ Zotero, assert, waitFor, screenshot,
   const main = Zotero.getMainWindow(), io = IOUtils, paths = PathUtils
   const parent = paths.join(config.engineStorageParent || paths.join(config.screenshotDir, 'external-engine-storage'), paths.filename(config.screenshotDir))
   const rows = (doc, kind) => doc.querySelector(`[data-engine-storage="${kind}"]`)
-  const controls = row => ({ input: row.querySelector('input'), save: row.querySelector('.jdx-button-primary'), reset: [...row.querySelectorAll('button')].find(button => /默认|default/iu.test(button.textContent)), browse: [...row.querySelectorAll('button')].find(button => /浏览|Browse/iu.test(button.textContent)) })
+  const controls = row => {
+    const input = row.querySelector('input'), save = row.querySelector('.jdx-button-primary')
+    return { input, save, reset: save?.nextElementSibling, browse: input?.nextElementSibling }
+  }
   const setDraft = (win, row, value) => {
     const control = controls(row)
     control.input.value = value
@@ -15,7 +18,7 @@ export async function verifyEngineStorage({ Zotero, assert, waitFor, screenshot,
   const save = async (win, row, value, root) => {
     const control = setDraft(win, row, value)
     control.save.click()
-    await waitFor(() => /已迁移|Storage moved|没有变化|unchanged/iu.test(row.querySelector('[role="status"]')?.textContent || '') || (!control.save.disabled && row.querySelector('[role="status"]')?.dataset.kind === 'error'), 'engine storage save', 120000)
+    await waitFor(() => ['success', 'error'].includes(row.querySelector('[role="status"]')?.dataset.kind), 'engine storage save', 120000)
     assert(await io.exists(paths.join(root, '.jadense-storage-id')), 'Storage marker was not saved at selected location: ' + row.querySelector('[role="status"]')?.textContent)
     assert(row.textContent.includes(root), 'Settings did not show the active location')
   }

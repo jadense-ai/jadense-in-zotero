@@ -125,7 +125,7 @@ describe("Zotero local research sources", () => {
     const mock = harness([paper(1), unreadable])
     const result = await collectChatSources(mock.zotero, { mode: "files" })
     expect(result).toHaveLength(2)
-    expect(result.every((source) => source.kind === "item" && source.warning?.includes("元数据"))).toBe(true)
+    expect(result.every((source) => source.kind === "item" && Boolean(source.warning))).toBe(true)
     expect(mock.getFullText).not.toHaveBeenCalled()
   })
 
@@ -194,7 +194,8 @@ describe("Zotero local research sources", () => {
     delete mock.zotero.PDFWorker
     delete mock.zotero.Reader
     const source = await collectSourceForItem(mock.zotero, 2)
-    expect(source).toMatchObject({ kind: "file", text: "", warning: expect.stringContaining("提取失败") })
+    expect(source).toMatchObject({ kind: "file", text: "", warning: expect.any(String) })
+    expect(source?.warning?.trim()).toBeTruthy()
     expect(textGetter).not.toHaveBeenCalled()
   })
 

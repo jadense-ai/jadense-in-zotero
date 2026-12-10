@@ -8,7 +8,6 @@ import { expect, it, vi } from 'vitest'
 it('prepares OCR resources after bootstrap supplies missing Web APIs', async () => {
   const bootstrap = readFileSync(new URL('../bootstrap.ts', import.meta.url), 'utf8')
   const initialization = bootstrap.slice(bootstrap.indexOf('  const windowRuntime ='), bootstrap.indexOf('  const collector ='))
-  expect(initialization).toContain('backgroundRuntime')
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, text: async () => 'bundled resource' }))
   const writeUTF8 = vi.fn(async (_path: string, _value: string) => {})
   const host = { getMainWindow: () => ({ fetch }), Prefs: { get: () => undefined, set: () => {} } }

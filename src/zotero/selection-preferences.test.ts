@@ -3,25 +3,37 @@ import { expect, it } from 'vitest'
 import {
   readSelectionAnnotationStyle,
   readSelectionPreferences,
+  readSelectionToolbarStyle,
   saveSelectionAnnotationStyle,
   saveSelectionPreferences,
+  saveSelectionToolbarStyle,
   SELECTION_ANNOTATION_COLORS,
 } from './selection-preferences'
 
-it('defaults to waiting and auto-dismissal and preserves independent window preferences', () => {
+it('defaults to waiting, native toolbar style, and auto-dismissal and preserves independent window preferences', () => {
   let value = ''
   const host = { Prefs: { get: () => value, set: (_key: string, next: unknown) => { value = String(next) } } }
-  expect(readSelectionPreferences(host)).toEqual({ placement: 'remember', behavior: 'wait', pinned: false, heightMode: 'auto' })
+  expect(readSelectionPreferences(host)).toEqual({ placement: 'remember', behavior: 'wait', pinned: false, heightMode: 'auto', toolbarStyle: 'native' })
+  expect(readSelectionToolbarStyle(host)).toBe('native')
   const geometry = { left: 30, top: 40, width: 500, height: 300 }
   value = JSON.stringify({ behavior: 'quote', placement: 'selection', heightMode: 'manual', geometry, future: true })
-  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', heightMode: 'manual', geometry, pinned: false })
+  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', heightMode: 'manual', toolbarStyle: 'native', geometry, pinned: false })
   saveSelectionPreferences(host, { pinned: true })
-  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', heightMode: 'manual', geometry, pinned: true })
-  value = JSON.stringify({ pinned: 'true' })
+  expect(readSelectionPreferences(host)).toEqual({ behavior: 'quote', placement: 'selection', heightMode: 'manual', toolbarStyle: 'native', geometry, pinned: true })
+  expect(saveSelectionToolbarStyle(host, 'single-row')).toBe(true)
+  expect(readSelectionPreferences(host).toolbarStyle).toBe('single-row')
+  expect(readSelectionToolbarStyle(host)).toBe('single-row')
+  expect(saveSelectionToolbarStyle(host, 'unknown')).toBe(true)
+  expect(readSelectionToolbarStyle(host)).toBe('native')
+  value = JSON.stringify({ pinned: 'true', toolbarStyle: 'compact' })
   expect(readSelectionPreferences(host).pinned).toBe(false)
+  expect(readSelectionPreferences(host).toolbarStyle).toBe('native')
   value = '{broken'
   expect(readSelectionPreferences(host).behavior).toBe('wait')
+  expect(readSelectionPreferences(host).toolbarStyle).toBe('native')
   expect(() => saveSelectionPreferences({ Prefs: { get: () => { throw Error() }, set: () => { throw Error() } } }, { behavior: 'translate' })).not.toThrow()
+  expect(saveSelectionToolbarStyle({ Prefs: { get: () => value, set: () => { throw Error('read-only') } } }, 'single-row')).toBe(false)
+  expect(saveSelectionToolbarStyle({}, 'single-row')).toBe(false)
 })
 
 it('validates and remembers the native selection annotation style independently', () => {

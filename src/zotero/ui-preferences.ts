@@ -1,6 +1,7 @@
 import { settingsPrefs } from "./settings-store"
 import { afterSettingsWrite, trySettingsWrite } from "./settings-save"
 import { createJdxSelect } from "./custom-select"
+import { SELECTION_PREF, readSelectionToolbarStyle, saveSelectionToolbarStyle } from "./selection-preferences"
 
 /** 插件展示偏好的唯一入口：跨 bundle 共享启动语言，主题只作用于调用方拥有的 UI 容器。 */
 export type UiLocale = "zh-CN" | "en-US"
@@ -213,6 +214,20 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
   opacityOutput.setAttribute("for", opacity.id); opacityOutput.setAttribute("data-jdx-translation-opacity-value", "")
   opacityControls.append(opacity, opacityOutput)
   row(uiText("浮窗背景透明度", "Window background transparency"), uiText("数值越高越通透，文字保持清晰。", "Higher values reveal more of the page. Text stays fully visible."), opacityControls)
+  const toolbarStyleHost = element("div")
+  toolbarStyleHost.id = "jdx-reading-selection-toolbar-style"
+  toolbarStyleHost.setAttribute("data-jdx-selection-toolbar-style", "")
+  const toolbarStyleSelect = createJdxSelect(toolbarStyleHost, { ariaLabel: uiText("划词工具条样式", "Selection toolbar style") })
+  toolbarStyleSelect.setOptions([
+    { value: "native", label: uiText("原生样式", "Native style") },
+    { value: "single-row", label: uiText("单行工具条", "Single-row toolbar") },
+  ], readSelectionToolbarStyle(host))
+  toolbarStyleSelect.onChange(value => afterSettingsWrite(saveSelectionToolbarStyle(host, value), saved => { savedStatus(saved); sync() }))
+  row(
+    uiText("划词工具条样式", "Selection toolbar style"),
+    uiText("默认保留 Zotero 原生划词工具条并在下方追加翻译与引用；切换为单行工具条后显示紧凑浮条与划重点样式面板。", "Keeps Zotero’s native selection popup by default with Translate and Quote appended below. Switch to Single-row toolbar for a compact single-line bar with an annotation style picker."),
+    toolbarStyleHost,
+  )
   root.append(status)
   const target = container.querySelector<HTMLElement>(".jdx-manager-settings-card") ?? container
   target.insertBefore(root, target.querySelector<HTMLElement>("[role=status]"))
@@ -220,10 +235,11 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
     const value = readFontScale(host)
     size.value = String(value); fontOutput.textContent = `${value}%`; size.setAttribute("aria-valuetext", `${value}%`); reset.disabled = value === 100
     select.setValue(readTranslationStyle(host)); syncTranslationOpacityControl(host, opacity)
+    toolbarStyleSelect.setValue(readSelectionToolbarStyle(host))
   }
   sync()
   const observers: unknown[] = []
-  for (const key of [FONT_SIZE_PREF, FONT_SCALE_PREF, TRANSLATION_STYLE_PREF, TRANSLATION_OPACITY_PREF]) {
+  for (const key of [FONT_SIZE_PREF, FONT_SCALE_PREF, TRANSLATION_STYLE_PREF, TRANSLATION_OPACITY_PREF, SELECTION_PREF]) {
     try { observers.push(settingsPrefs(host)?.registerObserver?.(key, sync, true)) } catch { /* 首次渲染仍有效。 */ }
   }
   let stopped = false
@@ -233,6 +249,8 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
     for (const id of observers) if (id !== undefined) {
       try { settingsPrefs(host)?.unregisterObserver?.(id) } catch { /* 窗口卸载后无需保留可选展示监听。 */ }
     }
+    select.destroy()
+    toolbarStyleSelect.destroy()
     root.remove()
   }
 }

@@ -67,8 +67,7 @@ export async function verifyDiagnostics({ Zotero, manager, readerDoc, findManage
   win = await waitFor(() => findManager()?.receiveJadenseContext && findManager(),'diagnostics reopened')
   assert(!get('help-diagnostics').hidden && Zotero.__jadenseDiagnostics === collector,'Reopening lost diagnostic entry or collector')
   get('help-diagnostics').click()
-  const buttons = [...get('manager-section-diagnostics').querySelectorAll('button')]
-  buttons.find(b => /返回对话|Back to chat/.test(b.textContent)).click()
+  get('manager-section-diagnostics').querySelector('.jdx-diagnostic-heading button').click()
   assert(get('manager-section-diagnostics').hidden && !get('help-diagnostics').hidden,'Returning to chat hid the diagnostic entry')
   get('help-diagnostics').click()
   assert(!get('manager-section-diagnostics').hidden,'Could not reopen diagnostics after returning to chat')

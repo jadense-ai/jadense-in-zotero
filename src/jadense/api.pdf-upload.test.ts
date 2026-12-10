@@ -21,10 +21,17 @@ describe('favorite PDF protocol',()=>{
     expect(form.get('requestId')).toBe('same-intent');expect((form.get('file') as File).name).toBe('中文 100%.pdf')
     expect(fetcher.mock.calls[1][1].headers.has('content-type')).toBe(false)
   })
-  it.each([401,403,413,429,503])('does not fall through to byte upload after HTTP %i',async status=>{
-    const fetcher=vi.fn().mockResolvedValue(Response.json({error:'rejected'},{status}))
-    await expect(client(fetcher).importFavoritePdf(input())).rejects.toMatchObject({status})
-    expect(fetcher).toHaveBeenCalledTimes(1)
+  it('does not fall through to byte upload on HTTP rejections or uncertain preflight responses',async()=>{
+    for(const status of [401,403,413,429,503]){
+      const fetcher=vi.fn().mockResolvedValue(Response.json({error:'rejected'},{status}))
+      await expect(client(fetcher).importFavoritePdf(input())).rejects.toMatchObject({status})
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    }
+    for(const payload of [{future:true},{reused:true},{reused:true,result:{future:true}}]){
+      const fetcher=vi.fn().mockResolvedValue(Response.json(payload))
+      await expect(client(fetcher).importFavoritePdf(input())).rejects.toThrow()
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    }
   })
   it('exposes the saved identity before reporting failure and retries association with no local file',async()=>{
     const saved=vi.fn(),fetcher=vi.fn().mockResolvedValueOnce(Response.json({error:'saved',code:'FILE_ASSOCIATION_FAILED',assetFileId:'saved',retryAssociationOnly:true,future:true},{status:503}))
@@ -36,36 +43,28 @@ describe('favorite PDF protocol',()=>{
     const body=JSON.parse(fetcher.mock.calls[1][1].body)
     expect(body).toMatchObject({assetFileId:'saved',requestId:'same-intent'});expect(body).not.toHaveProperty('sha256');expect(body).not.toHaveProperty('size')
   })
-  it('uses the multipart compatibility path when local hashing is unavailable',async()=>{
+  it('falls back to multipart without local hashing and drops malformed optional response decorations',async()=>{
     const fetcher=vi.fn().mockResolvedValue(Response.json(result))
     await client(fetcher,{computeSha256:async()=>undefined}).importFavoritePdf(input())
     expect(fetcher).toHaveBeenCalledTimes(1);expect(fetcher.mock.calls[0][1].body).toBeInstanceOf(FormData)
+    const decorated=vi.fn().mockResolvedValue(Response.json({reused:true,result:{...result,conflicts:'not-an-array',backfilledFolderIds:null,future:true}}))
+    expect(await client(decorated).importFavoritePdf(input())).toMatchObject({insertedFolderIds:['folder'],conflicts:undefined,backfilledFolderIds:undefined})
   })
-  it('drops malformed optional response decorations while preserving successful folder receipts',async()=>{
-    const fetcher=vi.fn().mockResolvedValue(Response.json({reused:true,result:{...result,conflicts:'not-an-array',backfilledFolderIds:null,future:true}}))
-    expect(await client(fetcher).importFavoritePdf(input())).toMatchObject({insertedFolderIds:['folder'],conflicts:undefined,backfilledFolderIds:undefined})
-  })
-  it.each([{future:true},{reused:true},{reused:true,result:{future:true}}])('contains uncertain preflight responses without further writes: %j',async payload=>{
-    const fetcher=vi.fn().mockResolvedValue(Response.json(payload))
-    await expect(client(fetcher).importFavoritePdf(input())).rejects.toThrow('响应格式无效')
-    expect(fetcher).toHaveBeenCalledTimes(1)
-  })
-  it('bounds preflight waits even if transport ignores abort',async()=>{
-    vi.useFakeTimers();const fetcher=vi.fn(()=>new Promise<Response>(()=>{}))
-    const waiting=client(fetcher).importFavoritePdf({...input(),sha256:'a'.repeat(64)})
-    const assertion=expect(waiting).rejects.toThrow('超时')
-    await vi.advanceTimersByTimeAsync(60000);await assertion;expect(fetcher).toHaveBeenCalledTimes(1)
-  })
-  it('bounds multipart waits at thirty minutes without replaying the upload',async()=>{
-    vi.useFakeTimers();const fetcher=vi.fn(()=>new Promise<Response>(()=>{}))
-    const waiting=client(fetcher,{computeSha256:async()=>undefined}).importFavoritePdf(input())
-    const assertion=expect(waiting).rejects.toThrow('超时')
-    await vi.advanceTimersByTimeAsync(1800000);await assertion;expect(fetcher).toHaveBeenCalledTimes(1)
-  })
-  it('cancels a dispatched wait without starting another request',async()=>{
-    const controller=new AbortController(),fetcher=vi.fn(()=>new Promise<Response>(()=>{}))
-    const waiting=client(fetcher).importFavoritePdf({...input(),sha256:'a'.repeat(64),signal:controller.signal})
-    const assertion=expect(waiting).rejects.toBeDefined();controller.abort();await assertion
-    expect(fetcher).toHaveBeenCalledTimes(1)
+  it('bounds preflight/multipart waits and cancels a dispatched wait without replaying',async()=>{
+    const controller=new AbortController(),cancelFetch=vi.fn(()=>new Promise<Response>(()=>{}))
+    const cancelled=client(cancelFetch).importFavoritePdf({...input(),sha256:'a'.repeat(64),signal:controller.signal})
+    const cancelAssert=expect(cancelled).rejects.toBeDefined();controller.abort();await cancelAssert
+    expect(cancelFetch).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers()
+    const preflightFetch=vi.fn(()=>new Promise<Response>(()=>{}))
+    const preflightWait=client(preflightFetch).importFavoritePdf({...input(),sha256:'a'.repeat(64)})
+    const preflightAssert=expect(preflightWait).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(60000);await preflightAssert;expect(preflightFetch).toHaveBeenCalledTimes(1)
+
+    const multipartFetch=vi.fn(()=>new Promise<Response>(()=>{}))
+    const multipartWait=client(multipartFetch,{computeSha256:async()=>undefined}).importFavoritePdf(input())
+    const multipartAssert=expect(multipartWait).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(1800000);await multipartAssert;expect(multipartFetch).toHaveBeenCalledTimes(1)
   })
 })

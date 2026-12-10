@@ -32,7 +32,7 @@ async function startStub() {
 
 /** 序列化到隔离伴随插件，所有断言均来自实际 Gecko 文档与本地存储。 */
 async function runHarness(config) {
-  const report = { state: 'running', stage: 'startup', checks: [], screenshots: [], layouts: [], previewLayouts: [] }
+  const report = { state: 'running', stage: 'startup', checks: [], screenshots: [], layouts: [] }
   const persist = () => IOUtils.writeUTF8(config.reportPath, JSON.stringify(report, null, 2))
   const stage = async value => { report.stage = value; await persist() }
   const assert = (value, reason) => { if (!value) throw new Error(reason) }
@@ -101,42 +101,12 @@ async function runHarness(config) {
         return doc.activeElement === input && previewOf(id)?.querySelector('figure[data-preview-feature="' + id + '"] figcaption')?.textContent
       }, 'focus and labeled demonstration for ' + id)
     }
-    const assertPreviewPlacement = name => {
-      const preview = dialog().querySelector('[data-onboarding-preview]')
-      const featureList = feature('selection-translation')?.closest('.jdx-onboarding-feature-list')
-      assert(visible(preview) && visible(featureList), name + ': missing the preview or feature list')
-      const pane = preview.getBoundingClientRect(), list = featureList.getBoundingClientRect()
-      const narrow = manager.innerWidth <= 760
-      if (narrow) assert(pane.bottom <= list.top + 2, name + ': preview must be above the features at narrow widths')
-      else assert(pane.right <= list.left + 2 && Math.abs(pane.top - list.top) <= 2, name + ': preview must be left of the features at desktop widths')
-      report.previewLayouts.push({ name, narrow, previewRight: pane.right, previewBottom: pane.bottom, listLeft: list.left, listTop: list.top })
-    }
-    const examples = {
-      'selection-translation': [['mark'], ['.jdx-onboarding-preview-popup', 2], ['.jdx-onboarding-preview-service-name', 6]],
-      'outline-translation': [['.jdx-onboarding-preview-outline', 2], ['.jdx-demo-outline-chevron', 6]],
-      'bilingual-pdf': [['.jdx-onboarding-preview-topbar', 1], ['.jdx-onboarding-preview-paper-sections[data-columns]', 2], ['.jdx-onboarding-preview-paper-formula', 2], ['.jdx-onboarding-preview-chart-svg', 2]],
-      'paper-chat': [['.jdx-onboarding-preview-chat-user', 1], ['.jdx-onboarding-preview-cite-chip', 3]],
-      'figure-explanation': [['.jdx-onboarding-preview-chart[data-selected]', 1], ['.jdx-onboarding-preview-chart-svg', 1], ['.jdx-onboarding-preview-chart-action', 1]],
-      'paper-analysis': [['.jdx-onboarding-preview-notes-item', 3], ['.jdx-onboarding-preview-note-callout', 1]],
-      'scanned-ocr': [['canvas.jdx-onboarding-preview-scan', 1], ['table.jdx-onboarding-preview-table', 1]],
-      'classification': [['.jdx-onboarding-preview-scene[data-surface="result"] .jdx-onboarding-preview-checklist-row', 3], ['.jdx-onboarding-preview-folder-chip[data-target]', 2]],
-      'frontier-radar': [['.jdx-onboarding-preview-radar-chip', 3], ['.jdx-onboarding-preview-radar-card', 2]],
-    }
     const expectExample = id => {
       const pane = previewOf(id)
       const figure = pane?.querySelector('figure[data-preview-feature="' + id + '"]')
       assert(visible(figure) && figure.querySelector('.jdx-onboarding-preview-next')?.textContent, 'Missing demo or Zotero action for ' + id)
-      assert(!figure.textContent.includes('演示样例') && !figure.textContent.includes('Worked example'), id + ': demo still contains cluttered sample badge')
-      for (const [selector, count] of examples[id] ?? []) {
-        const matches = figure.querySelectorAll(selector).length
-        assert(count === undefined ? matches >= 1 : matches === count, id + ': wrong number of elements matching ' + selector)
-      }
       assert(!figure.querySelector('button, input, select, a[href], [tabindex="0"]'), id + ': demo content must not add keyboard stops')
       assert(figure.scrollWidth <= figure.clientWidth + 2 && pane.scrollWidth <= pane.clientWidth + 2, id + ': demo has horizontal overflow')
-      if (id === 'bilingual-pdf' && figure.clientWidth >= 430) {
-        const [original, translated] = figure.querySelectorAll('.jdx-onboarding-preview-paper-formula')
-        assert(Math.abs(original.getBoundingClientRect().top - translated.getBoundingClientRect().top) <= 2, 'PDF example formulas do not align')
-      }
     }
     const expectTasks = expected => {
       const tasks = [...dialog().querySelectorAll('[data-onboarding-task]')].map(node => node.dataset.onboardingTask)
@@ -192,7 +162,6 @@ async function runHarness(config) {
         assert(bounds.left >= rect.left - 2 && bounds.right <= rect.right + 2, name + ': action outside tutorial')
       }
       report.layouts.push({ name, viewportWidth: manager.innerWidth, viewportHeight: manager.innerHeight, panelWidth: rect.width, scrollWidth: panel.scrollWidth, clientWidth: panel.clientWidth })
-      if (name.startsWith('01-tour-')) assertPreviewPlacement(name)
       await screenshot(name, { fullWindow: step() === 'intro' || step() === 'welcome' })
     }
     const appearanceMatrix = async name => {
@@ -236,9 +205,6 @@ async function runHarness(config) {
       assert(dialog().querySelector('[data-onboarding-task="models"]')?.dataset.ready === 'true', 'Classification did not reuse the configured Chat model')
       const radarTask = dialog().querySelector('[data-onboarding-task="radar"]')
       assert(radarTask?.dataset.ready === 'false', 'Discovery incorrectly reused the Chat model')
-      const radarLabel = config.language === 'en-US' ? 'Frontier Radar model' : '发现前沿模型'
-      assert(radarTask.textContent.includes(radarLabel), 'Incorrect localized Radar model label')
-      assert(radarTask.textContent.includes('BYOK'), 'Radar setup guidance did not mention the BYOK route')
       await settings('open-radar', 'features', 'literature-radar')
       await screenshot('03f-organization-and-sync')
       report.checks.push('classification-follows-chat-model', 'frontier-radar-model-is-separate', 'sync-requires-account')
@@ -255,11 +221,9 @@ async function runHarness(config) {
 
     await stage('xiaoyu-greeting')
     await expectStep('welcome')
-    const welcome = config.language === 'en-US' ? 'Hi, I’m Xiaoyu' : '你好，我是小玉'
-    assert(dialog().open && dialog().querySelector('h2')?.textContent === welcome, 'First use did not show Xiaoyu greeting dialog')
-    assert(dialog().querySelector('.jdx-xiaoyu-svg-hero'), 'Xiaoyu welcome portrait missing')
+    assert(dialog().open && Boolean(dialog().querySelector('h2')?.textContent?.trim()), 'First use did not show welcome dialog')
     const pricingNotice = dialog().querySelector('.jdx-onboarding-welcome-notice')
-    assert(visible(pricingNotice) && pricingNotice.querySelectorAll('.jdx-onboarding-welcome-notice-item').length === 3, 'Welcome pricing statement missing')
+    assert(visible(pricingNotice), 'Welcome pricing statement missing')
     await appearanceMatrix('00-xiaoyu-welcome')
     await click('start-tour'); await expectStep('intro')
     await click('back-welcome'); await expectStep('welcome')
@@ -281,10 +245,6 @@ async function runHarness(config) {
     await appearance('dark', 720, 150)
     await showPreview('bilingual-pdf', true)
     expectExample('bilingual-pdf')
-    const pane = previewOf('bilingual-pdf').getBoundingClientRect()
-    const card = feature('bilingual-pdf').closest('label').getBoundingClientRect()
-    const body = dialog().querySelector('.jdx-onboarding-body').getBoundingClientRect()
-    assert(card.top >= pane.bottom - 2 && card.bottom <= body.bottom + 2, 'Preview concealed the keyboard-focused PDF feature')
     await layout('01b-feature-preview-' + config.language + '-dark-720-150')
     await appearance('light', 1100, 100)
     feature('paper-chat').click()

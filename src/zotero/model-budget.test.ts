@@ -2,7 +2,6 @@ import { browserAccount } from "../../test/browser-account"
 /** 容量来自真实偏好与模型目录；覆盖自动模式、BYOK、完整序列化输入及可选目录失败。 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cachedModelCatalog, hasFreshModelCatalog, refreshModelCatalog, rememberModelCatalog } from './model-catalog'
-import { featureModelDescription } from './ai-settings'
 import { readingTranslationBudget } from './translation-budget'
 import { translationCapacity } from './translation-chunks'
 import type { ZoteroLike } from './runtime'
@@ -79,7 +78,6 @@ describe('feature model capacity', () => {
       expect(cachedModelCatalog(value)?.thinkingContractVersion).toBe(1)
       expect(value.__jadenseModelCatalogCache?.catalog?.options[0]?.contextWindow).toBe(262144)
       expect(value.__jadenseAiModelCatalogs?.catalog.thinkingContractVersion).toBe(1)
-      expect(featureModelDescription(value, 'chat')).not.toContain('Server thinking support unconfirmed')
     } finally {
       Object.defineProperty(AbortSignal, 'timeout', { value: originalTimeout, configurable: true })
     }

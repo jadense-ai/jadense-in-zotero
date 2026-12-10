@@ -20,6 +20,7 @@ import { uiText } from './ui-preferences'
 import type { ZoteroLike } from './runtime'
 import { translationLanguageDisplayLabel } from '@/chat/translation-languages'
 import type { DocumentTask } from './document-store'
+import { OCR_EXTRACTION_VERSION } from './translation-chunks'
 
 export type DocumentResultMode = 'source' | 'translation' | 'selection' | 'analysis'
 export type AnalysisOptions = Parameters<typeof mountAnalysisWorkspace>[2]
@@ -143,8 +144,13 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
         : `${mode}:${selected || ''}:${mode === 'source' ? task?.status : ''}`
       if (mode === 'source') {
         const running = rows().find(row => row.status === 'running')
+        const legacy = task && (task.extractionVersion ?? 0) < OCR_EXTRACTION_VERSION
         message.textContent = task?.error || (running ? jobs.translationPhase(running.id) || uiText('正在提取原文…', 'Extracting source…') : task?.warnings.length ? task.warnings.join('\n') : task && task.status !== 'complete' ? resultStatus(task.status) : uiText('全文提取已停用，已有 Markdown 仍可查看和复制。', 'Document extraction has been retired. Saved Markdown remains available to read and copy.'))
-        message.dataset.kind = task?.error ? 'error' : running ? 'running' : task?.status || 'neutral'
+        if (legacy) message.textContent += `${message.textContent ? '\n' : ''}${uiText(
+          '此原文由升级前的提取流程保存，仍可阅读和复制。若 PDF 自动批注位置有偏差，请重新翻译以按当前 OCR 坐标版本重新识别。',
+          'This source was saved by an older extraction pipeline and remains readable. If PDF annotations are offset, translate again to recognize it with the current OCR coordinate version.',
+        )}`
+        message.dataset.kind = task?.error ? 'error' : running ? 'running' : legacy ? 'neutral' : task?.status || 'neutral'
       }
       if (mode === 'source') renderDocumentIssueActions(issueActions, host, task?.issue)
       if (mode === 'source' && task?.storageWarning) { message.textContent = uiText('成果未完整保存，关闭窗口前请复制。', 'Not fully saved. Copy before closing.'); message.dataset.kind = 'error' }

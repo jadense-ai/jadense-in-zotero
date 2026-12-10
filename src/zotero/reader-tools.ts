@@ -8,7 +8,7 @@ import { analysisRuntime } from './analysis-runtime'
 import { analysisOCREnabled, readDocument } from './document-extraction'
 import type { AnalysisMode } from './analysis-settings'
 import { ocrEngine } from './cloud-ocr-config'
-import { readPDFTextPage, snapshotPDFChars, type TextLayerPDF } from './pdf-document'
+import { readPDFTextPage, shouldBreakLineRect, snapshotPDFChars, type PdfRect, type TextLayerPDF } from './pdf-document'
 import { openAnalysisSidebar } from './reader-sidebar'
 import { markDiagnosticAbort } from "./diagnostics"
 import { openLineageWindow } from './lineage-window'
@@ -126,7 +126,7 @@ type ReaderEventType = "renderToolbar" | "renderTextSelectionPopup"
 type ReaderHandler = (event: ReaderEvent) => void
 
 /** 保存原生选区的 PDF 坐标，显示时转换到外层 Reader 坐标；不依赖 popup 的存活。 */
-function selectionAnchor(reader: ReaderInstance, fallback: HTMLElement, annotation?: SelectionAnnotation, primary = reader._internalReader?._lastViewPrimary !== false) {
+export function selectionAnchor(reader: ReaderInstance, fallback: HTMLElement, annotation?: SelectionAnnotation, primary = reader._internalReader?._lastViewPrimary !== false) {
   const internal = reader._internalReader
   const view = primary ? internal?._primaryView : internal?._secondaryView
   const position = (annotation ?? (primary ? internal?._state?.primaryViewSelectionPopup : internal?._state?.secondaryViewSelectionPopup)?.annotation)?.position
@@ -134,16 +134,19 @@ function selectionAnchor(reader: ReaderInstance, fallback: HTMLElement, annotati
   return () => {
     try {
       const page = position?.pageIndex !== undefined ? view?._iframeWindow?.PDFViewerApplication?.pdfViewer?.getPageView(position.pageIndex) : undefined
-      const frame = (view?._iframeWindow as Window | undefined)?.frameElement?.getBoundingClientRect()
+      const frameElement = (view?._iframeWindow as Window | undefined)?.frameElement as (HTMLElement & { getBoundingClientRect(): DOMRect }) | undefined
+      const frame = frameElement?.getBoundingClientRect()
       if (page && frame && position?.rects?.length) {
         const rects = position.rects.map(rect => page.viewport.convertToViewportRectangle(rect)).filter(rect => rect.length === 4 && rect.every(Number.isFinite))
         if (rects.length) {
           const bounds = page.div.getBoundingClientRect()
+          const offsetLeft = (frameElement?.clientLeft || 0) + (page.div.clientLeft || 0)
+          const offsetTop = (frameElement?.clientTop || 0) + (page.div.clientTop || 0)
           // Gecko 跨 compartment 的 flatMap 不保证展开回调创建的数组；只跨边界传递数值。
           return {
-            left: frame.left + bounds.left + Math.min(...rects.map(rect => Math.min(rect[0], rect[2]))),
-            top: frame.top + bounds.top + Math.min(...rects.map(rect => Math.min(rect[1], rect[3]))),
-            bottom: frame.top + bounds.top + Math.max(...rects.map(rect => Math.max(rect[1], rect[3]))),
+            left: frame.left + offsetLeft + bounds.left + Math.min(...rects.map(rect => Math.min(rect[0], rect[2]))),
+            top: frame.top + offsetTop + bounds.top + Math.min(...rects.map(rect => Math.min(rect[1], rect[3]))),
+            bottom: frame.top + offsetTop + bounds.top + Math.max(...rects.map(rect => Math.max(rect[1], rect[3]))),
           }
         }
       }
@@ -344,19 +347,27 @@ function validRect(value: number[] | undefined): value is Rect {
 function rangeRects(chars: PdfChar[], first: number, last: number): Rect[] {
   const rects: Rect[] = []
   let line: Rect | undefined
+  let lastRect: Rect | undefined
   for (let index = first; index <= last; index++) {
     const char = chars[index]
     if (!char.ignorable && typeof char.c === "string" && char.c.trim()) {
       const rect = validRect(char.inlineRect) ? char.inlineRect : char.rect
       // 真实字形缺少坐标时舍弃该句，不能补造高亮位置。
       if (!validRect(rect)) return []
+      if (line && lastRect && shouldBreakLineRect(line, lastRect, rect as PdfRect)) {
+        rects.push(line.map((value) => Math.round(value * 1000) / 1000) as Rect)
+        line = undefined
+        lastRect = undefined
+      }
       line = line
         ? [Math.min(line[0], rect[0]), Math.min(line[1], rect[1]), Math.max(line[2], rect[2]), Math.max(line[3], rect[3])]
         : [...rect]
+      lastRect = [...rect]
     }
     if (line && (char.lineBreakAfter || char.paragraphBreakAfter || index === last)) {
       rects.push(line.map((value) => Math.round(value * 1000) / 1000) as Rect)
       line = undefined
+      lastRect = undefined
     }
   }
   return rects
@@ -389,7 +400,13 @@ function pagePassages(page: PdfPage, pageIndex: number, pageLabel: string): PdfA
   let text = ""
   for (let index = 0; index < chars.length; index++) {
     const char = chars[index]
-    if (char.ignorable || typeof char.c !== "string") continue
+    if (typeof char.c !== "string") continue
+    if (char.ignorable) {
+      // PDF.js 的软连字符等可忽略字形仍可能携带唯一的行尾/段落标记。
+      if (char.paragraphBreakAfter) { text += "\n"; offsets.push(index) }
+      else if (char.lineBreakAfter || char.spaceAfter) { text += " "; offsets.push(index) }
+      continue
+    }
     if (char.c.trim()) {
       const size = charEffectiveFontSize(char)
       if (size !== undefined) pageFontSizes.push(size)
@@ -930,6 +947,24 @@ function selectedCharsText(chars: readonly PdfChar[], replacements?: ReadonlyMap
   return text.join("").trim()
 }
 
+/** Zotero 不同版本对 headOffset 使用右开或右闭区间；仅在闭合切片能精确匹配文本时兼容。 */
+export function sliceSelectionChars(
+  pageChars: readonly PdfChar[], anchor: number, head: number, expectedText?: string,
+): { chars: PdfChar[]; start: number; end: number } | undefined {
+  if (!Number.isInteger(anchor) || !Number.isInteger(head) || anchor === head) return undefined
+  const start = Math.min(anchor, head), end = Math.max(anchor, head)
+  if (start < 0 || end > pageChars.length) return undefined
+  const initial = pageChars.slice(start, end)
+  if (!expectedText || normalizeSelectedText(selectedCharsText(initial)) === normalizeSelectedText(expectedText)) {
+    return { chars: initial, start, end }
+  }
+  if (end >= pageChars.length) return undefined
+  const inclusive = pageChars.slice(start, end + 1)
+  return normalizeSelectedText(selectedCharsText(inclusive)) === normalizeSelectedText(expectedText)
+    ? { chars: inclusive, start, end: end + 1 }
+    : undefined
+}
+
 /**
  * PDF 弹窗文本会丢掉字号和基线；只在活动 range 与弹窗文本完全对应时，
  * 用仍在 reader 页缓存中的字形几何恢复 Unicode 上下标及剔除精确重复叠印。证据不足时保留原文。
@@ -951,9 +986,10 @@ function enrichSelectionScripts(annotationText: string, view?: ReaderPdfView): s
     const start = Math.min(anchor!, head!)
     const end = Math.max(anchor!, head!)
     if (start < 0 || end > pageChars.length) return annotationText
-    const chars = pageChars.slice(start, end)
+    const sliced = sliceSelectionChars(pageChars, anchor!, head!, range.text)
+    if (!sliced) return annotationText
+    const chars = sliced.chars
     const plainText = selectedCharsText(chars)
-    if (range.text && normalizeSelectedText(range.text) !== normalizeSelectedText(plainText)) return annotationText
 
     const replacements = new Map<PdfChar, string>()
     const seenGlyphs = new Set<string>()
@@ -1023,9 +1059,10 @@ function selectedAction(kind: ReaderToolbarAction["kind"], reader: ReaderInstanc
       const end = Math.max(range.anchorOffset ?? -1, range.headOffset ?? -1)
       const page = pageIndex === undefined ? undefined : activeView?._pdfPages?.[pageIndex]
       if (!page || !Number.isInteger(pageIndex) || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > page.chars.length) { regions.length = 0; break }
-      const chars = page.chars.slice(start, end)
+      const sliced = sliceSelectionChars(page.chars, range.anchorOffset!, range.headOffset!, range.text)
+      if (!sliced) { regions.length = 0; break }
+      const chars = sliced.chars
       const plain = selectedCharsText(chars)
-      if (range.text && normalizeSelectedText(range.text) !== normalizeSelectedText(plain)) { regions.length = 0; break }
       const rects = range.position?.rects?.length && range.position.rects.every(validRect)
         ? range.position.rects : chars.filter(char => !char.ignorable).map(charRect)
       if (rects.some(rect => !rect)) { regions.length = 0; break }
@@ -1069,8 +1106,9 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 :is([data-jadense-reader-tools], .jadense-reader-actions) > button:active {
   background:var(--jdx-reader-active,rgba(24,24,27,.11));
 }
-:is([data-jadense-reader-tools], .jadense-reader-actions) > button:focus-visible {
-  outline:2px solid var(--jdx-reader-text,CanvasText);outline-offset:1px;
+:is([data-jadense-reader-tools], .jadense-reader-actions) > button:focus-visible,
+:is([data-jadense-reader-tools], .jadense-reader-actions) > button:-moz-focusring {
+  outline:2px solid var(--jdx-reader-accent,#0e7a55);outline-offset:1px;box-shadow:none!important;
 }
 :is([data-jadense-reader-tools], .jadense-reader-actions) svg {width:16px;height:16px;flex:none;pointer-events:none;}
 [data-jadense-reader-tools] .jadense-reader-brand svg {width:20px;height:20px;}
@@ -1087,114 +1125,156 @@ const READER_TOOLS_CSS = `${READER_UI_THEME_CSS}
 .jadense-reader-runtime-label:empty {display:none;}
 @keyframes jdx-analysis-logo-spin {to {transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce) {[data-jadense-reader-tools] .jadense-reader-brand[data-runtime="running"] svg {animation:none;}}
-/* 原生 popup 只保留定位与自定义插槽，视觉容器完全由插件工具条承担。 */
+/* 默认原生样式保持 Zotero 原本弹窗结构；单行工具条仅保留原生定位与自定义插槽。 */
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="native"] {
+  display:flex;flex-wrap:wrap;width:100%;max-width:100%;min-width:0;
+  margin-top:4px;padding:3px;background:var(--jdx-reader-surface,transparent);
+}
+/* 选文插槽受宿主弹窗宽度限制；大字号或长标签换行，不撑宽原生颜色/批注工具。 */
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="native"] > button {
+  flex:1 1 auto;max-width:100%;height:auto;min-height:28px;padding:5px 6px;
+  white-space:normal;line-height:1.3;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="native"] .jadense-reader-label {min-width:0;overflow-wrap:anywhere;}
 [data-jadense-selection-popup] {
   max-width:none!important;padding:0!important;gap:0!important;
   background:transparent!important;border-radius:0!important;box-shadow:none!important;
 }
-[data-jadense-selection-popup]::before,[data-jadense-selection-popup]::after {display:none!important;}
+[data-jadense-selection-popup]::before,
+[data-jadense-selection-popup]::after {display:none!important;}
 [data-jadense-selection-popup] > .colors,
 [data-jadense-selection-popup] > .tool-toggle,
 [data-jadense-selection-popup] > .wide-button {display:none!important;}
 [data-jadense-selection-popup] > .custom-sections {display:block!important;padding:0!important;}
 [data-jadense-selection-popup] > .custom-sections > .section {padding:0!important;border:0!important;}
-[data-jadense-reader-tools="renderTextSelectionPopup"] {
-  position:relative;display:inline-flex;flex-wrap:nowrap;align-items:center;box-sizing:border-box;
-  width:max-content;max-width:calc(100vw - 16px);min-width:0;margin:0;padding:3px;overflow:visible;
-  border:1px solid var(--jdx-reader-selection-border,var(--jdx-reader-border));border-radius:10px;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] {
+  position:relative;display:inline-flex;flex-wrap:nowrap;align-items:center;gap:2px;box-sizing:border-box;
+  width:max-content;max-width:calc(100vw - 16px);min-width:0;height:38px;margin:0;padding:3px;overflow:visible;
+  border:1px solid var(--jdx-reader-selection-border,var(--jdx-reader-border));border-radius:9px;
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-selection-surface,var(--jdx-reader-surface));
-  box-shadow:0 8px 24px var(--jdx-reader-selection-shadow,rgba(24,24,27,.16));
+  box-shadow:0 4px 16px var(--jdx-reader-selection-shadow,rgba(18,18,22,.12)),0 1px 3px var(--jdx-reader-selection-shadow-sm,rgba(18,18,22,.06));
   -moz-user-select:none;user-select:none;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"][data-selection-style-side="right"] {
-  border-top-right-radius:0;border-bottom-right-radius:0;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-action {
+  flex:none;width:30px;height:30px;min-width:30px;padding:0;gap:0;border-radius:6px;
+  transition:background-color 140ms ease,color 140ms ease;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"][data-selection-style-side="left"] {
-  border-top-left-radius:0;border-bottom-left-radius:0;
-}
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-action {
-  flex:none;width:32px;height:32px;min-width:32px;padding:0;gap:0;border-radius:7px;
-}
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-action:hover {
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-action:hover {
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-hover,rgba(24,24,27,.06));
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-action:active {
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-action:active {
   color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-accent-soft,rgba(14,122,85,.10));
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-action svg {
-  width:18px;height:18px;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] .jadense-selection-action svg {
+  width:17px;height:17px;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-highlight-icon {
-  position:relative;display:inline-grid;place-items:center;width:18px;height:18px;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] .jadense-selection-highlight-icon {
+  position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:18px;height:20px;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-color-cue {
-  position:absolute;left:3px;right:3px;bottom:-1px;height:2px;border-radius:1px;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] .jadense-selection-highlight-icon svg {
+  width:15px;height:15px;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-divider {
-  flex:none;width:1px;height:18px;margin:0 2px;background:var(--jdx-reader-line,rgba(24,24,27,.11));
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] .jadense-selection-color-cue {
+  display:block;width:14px;height:2.5px;border-radius:999px;
+  box-shadow:0 0 0 .5px var(--jdx-reader-swatch-border,rgba(24,24,27,.16));
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger {
-  flex:none;width:28px;height:32px;min-width:28px;padding:0;border-radius:7px;color:var(--jdx-reader-muted,currentColor);
+[data-jadense-reader-tools="renderTextSelectionPopup"] .jadense-selection-divider,
+[data-jadense-selection-style-panel] .jadense-selection-divider {
+  flex:none;width:1px;height:18px;margin:0 3px;background:var(--jdx-reader-line,rgba(24,24,27,.11));
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger:hover {
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-style-trigger {
+  flex:none;width:22px;height:30px;min-width:22px;padding:0;border-radius:6px;color:var(--jdx-reader-muted,currentColor);
+  transition:background-color 140ms ease,color 140ms ease;
+}
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-style-trigger:hover {
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-hover,rgba(24,24,27,.06));
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger[aria-expanded="true"] {
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-style-trigger[aria-expanded="true"] {
   color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-accent-soft,rgba(14,122,85,.10));
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger svg {
-  width:14px;height:14px;transition:transform 120ms ease-out;
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-style-trigger svg {
+  width:13px;height:13px;transition:transform 140ms ease-out;
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"][data-selection-style-side="left"] > .jadense-selection-style-trigger svg {
+[data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"][data-selection-style-side="left"] > .jadense-selection-style-trigger svg {
   transform:rotate(180deg);
 }
-[data-jadense-reader-tools="renderTextSelectionPopup"] > button:focus-visible,
-[data-jadense-selection-style-panel] button:focus-visible {
-  outline:2px solid var(--jdx-reader-accent,#0e7a55);outline-offset:1px;
+[data-jadense-reader-tools="renderTextSelectionPopup"] button:focus-visible,
+[data-jadense-reader-tools="renderTextSelectionPopup"] button:-moz-focusring,
+[data-jadense-selection-style-panel] button:focus-visible,
+[data-jadense-selection-style-panel] button:-moz-focusring {
+  box-shadow:none!important;border-color:transparent!important;
+  outline:2px solid var(--jdx-reader-accent,#0e7a55)!important;outline-offset:1px!important;
 }
 [data-jadense-reader-tools="renderTextSelectionPopup"][data-busy="true"] button {cursor:progress;}
 [data-jadense-selection-style-panel] {
-  position:absolute;z-index:10002;box-sizing:border-box;display:flex;align-items:center;width:max-content;max-width:calc(100vw - 16px);height:40px;padding:3px;
-  border:1px solid var(--jdx-reader-selection-border,var(--jdx-reader-border));border-radius:10px;
+  position:absolute;z-index:10002;box-sizing:border-box;display:flex;align-items:center;
+  width:max-content;max-width:calc(100vw - 16px);height:38px;padding:3px 5px;
+  border:1px solid var(--jdx-reader-selection-border,var(--jdx-reader-border));border-radius:9px;
   color:var(--jdx-reader-text,CanvasText);background:var(--jdx-reader-selection-surface,var(--jdx-reader-surface));
-  box-shadow:0 8px 24px var(--jdx-reader-selection-shadow,rgba(24,24,27,.16));
+  box-shadow:0 4px 16px var(--jdx-reader-selection-shadow,rgba(18,18,22,.12)),0 1px 3px var(--jdx-reader-selection-shadow-sm,rgba(18,18,22,.06));
 }
-[data-jadense-selection-style-panel][data-side="right"] {border-top-left-radius:0;border-bottom-left-radius:0;}
-[data-jadense-selection-style-panel][data-side="left"] {border-top-right-radius:0;border-bottom-right-radius:0;}
 [data-jadense-selection-style-panel][hidden] {display:none!important;}
 [data-jadense-selection-style-panel] .jadense-selection-colors {
-  display:flex;align-items:center;gap:0;margin:0;flex:none;
+  display:flex;align-items:center;gap:4px;margin:0;padding:0 2px;flex:none;
 }
 [data-jadense-selection-style-panel] .jadense-selection-color {
-  appearance:none;display:grid;place-items:center;width:24px;height:32px;min-width:24px;margin:0;padding:0;
-  border:0;border-radius:6px;background:transparent;cursor:pointer;
+  appearance:none;box-sizing:border-box;display:grid;place-items:center;
+  width:24px;height:24px;min-width:24px;margin:0;padding:0;
+  border:0;border-radius:999px;background:transparent;box-shadow:none;cursor:pointer;
+  transition:background-color 140ms ease;
 }
 [data-jadense-selection-style-panel] .jadense-selection-color:hover {background:var(--jdx-reader-hover,rgba(24,24,27,.06));}
+[data-jadense-selection-style-panel] .jadense-selection-color:active {background:var(--jdx-reader-active,rgba(24,24,27,.11));}
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"],
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"]:hover,
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"]:active {
+  background:transparent;box-shadow:none;
+}
+[data-jadense-selection-style-panel] .jadense-selection-color:focus-visible,
+[data-jadense-selection-style-panel] .jadense-selection-color:-moz-focusring {
+  outline-offset:0!important;
+}
 [data-jadense-selection-style-panel] .jadense-selection-color-dot {
   display:block;width:16px;height:16px;border-radius:50%;
-  box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);
+  box-shadow:inset 0 0 0 1px var(--jdx-reader-swatch-border,rgba(24,24,27,.16));
+  transition:transform 140ms cubic-bezier(.2,.8,.2,1),width 140ms ease,height 140ms ease,box-shadow 140ms ease;
 }
+[data-jadense-selection-style-panel] .jadense-selection-color:hover .jadense-selection-color-dot {transform:scale(1.12);}
+[data-jadense-selection-style-panel] .jadense-selection-color:active .jadense-selection-color-dot {transform:scale(.92);}
 [data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"] .jadense-selection-color-dot {
-  box-shadow:0 0 0 2px var(--jdx-reader-selection-surface,var(--jdx-reader-surface)),0 0 0 4px var(--jdx-reader-text,CanvasText),inset 0 0 0 1px rgba(0,0,0,.1);
+  width:14px;height:14px;
+  box-shadow:0 0 0 1.5px var(--jdx-reader-selection-surface,var(--jdx-reader-surface)),0 0 0 3px var(--jdx-reader-text,CanvasText),inset 0 0 0 1px var(--jdx-reader-swatch-border,rgba(24,24,27,.16));
 }
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"]:focus-visible .jadense-selection-color-dot,
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"]:-moz-focusring .jadense-selection-color-dot {
+  box-shadow:inset 0 0 0 1px var(--jdx-reader-swatch-border,rgba(24,24,27,.16));
+}
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"]:hover .jadense-selection-color-dot {transform:scale(1.06);}
+[data-jadense-selection-style-panel] .jadense-selection-color[aria-pressed="true"]:active .jadense-selection-color-dot {transform:scale(.94);}
 [data-jadense-selection-style-panel] .jadense-selection-modes {
-  display:flex;align-items:center;gap:2px;margin:0 0 0 4px;padding:0 0 0 4px;
-  border-inline-start:1px solid var(--jdx-reader-line,rgba(24,24,27,.11));background:none;flex:none;
+  display:inline-flex;align-items:center;gap:2px;margin:0;padding:2px;
+  border-radius:7px;background:var(--jdx-reader-mode-track,rgba(24,24,27,.06));flex:none;
 }
 [data-jadense-selection-style-panel] .jadense-selection-mode {
-  appearance:none;display:inline-grid;place-items:center;width:28px;height:32px;min-width:28px;margin:0;padding:0;
+  appearance:none;box-sizing:border-box;display:inline-grid;place-items:center;
+  width:28px;height:24px;min-width:28px;margin:0;padding:0;
   border:1px solid transparent;border-radius:5px;color:var(--jdx-reader-muted,currentColor);
   background:transparent;cursor:pointer;
+  transition:color 140ms ease,background-color 140ms ease,box-shadow 140ms ease;
 }
 [data-jadense-selection-style-panel] .jadense-selection-mode:hover {color:var(--jdx-reader-text,CanvasText);}
 [data-jadense-selection-style-panel] .jadense-selection-mode[aria-pressed="true"] {
   border-color:var(--jdx-reader-line,rgba(24,24,27,.11));
-  color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-background,Canvas);
-  box-shadow:0 1px 3px var(--jdx-reader-selection-shadow,rgba(24,24,27,.11));
+  color:var(--jdx-reader-accent,#0e7a55);background:var(--jdx-reader-mode-active,var(--jdx-reader-background,Canvas));
+  box-shadow:0 1px 2px var(--jdx-reader-selection-shadow-sm,rgba(18,18,22,.08));
 }
-[data-jadense-selection-style-panel] .jadense-selection-mode svg {width:16px;height:16px;}
+[data-jadense-selection-style-panel] .jadense-selection-mode svg {width:15px;height:15px;}
 @media(prefers-reduced-motion:reduce) {
-  [data-jadense-reader-tools="renderTextSelectionPopup"] > .jadense-selection-style-trigger svg {transition:none;}
+  [data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > button,
+  [data-jadense-reader-tools="renderTextSelectionPopup"][data-jadense-selection-toolbar="single-row"] > .jadense-selection-style-trigger svg,
+  [data-jadense-selection-style-panel] .jadense-selection-color,
+  [data-jadense-selection-style-panel] .jadense-selection-color-dot,
+  [data-jadense-selection-style-panel] .jadense-selection-mode {transition:none;}
 }
 [data-jadense-translation-panel] {
   position:fixed;z-index:10000;top:56px;right:16px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
@@ -1347,28 +1427,153 @@ function selectionAnnotationModeLabel(type: SelectionAnnotationType): string {
   return type === 'highlight' ? uiText('高亮', 'Highlight') : uiText('下划线', 'Underline')
 }
 
+function normalizedCSSColor(value: string | null | undefined): string | undefined {
+  const text = value?.trim().toLowerCase()
+  if (!text) return undefined
+  const hex = text.match(/^#([\da-f]{3}|[\da-f]{6})$/iu)?.[1]
+  if (hex) return `#${hex.length === 3 ? [...hex].map(char => char + char).join('') : hex}`
+  const rgb = text.match(/^rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/iu)
+  if (!rgb) return undefined
+  if (rgb[4] !== undefined) {
+    const alpha = Number(rgb[4])
+    if (!Number.isFinite(alpha) || alpha <= 0) return undefined
+  }
+  const channels = rgb.slice(1, 4).map(Number)
+  if (channels.some(channel => channel < 0 || channel > 255)) return undefined
+  return `#${channels.map(channel => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
+const SELECTION_ANNOTATION_COLOR_SET = new Set<string>(SELECTION_ANNOTATION_COLORS)
+
+function elementCSSColors(node: HTMLElement): string[] {
+  const style = node.style
+  const raw: Array<string | null | undefined> = [
+    node.getAttribute('data-color'),
+    node.getAttribute('fill'),
+    style.backgroundColor,
+    style.fill,
+    style.color,
+    style.getPropertyValue?.('background-color'),
+    style.getPropertyValue?.('fill'),
+    style.getPropertyValue?.('color'),
+  ]
+  try {
+    const computed = node.ownerDocument?.defaultView?.getComputedStyle?.(node)
+    if (computed) {
+      raw.push(
+        computed.fill,
+        computed.backgroundColor,
+        computed.color,
+        computed.getPropertyValue?.('fill'),
+        computed.getPropertyValue?.('background-color'),
+        computed.getPropertyValue?.('color'),
+      )
+    }
+  } catch { /* 测试桩或已卸载窗口可能没有可用的 getComputedStyle。 */ }
+  const colors: string[] = []
+  for (const candidate of raw) {
+    const color = normalizedCSSColor(candidate)
+    if (color && !colors.includes(color)) colors.push(color)
+  }
+  return colors
+}
+
+function nativeButtonColors(button: HTMLElement): string[] {
+  const colors: string[] = []
+  const add = (value: string | null | undefined) => {
+    const color = normalizedCSSColor(value)
+    if (color && !colors.includes(color)) colors.push(color)
+  }
+  // 优先读取显式 data-color，其次优先于按钮外壳色读取内部色块/SVG 颜色，避免中性背景色抢占。
+  add(button.getAttribute('data-color'))
+  const descendants = Array.from(button.querySelectorAll<HTMLElement>('*'))
+  for (const node of descendants) add(node.getAttribute('data-color'))
+  for (const node of descendants) {
+    for (const color of elementCSSColors(node)) add(color)
+  }
+  for (const color of elementCSSColors(button)) add(color)
+  return colors
+}
+
+/** 优先按颜色属性匹配；只有宿主暴露了有效调色板元数据时才禁止下标回退，避免中性外壳色误阻断。 */
+export function findNativeColorButton(popup: HTMLElement, color: SelectionAnnotationColor): HTMLButtonElement | undefined {
+  const buttons = Array.from(popup.querySelector<HTMLElement>('.colors')?.querySelectorAll<HTMLButtonElement>('.color-button') ?? [])
+  let hasPaletteMetadata = false
+  for (const button of buttons) {
+    const colors = nativeButtonColors(button)
+    if (colors.includes(color)) return button
+    if (colors.some(value => SELECTION_ANNOTATION_COLOR_SET.has(value))) hasPaletteMetadata = true
+  }
+  if (hasPaletteMetadata) return undefined
+  const index = SELECTION_ANNOTATION_COLORS.indexOf(color)
+  return index >= 0 ? buttons[index] : undefined
+}
+
+/** React 可能替换原生模式按钮；变更观察和超时共同等待新节点进入 active 状态。 */
+function waitForNativeSelectionMode(popup: HTMLElement, type: SelectionAnnotationType, timeout = 300): Promise<boolean> {
+  const active = () => popup.querySelector<HTMLElement>('.tool-toggle')?.querySelector<HTMLElement>(`.${type}`)?.classList.contains('active') === true
+  if (active()) return Promise.resolve(true)
+  return new Promise(resolve => {
+    let settled = false, observer: MutationObserver | undefined, pollTimer: ReturnType<typeof setTimeout> | undefined
+    const deadline = { timer: undefined as ReturnType<typeof setTimeout> | undefined }
+    const finish = (value: boolean) => {
+      if (settled) return
+      settled = true
+      observer?.disconnect()
+      if (pollTimer !== undefined) clearTimeout(pollTimer)
+      if (deadline.timer !== undefined) clearTimeout(deadline.timer)
+      resolve(value)
+    }
+    const inspect = () => {
+      if (!popup.isConnected) finish(false)
+      else if (active()) finish(true)
+    }
+    const win = popup.ownerDocument.defaultView as (Window & {
+      MutationObserver?: typeof MutationObserver
+      Object?: ObjectConstructor
+      Array?: ArrayConstructor
+    }) | null
+    const Observer = win?.MutationObserver
+    if (Observer) {
+      try {
+        observer = new Observer(inspect)
+        // Gecko 的 Observer 字典与嵌套数组必须属于被观察文档的 realm，否则跨 compartment 会抛错。
+        const options = (win?.Object ? new win.Object() : {}) as {
+          attributes: boolean
+          attributeFilter: string[]
+          childList: boolean
+          subtree: boolean
+        }
+        options.attributes = true
+        options.attributeFilter = win?.Array?.of ? win.Array.of('class') : ['class']
+        options.childList = true
+        options.subtree = true
+        observer.observe(popup, options)
+      } catch { observer = undefined }
+    }
+    const poll = () => {
+      if (settled) return
+      inspect()
+      if (!settled) pollTimer = setTimeout(poll, 20)
+    }
+    deadline.timer = setTimeout(() => finish(active()), timeout)
+    poll()
+  })
+}
+
 /**
  * Zotero 的原生颜色按钮没有稳定的事件 API；通过仍然挂载但视觉隐藏的按钮完成批注。
  * React 更新模式时会重建插件自定义分区，因此异步阶段必须只持有 popup 根节点。
  */
 async function addNativeSelectionAnnotation(popup: HTMLElement, style: SelectionAnnotationStyle): Promise<boolean> {
-  const colorIndex = SELECTION_ANNOTATION_COLORS.indexOf(style.color)
-  if (colorIndex < 0) return false
   const toggle = popup.querySelector<HTMLElement>('.tool-toggle')
   const initialMode = toggle?.querySelector<HTMLButtonElement>(`.${style.type}`)
   if (!initialMode) return false
-  let modeButton: HTMLButtonElement | null = initialMode
-  if (!modeButton.classList.contains('active')) {
+  if (!initialMode.classList.contains('active')) {
     initialMode.click()
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      await new Promise<void>(resolve => setTimeout(resolve, 0))
-      modeButton = popup.querySelector<HTMLElement>('.tool-toggle')?.querySelector<HTMLButtonElement>(`.${style.type}`) ?? null
-      if (modeButton?.classList.contains('active')) break
-    }
   }
-  if (!modeButton?.classList.contains('active') || !popup.isConnected) return false
-  const colorButtons = popup.querySelector<HTMLElement>('.colors')?.querySelectorAll<HTMLButtonElement>('.color-button')
-  const colorButton = colorButtons?.[colorIndex]
+  if (!await waitForNativeSelectionMode(popup, style.type) || !popup.isConnected) return false
+  const colorButton = findNativeColorButton(popup, style.color)
   if (!colorButton?.isConnected) return false
   colorButton.click()
   return true
@@ -1441,9 +1646,32 @@ export function registerReaderTools(
   const selectionPopupRoots = new WeakMap<HTMLElement, HTMLElement>()
   const selectionPopupCleanups = new WeakMap<HTMLElement, () => void>()
   const selectionPopupObservers = new WeakMap<HTMLElement, MutationObserver>()
+  const busySelectionPopups = new WeakSet<HTMLElement>()
+  const scheduledPopupAttributeCleanup = new WeakSet<HTMLElement>()
   let closeOpenSelectionStylePanel: (() => void) | undefined
   let selectionAnnotationStyle = readSelectionAnnotationStyle(zotero)
-  const removeSelectionPopupArtifacts = (group: HTMLElement) => {
+  const setPopupBusy = (popup: HTMLElement, busy: boolean) => {
+    if (busy) busySelectionPopups.add(popup)
+    else busySelectionPopups.delete(popup)
+    for (const node of nodes) {
+      if (selectionPopupRoots.get(node) !== popup) continue
+      if (busy) node.dataset.busy = "true"
+      else delete node.dataset.busy
+    }
+  }
+  const clearPopupAttributeLater = (popup: HTMLElement, immediate = false) => {
+    if (scheduledPopupAttributeCleanup.has(popup)) return
+    scheduledPopupAttributeCleanup.add(popup)
+    const clear = () => {
+      scheduledPopupAttributeCleanup.delete(popup)
+      if (![...nodes].some(node => selectionPopupRoots.get(node) === popup)) popup.removeAttribute("data-jadense-selection-popup")
+    }
+    if (immediate) { clear(); return }
+    const win = popup.ownerDocument.defaultView
+    if (win?.requestAnimationFrame) win.requestAnimationFrame(clear)
+    else setTimeout(clear, 0)
+  }
+  const removeSelectionPopupArtifacts = (group: HTMLElement, immediatePopupAttribute = false) => {
     selectionPopupCleanups.get(group)?.()
     selectionPopupCleanups.delete(group)
     selectionPopupObservers.get(group)?.disconnect()
@@ -1451,7 +1679,7 @@ export function registerReaderTools(
     const popup = selectionPopupRoots.get(group)
     selectionPopupRoots.delete(group)
     if (popup && ![...nodes].some(node => node !== group && selectionPopupRoots.get(node) === popup)) {
-      popup.removeAttribute("data-jadense-selection-popup")
+      clearPopupAttributeLater(popup, immediatePopupAttribute)
     }
   }
   const documents = new Map<Document, {
@@ -1736,8 +1964,7 @@ export function registerReaderTools(
       removeDocumentSurfaces(doc)
       for (const node of nodes) if (node.ownerDocument === doc) {
         toolbarMenus.get(node)?.remove(); analysisCleanups.get(node)?.(); analysisCleanups.delete(node)
-        selectionPopupCleanups.get(node)?.(); selectionPopupCleanups.delete(node)
-        selectionPopupRoots.get(node)?.removeAttribute("data-jadense-selection-popup")
+        removeSelectionPopupArtifacts(node, true)
         node.remove(); nodes.delete(node); toolbarMenus.delete(node)
       }
       documents.delete(doc)
@@ -1992,7 +2219,7 @@ export function registerReaderTools(
     documents.clear()
     for (const node of nodes) {
       try {
-        removeSelectionPopupArtifacts(node)
+        removeSelectionPopupArtifacts(node, true)
         node.remove()
       } catch { /* 阅读器窗口可能已经关闭。 */ }
     }
@@ -2013,14 +2240,51 @@ export function registerReaderTools(
     event: ReaderEvent,
     group: HTMLElement,
     feedback: ReturnType<typeof documentTools>,
+    toolbarStyle: 'native' | 'single-row',
   ): (() => void) => {
     const doc = event.doc
-    let busy = false
+    group.setAttribute("data-jadense-selection-toolbar", toolbarStyle)
+    const protectSelection = (control: HTMLElement) => control.addEventListener("mousedown", mouseEvent => mouseEvent.preventDefault())
+    const selection = (kind: "translate" | "quote") => selectedAction(kind, event.reader, event.params?.annotation)
+
+    if (toolbarStyle === "native") {
+      for (const action of actions) {
+        if (action.kind !== "translate" && action.kind !== "quote") continue
+        const button = doc.createElement("button")
+        button.type = "button"
+        const label = doc.createElement("span")
+        label.className = "jadense-reader-label"
+        label.textContent = action.label
+        button.append(actionIcon(doc, action.kind), label)
+        button.title = `Jadense · ${action.label}`
+        button.setAttribute("aria-label", action.label)
+        button.setAttribute("data-jadense-action", action.kind)
+        protectSelection(button)
+        button.addEventListener("click", () => {
+          if (!active) return
+          clearTimeout(automaticSelections.get(doc)?.timer)
+          const value = selection(action.kind)
+          if (!value.text) {
+            feedback.show(button, uiText(`请先选中文献中的文字，再点击「${action.short}」。`, `Select text in the document before clicking “${action.short}”.`))
+            return
+          }
+          feedback.hide()
+          if (action.kind === "translate") translate(doc, button, value)
+          else quote(doc, button, value, item => onAction(item))
+        })
+        group.append(button)
+      }
+      return () => {}
+    }
+
+    const isBusy = () => {
+      const popup = selectionPopupRoots.get(group)
+      return Boolean(popup && busySelectionPopups.has(popup))
+    }
     let style = { ...selectionAnnotationStyle }
     let panelClose: (() => void) | undefined = undefined
     let outsidePointerDown: ((event: Event) => void) | undefined
     let outsideKeyDown: ((event: KeyboardEvent) => void) | undefined
-    const protectSelection = (control: HTMLElement) => control.addEventListener("mousedown", mouseEvent => mouseEvent.preventDefault())
     const persistStyle = () => {
       if (saveSelectionAnnotationStyle(zotero, style)) return
       feedback.announceSelectionAnnotationStyle(uiText(
@@ -2029,7 +2293,6 @@ export function registerReaderTools(
       ))
     }
 
-    const selection = (kind: "translate" | "quote") => selectedAction(kind, event.reader, event.params?.annotation)
     const translateButton = doc.createElement("button")
     translateButton.type = "button"
     translateButton.className = "jadense-selection-action"
@@ -2039,7 +2302,7 @@ export function registerReaderTools(
     translateButton.append(actionIcon(doc, "translate"))
     protectSelection(translateButton)
     translateButton.addEventListener("click", () => {
-      if (!active || busy) return
+      if (!active || isBusy()) return
       panelClose?.()
       clearTimeout(automaticSelections.get(doc)?.timer)
       const value = selection("translate")
@@ -2060,7 +2323,7 @@ export function registerReaderTools(
     quoteButton.append(actionIcon(doc, "quote"))
     protectSelection(quoteButton)
     quoteButton.addEventListener("click", () => {
-      if (!active || busy) return
+      if (!active || isBusy()) return
       panelClose?.()
       clearTimeout(automaticSelections.get(doc)?.timer)
       const value = selection("quote")
@@ -2166,7 +2429,7 @@ export function registerReaderTools(
       modes.append(button)
       return button
     })
-    panel.append(colors, modes)
+    panel.append(colors, divider(), modes)
     themeRoot(panel)
     group.append(panel)
     const syncControls = () => {
@@ -2178,7 +2441,7 @@ export function registerReaderTools(
     syncControls()
 
     modeButtons.forEach((button, index) => button.addEventListener("click", () => {
-      if (!active || busy) return
+      if (!active || isBusy()) return
       style = { ...style, type: index === 0 ? "highlight" : "underline" }
       selectionAnnotationStyle = { ...style }
       syncControls()
@@ -2193,36 +2456,30 @@ export function registerReaderTools(
       ),
     )
     const applyAnnotation = () => {
-      if (!active || busy) return
-      busy = true
-      group.dataset.busy = "true"
+      if (!active || isBusy()) return
       const popup = selectionPopupRoots.get(group)
       if (!popup) {
-        busy = false
-        delete group.dataset.busy
         unavailable()
         return
       }
+      setPopupBusy(popup, true)
       void addNativeSelectionAnnotation(popup, style).then(applied => {
         if (!active || applied) return
-        busy = false
-        delete group.dataset.busy
         unavailable()
       }).catch(() => {
-        if (!active) return
-        busy = false
-        delete group.dataset.busy
-        unavailable()
+        if (active) unavailable()
+      }).finally(() => {
+        setPopupBusy(popup, false)
       })
     }
 
     highlightButton.addEventListener("click", () => {
-      if (!active || busy) return
+      if (!active || isBusy()) return
       panelClose?.()
       applyAnnotation()
     })
     for (const button of colorButtons) button.addEventListener("click", () => {
-      if (!active || busy) return
+      if (!active || isBusy()) return
       style = { ...style, color: button.getAttribute("data-color") as SelectionAnnotationColor }
       selectionAnnotationStyle = { ...style }
       syncControls()
@@ -2258,11 +2515,12 @@ export function registerReaderTools(
       const viewportWidth = win?.innerWidth || doc.documentElement.clientWidth || 0
       const viewportHeight = win?.innerHeight || doc.documentElement.clientHeight || 0
       const inset = 8
-      const fitsRight = toolbarRect.right + panelRect.width - 1 <= viewportWidth - inset
+      const gap = 6
+      const fitsRight = toolbarRect.right + gap + panelRect.width <= viewportWidth - inset
       const side = fitsRight ? "right" : "left"
       const adjacent = side === "right"
-        ? toolbarRect.right - 1
-        : toolbarRect.left - panelRect.width + 1
+        ? toolbarRect.right + gap
+        : toolbarRect.left - gap - panelRect.width
       const left = Math.max(inset, Math.min(adjacent, viewportWidth - panelRect.width - inset))
       const top = Math.max(inset, Math.min(
         toolbarRect.top + (toolbarRect.height - panelRect.height) / 2,
@@ -2276,7 +2534,7 @@ export function registerReaderTools(
       panel.style.left = `${left - groupOriginLeft}px`
       panel.style.top = `${top - groupOriginTop}px`
     }
-    const openPanel = () => {
+    const openPanel = (focus: boolean) => {
       if (!active) return
       closeOpenSelectionStylePanel?.()
       panel.style.visibility = "hidden"
@@ -2286,7 +2544,7 @@ export function registerReaderTools(
       panel.style.visibility = "visible"
       const selected = colorButtons.find(button => button.getAttribute("data-color") === style.color) ?? colorButtons[0]
       selected.tabIndex = 0
-      selected.focus()
+      if (focus) selected.focus()
       closeOpenSelectionStylePanel = closeWithoutFocus
       outsidePointerDown = event => {
         const target = event.target as Node | null
@@ -2301,13 +2559,13 @@ export function registerReaderTools(
       doc.addEventListener("pointerdown", outsidePointerDown, true)
       doc.addEventListener("keydown", outsideKeyDown, true)
     }
-    trigger.addEventListener("click", () => {
-      if (!active || busy) return
-      if (panel.hidden) openPanel()
+    trigger.addEventListener("click", clickEvent => {
+      if (!active || isBusy()) return
+      if (panel.hidden) openPanel(clickEvent.detail === 0)
       else closePanel(false)
     })
 
-    group.append(translateButton, quoteButton, divider(), highlightButton, divider(), trigger)
+    group.append(translateButton, quoteButton, divider(), highlightButton, trigger)
     return () => {
       closePanel(false)
       themeCleanups.get(panel)?.()
@@ -2514,31 +2772,49 @@ export function registerReaderTools(
           actionList.append(lineage)
         }
       }
+      const selectionToolbarStyle = type === "renderTextSelectionPopup"
+        ? readSelectionPreferences(zotero).toolbarStyle
+        : "native"
       if (type === "renderTextSelectionPopup") {
         closeOpenSelectionStylePanel?.()
-        selectionPopupCleanups.set(group, buildSelectionPopupControls(event, group, feedback))
+        selectionPopupCleanups.set(group, buildSelectionPopupControls(event, group, feedback, selectionToolbarStyle))
       }
       nodes.add(group)
       event.append(group)
       if (type === "renderTextSelectionPopup") {
         const popup = group.closest(".selection-popup") as HTMLElement | null
         if (popup) {
-          popup.setAttribute("data-jadense-selection-popup", "")
-          selectionPopupRoots.set(group, popup)
-          const Observer = event.doc.defaultView?.MutationObserver
-          const ObjectConstructor = (event.doc.defaultView as unknown as { Object?: ObjectConstructor } | undefined)?.Object
-          if (Observer && ObjectConstructor) {
-            const observer = new Observer(() => {
-              if (group.isConnected) return
-              removeSelectionPopupArtifacts(group)
-              nodes.delete(group)
-            })
-            const options = new ObjectConstructor() as { childList: boolean; subtree: boolean }
-            options.childList = true
-            options.subtree = true
-            observer.observe(popup, options)
-            if (popup.parentNode && popup.parentNode !== popup) observer.observe(popup.parentNode, options)
-            selectionPopupObservers.set(group, observer)
+          if (selectionToolbarStyle === "single-row") {
+            popup.setAttribute("data-jadense-selection-popup", "")
+            if (busySelectionPopups.has(popup)) group.dataset.busy = "true"
+            selectionPopupRoots.set(group, popup)
+            const Observer = event.doc.defaultView?.MutationObserver
+            const ObjectConstructor = (event.doc.defaultView as unknown as { Object?: ObjectConstructor } | undefined)?.Object
+            if (Observer && ObjectConstructor) {
+              let cleanupHandle: ReturnType<typeof setTimeout> | number | undefined
+              const scheduleCleanup = () => {
+                if (cleanupHandle !== undefined) return
+                const cleanup = () => {
+                  cleanupHandle = undefined
+                  if (group.isConnected) return
+                  removeSelectionPopupArtifacts(group)
+                  nodes.delete(group)
+                }
+                const view = event.doc.defaultView
+                cleanupHandle = view?.requestAnimationFrame ? view.requestAnimationFrame(cleanup) : setTimeout(cleanup, 0)
+              }
+              const observer = new Observer(() => {
+                if (!group.isConnected) scheduleCleanup()
+              })
+              const options = new ObjectConstructor() as { childList: boolean; subtree: boolean }
+              options.childList = true
+              options.subtree = true
+              observer.observe(popup, options)
+              if (popup.parentNode && popup.parentNode !== popup) observer.observe(popup.parentNode, options)
+              selectionPopupObservers.set(group, observer)
+            }
+          } else {
+            popup.removeAttribute("data-jadense-selection-popup")
           }
         }
       }

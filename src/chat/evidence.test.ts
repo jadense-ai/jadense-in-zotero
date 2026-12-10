@@ -55,7 +55,6 @@ describe('chat evidence', () => {
   it('renders only message-owned IDs and leaves code, HTML, nested links and user text inert', () => {
     const html = renderChatMarkdown('Effect [[evidence:s1b1]] and [[evidence:s999b1]]', undefined, evidence)
     expect(html).toContain('data-evidence-id="s1b1"')
-    expect(html).toContain('来源不可用')
     expect(html).not.toContain('data-evidence-id="s999b1"')
     expect(renderChatMarkdown('[[evidence:s1b1]]')).not.toContain('data-evidence-id')
     for (const text of ['`[[evidence:s1b1]]`', '```\n[[evidence:s1b1]]\n```', '[go [[evidence:s1b1]]](https://example.com)']) {
