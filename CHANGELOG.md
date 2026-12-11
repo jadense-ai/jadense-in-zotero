@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 1.1.0 — 2026-12-11
+
+- 新增默认关闭的「产品改进计划」：可在入门完成页或「设置 → 常规」开启，匿名上报功能使用次数、结果状态、量化耗时、版本环境与脱敏错误码。独立随机安装 ID 与账号隔离，关闭时清除并在再次开启后重新生成；设置页可预览本地样本。
+- 提升文献解析对非标准模型输出的兼容性：可整理 Markdown、纯文本、LaTeX 转义、思考标签、包装对象以及字段和分类别名。含可读内容的分块不再因缺少完整 JSON 而反复重试或被丢弃，PDF 批注仍只写入经过本地原句校验的条目。
+- 流式响应在收到有效完成事件后忽略尾随的非法事件或调试文本，并兼容缺少空行分隔、空结束原因和大小写变体，减少已完成输出被误判为解析失败的情况。
+- 区分流式事件解析错误与译文结构错误；诊断仅记录响应帧形态、长度和不可逆摘要，便于排查且不保存正文、密钥或本机路径。
+
+- Add an off-by-default Product Improvement Program in onboarding or **Settings → General**. It reports anonymous feature counts, outcomes, coarse duration buckets, version environment, and sanitized error codes. A separate random install ID is isolated from your account, cleared on opt-out, and regenerated after re-enabling; a full sample payload is available in Settings.
+- Improve paper analysis compatibility with non-standard model output, including Markdown, plain text, LaTeX escapes, thinking tags, wrapper objects, and field or category aliases. Chunks with readable content are no longer retried or discarded solely for lacking complete JSON, while PDF annotations still require locally verified source passages.
+- After a valid completion event, streaming responses now ignore trailing malformed events or debug text and tolerate missing blank-line separators, empty finish reasons, and casing variants, reducing false parse failures for completed output.
+- Distinguish stream-event parse errors from translation structure errors. Diagnostics record only response-frame shape, length, and one-way digests, making failures easier to triage without storing content, credentials, or local paths.
+
 ## 1.0.1 — 2026-12-11
 
 - 划词默认保留 Zotero 原生工具条，并追加翻译与引用；可在阅读偏好中切换为单行工具条，保留高亮、下划线与颜色偏好。

@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.1/jadense-in-zotero-v1.0.1.xpi"><strong>下载 v1.0.1 插件 (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.1/jadense-in-zotero-v1.0.1-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.1.0/jadense-in-zotero-v1.1.0.xpi"><strong>下载 v1.1.0 插件 (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.1.0/jadense-in-zotero-v1.1.0-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
   <a href="docs/quick-start.md">快速入门</a> ·
   <a href="docs/installation.md">安装指南</a> ·
   <a href="docs/usage-guide.md">完整图文手册</a> ·
@@ -154,6 +154,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 | 场景 / 模式 | 数据发送目标 | 说明 |
 | --- | --- | --- |
 | **本机存储与本地引擎** | 不离开本机 | 本地 SQLite 对话库、解析笔记、本机 OCR 识别与 PDF 排版均在本机运行。 |
+| **产品改进计划（默认关闭）** | 攻玉匿名遥测接口 | 仅在主动开启后上报匿名安装 ID、功能使用次数与结果、量化耗时、版本与平台环境、引擎就绪与接入类别，以及脱敏错误码、阶段和 HTTP 状态码。不发送论文内容、提问、译文、批注、参考文献、密钥、模型名称、自定义地址、本机路径或账号身份；设置页可预览完整样本。 |
 | **免密钥翻译接口** | 所选在线翻译服务（Bing / Google / Edge / GTX / MyMemory）或本机 `127.0.0.1:5000` | 仅发送待译文本。 |
 | **BYOK（自带密钥，推荐）** | **直接发送给你配置的服务商** | 仅发送当前请求所需的文本片段、关联文献内容或图片，不经第三方中转。 |
 | **ChatGPT 订阅（可选）** | OpenAI | 在浏览器授权后，所选模型的请求直接发往 OpenAI。 |
@@ -178,10 +179,10 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 | 获取方式 | 适用人群 | 说明 |
 | --- | --- | --- |
-| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v1.0.1 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.1/jadense-in-zotero-v1.0.1.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
-| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v1.0.1 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.0.1/jadense-in-zotero-v1.0.1-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.1) |
-| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v1.0.1/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v1.1.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.1.0/jadense-in-zotero-v1.1.0.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
+| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v1.1.0 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.1.0/jadense-in-zotero-v1.1.0-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.0) |
+| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v1.1.0/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
 
 > **下载注意**：Zotero 插件文件后缀必须为 **`.xpi`**。请勿将 GitHub 发布页底部的 `Source code (zip)` 或最外层离线 `.zip` 直接拖入 Zotero 安装。使用离线套装时，**只解压最外层套装**，里面的两个引擎 `.zip` 保持压缩状态供设置页导入。
 
@@ -190,7 +191,7 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 ### 2. 安装 `.xpi` 并确认入口
 
 1. 打开 Zotero 桌面端，点击顶部菜单 **工具 → 插件**（Tools → Plugins）。
-2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v1.0.1.xpi` 并按提示重启 Zotero。
+2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v1.1.0.xpi` 并按提示重启 Zotero。
 3. 点击 **工具 → Jadense → 打开攻玉工作台**，或点击 PDF 阅读器工具栏中的插件图标。首次打开工作台时会显示入门教学。也可从 **帮助 → 入门教学** 重新打开。
 
 <a id="local-engines"></a>
@@ -301,11 +302,11 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 ## 最近版本
 
 <!-- release-summary:start -->
+- [v1.1.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.0) — 新增默认关闭、可预览上报样本的匿名产品改进计划；文献解析可整理 Markdown、纯文本和 LaTeX 输出，并在有效完成后忽略尾随流事件，改善解析与续作稳定性。
 - [v1.0.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.1) — 划词工具条可选原生或单行样式，修正批注与 OCR 坐标，改善对照翻译和简阅的缩放、联动及中文文字层对齐。
 - [v1.0.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0) — 新增沿波讨源引用脉络、有序 AI 思考与文献步骤时间轴、全界面统一中性浅深主题，并同步 PDF 翻译与阅读器主题；文献解析默认跟随对话模型，升级时恢复一次。
 - [v0.8.5](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.5) — 工作台与阅读器统一聊天样式，降低长对话内存占用；解析无有效输出时可保留分块并续作，改进本机记录与历史清理。
 - [v0.8.4](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4) — 攻玉改用标准模型接口，统一模型与思考档位配置；翻译和解析按本地完成内容续作，并改进授权、余额和模型权限错误提示。
-- [v0.8.3](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.3) — 划词翻译浮窗改用紧凑双行标题，可在一次操作中重新翻译或停止；浮窗默认随内容伸缩，并在点击外部收起时取消未完成翻译。
 [完整版本历史](CHANGELOG.md)
 <!-- release-summary:end -->
 
@@ -321,12 +322,12 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 
 ### 如何从旧版本升级？
 
-- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v1.0.1` 的 `.xpi` 并重启。已有设置、BYOK 密钥、本地引擎、笔记与翻译历史会自动迁移并保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
+- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v1.1.0` 的 `.xpi` 并重启。已有设置、BYOK 密钥、本地引擎、笔记与翻译历史会自动迁移并保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
 - **极早期版本（如 `0.3.2`，插件 ID `jadense-in-zotero@jadense.com`）**：新旧插件 ID 不同，Zotero 不会自动覆盖。**先在插件管理器禁用或移除旧版，再安装新版 `.xpi`**，切勿同时启用两者，也不要删除 Zotero profile 目录。
 
 ### 支持范围与客观限制
 
-- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v1.0.1 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.1)
+- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v1.1.0 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.0)
 - **使用限制**：扫描版 PDF 需启用 OCR 后才可用于解析、翻译或参考文献提取；PDF 对照翻译中的扫描页保留原文。AI 输出受原文提取质量与模型能力限制，关键数据、公式与结论请对照原 PDF 核实后再引用。单条聊天消息每次最多新附 1 张图片。打开历史记录查看旧对话或旧译文不会重发计费请求。
 
 ### 高频问答速览
