@@ -29,6 +29,11 @@ describe('translation request feedback', () => {
     expect(requestIssue(http)).toMatchObject({ code: fields.code, diagnosticId: fields.diagnosticId, status: 422 })
     expect(requestIssueSummary(requestIssue(http))).toContain('UPSTREAM_PARAMETER_REJECTED')
     expect(JSON.stringify(requestIssue(http))).not.toContain('PRIVATE_BODY_CANARY')
+    const streamParseSummary = requestIssueSummary({ code: 'STREAM_PARSE_FAILED', stage: 'stream' })
+    const translationParseSummary = requestIssueSummary({ code: 'TRANSLATION_PARSE_FAILED', stage: 'validation' })
+    expect(streamParseSummary).toContain('STREAM_PARSE_FAILED')
+    expect(translationParseSummary).toContain('TRANSLATION_PARSE_FAILED')
+    expect(streamParseSummary.replace('STREAM_PARSE_FAILED', '')).not.toBe(translationParseSummary.replace('TRANSLATION_PARSE_FAILED', ''))
   })
 
   it('classifies empty, reasoning-only, incomplete and early-EOF streams', async () => {

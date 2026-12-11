@@ -21,6 +21,7 @@ import {
   annotationSelectionGuidance,
   buildPaperAnalysisPrompt,
   formatPaperAnalysis,
+  hasUsablePaperAnalysis,
   parsePaperAnalysis,
   LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT,
 } from "@/chat/paper-analysis"
@@ -479,7 +480,7 @@ export async function runIndependentPaperAnalysis(input: {
 
                 let rawText = await sendSingleChunkRequest(chunk, initialPrompt, Boolean(chunk.repair))
                 if (chunk.repair) {
-                  if (parsePaperAnalysis(rawText, chunkPassages).rawText) {
+                  if (!hasUsablePaperAnalysis(parsePaperAnalysis(rawText, chunkPassages))) {
                     throw new RequestExecutionError(
                       uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'),
                       'partial',
@@ -491,7 +492,7 @@ export async function runIndependentPaperAnalysis(input: {
                 }
                 const filled = fillAnalysisSummary(rawText, chunkPassages)
                 const parsed = parsePaperAnalysis(filled, chunkPassages)
-                if (!parsed.summary || parsed.rawText) {
+                if (!hasUsablePaperAnalysis(parsed)) {
                   throw new RequestExecutionError(
                     uiText('本批解析结构尚未完整，已保留结果并准备补齐。', 'This analysis batch is incomplete. Results were retained for repair.'),
                     'partial',
@@ -542,7 +543,7 @@ export async function runIndependentPaperAnalysis(input: {
 
                     const repairPrompt = analysisRepairPrompt(retained, chunkSnapshot, annotationSelectionGuidance(plan!.suggestedMaxAnnotations))
                     const repairRaw = await sendSingleChunkRequest(chunk, repairPrompt, true)
-                    if (parsePaperAnalysis(repairRaw, chunkPassages).rawText) {
+                    if (!hasUsablePaperAnalysis(parsePaperAnalysis(repairRaw, chunkPassages))) {
                       throw new RequestExecutionError(
                         uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'),
                         'partial',
@@ -552,7 +553,7 @@ export async function runIndependentPaperAnalysis(input: {
                     }
                     const merged = fillAnalysisSummary(mergeAnalysisResponses(retained, repairRaw, chunkSnapshot), chunkPassages)
                     const repairedParsed = parsePaperAnalysis(merged, chunkPassages)
-                    if (!repairedParsed.summary || repairedParsed.rawText) {
+                    if (!hasUsablePaperAnalysis(repairedParsed)) {
                       throw new RequestExecutionError(
                         uiText('补齐后分段仍缺少有效总结。', 'Repaired batch is still missing a summary.'),
                         'partial',
@@ -867,7 +868,7 @@ export async function runIndependentPaperAnalysis(input: {
           })
           input.signal.throwIfAborted()
           if (task?.repair) {
-            if (parsePaperAnalysis(response, snapshot.passages).rawText) {
+            if (!hasUsablePaperAnalysis(parsePaperAnalysis(response, snapshot.passages))) {
               throw new RequestExecutionError(uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'), 'partial', response, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
             }
             response = mergeAnalysisResponses(task.repair.retained, response, snapshot)
@@ -875,8 +876,8 @@ export async function runIndependentPaperAnalysis(input: {
           if (!plan || plan.level === 0) response = fillAnalysisSummary(response, snapshot.passages)
           if (!plan) break
           const accepted = parsePaperAnalysis(response, snapshot.passages)
-          if (plan.level > 0 && (!accepted.summary || accepted.rawText) && useLocalSummary()) break
-          if (!accepted.summary || accepted.rawText) {
+          if (plan.level > 0 && (!accepted.summary || accepted.rawText !== undefined) && useLocalSummary()) break
+          if (!hasUsablePaperAnalysis(accepted)) {
             throw new RequestExecutionError(uiText('本批解析结构尚未完整，已保留结果并准备补齐。', 'This analysis batch is incomplete. Results were retained for repair.'), 'partial', response, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
           }
           if (task) delete task.repair
@@ -968,7 +969,7 @@ export async function runIndependentPaperAnalysis(input: {
     plan,
     snapshot.passages,
   )
-  if (task && !generationWarning && (!analysis.summary || analysis.rawText)) {
+  if (task && !generationWarning && !hasUsablePaperAnalysis(analysis)) {
     generationWarning = uiText('解析结构尚未完整，已保留可读内容并准备补齐缺失字段。', 'The analysis structure is incomplete. Readable content is retained while missing fields are repaired.')
     generationError = new RequestExecutionError(generationWarning, 'partial', response, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
     task.generation = 'terminal'
@@ -1132,6 +1133,9 @@ Format: {"summary":"missing summary only","sections":[{"category":"claim","summa
 /** 两份已接受的片段按领域身份合并；所有批注仍重新通过本地 passage 校验。 */
 function mergeAnalysisResponses(retained: string, addition: string, snapshot: PdfAnalysisSnapshot) {
   const before = parsePaperAnalysis(retained, snapshot.passages), after = parsePaperAnalysis(addition, snapshot.passages)
+  if (!hasUsablePaperAnalysis(before) && after.rawText !== undefined && !after.sections.length && !after.annotations.length) {
+    return addition
+  }
   const sections = new Map(before.sections.map(row => [row.category, row]))
   for (const row of after.sections) if (!sections.has(row.category)) sections.set(row.category, row)
   const annotations = new Map(before.annotations.map(row => [`${row.passageId}:${row.category}`, row]))

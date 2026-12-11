@@ -2,6 +2,7 @@ import { settingsPrefs, settingsStorageStatus } from "./settings-store"
 import { initializeFeatureModelSelections } from './ai-settings'
 import { ACCOUNT_TOKEN_PREF, accountDataOwner, readAccountCredential, type AccountIdentity } from './account-credential'
 import { uiText } from "./ui-preferences"
+import { recordTelemetryError, recordTelemetryFeature } from "./telemetry-runtime"
 import { JadenseApiClient, JadenseApiError, type JadenseChatModelCatalog, type JadenseFavoriteFolder, type JadenseZoteroImportResult } from "@/jadense/api"
 import { PdfUploadAttempts, pdfUploadScope, pdfUploadInputFingerprint } from "@/sync/pdf-upload-attempts"
 import { assertZoteroField, assertZoteroName, assertZoteroCreators, assertZoteroTags } from './sync-limits'
@@ -1577,8 +1578,21 @@ export async function pushSelectedItemsToJadense(
   const items = entries.map((entry) => zoteroItemToJadenseImportItem(entry.snapshot))
   if (items.length === 0) throw new Error(uiText("未选中可上传的 Zotero 条目。", "No uploadable Zotero items are selected."))
 
-  const imported = await importEntriesWithPdf(client, folderId, zotero, entries, items, Boolean(options.includePdf), options.signal, options.onProgress)
-  client.checkAccount()
+  const startedAt = Date.now()
+  let imported: Awaited<ReturnType<typeof importEntriesWithPdf>>
+  try {
+    imported = await importEntriesWithPdf(client, folderId, zotero, entries, items, Boolean(options.includePdf), options.signal, options.onProgress)
+    client.checkAccount()
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt
+    if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      recordTelemetryFeature(zotero, { feature: 'literature_sync', outcome: 'cancelled', mode: 'ai_jadense', elapsedMs })
+    } else {
+      recordTelemetryFeature(zotero, { feature: 'literature_sync', outcome: 'error', mode: 'ai_jadense', elapsedMs })
+      recordTelemetryError(zotero, { feature: 'literature_sync', stage: 'upload_items', error, elapsedMs })
+    }
+    throw error
+  }
   const result = imported.metadata
   const resultsById = resultByClientItemId(result.results)
   const mappingState = readSyncMappings(zotero)
@@ -1610,9 +1624,16 @@ export async function pushSelectedItemsToJadense(
     })
   }
   await saveSyncMappings(zotero, mappingState)
+  const summary = summarizeCollectionUpload(itemResults)
+  recordTelemetryFeature(zotero, {
+    feature: 'literature_sync',
+    outcome: summary.failedCount > 0 || summary.pdfFailedCount > 0 ? 'partial' : 'success',
+    mode: 'ai_jadense',
+    elapsedMs: Date.now() - startedAt,
+  })
   return {
     ...result,
-    ...summarizeCollectionUpload(itemResults),
+    ...summary,
     items: itemResults,
   }
 }
@@ -1673,8 +1694,21 @@ export async function pushSelectedCollectionToJadense(
   }
 
   const importItems = collected.entries.map((entry) => zoteroItemToJadenseImportItem(entry.snapshot))
-  const imported = await importEntriesWithPdf(client, folderId, zotero, collected.entries, importItems, Boolean(options.includePdf), options.signal, options.onProgress)
-  client.checkAccount()
+  const startedAt = Date.now()
+  let imported: Awaited<ReturnType<typeof importEntriesWithPdf>>
+  try {
+    imported = await importEntriesWithPdf(client, folderId, zotero, collected.entries, importItems, Boolean(options.includePdf), options.signal, options.onProgress)
+    client.checkAccount()
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt
+    if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      recordTelemetryFeature(zotero, { feature: 'literature_sync', outcome: 'cancelled', mode: 'ai_jadense', elapsedMs })
+    } else {
+      recordTelemetryFeature(zotero, { feature: 'literature_sync', outcome: 'error', mode: 'ai_jadense', elapsedMs })
+      recordTelemetryError(zotero, { feature: 'literature_sync', stage: 'upload_collection', error, elapsedMs })
+    }
+    throw error
+  }
   const metadataResult = imported.metadata
   const resultsById = resultByClientItemId(metadataResult.results)
   const mappingState = readSyncMappings(zotero)
@@ -1710,10 +1744,17 @@ export async function pushSelectedCollectionToJadense(
 
   await saveSyncMappings(zotero, mappingState)
   const allItems = [...localSkippedItems, ...items]
+  const summary = summarizeCollectionUpload(allItems)
+  recordTelemetryFeature(zotero, {
+    feature: 'literature_sync',
+    outcome: summary.failedCount > 0 || summary.pdfFailedCount > 0 ? 'partial' : 'success',
+    mode: 'ai_jadense',
+    elapsedMs: Date.now() - startedAt,
+  })
   return {
     collectionName: collected.collectionName,
     totalCount: collected.entries.length,
-    ...summarizeCollectionUpload(allItems),
+    ...summary,
     items: allItems,
   }
 }

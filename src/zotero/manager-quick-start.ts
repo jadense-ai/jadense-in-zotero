@@ -5,6 +5,7 @@ import { appendOnboardingEngineHelp } from "./onboarding-engine-help"
 import { ONBOARDING_FEATURES, renderOnboardingPreview, type OnboardingFeature, type OnboardingFeatureId } from "./onboarding-features"
 import { createXiaoyuPortrait } from "./onboarding-xiaoyu"
 import type { ZoteroLike } from "./runtime"
+import { observeTelemetryEnabled, readTelemetryEnabled, saveTelemetryEnabled } from "./telemetry-state"
 import { uiText } from "./ui-preferences"
 
 export const QUICK_START_SHOWN_PREF_KEY = "extensions.jadenseInZotero.quickStartShown"
@@ -98,6 +99,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
   let settingsTarget: OnboardingSettingsTarget | undefined
   let setupScroll = 0
   let help: { dispose(): void } | undefined
+  let stopTelemetryObserver: (() => void) | undefined
   const engineStatus = new Map<Engine, SetupStatus>()
   const checks = new Map<Engine, AbortController>()
   const content = document.querySelector<HTMLElement>(".jdx-manager-content")
@@ -683,6 +685,66 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     )
     qq.append(qqCopy, qqActions)
     page.append(qq)
+
+    const telemetry = element("section", "jdx-onboarding-telemetry")
+    telemetry.dataset.onboardingTelemetry = "true"
+    const telemetryRow = element("div", "jdx-onboarding-telemetry-row")
+    const telemetryCopy = element("div", "jdx-onboarding-telemetry-copy")
+    const telemetryTitle = element("h3", "", uiText("加入产品改进计划（可选）", "Join Product Improvement Program (optional)"))
+    telemetryTitle.id = "jadense-onboarding-telemetry-title"
+    const telemetryDesc = element("p", "", uiText(
+      "默认关闭。开启后仅向攻玉发送匿名功能使用次数、版本环境与脱敏错误码，绝不采集论文内容、提问或译文、API 密钥、本机路径及账号信息；之后可随时在「设置 → 常规」关闭。",
+      "Off by default. When enabled, sends only anonymous feature counts, environment versions, and sanitized error codes to Jadense—never papers, prompts, translations, API keys, file paths, or account details. Change anytime in Settings → General.",
+    ))
+    telemetryDesc.id = "jadense-onboarding-telemetry-desc"
+    telemetryCopy.append(telemetryTitle, telemetryDesc)
+
+    const telemetrySwitch = element("button", "jdx-onboarding-telemetry-switch")
+    telemetrySwitch.type = "button"
+    telemetrySwitch.id = "jadense-onboarding-toggle-telemetry"
+    telemetrySwitch.dataset.onboardingAction = "toggle-telemetry"
+    telemetrySwitch.setAttribute("role", "switch")
+    telemetrySwitch.setAttribute("aria-labelledby", telemetryTitle.id)
+    telemetrySwitch.setAttribute("aria-describedby", telemetryDesc.id)
+    const switchTrack = element("span", "jdx-onboarding-telemetry-track")
+    switchTrack.setAttribute("aria-hidden", "true")
+    switchTrack.append(element("span", "jdx-onboarding-telemetry-thumb"))
+    const switchState = element("span", "jdx-onboarding-telemetry-state")
+    telemetrySwitch.append(switchTrack, switchState)
+
+    const telemetryStatus = element("p", "jdx-manager-inline-status jdx-onboarding-telemetry-status")
+    telemetryStatus.setAttribute("role", "status")
+    telemetryStatus.dataset.onboardingTelemetryStatus = "true"
+
+    const syncTelemetry = (enabled: boolean) => {
+      telemetrySwitch.setAttribute("aria-checked", String(enabled))
+      telemetry.dataset.telemetryEnabled = String(enabled)
+      switchState.textContent = enabled ? uiText("已加入", "Joined") : uiText("未加入", "Off")
+    }
+    telemetrySwitch.addEventListener("click", () => {
+      const next = !readTelemetryEnabled(zotero)
+      afterSettingsWrite(saveTelemetryEnabled(zotero, next), saved => {
+        if (disposed || !community(progress.stage)) return
+        const actual = readTelemetryEnabled(zotero)
+        syncTelemetry(actual)
+        if (!saved) {
+          telemetryStatus.dataset.kind = "error"
+          telemetryStatus.textContent = uiText("刚才没保存成功，麻烦再点一次试试。", "Couldn’t save that change. Please try again.")
+          return
+        }
+        telemetryStatus.dataset.kind = "success"
+        telemetryStatus.textContent = actual
+          ? uiText("已加入产品改进计划，感谢支持。之后随时可在「设置 → 常规」关闭。", "Joined the Product Improvement Program. You can turn it off anytime in Settings → General.")
+          : uiText("已关闭产品改进计划，本地匿名 ID 已清除。", "Product Improvement Program turned off and local anonymous ID cleared.")
+      })
+    })
+    stopTelemetryObserver?.()
+    stopTelemetryObserver = observeTelemetryEnabled(zotero, syncTelemetry)
+
+    telemetryRow.append(telemetryCopy, telemetrySwitch)
+    telemetry.append(telemetryRow, telemetryStatus)
+    page.append(telemetry)
+
     if (message) status(page, message, messageKind)
     footer(button("close-community", uiText("开始用攻玉", "Start using Jadense"), closeCommunity, "primary"))
   }
@@ -690,6 +752,8 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
   function render() {
     help?.dispose()
     help = undefined
+    stopTelemetryObserver?.()
+    stopTelemetryObserver = undefined
     panel.replaceChildren()
     panel.dataset.onboardingStep = confirmingSkip ? "skip" : community(progress.stage) ? "community" : progress.stage
     renderBanner()
@@ -727,6 +791,8 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       disposed = true
       stopChecks()
       help?.dispose()
+      stopTelemetryObserver?.()
+      stopTelemetryObserver = undefined
       panel.removeEventListener("cancel", cancel)
       if (panel.open) panel.close()
       panel.replaceChildren()

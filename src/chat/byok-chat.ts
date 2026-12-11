@@ -1,5 +1,5 @@
 import { reportProgress, requestError, requestIssue, type RequestProgressListener } from './request-feedback'
-import { traceRequest, diagnosticFetch, type RequestDiagnostic } from "@/zotero/diagnostics"
+import { traceRequest, diagnosticFetch, type DiagnosticStreamFrame, type DiagnosticStreamFrameShape, type RequestDiagnostic } from "@/zotero/diagnostics"
 import { uiText } from "@/zotero/ui-preferences"
 /**
  * 无状态文本生成客户端：把本地消息投影为三种标准 HTTP/SSE 协议。
@@ -175,6 +175,134 @@ async function responseError(response: Response, apiKey: string, provider: ByokP
   })
 }
 
+const STREAM_SIGNATURE_WORDS = new Set([
+  "data", "event", "id", "retry", "error", "message", "code", "type",
+  "choices", "delta", "usage", "finish_reason", "stop_reason", "content",
+  "response", "done", "ping", "keepalive", "heartbeat", "ok", "html",
+  "body", "head", "title", "doctype", "null", "true", "false",
+])
+
+function fnv1a64Hex(value: string): string {
+  const bytes = new TextEncoder().encode(value)
+  let hash = 0xcbf29ce484222325n
+  const prime = 0x100000001b3n
+  const mask = 0xffffffffffffffffn
+  for (const byte of bytes) {
+    hash ^= BigInt(byte)
+    hash = (hash * prime) & mask
+  }
+  return `fnv64:${hash.toString(16).padStart(16, "0")}`
+}
+
+/** 仅保留 JSON/SSE 结构标点与固定协议词，所有自由文本、数值与非 ASCII 内容一律脱敏占位。 */
+function sanitizeStreamSignature(raw: string): string | undefined {
+  const sample = raw.slice(0, 256)
+  let out = ""
+  const push = (token: string) => {
+    if (out.length >= 64) return
+    out += token.slice(0, 64 - out.length)
+  }
+  for (let i = 0; i < sample.length && out.length < 64;) {
+    const char = sample[i]
+    if (char === '"') {
+      let end = i + 1
+      let escaped = false
+      while (end < sample.length) {
+        const next = sample[end]
+        if (escaped) escaped = false
+        else if (next === "\\") escaped = true
+        else if (next === '"') break
+        end += 1
+      }
+      const closed = end < sample.length && sample[end] === '"'
+      const inner = sample.slice(i + 1, end)
+      let look = closed ? end + 1 : end
+      while (look < sample.length && (sample[look] === " " || sample[look] === "\t")) look += 1
+      const isKey = closed && sample[look] === ":"
+      const lower = inner.toLowerCase()
+      if (isKey && /^[a-z_]+$/.test(lower) && STREAM_SIGNATURE_WORDS.has(lower)) push(`"${lower}"`)
+      else push(closed ? '"<str>"' : '"<str>')
+      i = closed ? end + 1 : end
+      continue
+    }
+    if (/[A-Za-z_]/.test(char)) {
+      let end = i + 1
+      while (end < sample.length && /[A-Za-z0-9_]/.test(sample[end])) end += 1
+      const word = sample.slice(i, end)
+      const lower = word.toLowerCase()
+      push(STREAM_SIGNATURE_WORDS.has(lower) ? (word === "DONE" ? "DONE" : lower) : "<tok>")
+      i = end
+      continue
+    }
+    if (/[0-9]/.test(char)) {
+      let end = i + 1
+      while (end < sample.length && /[0-9.]/.test(sample[end])) end += 1
+      push("<num>")
+      i = end
+      continue
+    }
+    if (char === "\n") {
+      if (!out.endsWith("\n")) push("\n")
+      i += 1
+      continue
+    }
+    if (char === "\r" || char === "\t" || char === " ") {
+      if (out && !out.endsWith(" ") && !out.endsWith("\n")) push(" ")
+      i += 1
+      continue
+    }
+    if (/^[{}[\]:,<>/=+\-!?.]$/.test(char)) {
+      push(char)
+      i += 1
+      continue
+    }
+    let end = i + 1
+    while (end < sample.length && !/[\x20-\x7e\r\n]/.test(sample[end])) end += 1
+    if (!out.endsWith("<tok>")) push("<tok>")
+    i = end
+  }
+  const trimmed = out.trim()
+  return trimmed ? trimmed.slice(0, 64) : undefined
+}
+
+function inspectStreamFrame(
+  block: string,
+  data: string,
+  apiKey: string,
+  afterComplete: boolean,
+  receivedCharacters: number,
+): DiagnosticStreamFrame {
+  const safeData = apiKey ? data.replaceAll(apiKey, "[REDACTED]") : data
+  const lines = block.split(/\r?\n/g)
+  const dataLines = lines.filter((line) => line.startsWith("data:")).length
+  const unprefixedLines = lines.filter((line) => {
+    const trimmed = line.trim()
+    return Boolean(trimmed) && !/^(?:data:|event:|id:|retry:|:)/.test(trimmed)
+  }).length
+  let shape: DiagnosticStreamFrameShape = "plain_text"
+  if (!safeData) shape = "empty"
+  else if (/^\[?done\]?$/i.test(safeData)) shape = "done_sentinel"
+  else if (/^<(?:!doctype|html|head|body|title|pre|p|h1)\b/i.test(safeData)) shape = "html"
+  else if (/^(?:event:|id:|retry:|:|ping|keepalive|heartbeat)/i.test(safeData)) shape = "sse_control"
+  else if (safeData.startsWith("{") || safeData.startsWith("[")) {
+    shape = /\}\s*\{/.test(safeData) || (dataLines > 1 && lines.filter((line) => line.startsWith("data:") && line.slice(5).trimStart().startsWith("{")).length > 1)
+      ? "json_concatenated"
+      : "json_fragment"
+  }
+  const signature = sanitizeStreamSignature(safeData)
+  return {
+    length: data.length,
+    blockLength: block.length,
+    dataLines,
+    unprefixedLines,
+    afterComplete,
+    receivedCharacters,
+    shape,
+    digest: fnv1a64Hex(safeData),
+    ...(signature ? { signature } : {}),
+  }
+}
+
 export async function consumeByokStream(
   response: Response,
   protocol: ByokProtocol,
@@ -214,29 +342,7 @@ export async function consumeByokStream(
     try { onTextDelta?.(delta, accumulatedText) } catch (error) { diagnostic?.fail(error, "callback_error"); throw error }
   }
 
-  const consumeBlock = (block: string) => {
-    const data = block
-      .split(/\r?\n/g)
-      .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).trimStart())
-      .join("\n")
-      .trim()
-    if (!data) return
-    if (data === "[DONE]") diagnostic?.event("DONE")
-    if (data === "[DONE]" && protocol === "openai-chat-completions") {
-      complete = true
-      return
-    }
-
-    let event: JsonObject
-    try {
-      const parsed = JSON.parse(data)
-      if (!object(parsed)) return
-      event = parsed as JsonObject
-    } catch {
-      throw requestError(uiText("BYOK 提供商返回了无法解析的流事件。", "The BYOK provider returned an unreadable stream event."), {}, { code: "STREAM_PARSE_FAILED", stage: "stream" })
-    }
-
+  const consumeEventObject = (event: JsonObject) => {
     if (["error", "response.failed", "response.completed", "response.incomplete", "message_stop"].includes(String(event.type))) diagnostic?.event(String(event.type))
     const choices = Array.isArray(event.choices) ? event.choices : []
     if (String(event.type).includes('reasoning') || object(event.delta)?.type === 'thinking_delta' || choices.some(c => typeof object(object(c)?.delta)?.reasoning_content === 'string')) {
@@ -247,14 +353,15 @@ export async function consumeByokStream(
     const errorMessage = providerErrorMessage(event)
     if (protocol === "openai-chat-completions") {
       if (event.error) { complete = true; throw Object.assign(redactedError(errorMessage, apiKey, uiText("OpenAI Chat Completion 生成失败。", "OpenAI Chat Completion failed.")), requestIssue(event.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" })) }
-      const choices = Array.isArray(event.choices) ? event.choices : []
       for (const choiceValue of choices) {
         const choice = object(choiceValue)
         append(object(choice?.delta)?.content ?? (!accumulatedText ? object(choice?.message)?.content : undefined))
-        if (typeof choice?.finish_reason === "string") {
+        const finishReason = typeof choice?.finish_reason === "string" ? choice.finish_reason.trim() : ""
+        if (finishReason) {
           diagnostic?.event("finish")
           complete = true
-          if (choice.finish_reason !== "stop" && !acceptTruncated) throw incompleteError("truncated")
+          const normalizedFinish = finishReason.toLowerCase()
+          if (normalizedFinish !== "stop" && normalizedFinish !== "end_turn" && normalizedFinish !== "stop_sequence" && !acceptTruncated) throw incompleteError("truncated")
         }
       }
       return
@@ -265,11 +372,12 @@ export async function consumeByokStream(
       if (event.type === 'content_block_start') append(object(event.content_block)?.text)
       if (event.type === "content_block_delta") append(object(event.delta)?.text)
       if (event.type === "message_delta") {
-        const stopReason = object(event.delta)?.stop_reason
-        if (typeof stopReason === "string" && stopReason) {
+        const stopReason = typeof object(event.delta)?.stop_reason === "string" ? String(object(event.delta)!.stop_reason).trim() : ""
+        if (stopReason) {
           diagnostic?.event("finish")
           complete = true
-          if (stopReason !== "end_turn" && stopReason !== "stop_sequence" && !acceptTruncated) throw incompleteError("truncated")
+          const normalizedStop = stopReason.toLowerCase()
+          if (normalizedStop !== "end_turn" && normalizedStop !== "stop_sequence" && normalizedStop !== "stop" && !acceptTruncated) throw incompleteError("truncated")
         }
       }
       if (event.type === "message_stop") complete = true
@@ -296,22 +404,116 @@ export async function consumeByokStream(
     }
   }
 
+  const consumePayload = (data: string, block: string, allowLineSplit = true) => {
+    if (!data) return
+    if (data === "[DONE]") {
+      diagnostic?.event("DONE")
+      if (protocol === "openai-chat-completions") complete = true
+      return
+    }
+
+    let event: JsonObject
+    try {
+      const parsed = JSON.parse(data)
+      if (!object(parsed)) return
+      event = parsed as JsonObject
+    } catch {
+      if (allowLineSplit) {
+        const dataLines = block
+          .split(/\r?\n/g)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart().trim())
+          .filter(Boolean)
+        if (dataLines.length > 1) {
+          let firstLineValid = dataLines[0] === "[DONE]"
+          if (!firstLineValid) {
+            try { firstLineValid = Boolean(object(JSON.parse(dataLines[0]))) } catch { firstLineValid = false }
+          }
+          if (firstLineValid) {
+            for (const line of dataLines) {
+              if (complete) {
+                if (line === "[DONE]") { diagnostic?.event("DONE"); continue }
+                try { JSON.parse(line) } catch {
+                  diagnostic?.event("trailing_stream_data", { streamFrame: inspectStreamFrame(`data: ${line}`, line, apiKey, true, accumulatedText.length) })
+                }
+                break
+              }
+              consumePayload(line, `data: ${line}`, false)
+            }
+            return
+          }
+        }
+      }
+      diagnostic?.event("stream_parse_failed", { streamFrame: inspectStreamFrame(block, data, apiKey, false, accumulatedText.length) })
+      throw requestError(uiText(`${label} 提供商返回了无法解析的流事件。`, `The ${label} provider returned an unreadable stream event.`), {}, { code: "STREAM_PARSE_FAILED", stage: "stream" })
+    }
+
+    consumeEventObject(event)
+  }
+
+  const consumeBlock = (block: string) => {
+    const data = block
+      .split(/\r?\n/g)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n")
+      .trim()
+    consumePayload(data, block, true)
+  }
+
+  const recordTrailingBuffer = (remaining: string) => {
+    if (!diagnostic || !remaining.trim()) return
+    for (const rawBlock of remaining.split(/\r?\n\r?\n/)) {
+      const trimmedBlock = rawBlock.trim()
+      if (!trimmedBlock) continue
+      const data = rawBlock
+        .split(/\r?\n/g)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trimStart())
+        .join("\n")
+        .trim()
+      if (data === "[DONE]") {
+        diagnostic.event("DONE")
+        continue
+      }
+      if (!data) {
+        const hasUnexpected = rawBlock.split(/\r?\n/g).some((line) => {
+          const t = line.trim()
+          return Boolean(t) && !/^(?:data:|event:|id:|retry:|:)/.test(t)
+        })
+        if (!hasUnexpected) continue
+        diagnostic.event("trailing_stream_data", { streamFrame: inspectStreamFrame(rawBlock, trimmedBlock, apiKey, true, accumulatedText.length) })
+        return
+      }
+      try {
+        JSON.parse(data)
+      } catch {
+        diagnostic.event("trailing_stream_data", { streamFrame: inspectStreamFrame(rawBlock, data, apiKey, true, accumulatedText.length) })
+        return
+      }
+    }
+  }
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       diagnostic?.data(value?.byteLength ?? 0)
       pending += decoder.decode(value, { stream: !done })
       let boundary = pending.search(/\r?\n\r?\n/)
-      while (boundary >= 0) {
+      while (boundary >= 0 && !complete) {
         const separator = pending.slice(boundary).match(/^\r?\n\r?\n/)?.[0] ?? "\n\n"
         consumeBlock(pending.slice(0, boundary))
         pending = pending.slice(boundary + separator.length)
         boundary = pending.search(/\r?\n\r?\n/)
       }
-      if (complete) { void reader.cancel().catch(() => undefined); break }
+      if (complete) {
+        recordTrailingBuffer(pending)
+        void reader.cancel().catch(() => undefined)
+        break
+      }
       if (done) break
     }
-    if (pending.trim()) consumeBlock(pending)
+    if (!complete && pending.trim()) consumeBlock(pending)
     if (!complete) diagnostic?.event("early_eof")
     if (!complete) throw incompleteError("eof")
     if (requireComplete && !accumulatedText.trim()) throw requestError(uiText('模型未返回译文。', 'The model returned no translation.'), {}, { code: reasoning ? 'REASONING_ONLY' : 'EMPTY_OUTPUT', stage: 'stream' })

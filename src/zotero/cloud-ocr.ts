@@ -7,6 +7,7 @@ import { recognizeImage, mineruRecognize, CloudOCRError, type CloudPage, type Cl
 import { readTextDocument, validateDocument, checkCancelled, type DocumentHost, type DocumentPage, type PdfRect, type PdfTextDocument } from './pdf-document'
 import { ensureLocalOCR, readOCRDocument, readOCRSelection, waitForOCR, type OCRSelectionRegion } from './local-ocr'
 import { cleanLocalCache } from './cache-retention'
+import { recordTelemetryError, recordTelemetryFeature } from './telemetry-runtime'
 
 type Platform = { IOUtils?: { read(path: string): Promise<Uint8Array>; readUTF8(path: string): Promise<string>; writeUTF8(path: string, text: string, options: { tmpPath: string }): Promise<unknown>; makeDirectory(path: string, options: { ignoreExisting: boolean }): Promise<unknown> }; PathUtils?: { profileDir: string; join(...parts: string[]): string } }
 type CacheEntry = { page?: DocumentPage; batchID?: string }
@@ -167,6 +168,8 @@ export async function readEngineDocument(host: Host, itemID: number, signal: Abo
   const running = host.__jadenseCloudRunning ??= new Set()
   if (running.has(key)) throw new CloudOCRError('ALREADY_RUNNING')
   running.add(key)
+  const startedAt = Date.now()
+  const telemetryMode = config.engine === 'jadense' ? 'ai_jadense' : 'cloud'
   const pages = [...base.pages]
   try {
     let completed = 0
@@ -208,30 +211,55 @@ export async function readEngineDocument(host: Host, itemID: number, signal: Abo
       await Promise.all([worker(), worker()])
     }
     checkCancelled(signal); await validateDocument(host as unknown as DocumentHost, base.source)
+    const hasWarnings = pages.some(page => Boolean(page.warning))
+    recordTelemetryFeature(host, { feature: 'ocr', outcome: hasWarnings ? 'partial' : 'success', mode: telemetryMode, elapsedMs: Date.now() - startedAt })
     return { ...base, pages, ocrVersion: VERSION, ocr: { engine: config.engine, model: config.model, fingerprint, version: VERSION } }
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'cancelled', mode: telemetryMode, elapsedMs })
+    } else {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'error', mode: telemetryMode, elapsedMs })
+      recordTelemetryError(host, { feature: 'ocr', stage: 'document_ocr', error, elapsedMs })
+    }
+    throw error
   } finally { running.delete(key) }
 }
 export async function readEngineSelection(host: Host, itemID: number, regions: OCRSelectionRegion[], signal: AbortSignal, progress: (text: string) => void) {
   const config = await configSnapshot(host)
   if (!config) return readOCRSelection(host, itemID, regions, signal, progress)
-  const base = await waitForOCR(readTextDocument(host as unknown as DocumentHost, itemID, signal), signal), render = await renderer(host, itemID, signal)
-  const parts: string[] = [], cache = new OCRCache(host)
-  const fingerprint = await ocrHash(JSON.stringify([VERSION, config.engine, config.endpoint, config.model]))
-  for (const region of regions) for (const rect of region.rects) {
-    checkCancelled(signal)
-    const page = await render.pdf.getPage(region.pageIndex + 1), image = await renderOCRImage(page, render.doc, signal, rect)
-    const key = await ocrHash(JSON.stringify(['selection', base.source.libraryID, base.source.itemKey, fingerprint, region.pageIndex, rect, image]))
-    const saved = await cache.read(key)
-    if (saved.page?.paragraphs.length && !saved.page.warning) { parts.push(saved.page.paragraphs.map(p => p.text).join('\n')); continue }
-    const result = await recognizeEngineImage(config, image, { ...cloudIO(host, signal, progress), batchID: saved.batchID ?? (config.engine === 'jadense' ? key : undefined), saveBatch: id => cache.write(key, { batchID: id }) })
-    const text = result.blocks.map(block => block.text).join('\n')
-    if (!text.trim()) throw new CloudOCRError('EMPTY_RESULT')
-    await cache.write(key, { page: projectCloudPage({ blocks: [{ text }] }, base.pages[region.pageIndex]) })
-    parts.push(text)
+  const startedAt = Date.now()
+  const telemetryMode = config.engine === 'jadense' ? 'ai_jadense' : 'cloud'
+  try {
+    const base = await waitForOCR(readTextDocument(host as unknown as DocumentHost, itemID, signal), signal), render = await renderer(host, itemID, signal)
+    const parts: string[] = [], cache = new OCRCache(host)
+    const fingerprint = await ocrHash(JSON.stringify([VERSION, config.engine, config.endpoint, config.model]))
+    for (const region of regions) for (const rect of region.rects) {
+      checkCancelled(signal)
+      const page = await render.pdf.getPage(region.pageIndex + 1), image = await renderOCRImage(page, render.doc, signal, rect)
+      const key = await ocrHash(JSON.stringify(['selection', base.source.libraryID, base.source.itemKey, fingerprint, region.pageIndex, rect, image]))
+      const saved = await cache.read(key)
+      if (saved.page?.paragraphs.length && !saved.page.warning) { parts.push(saved.page.paragraphs.map(p => p.text).join('\n')); continue }
+      const result = await recognizeEngineImage(config, image, { ...cloudIO(host, signal, progress), batchID: saved.batchID ?? (config.engine === 'jadense' ? key : undefined), saveBatch: id => cache.write(key, { batchID: id }) })
+      const text = result.blocks.map(block => block.text).join('\n')
+      if (!text.trim()) throw new CloudOCRError('EMPTY_RESULT')
+      await cache.write(key, { page: projectCloudPage({ blocks: [{ text }] }, base.pages[region.pageIndex]) })
+      parts.push(text)
+    }
+    await validateDocument(host as unknown as DocumentHost, base.source); checkCancelled(signal)
+    if (!parts.join('').trim()) throw new CloudOCRError('EMPTY_RESULT')
+    recordTelemetryFeature(host, { feature: 'ocr', outcome: 'success', mode: telemetryMode, elapsedMs: Date.now() - startedAt })
+    return parts.join('\n\n')
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'cancelled', mode: telemetryMode, elapsedMs })
+    } else {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'error', mode: telemetryMode, elapsedMs })
+      recordTelemetryError(host, { feature: 'ocr', stage: 'selection_ocr', error, elapsedMs })
+    }
+    throw error
   }
-  await validateDocument(host as unknown as DocumentHost, base.source); checkCancelled(signal)
-  if (!parts.join('').trim()) throw new CloudOCRError('EMPTY_RESULT')
-  return parts.join('\n\n')
 }
 /** 设置测试只识别内置生成的小图，不获取 Reader 或用户文献。 */
 export async function testCloudOCR(host: ZoteroLike, config: CloudOCRConfig | JadenseOCRSnapshot, doc: Document, signal: AbortSignal) {

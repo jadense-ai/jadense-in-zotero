@@ -33,6 +33,7 @@ import {
 import { createLineageProfileCache } from './lineage-cache'
 import { hasLineageCredential, readLineageCredential } from './lineage-credential'
 import { LINEAGE_MAX_SEEDS, localLineage, selectedLineageIDs } from './lineage-local'
+import { recordTelemetryError, recordTelemetryFeature } from './telemetry-runtime'
 import { observeLineageCitationsLimit, readLineageCitationsLimit } from './lineage-settings'
 import type { LineageWindow } from './lineage-window'
 import { wireManagerTitlebar } from './manager-titlebar'
@@ -1727,6 +1728,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     request?.abort()
     const op = new AbortController()
     request = op
+    const startedAt = Date.now()
     announce('正在读取 OpenAlex…', 'Reading OpenAlex…')
     let capped = false
     const citingLimit = readLineageCitationsLimit(host)
@@ -1772,8 +1774,19 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
         capped ? 'Some citing works were loaded; OpenAlex paging was limited.' : 'Loaded local and OpenAlex data.',
         'success',
       )
+      recordTelemetryFeature(host, {
+        feature: 'citation_lineage',
+        outcome: capped ? 'partial' : 'success',
+        mode: 'online',
+        elapsedMs: Date.now() - startedAt,
+      })
     } catch (error) {
-      if (request === op && !op.signal.aborted) {
+      const elapsedMs = Date.now() - startedAt
+      if (op.signal.aborted) {
+        recordTelemetryFeature(host, { feature: 'citation_lineage', outcome: 'cancelled', mode: 'online', elapsedMs })
+      } else if (request === op) {
+        recordTelemetryFeature(host, { feature: 'citation_lineage', outcome: 'error', mode: 'online', elapsedMs })
+        recordTelemetryError(host, { feature: 'citation_lineage', stage: 'openalex', error, elapsedMs })
         const message = openAlexErrorMessage(error, uiText)
         status.textContent = message
         status.dataset.tone = 'error'

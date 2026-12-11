@@ -1209,3 +1209,186 @@
   padding-top: 16px;
   border-top: 1px solid var(--settings-line);
 }
+
+/* 产品改进计划（常规设置：工作台与原生偏好共用） */
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-settings {
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--settings-line);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 8px 5px 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--settings-text);
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: start;
+  text-decoration: none;
+  white-space: normal;
+  cursor: pointer;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-switch:hover:enabled {
+  background: var(--settings-rail);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-track {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--settings-line-strong);
+  background: var(--settings-rail);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--settings-muted);
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 160ms ease;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-switch[aria-checked="true"] .jdx-telemetry-track {
+  background: var(--settings-active);
+  border-color: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-switch[aria-checked="true"] .jdx-telemetry-thumb {
+  transform: translateX(16px);
+  background: var(--settings-green);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-switch-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-status:empty,
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-copy-status:empty {
+  display: none;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--settings-line);
+  border-radius: 6px;
+  background: var(--settings-rail);
+}
+@container (max-width: 560px) {
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-scope-group {
+  min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-scope-group h4 {
+  margin: 0 0 6px;
+  font-size: calc(12.5px * var(--jdx-font-scale, 1));
+  font-weight: 600;
+  color: var(--settings-text);
+  line-height: 1.45;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-scope-group ul {
+  margin: 0;
+  padding-inline-start: 16px;
+  display: grid;
+  gap: 4px;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.55;
+  color: var(--settings-muted);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-scope-group li {
+  overflow-wrap: anywhere;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-preview-wrap {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-preview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: 30px;
+  padding: 4px 8px 4px 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--settings-green);
+  font: inherit;
+  font-size: calc(12.5px * var(--jdx-font-scale, 1));
+  font-weight: 500;
+  line-height: 1.45;
+  text-decoration: none;
+  cursor: pointer;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-preview-toggle:hover {
+  background: var(--settings-rail);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-chevron {
+  flex: none;
+  transition: transform 140ms ease;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-telemetry-preview-toggle[aria-expanded="true"] .jdx-telemetry-chevron {
+  transform: rotate(90deg);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-preview-panel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-preview-note {
+  margin: 0;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.55;
+  color: var(--settings-muted);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-telemetry-preview {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--settings-line);
+  border-radius: 6px;
+  background: var(--settings-field-bg);
+  color: var(--settings-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: calc(11.5px * var(--jdx-font-scale, 1));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: var(--settings-line-strong) transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) :is(.jdx-telemetry-track, .jdx-telemetry-thumb, .jdx-telemetry-chevron) {
+    transition: none;
+  }
+}

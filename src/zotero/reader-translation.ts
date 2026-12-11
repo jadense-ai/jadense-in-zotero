@@ -22,6 +22,7 @@ import { readArticleTranslationLanguages } from "./translation-settings"
 import type { ReaderAction } from "./reader-tools"
 import { uiText } from "./ui-preferences"
 import { recordStarInvitationUse } from "./star-invitation"
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from "./telemetry-runtime"
 import { readTranslationInterface } from './translation-interface'
 import { translateMachineText } from '@/chat/machine-translation'
 import { refreshModelCatalog } from './model-catalog'
@@ -84,6 +85,8 @@ export async function translateReaderSelection(input: {
   )
 
   const id = createId("translation")
+  const startedAt = Date.now()
+  const telemetryMode = !model ? 'machine' : telemetryAiMode(model.selection.route)
   let translatedText = ""
   try {
     if (!model) {
@@ -119,7 +122,13 @@ export async function translateReaderSelection(input: {
       translatedText = results.join('\n\n')
     }
   } catch (error) { diagnostics()?.record("reader-translation", "operation_error", error);
-    if (error instanceof Error && error.name === 'AbortError') throw error
+    const elapsedMs = Date.now() - startedAt
+    if ((error instanceof Error && error.name === 'AbortError') || input.signal?.aborted) {
+      recordTelemetryFeature(input.zotero, { feature: 'selection_translation', outcome: 'cancelled', mode: telemetryMode, elapsedMs })
+      throw error
+    }
+    recordTelemetryFeature(input.zotero, { feature: 'selection_translation', outcome: 'error', mode: telemetryMode, elapsedMs })
+    recordTelemetryError(input.zotero, { feature: 'selection_translation', stage: 'translation', error, elapsedMs })
     throw requestError(friendlyTranslationError(error), error)
   }
   if (!translatedText.trim()) throw new Error(uiText("AI 没有返回可显示的译文。", "The AI did not return a translation."))
@@ -146,5 +155,6 @@ export async function translateReaderSelection(input: {
     },
   })
   recordStarInvitationUse(input.zotero)
+  recordTelemetryFeature(input.zotero, { feature: 'selection_translation', outcome: 'success', mode: telemetryMode, elapsedMs: Date.now() - startedAt })
   return record
 }

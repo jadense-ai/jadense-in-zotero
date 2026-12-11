@@ -21,6 +21,8 @@ import { searchRelease } from './release-search'
 import { paperIdentity } from './papers'
 import { sourceInfo } from './sources'
 import { uiText as t } from '@/zotero/ui-preferences'
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from '@/zotero/telemetry-runtime'
+import type { TelemetryMode } from '@/telemetry/schema'
 import { initializeRadarModel, radarModelIssue, radarSetupIssue, readRadarModel, RADAR_MODEL_PREF } from './settings'
 
 class InvalidScreeningError extends Error {
@@ -169,12 +171,16 @@ export class TrackingRuntime {
   async start(source: Run['source'] = 'manual', onCreated?: (id: string) => void) {
     if (this.starting || this.running) return
     this.starting = true
+    const startedAt = Date.now()
+    let telemetryMode: TelemetryMode | undefined
+    let lastError: unknown
     let run: Run | undefined
     try {
       await this.ready
       if (this.stopped) throw new Error(t('已停止追踪', 'Tracking stopped'))
       // 演示复用本地历史与停止操作，演示数据不进入模型、来源检索和每日调度。
       if (source === 'demo') {
+        telemetryMode = 'offline_demo'
         run = makeDemo()
         run.id = crypto.randomUUID()
         this.running = run
@@ -186,7 +192,9 @@ export class TrackingRuntime {
         return
       }
       const profile = normalizeProfile(this.store.state.profile), now = this.dependencies.now(), dates = range(profile, now)
-      const mode: Run['mode'] = readRadarModel(this.host, profile.model).route === 'byok' ? 'generic' : 'jadense'
+      const radarSelection = readRadarModel(this.host, profile.model)
+      const mode: Run['mode'] = radarSelection.route === 'byok' ? 'generic' : 'jadense'
+      telemetryMode = telemetryAiMode(radarSelection.route) ?? 'online'
       profile.sources = profileSources(profile)
       if (!profile.keywords.length) throw new Error(t('请先填写兴趣关键词', 'Add research interests first'))
       if (!profile.sources.length) throw new Error(t('请选择文献源', 'Choose a literature source'))
@@ -252,12 +260,23 @@ export class TrackingRuntime {
       run.status = run.warnings.length || run.candidates.some(row => row.decision === 'failed' || row.review === 'failed') || run.total > run.candidates.length ? 'partial' : 'complete'
       this.store.state.schedule.day = localDay(now)
     } catch (error) {
+      lastError = error
       if (!run) throw error
       // 与 Web 一致：停止保持停止；致命错误保留已有入选成果并报告部分完成。
       run.status = this.controller?.signal.aborted ? 'stopped' : run.candidates.some(row => row.decision === 'accepted') ? 'partial' : 'failed'
       if (run.status !== 'stopped') run.warnings.push(errorText(error))
     } finally {
-      if (run) { delete run.current; run.stage = ''; await this.store.save() }
+      if (run) {
+        const elapsedMs = Date.now() - startedAt
+        const outcome = run.status === 'complete' ? 'success'
+          : run.status === 'stopped' ? 'cancelled'
+          : run.status === 'partial' ? 'partial' : 'error'
+        recordTelemetryFeature(this.host, { feature: 'frontier_radar', outcome, mode: telemetryMode, elapsedMs })
+        if (outcome === 'error' && lastError) {
+          recordTelemetryError(this.host, { feature: 'frontier_radar', stage: 'radar_run', error: lastError, elapsedMs })
+        }
+        delete run.current; run.stage = ''; await this.store.save()
+      }
       this.running = undefined; this.controller = undefined; this.connection = ''; this.starting = false; this.emit()
     }
   }

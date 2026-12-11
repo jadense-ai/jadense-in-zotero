@@ -1,6 +1,18 @@
 /** 插件本地诊断：共享宿主实例、字段投影和有界持久化；任何诊断失败不得改变业务执行。 */
 export type DiagnosticCategory = 'running' | 'success' | 'error' | 'cancelled' | 'business'
-export type DiagnosticEvent = { at: string; stage: string; code?: string; name?: string; source?: string; status?: number; stack?: string; elapsedMs?: number; requestCharacters?: number; exitCode?: number; width?: number; height?: number; visible?: boolean; page?: string; translation?: Record<string, number> }
+export type DiagnosticStreamFrameShape = 'done_sentinel' | 'json_fragment' | 'json_concatenated' | 'html' | 'sse_control' | 'plain_text' | 'empty'
+export type DiagnosticStreamFrame = {
+  length: number
+  blockLength?: number
+  dataLines?: number
+  unprefixedLines?: number
+  afterComplete?: boolean
+  receivedCharacters?: number
+  shape: DiagnosticStreamFrameShape
+  digest: string
+  signature?: string
+}
+export type DiagnosticEvent = { at: string; stage: string; code?: string; name?: string; source?: string; status?: number; stack?: string; elapsedMs?: number; requestCharacters?: number; exitCode?: number; width?: number; height?: number; visible?: boolean; page?: string; translation?: Record<string, number>; streamFrame?: DiagnosticStreamFrame }
 export type DiagnosticRecord = {
   id: string; session: string; startedAt: string; endedAt?: string; category: DiagnosticCategory
   environment?: Record<string,string>; context: Record<string, string>; events: DiagnosticEvent[]; firstError?: DiagnosticEvent
@@ -26,6 +38,39 @@ function context(input: Record<string, unknown>) {
   }
   return result
 }
+const STREAM_FRAME_SHAPES = new Set<DiagnosticStreamFrameShape>(['done_sentinel', 'json_fragment', 'json_concatenated', 'html', 'sse_control', 'plain_text', 'empty'])
+const STREAM_SIGNATURE_WORDS = new Set([
+  'data', 'event', 'id', 'retry', 'error', 'message', 'code', 'type',
+  'choices', 'delta', 'usage', 'finish_reason', 'stop_reason', 'content',
+  'response', 'done', 'ping', 'keepalive', 'heartbeat', 'ok', 'html',
+  'body', 'head', 'title', 'doctype', 'null', 'true', 'false', 'str', 'num', 'tok',
+])
+function safeStreamSignature(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.slice(0, 64)
+  if (!trimmed || /[^\x20-\x7e\n]/.test(trimmed)) return undefined
+  const words = trimmed.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []
+  if (words.some(word => !STREAM_SIGNATURE_WORDS.has(word.toLowerCase()))) return undefined
+  return trimmed
+}
+function safeStreamFrame(value: unknown): DiagnosticStreamFrame | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const row = value as Record<string, unknown>
+  const shape = typeof row.shape === 'string' && STREAM_FRAME_SHAPES.has(row.shape as DiagnosticStreamFrameShape)
+    ? row.shape as DiagnosticStreamFrameShape : undefined
+  const digest = typeof row.digest === 'string' && /^fnv64:[0-9a-f]{16}$/.test(row.digest) ? row.digest : undefined
+  const length = typeof row.length === 'number' && Number.isSafeInteger(row.length) && row.length >= 0 ? Math.min(row.length, 10_000_000) : undefined
+  if (!shape || !digest || length === undefined) return undefined
+  const frame: DiagnosticStreamFrame = { length, shape, digest }
+  for (const key of ['blockLength', 'dataLines', 'unprefixedLines', 'receivedCharacters'] as const) {
+    const n = row[key]
+    if (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0) frame[key] = Math.min(n, 10_000_000)
+  }
+  if (typeof row.afterComplete === 'boolean') frame.afterComplete = row.afterComplete
+  const signature = safeStreamSignature(row.signature)
+  if (signature) frame.signature = signature
+  return frame
+}
 /** 只保留操作度量与固定页面名，不序列化异常或任意附加字段。 */
 function metrics(value: Partial<DiagnosticEvent>) {
   const result: Partial<DiagnosticEvent> = {}
@@ -40,6 +85,8 @@ function metrics(value: Partial<DiagnosticEvent>) {
       .map(key => [key, value.translation![key]])
     result.translation = Object.fromEntries(entries)
   }
+  const streamFrame = safeStreamFrame(value.streamFrame)
+  if (streamFrame) result.streamFrame = streamFrame
   return result
 }
 /** 不序列化异常 message/cause/body；外部可能在这些字段回显正文或凭据。 */
@@ -151,7 +198,7 @@ export class RequestDiagnostic {
   event(stage: string, fields: Partial<DiagnosticEvent> = {}) {
     if (this.done) return
     const entry: DiagnosticEvent = { at: time(), stage: safe(stage) ?? 'unknown', ...(fields.name || fields.code || fields.status ? errorFields(fields, false) : {}), ...metrics(fields), source: safe(fields.source) }
-    if (this.row.events.length >= 32) { const index = this.row.events.findIndex(e => !['start','error','abort','cleanup_cancel','finish','DONE','end'].includes(e.stage)); this.row.events.splice(index >= 0 ? index : 1,1) }
+    if (this.row.events.length >= 32) { const index = this.row.events.findIndex(e => !['start','error','abort','cleanup_cancel','finish','DONE','end','trailing_stream_data','stream_parse_failed'].includes(e.stage)); this.row.events.splice(index >= 0 ? index : 1,1) }
     this.row.events.push(entry); this.store.changed(stage === 'error' || stage === 'abort')
   }
   data(bytes: number) { if (!bytes) return; const at = time(); this.row.bytes += bytes; this.row.lastDataAt = at; if (!this.row.firstDataAt) { this.row.firstDataAt = at; this.event('first_data') } }

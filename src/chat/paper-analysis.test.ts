@@ -9,6 +9,7 @@ import {
   buildTranslationPrompt,
   normalizeSelectionTranslation,
   formatPaperAnalysis,
+  hasUsablePaperAnalysis,
   parsePaperAnalysis,
   type AnalysisPassage,
 } from "./paper-analysis"
@@ -118,6 +119,66 @@ describe("paper analysis wrapper", () => {
     expect(prompt).toContain('12')
     const result = parsePaperAnalysis(JSON.stringify({ summary: 'Summary', annotations: source.map(row => ({ passageId: row.id, category: 'evidence', comment: 'Independent useful evidence' })) }), source)
     expect(result.annotations).toHaveLength(60); expect(result.warnings).toEqual([])
+  })
+
+  it("tolerates LaTeX escapes, thinking tags, wrappers, field/category aliases, interior quotes and Markdown fallbacks while rejecting empty shells", () => {
+    // 学术论文常见 LaTeX 非法反斜杠转义（\alpha, \sigma, \underline, \$, \%）与 <think> 前缀。
+    const latexAndThink = String.raw`<think>先构思格式 {"summary":"草稿不应被选中"}</think>
+{"summary":"显著性水平 $\alpha=0.05$，方差 $\sigma^2$，\underline{结论}提升 8\%，成本 \$10。","sections":[{"type":"method","content":{"overview":"两阶段框架","details":["先检索","后重排"]}},{"title":"limitation","text":"样本量较小"}],"annotations":[{"passage_id":"` + "`p5-s2`" + String.raw`","category":"results","note":"准确率提高 8 个百分点"}]}`
+    const latexParsed = parsePaperAnalysis(latexAndThink, passages)
+    expect(hasUsablePaperAnalysis(latexParsed)).toBe(true)
+    expect(latexParsed.summary).toContain("\\alpha=0.05")
+    expect(latexParsed.summary).toContain("\\underline{结论}")
+    expect(latexParsed.summary).not.toContain("草稿")
+    expect(latexParsed.sections).toEqual([
+      { category: "methods", summary: "两阶段框架\n先检索\n后重排" },
+      { category: "limitations", summary: "样本量较小" },
+    ])
+    expect(latexParsed.annotations).toHaveLength(1)
+    expect(latexParsed.annotations[0]).toMatchObject({ passageId: "p5-s2", category: "evidence", comment: "准确率提高 8 个百分点" })
+
+    // 外层包装对象、单元素数组与顶层直接展开分类键。
+    const wrapped = parsePaperAnalysis(JSON.stringify([{
+      analysis: {
+        overview: "外层解包后的总体概述",
+        methods: "直接写在顶层的研究方法",
+        limitations: ["局限一", "局限二"],
+        highlights: [{ id: "[p1-s1]", category: "thesis", explanation: "核心主张" }],
+      },
+    }]), passages)
+    expect(wrapped.summary).toBe("外层解包后的总体概述")
+    expect(wrapped.sections).toEqual([
+      { category: "methods", summary: "直接写在顶层的研究方法" },
+      { category: "limitations", summary: "局限一\n局限二" },
+    ])
+    expect(wrapped.annotations).toHaveLength(1)
+    expect(wrapped.annotations[0]).toMatchObject({ passageId: "p1-s1", category: "claim" })
+
+    // 字符串正文内未转义直引号保守修复。
+    const quotedProse = parsePaperAnalysis('{"summary":"作者提出"对比学习"方法并提升效果。","sections":[],"annotations":[]}', passages)
+    expect(quotedProse.summary).toBe('作者提出"对比学习"方法并提升效果。')
+
+    // Markdown 分节非 JSON 文本：整理结构化摘要与分类，但不伪造 PDF 原生批注。
+    const markdown = parsePaperAnalysis([
+      "## 总体概述",
+      "本文提出面向长文档的多阶段检索模型。",
+      "",
+      "## 研究方法",
+      "采用稀疏与稠密混合索引。",
+      "",
+      "## 关键证据",
+      "在公开基准上准确率从 81% 提升至 89%。",
+    ].join("\n"), passages)
+    expect(hasUsablePaperAnalysis(markdown)).toBe(true)
+    expect(markdown.summary).toContain("多阶段检索模型")
+    expect(markdown.sections.map(s => s.category)).toEqual(["methods", "evidence"])
+    expect(markdown.annotations).toEqual([])
+    expect(markdown.rawText).toBeUndefined()
+
+    // 真正空壳仍判定为无可用内容，确保继续触发有界补齐。
+    for (const empty of ["", "   ", "{}", "[]", '{"summary":"","sections":[],"annotations":[]}']) {
+      expect(hasUsablePaperAnalysis(parsePaperAnalysis(empty, passages))).toBe(false)
+    }
   })
 })
 

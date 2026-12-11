@@ -3,6 +3,7 @@ import { createChevron } from './ui/chevron'
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 import { featureModelState } from './ai-settings'
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from './telemetry-runtime'
 import { applyClassification, createClassificationModel, loadClassificationFolders, loadClassificationItems, recommendClassification, type ClassificationFolder, type ClassificationItem, type ClassificationRow } from './classification'
 
 export function mountClassification(doc: Document, host: ZoteroLike, openSettings: () => void) {
@@ -107,6 +108,9 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
     const modelState = featureModelState(host, 'chat')
     if (!modelState.ready) { guideDetail.textContent = modelState.issue; modelGuide.showModal(); return }
     const model = createClassificationModel(host, doc.defaultView?.fetch?.bind(doc.defaultView))
+    const startedAt = Date.now()
+    const telemetryMode = telemetryAiMode(modelState.selection.route)
+    let firstError: unknown
     busy = true; controller = new AbortController(); rows = []; step = 1; renderRows()
     const candidates = folders.filter(folder => candidateIDs.has(folder.id))
     const selected = items.filter(item => item.libraryID === currentLibrary())
@@ -123,6 +127,7 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
           rows.push({ item, ...result, remove, selected: Boolean(result.target && (!item.collections.includes(result.target.id) || remove.length)) })
         } catch (error) {
           if (controller.signal.aborted) break
+          firstError = error
           rows.push({ item, target: null, confidence: null, remove: [], selected: false, error: (error as Error).message })
           // 明确服务失败后停止后续派发；已完成预览仍可核对应用。
           break
@@ -130,7 +135,22 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
         renderRows()
       }
       status.textContent = uiText(`已生成 ${rows.length} / ${fresh.length} 篇预览，尚未修改条目。${controller.signal.aborted ? '已停止。' : rows.some(row => row.error) ? '请求失败，已停止后续请求；可重新生成。' : ''}`, `Previewed ${rows.length} / ${fresh.length} papers; no changes saved.${controller.signal.aborted ? ' Stopped.' : rows.some(row => row.error) ? ' Request failed; remaining requests stopped. You can retry.' : ''}`)
-    } catch { status.textContent = uiText('无法读取文献，请重新打开分类。', 'Could not read papers. Reopen classification.') }
+      const elapsedMs = Date.now() - startedAt
+      if (controller.signal.aborted) {
+        recordTelemetryFeature(host, { feature: 'classification', outcome: 'cancelled', mode: telemetryMode, elapsedMs })
+      } else if (firstError) {
+        const succeeded = rows.some(row => !row.error)
+        recordTelemetryFeature(host, { feature: 'classification', outcome: succeeded ? 'partial' : 'error', mode: telemetryMode, elapsedMs })
+        recordTelemetryError(host, { feature: 'classification', stage: 'recommend', error: firstError, elapsedMs })
+      } else {
+        recordTelemetryFeature(host, { feature: 'classification', outcome: 'success', mode: telemetryMode, elapsedMs })
+      }
+    } catch (error) {
+      status.textContent = uiText('无法读取文献，请重新打开分类。', 'Could not read papers. Reopen classification.')
+      const elapsedMs = Date.now() - startedAt
+      recordTelemetryFeature(host, { feature: 'classification', outcome: 'error', mode: telemetryMode, elapsedMs })
+      recordTelemetryError(host, { feature: 'classification', stage: 'load_items', error, elapsedMs })
+    }
     finally { busy = false; renderRows() }
   })() })
   const apply = button(uiText('确认归类', 'Apply classification'), () => { void (async () => {

@@ -9,6 +9,7 @@ import { localRecords } from './local-records'
 import { utf8Bytes } from './sync-limits'
 import { cleanLocalCache } from './cache-retention'
 import { diagnostics } from './diagnostics'
+import { recordTelemetryError, recordTelemetryFeature } from './telemetry-runtime'
 
 export type OutlineTitle = { title: string; items: OutlineTitle[] }
 export interface OutlineTranslations { key: string; titles: string[] }
@@ -409,8 +410,22 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
     const saved = await this.cache.read(target)
     signal.throwIfAborted()
     if (saved) return saved
-    const titles = await translateOutlineTitles(this.host, target.titles, target.languages, this.fetch(), signal)
-    if (!validTitles(titles, target.titles)) throw new Error(uiText('大纲译文不完整，请重试。', 'The outline translation is incomplete. Try again.'))
+    const startedAt = Date.now()
+    let titles: string[]
+    try {
+      titles = await translateOutlineTitles(this.host, target.titles, target.languages, this.fetch(), signal)
+      if (!validTitles(titles, target.titles)) throw Object.assign(new Error(uiText('大纲译文不完整，请重试。', 'The outline translation is incomplete. Try again.')), { code: 'OUTLINE_INCOMPLETE' })
+    } catch (error) {
+      const elapsedMs = Date.now() - startedAt
+      if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        recordTelemetryFeature(this.host, { feature: 'outline_translation', outcome: 'cancelled', elapsedMs })
+      } else {
+        recordTelemetryFeature(this.host, { feature: 'outline_translation', outcome: 'error', elapsedMs })
+        recordTelemetryError(this.host, { feature: 'outline_translation', stage: 'translation', error, elapsedMs })
+      }
+      throw error
+    }
+    recordTelemetryFeature(this.host, { feature: 'outline_translation', outcome: 'success', elapsedMs: Date.now() - startedAt })
     return this.enqueueWrite(async () => {
       const stillCurrent = sameAttachment(attachment, await this.attachment(itemID))
       signal.throwIfAborted()

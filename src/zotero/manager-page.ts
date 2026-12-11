@@ -149,6 +149,7 @@ import { analysisPapers, paperKey } from "./analysis-workspace-model"
 import { documentJobs } from "./document-jobs"
 import type { DocumentTask } from "./document-store"
 import { getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, saveDisplayLanguage, saveTheme, uiText, wireReadingPreferences } from "./ui-preferences"
+import { wireTelemetrySettings } from "./telemetry-settings-ui"
 import { localizeManagerStaticContent } from "./manager-localization"
 import { wireManagerHelp } from "./manager-help"
 import { wireJadenseMode } from "./jadense-mode-ui"
@@ -3845,6 +3846,8 @@ export function initJadenseManagerPage() {
   }
   const stopReadingPreferences = wireReadingPreferences(zotero, generalSettings)
   window.addEventListener("unload", stopReadingPreferences, { once: true })
+  const stopTelemetrySettings = wireTelemetrySettings(zotero, generalSettings)
+  window.addEventListener("unload", stopTelemetrySettings, { once: true })
   const stopObservingAppearance = wireManagerAppearance(elements, zotero, document.documentElement)
   window.addEventListener("unload", stopObservingAppearance, { once: true })
   if (!zotero) {

@@ -5,6 +5,7 @@ import { checkCancelled, validateDocument, type DocumentHost, type PdfTextDocume
 import { uiText } from './ui-preferences'
 import { assertStorageIdle, engineStorageRoot, ensureEngineStorageAvailable } from './engine-storage'
 import { settingsPrefs } from './settings-store'
+import { recordTelemetryError, recordTelemetryFeature } from './telemetry-runtime'
 
 type Process = { pid?: number; stdin: { write(value: string): Promise<unknown>; close(): Promise<unknown> }; stdout: { readString(): Promise<string | null> }; wait(): Promise<{ exitCode: number }>; kill(): void }
 type Platform = {
@@ -347,8 +348,22 @@ export function readSelectionOCR(host: ZoteroLike): boolean {
 export type OCRSelectionRegion = { pageIndex: number; rects: number[][] }
 
 /** 复用附件校验和本机服务；选区任务只返回正文与公式 Markdown，不保存全文成果。 */
-export function readOCRSelection(host: ZoteroLike, itemID: number, regions: OCRSelectionRegion[], signal: AbortSignal, progress: (text: string) => void): Promise<string> {
-  return usingOCR(host, () => traceOCR(host, 'selection', () => readOCRSelectionContent(host, itemID, regions, signal, progress)))
+export async function readOCRSelection(host: ZoteroLike, itemID: number, regions: OCRSelectionRegion[], signal: AbortSignal, progress: (text: string) => void): Promise<string> {
+  const startedAt = Date.now()
+  try {
+    const result = await usingOCR(host, () => traceOCR(host, 'selection', () => readOCRSelectionContent(host, itemID, regions, signal, progress)))
+    recordTelemetryFeature(host, { feature: 'ocr', outcome: 'success', mode: 'local', elapsedMs: Date.now() - startedAt })
+    return result
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'cancelled', mode: 'local', elapsedMs })
+    } else {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'error', mode: 'local', elapsedMs })
+      recordTelemetryError(host, { feature: 'ocr', stage: 'local_selection_ocr', error, elapsedMs })
+    }
+    throw error
+  }
 }
 async function readOCRSelectionContent(host: ZoteroLike, itemID: number, regions: OCRSelectionRegion[], signal: AbortSignal, progress: (text: string) => void): Promise<string> {
   const item = await (host as unknown as DocumentHost).Items?.get?.(itemID) as { libraryID: number; key: string; attachmentModificationTime?: number | Promise<number>; getFilePathAsync(): Promise<string> } | undefined
@@ -752,8 +767,22 @@ export function projectOCR(result: OCRResult, source: PdfTextDocument['source'])
 }
 
 /** 仅从已验证的当前 Zotero 附件读字节；服务接口不接受文件系统路径。 */
-export function readOCRDocument(host: ZoteroLike, itemID: number, signal: AbortSignal, progress: (text: string) => void): Promise<PdfTextDocument> {
-  return usingOCR(host, () => traceOCR(host, 'extraction', () => readOCRDocumentContent(host, itemID, signal, progress)))
+export async function readOCRDocument(host: ZoteroLike, itemID: number, signal: AbortSignal, progress: (text: string) => void): Promise<PdfTextDocument> {
+  const startedAt = Date.now()
+  try {
+    const result = await usingOCR(host, () => traceOCR(host, 'extraction', () => readOCRDocumentContent(host, itemID, signal, progress)))
+    recordTelemetryFeature(host, { feature: 'ocr', outcome: 'success', mode: 'local', elapsedMs: Date.now() - startedAt })
+    return result
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'cancelled', mode: 'local', elapsedMs })
+    } else {
+      recordTelemetryFeature(host, { feature: 'ocr', outcome: 'error', mode: 'local', elapsedMs })
+      recordTelemetryError(host, { feature: 'ocr', stage: 'local_document_ocr', error, elapsedMs })
+    }
+    throw error
+  }
 }
 async function readOCRDocumentContent(host: ZoteroLike, itemID: number, signal: AbortSignal, progress: (text: string) => void): Promise<PdfTextDocument> {
   const item = await (host as unknown as DocumentHost).Items?.get?.(itemID) as { id: number; libraryID: number; key: string; parentItem?: { getField(key: string): unknown }; getField(key: string): unknown; getFilePathAsync(): Promise<string>; attachmentModificationTime?: number | Promise<number> }

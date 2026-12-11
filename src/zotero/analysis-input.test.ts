@@ -437,4 +437,35 @@ describe('model-aware independent analysis', () => {
     expect(result.annotations.created).toBe(192)
     expect(result.continuation).toBeUndefined()
   })
+
+  it('retains valuable Markdown and plain-text chunks during multi-chunk v3 Map instead of degrading them', async () => {
+    const { host, snapshot } = fixture(16384), task = newAnalysisTask(42)
+    const send = vi.fn(async input => {
+      const prompt = input.messages[0].text as string
+      if (prompt.startsWith('Combine ALL')) {
+        return JSON.stringify({ summary: 'Full synthesized paper summary including non-JSON sections', sections: [{ category: 'conclusion', summary: 'Combined conclusion' }], annotations: [] })
+      }
+      if (prompt.includes('"id":"p60-s0"')) {
+        return '## 总体概述\n中段页面展示了关键消融实验结果。\n\n## 关键证据\n移除核心模块后性能下降 12%。'
+      }
+      const material = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1)) as { passages: Array<{ id: string }> }
+      return JSON.stringify({
+        summary: `Section summary for ${material.passages[0].id}`,
+        sections: [{ category: 'evidence', summary: `Evidence from ${material.passages[0].id}` }],
+        annotations: [{ passageId: material.passages[0].id, category: 'evidence', comment: `Verified note for ${material.passages[0].id}` }],
+      })
+    })
+    const saveAnnotations = vi.fn(async (_host, _snapshot, annotations) => ({ created: annotations.length, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }))
+    const result = await runIndependentPaperAnalysis({
+      zotero: host, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
+      task, checkpoint: async () => true,
+      services: { readPdf: async () => snapshot, send, saveAnnotations, validateSource: async () => {} },
+    })
+    expect(result.continuation).toBeUndefined()
+    expect(task.stage).toBe('complete')
+    expect(task.inputPlan?.chunks?.every(chunk => chunk.generation === 'complete')).toBe(true)
+    expect(task.inputPlan?.chunks?.some(chunk => chunk.summary?.includes('关键消融实验结果'))).toBe(true)
+    expect(result.annotations.created).toBeGreaterThanOrEqual(5)
+    expect(saveAnnotations).toHaveBeenCalledOnce()
+  })
 })

@@ -617,6 +617,102 @@
 }
 .jdx-onboarding-community-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.jdx-onboarding-telemetry {
+  margin-top: 12px;
+  padding: 13px 16px;
+  background: var(--jdx-surface-sunken);
+  border: 1px solid var(--jdx-line);
+  border-radius: 8px;
+}
+:root[data-theme="dark"] .jdx-onboarding-telemetry {
+  background: var(--jdx-sidebar);
+}
+.jdx-onboarding-telemetry-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.jdx-onboarding-telemetry-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.jdx-onboarding-telemetry-copy h3 {
+  margin: 0;
+  font-size: calc(13.5px * var(--jdx-font-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--jdx-text);
+}
+.jdx-onboarding-telemetry-copy p {
+  margin: 0;
+  font-size: calc(12px * var(--jdx-font-scale, 1));
+  line-height: 1.58;
+  color: var(--jdx-muted);
+  overflow-wrap: anywhere;
+}
+.jdx-onboarding-dialog button.jdx-onboarding-telemetry-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  max-width: 100%;
+  padding: 5px 10px 5px 6px;
+  border: 1px solid var(--jdx-line-strong);
+  border-radius: 6px;
+  background: var(--jdx-surface);
+  color: var(--jdx-text);
+  font-size: calc(12.5px * var(--jdx-font-scale, 1));
+  font-weight: 500;
+  line-height: 1.4;
+}
+.jdx-onboarding-dialog button.jdx-onboarding-telemetry-switch[aria-checked="true"] {
+  border-color: var(--jdx-green);
+  background: var(--jdx-active-bg);
+  color: var(--jdx-active-text);
+}
+.jdx-onboarding-telemetry-track {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--jdx-line-strong);
+  background: var(--jdx-subtle);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.jdx-onboarding-telemetry-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--jdx-muted);
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1), background-color 160ms ease;
+}
+.jdx-onboarding-dialog button.jdx-onboarding-telemetry-switch[aria-checked="true"] .jdx-onboarding-telemetry-track {
+  border-color: var(--jdx-green);
+  background: color-mix(in srgb, var(--jdx-green) 22%, var(--jdx-surface));
+}
+.jdx-onboarding-dialog button.jdx-onboarding-telemetry-switch[aria-checked="true"] .jdx-onboarding-telemetry-thumb {
+  transform: translateX(14px);
+  background: var(--jdx-green);
+}
+.jdx-onboarding-telemetry-state {
+  min-width: 0;
+  white-space: nowrap;
+}
+.jdx-onboarding-telemetry-status {
+  margin: 8px 0 0;
+}
+.jdx-onboarding-telemetry-status:empty {
+  display: none;
+}
+
 /* Settings return progress banner */
 .jdx-manager-content[data-onboarding-active="true"] { grid-template-rows: auto minmax(0, 1fr); }
 .jdx-onboarding-progress {
@@ -688,7 +784,8 @@
   .jdx-onboarding-welcome-notice { border-color: CanvasText; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .jdx-xiaoyu-svg *, .jdx-onboarding-feature-switch::before {
+  .jdx-xiaoyu-svg *, .jdx-onboarding-feature-switch::before,
+  .jdx-onboarding-telemetry-track, .jdx-onboarding-telemetry-thumb {
     animation: none !important;
     transition: none !important;
   }

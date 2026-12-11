@@ -73,6 +73,41 @@ it('classifies stream completion, Jadense business rejections, and BYOK auth fai
   expect(store.list()[0].category).toBe('error')
   expect(store.export()).not.toMatch(/PRIVATE-ERROR|private balance|private provider text/)
 })
+it('records redacted streamFrame diagnostics for post-finish trailing junk and mid-stream parse failures without leaking payload', async () => {
+  const store = diagnostics(host)!
+  const trailingBody = 'data: {"choices":[{"delta":{"content":"PRIVATE-TEXT"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\ndata: PRIVATE-TRAILING synthetic-key\n\n'
+  await expect(byok(vi.fn(async () => new Response(trailingBody)), 'jadense').send(input)).resolves.toBe('PRIVATE-TEXT')
+  const okRow = store.list()[0]
+  expect(okRow.category).toBe('success')
+  const trailingEvent = okRow.events.find(e => e.stage === 'trailing_stream_data')
+  expect(trailingEvent?.streamFrame).toMatchObject({
+    afterComplete: true,
+    shape: 'plain_text',
+    receivedCharacters: 'PRIVATE-TEXT'.length,
+    digest: expect.stringMatching(/^fnv64:[0-9a-f]{16}$/),
+  })
+
+  const brokenBody = 'data: {"error":{"message":"PRIVATE-BROKEN"\nRAW-UNESCAPED-LINE\n\n'
+  await expect(byok(vi.fn(async () => new Response(brokenBody)), 'jadense').send(input)).rejects.toMatchObject({ code: 'STREAM_PARSE_FAILED' })
+  const failRow = store.list()[0]
+  expect(failRow.category).toBe('error')
+  const parseEvent = failRow.events.find(e => e.stage === 'stream_parse_failed')
+  expect(parseEvent?.streamFrame).toMatchObject({
+    afterComplete: false,
+    shape: 'json_fragment',
+    unprefixedLines: 1,
+    digest: expect.stringMatching(/^fnv64:[0-9a-f]{16}$/),
+  })
+
+  // 即使直接写入非白名单签名，诊断投影也必须丢弃不安全签名字段。
+  const trace = store.start({ feature: 'analysis' })
+  trace.event('stream_parse_failed', {
+    streamFrame: { length: 12, shape: 'plain_text', digest: 'fnv64:0123456789abcdef', signature: 'PRIVATE_CANARY' },
+  })
+  trace.end()
+  expect(store.list()[0].events.find(e => e.stage === 'stream_parse_failed')?.streamFrame?.signature).toBeUndefined()
+  expect(store.export()).not.toMatch(/PRIVATE-TEXT|PRIVATE-TRAILING|PRIVATE-BROKEN|RAW-UNESCAPED-LINE|PRIVATE_CANARY|synthetic-key/)
+})
 it('waits for in-flight writes before clearing and does not resurrect cleared records', async () => {
   const disk = memoryDisk(), store = new Diagnostics(disk.platform); await store.ready
   let release!: () => void

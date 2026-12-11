@@ -218,6 +218,37 @@ describe("BYOK streams", () => {
     ]), "anthropic-messages", "secret", undefined, true)).rejects.toMatchObject({ code: "STREAM_EARLY_EOF", partialText: "片段" })
   })
 
+  it("ignores trailing non-JSON events after valid finish across protocols and tolerates missing blank lines", async () => {
+    for (const [protocol, finishEvent] of [
+      ["openai-chat-completions", 'data: {"choices":[{"delta":{"content":"完整正文"},"finish_reason":"stop"}]}\n\n'],
+      ["openai-chat-completions", 'data: {"choices":[{"delta":{"content":"完整正文"},"finish_reason":"STOP"}]}\n\n'],
+      ["anthropic-messages", 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"完整正文"}}\n\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n'],
+      ["openai-responses", 'data: {"type":"response.output_text.delta","delta":"完整正文"}\n\ndata: {"type":"response.completed"}\n\n'],
+    ] as const) {
+      // 同缓冲块紧跟非法尾帧（含与不含双换行结尾）均不得推翻已完成响应。
+      await expect(consumeByokStream(
+        streamResponse([`${finishEvent}data: not-json\n\n`]),
+        protocol, "secret", undefined, true,
+      )).resolves.toBe("完整正文")
+      await expect(consumeByokStream(
+        streamResponse([`${finishEvent}data: [DONE]\n\ndata: not-json`]),
+        protocol, "secret", undefined, true,
+      )).resolves.toBe("完整正文")
+    }
+
+    // 同一 SSE 块内缺少空行分隔的两行 data: 以及中间空 finish_reason 均能正常完成。
+    await expect(consumeByokStream(streamResponse([
+      'data: {"choices":[{"delta":{"content":"第一段"},"finish_reason":""}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"第二段"},"finish_reason":"stop"}]}\ndata: not-json\n\n',
+    ]), "openai-chat-completions", "secret", undefined, true)).resolves.toBe("第一段第二段")
+
+    // 非 Chat Completions 协议尾随 [DONE] 不触发 STREAM_PARSE_FAILED；缺少正式完成事件时仍按早断处理。
+    await expect(consumeByokStream(streamResponse([
+      'data: {"type":"response.output_text.delta","delta":"内容"}\n\n',
+      'data: [DONE]\n\n',
+    ]), "openai-responses", "secret", undefined, true)).rejects.toMatchObject({ code: "STREAM_EARLY_EOF", partialText: "内容" })
+  })
+
   it("redacts credentials and inline images from HTTP, network and stream failures", async () => {
     const response = new Response(JSON.stringify({
       error: { message: "bad private-fixture-key data:image/png;base64,ZmFrZS1pbWFnZQ==" },

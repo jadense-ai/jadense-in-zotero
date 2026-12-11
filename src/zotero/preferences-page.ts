@@ -23,6 +23,7 @@ import { mountSubscriptionSettings } from './ui/subscription-settings'
 import { allSubscriptionPrefKeys } from './subscription-credential'
 /** 原生设置后备入口：共享功能模型偏好，并独立管理攻玉连接与 BYOK 目录。 */
 import { getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, saveDisplayLanguage, saveTheme, uiText, wireReadingPreferences } from "./ui-preferences"
+import { wireTelemetrySettings } from "./telemetry-settings-ui"
 import {
   favoriteFolderOptionLabel,
   readCollectionUploadIncludePdfDefault,
@@ -618,6 +619,8 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   own(stopFeatures)
   const stopReading = wireReadingPreferences(Zotero, root.querySelector<HTMLElement>('[data-settings-section="general"]')!)
   own(stopReading)
+  const stopTelemetry = wireTelemetrySettings(Zotero, root.querySelector<HTMLElement>('[data-settings-section="general"]')!)
+  own(stopTelemetry)
   const stopTheme = observeTheme(Zotero, root, () => theme.setOptions(themeOptions, readTheme(Zotero)))
   own(stopTheme)
   // Zotero 卸载 pane 时也会移除根节点，不让跨窗口主题 observer 引用旧 UI。

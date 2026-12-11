@@ -18,6 +18,8 @@ import { READING_AI_TOTAL_TIMEOUT_MS, translationScheduler, translationServiceKe
 import { readingTranslationBudget, refreshTranslationLimits } from './translation-budget'
 import { uiText } from './ui-preferences'
 import { diagnostics } from './diagnostics'
+import type { TelemetryMode } from '@/telemetry/schema'
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from './telemetry-runtime'
 import { documentIssue } from './document-notices'
 import { readPDFTranslationMode, readPDFCoverage, pdfProviderFailure, type PDFTranslationMode, type PDFCoverage, type PDFArtifact } from './pdf-translation-policy'
 import { expiredTaskIDs, TaskReaders } from './task-retention'
@@ -496,6 +498,8 @@ export class PDFTranslationJobs {
     const controller = new AbortController(); this.controllers.set(task.id, controller)
     let recoveryError: unknown
     let needsAction = false
+    const telemetryStartedAt = Date.now()
+    let telemetryMode: TelemetryMode | undefined
     const run = this.queue.enqueue(controller.signal, async () => {
       checkCancelled(controller.signal)
       if (task.completion) {
@@ -547,6 +551,7 @@ export class PDFTranslationJobs {
       const request = new AbortController(); this.requests.set(task.id, request)
       controller.signal.addEventListener('abort', () => request.abort(), { once: true })
       const machine = task.machine ?? config.translation.kind === 'machine'
+      telemetryMode = machine ? 'machine' : telemetryAiMode(config.model?.selection?.route)
       await runPDFWorker(this.host, { source: origin.path, layoutIdentity: [task.source.libraryID, task.source.itemKey], directory: pdfTaskDirectory(task.id, this.host), fingerprint: task.fingerprint, configuration: task.configuration, ...task.languages, machine, mode: task.mode ?? 'full', strategy: task.strategy, formulaPolicy: task.formulaPolicy, budget, workers: machine ? 1 : 8, renderOnly, retryExhausted, ...(options.manual && !renderOnly && !compatible ? { rebatchPending: true } : {}) }, controller.signal, async message => {
         if (message.type === 'artifact') {
           const artifact = await this.artifact(task)
@@ -689,12 +694,33 @@ export class PDFTranslationJobs {
       const deferred = outcome !== 'complete' && recoveryError && !needsAction && this.defer(task, recoveryError)
       if (!deferred) task.completion = outcome
       await this.save(task)
+      recordTelemetryFeature(this.host, {
+        feature: 'pdf_translation',
+        outcome: outcome === 'complete' ? 'success' : outcome,
+        mode: telemetryMode,
+        elapsedMs: Date.now() - telemetryStartedAt,
+      })
     }).catch(async error => {
       const status = pdfProviderFailure(error).status
       if (status === 401 || status === 403) task.blockedReason = 'credentials'
       task.status = controller.signal.aborted || this.requests.get(task.id)?.signal.aborted ? 'cancelled' : 'error'; task.error = controller.signal.aborted ? undefined : error instanceof Error ? error.message : String(error)
       if (this.stopped && task.desiredState === 'running') { task.status = 'interrupted'; task.recovery ??= { attempt: 0, nextAt: Date.now(), reason: 'HOST_EXIT' } }
       else if (task.desiredState !== 'paused' && !needsAction) this.defer(task, recoveryError ?? error)
+      const elapsedMs = Date.now() - telemetryStartedAt
+      if (task.status === 'cancelled') {
+        recordTelemetryFeature(this.host, { feature: 'pdf_translation', outcome: 'cancelled', mode: telemetryMode, elapsedMs })
+      } else if (task.status === 'error') {
+        recordTelemetryFeature(this.host, { feature: 'pdf_translation', outcome: 'error', mode: telemetryMode, elapsedMs })
+        const failure = pdfProviderFailure(error)
+        recordTelemetryError(this.host, {
+          feature: 'pdf_translation',
+          stage: task.stage || 'task_failed',
+          error,
+          errorCode: failure.code,
+          httpStatus: failure.status,
+          elapsedMs,
+        })
+      }
       if (task.status !== 'cancelled') {
         try { const trace = diagnostics()?.start({ feature: 'pdf-translation', taskId: task.id }); if (trace) { task.diagnosticId = trace.row.id; trace.fail(error, 'task_failed'); trace.end() } } catch { /* 诊断失败不覆盖翻译结果。 */ }
       }

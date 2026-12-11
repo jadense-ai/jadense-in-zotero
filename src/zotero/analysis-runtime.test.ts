@@ -67,6 +67,12 @@ it('rotates only unfinished chunks and summary identities while keeping complete
   rotateUnfinishedAnalysisTask(single)
   expect(single.inputPlan.chunks![0]).toMatchObject({ requestID: 'completed-request', generation: 'complete' })
   expect(single.inputPlan.summaryRequest).toMatchObject({ generation: 'new', operationID: expect.stringContaining(':resume:') })
+
+  const retainedNonJson = newAnalysisTask(44)
+  retainedNonJson.generation = 'terminal'
+  retainedNonJson.repair = { attempt: 1, retained: '## 总体概述\n已保留的可读分节内容。' }
+  rotateUnfinishedAnalysisTask(retainedNonJson)
+  expect(retainedNonJson.repair?.retained).toContain('已保留的可读分节内容')
 })
 
 it('respects reference extraction preferences on start/restart and preserves existing reference links on resume', async () => {

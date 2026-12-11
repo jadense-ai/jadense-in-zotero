@@ -1,6 +1,7 @@
 import { settingsPrefs } from "./settings-store"
 /** 解析任务归插件所有：持久检查点驱动恢复，视图仅订阅；关闭窗口不终止任务。 */
 import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
+import { hasUsablePaperAnalysis, parsePaperAnalysis } from '@/chat/paper-analysis'
 import { requestHash } from '@/chat/request-hash'
 import { textModelSemanticIdentity } from './ai-client'
 import { requestIssue, requestIssueSummary, type RequestProgress } from '@/chat/request-feedback'
@@ -13,6 +14,7 @@ import type { AnalysisRunView } from './analysis-workspace'
 import { readConnection, type ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 import { markDiagnosticAbort } from './diagnostics'
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from './telemetry-runtime'
 import { analysisStage } from './analysis-stage'
 import { readAnalysisReferencesEnabled } from './analysis-settings'
 import { FEATURE_MODEL_PREF_KEYS, AUTO_FOLLOW_CHAT_MODEL_PREF_KEY, AI_MODEL_SETTINGS_PREF_KEY } from './ai-settings'
@@ -41,6 +43,10 @@ function issueMessage(issue: ReturnType<typeof requestIssue>) {
     '模型没有返回正文，已停止等待；检查点已保留。请调整模型设置后继续解析。继续会发起新请求，可能产生费用。',
     'The model returned no text, so waiting stopped. The checkpoint is retained. Adjust the model settings before continuing. Continuing starts a new request and may incur charges.',
   )
+  if (issue.code === 'STREAM_PARSE_FAILED') return uiText(
+    '服务返回的流式响应格式异常，无法解析流事件；已完成进度已保留，可稍后继续或更换模型。',
+    'The service returned an unreadable stream event. Retained progress was kept; continue later or switch models.',
+  )
   if (issue.code === 'CONFIG_CHANGED') return uiText('模型或账号配置已变更，解析已暂停；已完成内容保留，点击「继续解析」可使用当前配置继续。', 'The model or account configuration changed. Analysis is paused; completed work is retained. Select Continue analysis to resume with the current settings.')
   if (issue.code === 'ANALYSIS_SOURCE_CHANGED') return uiText('原 PDF 已更改或不可用；已保存解析仍可阅读。', 'The source PDF changed or is unavailable. Saved analysis remains readable.')
   if (issue.code === 'ANALYSIS_PERMISSION') return uiText('当前文库不可编辑；恢复权限后可继续补写批注。', 'The library is not editable. Restore permission to continue saving annotations.')
@@ -66,7 +72,8 @@ function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | '
 }
 
 function meaningfulRetainedAnalysis(text: string | undefined): boolean {
-  return Boolean(text?.trim() && /"(?:summary|sections|annotations)"\s*:/u.test(text))
+  if (!text?.trim()) return false
+  return hasUsablePaperAnalysis(parsePaperAnalysis(text, []))
 }
 
 /** 用户确认继续后轮换未完成请求身份；已完成分块及其结果保持不变。 */
@@ -365,6 +372,7 @@ export class AnalysisRuntime {
   }
   private async execute(task: AnalysisTask, controller: AbortController, automatic: boolean) {
     const signal = controller.signal
+    const startedAt = Date.now()
     clearTimeout(this.timers.get(task.id)); this.timers.delete(task.id)
     delete task.retryAt
     delete task.deliveryError
@@ -477,6 +485,21 @@ export class AnalysisRuntime {
       if (!(await this.save(task)) && task.status === 'complete') { task.status = 'waiting'; task.issue = { code: 'ANALYSIS_STORAGE' } }
       Object.assign(view, analysisViewState(task))
       if (task.status !== 'running') this.setActivity(task.itemID, undefined)
+      if (task.status === 'complete' || task.status === 'needs_action' || signal.aborted) {
+        const elapsedMs = Date.now() - startedAt
+        const mode = telemetryAiMode(task.route)
+        const outcome = task.status === 'complete' ? 'success' : signal.aborted ? 'cancelled' : 'error'
+        recordTelemetryFeature(this.host, { feature: 'paper_analysis', outcome, mode, elapsedMs })
+        if (outcome === 'error') {
+          recordTelemetryError(this.host, {
+            feature: 'paper_analysis',
+            stage: task.issue?.stage || 'analysis',
+            errorCode: task.issue?.code,
+            httpStatus: task.issue?.status,
+            elapsedMs,
+          })
+        }
+      }
       if (task.status === 'waiting' && !this.disposed) { task.retries = (task.retries ?? 0) + 1; this.schedule(task) }
       this.emit()
     }

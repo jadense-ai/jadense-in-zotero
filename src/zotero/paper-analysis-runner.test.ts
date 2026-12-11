@@ -297,4 +297,33 @@ describe("independent paper analysis", () => {
     })).rejects.toMatchObject({ name: "AbortError" })
     expect(appendHistory).not.toHaveBeenCalled(); expect(saveAnnotations).not.toHaveBeenCalled()
   })
+
+  it("accepts valuable Markdown, plain-text, and LaTeX-escaped JSON outputs without wasting repair retries", async () => {
+    const markdownOutput = "## 总体概述\n本文验证了新型算法的收敛性。\n\n## 研究方法\n采用两阶段优化框架。"
+    const plainOutput = "本文通过多中心实验验证了模型在低资源条件下的鲁棒性，并在消融实验中分析了关键模块作用。"
+    const latexJson = String.raw`{"summary":"显著性 $\alpha=0.05$ 且 \underline{效果稳定}","sections":[{"type":"method","content":"对比学习"}],"annotations":[{"passage_id":"p0-s0","category":"claim","note":"核心证据支持结论"}]}`
+
+    for (const { body, expectAnnotations, expectedSummary } of [
+      { body: markdownOutput, expectAnnotations: 0, expectedSummary: "本文验证了新型算法的收敛性。" },
+      { body: plainOutput, expectAnnotations: 0, expectedSummary: plainOutput },
+      { body: latexJson, expectAnnotations: 1, expectedSummary: String.raw`显著性 $\alpha=0.05$ 且 \underline{效果稳定}` },
+    ]) {
+      const ctx = fakeZotero({ token: "jdx_token" })
+      const task = newAnalysisTask(42)
+      const send = vi.fn(async () => body)
+      const saveAnnotations = vi.fn(async (_h, _s, list) => ({ ...emptySaved(), created: list.length }))
+      const result = await runIndependentPaperAnalysis({
+        zotero: ctx.zotero, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
+        task, checkpoint: async () => true,
+        services: { readPdf: async () => snapshot(), validateSource: async () => {}, send, saveAnnotations },
+      })
+      expect(send).toHaveBeenCalledOnce()
+      expect(result.continuation).toBeUndefined()
+      expect(task.stage).toBe("complete")
+      expect(result.record.summary).toBe(expectedSummary)
+      expect(result.annotations.created).toBe(expectAnnotations)
+      if (expectAnnotations) expect(saveAnnotations).toHaveBeenCalledOnce()
+      else expect(saveAnnotations).not.toHaveBeenCalled()
+    }
+  })
 })

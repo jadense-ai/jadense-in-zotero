@@ -19,6 +19,7 @@ import { collectSourceForItem, createQuoteSource } from './research-context'
 import type { ZoteroLike } from './runtime'
 import { uiText } from './ui-preferences'
 import { recordStarInvitationUse } from './star-invitation'
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from './telemetry-runtime'
 import { chatDocumentCapacity, prepareDocumentRequest } from './chat-document-request'
 import { refreshLocalChatSource } from '@/chat/local-chat-store'
 import { usedChatEvidence, withoutEvidenceMarkers, type ChatEvidence } from '@/chat/evidence'
@@ -222,6 +223,9 @@ export class ChatRuntime {
     this.activeModelSelection = JSON.stringify(ai.selection)
     if (!ai.ready) { this.status = ai.issue; this.statusKind = 'error'; this.changed(); return false }
     const controller = new AbortController(), signal = controller.signal
+    const startedAt = Date.now()
+    const telemetryFeature = feature === 'figure' ? 'figure_explanation' : 'paper_chat'
+    const telemetryMode = telemetryAiMode(ai.selection.route)
     this.controller = controller; this.activeSessionID = input.sessionID
     this.status = uiText('正在准备消息…', 'Preparing message…'); this.statusKind = 'idle'; this.changed()
     const assistantID = id('assistant')
@@ -346,6 +350,7 @@ export class ChatRuntime {
           this.status = `${uiText('回答完成。', 'Answer complete.')} ${result.coverage.notice}`
           this.statusKind = 'success'
           if (result.text && !signal.aborted) recordStarInvitationUse(this.host)
+          recordTelemetryFeature(this.host, { feature: telemetryFeature, outcome: 'success', mode: telemetryMode, elapsedMs: Date.now() - startedAt })
         } catch (error) {
           if (isLiteratureToolProtocolRejection(error)) throw literatureToolCompatibilityError(sdkModel.routeLabel)
           throw error
@@ -404,7 +409,20 @@ export class ChatRuntime {
       if (fileAttachment && !file) this.status += uiText(' 历史文件不可用，本次仅发送文字。', ' Previous file unavailable; only message text was sent.')
       this.statusKind = result?.kind ?? 'success'
       if (finalText.trim() && this.statusKind === 'success' && !signal.aborted) recordStarInvitationUse(this.host)
+      recordTelemetryFeature(this.host, {
+        feature: telemetryFeature,
+        outcome: this.statusKind === 'success' ? 'success' : 'error',
+        mode: telemetryMode,
+        elapsedMs: Date.now() - startedAt,
+      })
     } catch (error) {
+      const elapsedMs = Date.now() - startedAt
+      if (signal.aborted) {
+        recordTelemetryFeature(this.host, { feature: telemetryFeature, outcome: 'cancelled', mode: telemetryMode, elapsedMs })
+      } else {
+        recordTelemetryFeature(this.host, { feature: telemetryFeature, outcome: 'error', mode: telemetryMode, elapsedMs })
+        recordTelemetryError(this.host, { feature: telemetryFeature, stage: 'generation', error, elapsedMs })
+      }
       this.status = signal.aborted ? uiText('已停止生成。', 'Generation stopped.') : friendlyChatError(error)
       this.statusKind = signal.aborted ? 'idle' : 'error'
       if (placeholderCreated && !finished && this.history.cached(input.sessionID)) {

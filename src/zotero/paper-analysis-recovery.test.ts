@@ -121,6 +121,25 @@ describe("paper analysis recovery across jadense and byok SSE", () => {
     }
   })
 
+  it("completes analysis and writes native annotations when trailing non-JSON SSE events follow a valid finish", async () => {
+    const body = `data: ${JSON.stringify({ choices: [{ delta: { content: structured }, finish_reason: "stop" }] })}\n\ndata: not-json\n\n`
+    for (const route of ["jadense", "byok"] as const) {
+      const zotero = fakeZotero(route)
+      const fetchImpl = vi.fn(async () => new Response(body, { headers: { "content-type": "text/event-stream" } }))
+      const saveAnnotations = vi.fn(async () => saved)
+      const result = await runIndependentPaperAnalysis({
+        zotero, itemID: 42, fetchImpl, signal: new AbortController().signal,
+        services: { readPdf: async () => snapshot(), saveAnnotations },
+      })
+      expect(fetchImpl).toHaveBeenCalledOnce()
+      expect(result.continuation).toBeUndefined()
+      expect(result.historySaved).toBe(true)
+      expect(result.annotations.created).toBe(1)
+      expect(saveAnnotations).toHaveBeenCalledOnce()
+      expect(readPaperAnalysisHistory(zotero.Prefs!).records[0]?.summary).toBe("保留的总结")
+    }
+  })
+
   it("retains pre-cancellation text without writes and omits history when failing before text", async () => {
     for (const route of ["jadense", "byok"] as const) {
       const zotero = fakeZotero(route), abort = new AbortController()

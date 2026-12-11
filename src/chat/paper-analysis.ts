@@ -76,6 +76,16 @@ const MAX_RESPONSE_LENGTH = 256_000
 const MAX_DISPLAY_LENGTH = 18_000
 const TRUNCATED = "…（后续文字已截断）"
 
+/** 判断解析结果是否已包含对读者有实质价值的内容（排除空白与全空 JSON 壳）。 */
+export function hasUsablePaperAnalysis(result: PaperAnalysisResult): boolean {
+  return Boolean(
+    result.summary.trim()
+    || result.sections.length > 0
+    || result.annotations.length > 0
+    || (result.notes?.length ?? 0) > 0,
+  )
+}
+
 /** 可选阅读偏好无效时退回按内容选择，不阻断解析，也不授予额外写入权限。 */
 export function normalizeAnnotationSuggestion(value: unknown): number | undefined {
   const number = typeof value === 'number' || typeof value === 'string' && value.trim() ? Number(value) : NaN
@@ -174,8 +184,176 @@ function asObject(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+const SUMMARY_KEYS = new Set([
+  "summary", "overview", "abstract", "overall summary", "overall_summary", "overallsummary",
+  "executive summary", "executive_summary", "executivesummary", "tldr", "tl dr",
+  "general summary", "main summary", "paper summary",
+  "总体概述", "总结", "摘要", "概述", "总体总结", "核心总结", "文献概述", "全文概述", "文章概要",
+])
+const SECTIONS_KEYS = new Set([
+  "sections", "categories", "dimensions", "analysis sections", "analysis_sections", "analysissections",
+  "structured analysis", "structured_analysis", "points", "findings",
+  "结构化分析", "分类分析", "分项分析", "分节分析",
+])
+const ANNOTATIONS_KEYS = new Set([
+  "annotations", "highlights", "key passages", "key_passages", "keypassages",
+  "quotes", "passages", "notes", "批注", "关键句", "关键句与批注", "原句批注",
+])
+const WRAPPER_KEYS = new Set([
+  "paper_analysis", "paperanalysis", "analysis", "result", "results", "output", "data", "response", "payload", "report",
+])
+const NON_WRAPPER_KEYS = new Set(["metadata", "meta", "usage", "debug", "config", "providermetadata"])
+
+const CATEGORY_SYNONYMS: Record<string, AnalysisCategoryId> = {
+  question: "question", "研究问题": "question", "research question": "question", "research questions": "question",
+  questions: "question", problem: "question", "research problem": "question", "problem statement": "question",
+  objective: "question", objectives: "question", motivation: "question", background: "question",
+  "问题": "question", "研究背景": "question", "研究目标": "question", "研究动机": "question", "核心问题": "question",
+
+  claim: "claim", "核心论点": "claim", claims: "claim", "main claim": "claim", "core claim": "claim",
+  "central claim": "claim", thesis: "claim", argument: "claim", arguments: "claim",
+  hypothesis: "claim", hypotheses: "claim", "核心观点": "claim", "主要论点": "claim", "论点": "claim",
+  "核心主张": "claim", "研究假设": "claim",
+
+  novelty: "novelty", "创新点": "novelty", innovation: "novelty", innovations: "novelty",
+  contribution: "novelty", contributions: "novelty", "key contributions": "novelty",
+  "main contributions": "novelty", originality: "novelty", "创新": "novelty", "核心创新": "novelty",
+  "主要贡献": "novelty", "贡献": "novelty", "创新之处": "novelty",
+
+  methods: "methods", "研究方法": "methods", method: "methods", methodology: "methods",
+  approach: "methods", approaches: "methods", framework: "methods", design: "methods",
+  "experimental design": "methods", "experimental setup": "methods", "materials and methods": "methods",
+  technique: "methods", techniques: "methods", "方法": "methods", "方法论": "methods",
+  "技术路线": "methods", "实验设计": "methods", "研究设计": "methods", "材料与方法": "methods",
+
+  evidence: "evidence", "关键证据": "evidence", "key evidence": "evidence", results: "evidence",
+  result: "evidence", findings: "evidence", finding: "evidence", "key findings": "evidence",
+  "main findings": "evidence", experiments: "evidence", "experimental results": "evidence",
+  evaluation: "evidence", "empirical evidence": "evidence", data: "evidence",
+  "证据": "evidence", "实验结果": "evidence", "主要发现": "evidence", "核心发现": "evidence",
+  "实证证据": "evidence", "结果": "evidence",
+
+  conclusion: "conclusion", "研究结论": "conclusion", conclusions: "conclusion",
+  "main conclusion": "conclusion", takeaway: "conclusion", takeaways: "conclusion",
+  implications: "conclusion", discussion: "conclusion", "结论": "conclusion",
+  "主要结论": "conclusion", "总结与结论": "conclusion", "核心结论": "conclusion",
+
+  limitations: "limitations", "局限性": "limitations", limitation: "limitations",
+  weakness: "limitations", weaknesses: "limitations", caveats: "limitations", caveat: "limitations",
+  "threats to validity": "limitations", shortcomings: "limitations", drawbacks: "limitations",
+  "局限": "limitations", "不足": "limitations", "局限与不足": "limitations", "研究局限": "limitations",
+
+  future: "future", "未来工作": "future", "future work": "future", "future directions": "future",
+  "future research": "future", "next steps": "future", outlook: "future", prospects: "future",
+  "未来研究": "future", "未来方向": "future", "展望": "future", "后续工作": "future", "结论与展望": "future",
+
+  additional: "additional", "补充要点": "additional", other: "additional", others: "additional",
+  misc: "additional", miscellaneous: "additional", extra: "additional", notes: "additional",
+  supplement: "additional", supplementary: "additional", "补充": "additional", "补充说明": "additional",
+  "其他要点": "additional", "其他": "additional",
+}
+
+const SECTION_CATEGORY_FIELDS = ["category", "type", "id", "name", "title", "label", "topic", "key"] as const
+const SECTION_SUMMARY_FIELDS = ["summary", "content", "text", "description", "analysis", "details", "points", "items", "value"] as const
+const ANNOTATION_PASSAGE_FIELDS = ["passageid", "passage_id", "sentenceid", "sentence_id", "sourceid", "source_id", "id"] as const
+const ANNOTATION_COMMENT_FIELDS = ["comment", "note", "explanation", "analysis", "reason", "rationale", "summary", "content", "text"] as const
+const ANNOTATION_CATEGORY_FIELDS = ["category", "type", "label", "tag"] as const
+const NESTED_TEXT_FIELDS = ["summary", "text", "content", "description", "main", "overview", "point", "detail", "details", "value", "comment", "explanation"] as const
+
+function normalizeKeyName(key: string): string {
+  return key
+    .trim()
+    .replace(/^[\s#*•·\-–—`"'【[（(《]+|[\s#*•·\-–—`"'】\]）)》：:]+$/gu, "")
+    .replace(/^(?:\d+(?:\.\d+)*|[一二三四五六七八九十]+)\s*[.)、:：]\s*/u, "")
+    .replace(/[\s_-]+/gu, " ")
+    .trim()
+    .toLowerCase()
+}
+
+function resolveCategoryId(raw: unknown): AnalysisCategoryId | undefined {
+  if (typeof raw !== "string") return undefined
+  const direct = raw.trim().toLowerCase()
+  const exact = ANALYSIS_CATEGORIES.find(({ id, label }) => id === direct || label === direct)
+  if (exact) return exact.id
+  const normalized = normalizeKeyName(raw)
+  return CATEGORY_SYNONYMS[normalized]
+}
+
+type CanonicalTopField = "summary" | "sections" | "annotations" | AnalysisCategoryId
+
+function canonicalTopLevelField(key: string): CanonicalTopField | undefined {
+  const lower = key.trim().toLowerCase()
+  const normalized = normalizeKeyName(key)
+  if (lower === "summary" || SUMMARY_KEYS.has(lower) || SUMMARY_KEYS.has(normalized)) return "summary"
+  if (lower === "sections" || SECTIONS_KEYS.has(lower) || SECTIONS_KEYS.has(normalized)) return "sections"
+  if (lower === "annotations" || ANNOTATIONS_KEYS.has(lower) || ANNOTATIONS_KEYS.has(normalized)) return "annotations"
+  return resolveCategoryId(key)
+}
+
+function hasDirectAnalysisFields(value: Record<string, unknown>): boolean {
+  return Object.keys(value).some((key) => canonicalTopLevelField(key) !== undefined)
+}
+
+/** 仅在顶层不含分析字段时解包外层包装对象（如 {"analysis":{...}}）或单元素数组；绝不解包 metadata。 */
+function unwrapAnalysisValue(value: unknown, depth = 0): Record<string, unknown> | null {
+  if (depth > 2) return null
+  if (Array.isArray(value)) {
+    return value.length === 1 ? unwrapAnalysisValue(value[0], depth + 1) : null
+  }
+  const row = asObject(value)
+  if (!row) return null
+  if (hasDirectAnalysisFields(row)) return row
+  const entries = Object.entries(row)
+  for (const [key, child] of entries) {
+    const lower = key.trim().toLowerCase()
+    if (NON_WRAPPER_KEYS.has(lower)) continue
+    if (WRAPPER_KEYS.has(lower) || entries.length === 1) {
+      const unwrapped = unwrapAnalysisValue(child, depth + 1)
+      if (unwrapped) return unwrapped
+    }
+  }
+  return null
+}
+
+function stripThinkingBlocks(response: string): string {
+  const stripped = response.replace(/<(think|thinking|reasoning|thought)>[\s\S]*?<\/\1>\s*/giu, "").trim()
+  return stripped || response
+}
+
+function extractFencedCandidates(response: string): string[] {
+  const candidates: string[] = []
+  const closed = /```(?:json|jsonc|javascript|js)?[ \t]*\r?\n([\s\S]*?)```/giu
+  for (const match of response.matchAll(closed)) {
+    const body = match[1]?.trim()
+    if (body) candidates.push(body)
+  }
+  if (!candidates.length) {
+    const unclosed = response.match(/```(?:json|jsonc|javascript|js)?[ \t]*\r?\n([\s\S]+)$/iu)
+    if (unclosed?.[1]?.trim()) candidates.push(unclosed[1].trim())
+  }
+  return candidates
+}
+
 /** 允许 JSON 外有围栏或自然语言；字符串内的括号不参与对象边界识别。 */
 function readAnalysisObject(response: string): Record<string, unknown> | null {
+  const tryDirect = (source: string): Record<string, unknown> | null => {
+    const trimmed = source.trim()
+    if (!trimmed) return null
+    try {
+      const unwrapped = unwrapAnalysisValue(JSON.parse(trimmed))
+      if (unwrapped) return unwrapped
+    } catch {
+      // 回退到扫描独立 JSON 对象边界。
+    }
+    return null
+  }
+  for (const fenced of extractFencedCandidates(response)) {
+    const direct = tryDirect(fenced)
+    if (direct) return direct
+  }
+  const directWhole = tryDirect(response)
+  if (directWhole) return directWhole
+
   let start = -1
   let depth = 0
   let quoted = false
@@ -197,8 +375,8 @@ function readAnalysisObject(response: string): Record<string, unknown> | null {
     else if (char === "}") depth -= 1
     if (depth !== 0) continue
     try {
-      const value = asObject(JSON.parse(response.slice(start, index + 1)))
-      if (value && ("summary" in value || "sections" in value || "annotations" in value)) return value
+      const value = unwrapAnalysisValue(JSON.parse(response.slice(start, index + 1)))
+      if (value) return value
     } catch {
       // 一段自然语言里的花括号不是解析失败，继续寻找后面的完整 JSON。
     }
@@ -207,7 +385,7 @@ function readAnalysisObject(response: string): Record<string, unknown> | null {
   return null
 }
 
-/** 仅修复不改变文字语义的 JSON 错误：字符串裸控制字符及容器尾逗号。 */
+/** 仅修复不改变文字语义的 JSON 错误：字符串裸控制字符、LaTeX 等非法反斜杠转义及容器尾逗号。 */
 function repairAnalysisSyntax(response: string): string {
   let quoted = false
   let escaped = false
@@ -215,9 +393,25 @@ function repairAnalysisSyntax(response: string): string {
   for (let index = 0; index < response.length; index += 1) {
     const char = response[index]
     if (quoted) {
-      if (escaped) escaped = false
-      else if (char === "\\") escaped = true
-      else if (char === '"') quoted = false
+      if (escaped) {
+        const validEscape = char === '"' || char === "\\" || char === "/" || char === "b"
+          || char === "f" || char === "n" || char === "r" || char === "t"
+          || (char === "u" && /^[0-9a-fA-F]{4}$/.test(response.slice(index + 1, index + 5)))
+        if (!validEscape) repaired += "\\"
+        if (char.charCodeAt(0) < 32) {
+          repaired += JSON.stringify(char).slice(1, -1)
+        } else {
+          repaired += char
+        }
+        escaped = false
+        continue
+      }
+      if (char === "\\") {
+        escaped = true
+        repaired += char
+        continue
+      }
+      if (char === '"') quoted = false
       else if (char.charCodeAt(0) < 32) {
         repaired += JSON.stringify(char).slice(1, -1)
         continue
@@ -227,6 +421,45 @@ function repairAnalysisSyntax(response: string): string {
       let next = index + 1
       while (/\s/.test(response[next] ?? "") && next < response.length) next += 1
       if (response[next] === "}" || response[next] === "]") continue
+    }
+    repaired += char
+  }
+  if (quoted && escaped) repaired += "\\"
+  return repaired
+}
+
+/** 仅在常规修复失败后启用：保守转义字符串正文内部未转义的直引号（后续非 JSON 分隔符时）。 */
+function repairInteriorQuotes(response: string): string {
+  let quoted = false
+  let escaped = false
+  let repaired = ""
+  for (let index = 0; index < response.length; index += 1) {
+    const char = response[index]
+    if (quoted) {
+      if (escaped) {
+        escaped = false
+        repaired += char
+        continue
+      }
+      if (char === "\\") {
+        escaped = true
+        repaired += char
+        continue
+      }
+      if (char === '"') {
+        let next = index + 1
+        while (next < response.length && /\s/.test(response[next])) next += 1
+        const follower = response[next]
+        if (follower === undefined || follower === "," || follower === "}" || follower === "]" || follower === ":") {
+          quoted = false
+          repaired += char
+        } else {
+          repaired += '\\"'
+        }
+        continue
+      }
+    } else if (char === '"') {
+      quoted = true
     }
     repaired += char
   }
@@ -253,7 +486,7 @@ function closeAnalysisContainers(response: string): string {
           let next = index + 1
           while (next < response.length && /\s/.test(response[next])) next += 1
           if (response[next] === ':') {
-            try { topLevelKey = JSON.parse(response.slice(stringStart, index + 1)) }
+            try { topLevelKey = canonicalTopLevelField(String(JSON.parse(response.slice(stringStart, index + 1)))) }
             catch { topLevelKey = undefined }
           }
         }
@@ -270,21 +503,32 @@ function closeAnalysisContainers(response: string): string {
   return response + stack.reverse().map(frame => frame.opener === '{' ? '}' : ']').join('')
 }
 
-/** 按结构恢复完整的顶层字段和数组条目；不猜截断字符串、缺失字段或未知对象内的批注。 */
-function recoverAnalysisObject(response: string): Record<string, unknown> | null {
+function decodePartialJsonString(slice: string): string {
+  const safe = slice.endsWith("\\") ? slice.slice(0, -1) : slice
+  try {
+    return String(JSON.parse(`"${repairAnalysisSyntax(safe)}"`))
+  } catch {
+    return safe.replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"').replace(/\\\\/g, "\\")
+  }
+}
+
+/** 按结构恢复完整的顶层字段和数组条目；不猜截断批注或未知对象内的批注。 */
+function recoverAnalysisObject(response: string): { value: Record<string, unknown>; truncatedSummary?: string } | null {
   type Frame = { start: number; opener: string; key?: string; field?: string }
   const stack: Frame[] = []
   let recovered: Record<string, unknown> = {}
-  const ownedField = (field?: string) => field === "summary" || field === "sections" || field === "annotations"
+  let truncatedSummary: string | undefined
+  const ownedField = (field?: string) => Boolean(field && canonicalTopLevelField(field) !== undefined)
   const retain = (start: number, end: number, field?: string, arrayEntry = false) => {
-    if (!ownedField(field)) return
+    const canonical = field ? canonicalTopLevelField(field) : undefined
+    if (!canonical) return
     try {
       const value: unknown = JSON.parse(response.slice(start, end))
       if (arrayEntry) {
-        const entries = recovered[field!]
+        const entries = recovered[canonical]
         if (Array.isArray(entries)) entries.push(value)
-        else recovered[field!] = [value]
-      } else recovered[field!] = value
+        else recovered[canonical] = [value]
+      } else recovered[canonical] = value
     } catch {
       // 单个损坏条目不影响此前或后续已闭合的条目。
     }
@@ -301,7 +545,14 @@ function recoverAnalysisObject(response: string): Record<string, unknown> | null
         else if (next === "\\") escaped = true
         else if (next === '"') break
       }
-      if (index === response.length) break
+      if (index === response.length) {
+        // 仅展示用顶层 summary 字符串被截断时可安全提取可读前缀，绝不用于批注写入。
+        if (stack.length === 1 && parent.key && canonicalTopLevelField(parent.key) === "summary" && recovered.summary === undefined) {
+          const partial = decodePartialJsonString(response.slice(start + 1)).trim()
+          if (partial) truncatedSummary = partial
+        }
+        break
+      }
       let next = index + 1
       while (next < response.length && /\s/.test(response[next])) next += 1
       if (stack.length === 1 && response[next] === ":") {
@@ -320,12 +571,15 @@ function recoverAnalysisObject(response: string): Record<string, unknown> | null
       if ((char === "}") !== (parent.opener === "{")) continue
       stack.pop()
       if (!stack.length) {
-        if (Object.keys(recovered).length) return recovered
+        if (Object.keys(recovered).length) return { value: recovered }
       } else if (stack.length === 1) retain(parent.start, index + 1, parent.field)
       else if (stack.length === 2 && stack[1].opener === "[") retain(parent.start, index + 1, stack[1].field, true)
     }
   }
-  return Object.keys(recovered).length ? recovered : null
+  if (Object.keys(recovered).length || truncatedSummary) {
+    return { value: recovered, ...(truncatedSummary ? { truncatedSummary } : {}) }
+  }
+  return null
 }
 
 function boundedText(value: unknown, maxLength: number): string {
@@ -334,56 +588,288 @@ function boundedText(value: unknown, maxLength: number): string {
   return text.length > maxLength ? text.slice(0, maxLength - TRUNCATED.length) + TRUNCATED : text
 }
 
+function flattenTextValue(value: unknown, depth = 0): string {
+  if (typeof value === "string") return value
+  if (depth > 2 || value === null || value === undefined) return ""
+  if (Array.isArray(value)) {
+    return value
+      .map((part) => flattenTextValue(part, depth + 1).trim())
+      .filter(Boolean)
+      .join("\n")
+  }
+  const row = asObject(value)
+  if (!row) return ""
+  const collected: string[] = []
+  const used = new Set<string>()
+  for (const field of NESTED_TEXT_FIELDS) {
+    for (const [key, item] of Object.entries(row)) {
+      if (used.has(key) || key.trim().toLowerCase() !== field) continue
+      const piece = flattenTextValue(item, depth + 1).trim()
+      if (piece) { collected.push(piece); used.add(key) }
+    }
+  }
+  if (collected.length) return collected.join("\n")
+  for (const [, item] of Object.entries(row)) {
+    const piece = flattenTextValue(item, depth + 1).trim()
+    if (piece) collected.push(piece)
+  }
+  return collected.join("\n")
+}
+
+function pickField(row: Record<string, unknown> | null, aliases: readonly string[]): unknown {
+  if (!row) return undefined
+  const entries = Object.entries(row)
+  for (const alias of aliases) {
+    for (const [key, value] of entries) {
+      if (key.trim().toLowerCase() === alias && value !== undefined) return value
+    }
+  }
+  return undefined
+}
+
+function normalizePassageId(
+  raw: unknown,
+  knownPassages: ReadonlyMap<string, AnalysisPassage>,
+  ambiguousIds: ReadonlySet<string>,
+): string {
+  if (typeof raw !== "string") return ""
+  const trimmed = raw.trim()
+  if (!trimmed || knownPassages.has(trimmed)) return trimmed
+  const unwrapped = trimmed.replace(/^[`"'[（(【《]+|[`"'\]）)】》]+$/gu, "").trim()
+  if (unwrapped && knownPassages.has(unwrapped) && !ambiguousIds.has(unwrapped)) return unwrapped
+  return trimmed
+}
+
+function isEmptyStructuredShell(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return true
+  if (/^(?:null|undefined|true|false|\{\s*\}|\[\s*\])$/iu.test(trimmed)) return true
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    const hasContent = (node: unknown): boolean => {
+      if (typeof node === "string") return node.trim().length > 0
+      if (Array.isArray(node)) return node.some(hasContent)
+      if (node && typeof node === "object") return Object.values(node).some(hasContent)
+      return false
+    }
+    return !hasContent(parsed)
+  } catch {
+    return false
+  }
+}
+
+function stripOuterMarkdownFence(text: string): string {
+  const trimmed = text.trim()
+  const match = trimmed.match(/^```(?:markdown|md|text|txt)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/iu)
+  return match?.[1]?.trim() || trimmed
+}
+
+function extractReadableSummary(text: string): string {
+  const cleaned = stripOuterMarkdownFence(text)
+    .replace(/^#{1,6}\s+/gmu, "")
+    .trim()
+  return boundedText(cleaned, 1600)
+}
+
+/** 识别 Markdown 标题或多分节标签文本，整理为结构化摘要与分类；绝不伪造 PDF 批注。 */
+function parseMarkdownPaperAnalysis(text: string): {
+  summary: string
+  sections: { category: AnalysisCategoryId; summary: string }[]
+  preserveRaw: boolean
+} | null {
+  const cleaned = stripOuterMarkdownFence(text)
+  const lines = cleaned.split(/\r?\n/g)
+  type Block = { kind: "summary" | AnalysisCategoryId; lines: string[]; explicitHeading: boolean }
+  const blocks: Block[] = []
+  const preamble: string[] = []
+  let current: Block | null = null
+
+  const matchHeading = (line: string): { kind: "summary" | AnalysisCategoryId; inline: string; explicitHeading: boolean } | null => {
+    const mdHeading = line.match(/^\s*#{1,6}\s*(.+?)\s*#*\s*$/u)
+    if (mdHeading) {
+      const label = mdHeading[1].trim()
+      const normalized = normalizeKeyName(label)
+      if (SUMMARY_KEYS.has(normalized)) return { kind: "summary", inline: "", explicitHeading: true }
+      const cat = resolveCategoryId(label)
+      if (cat) return { kind: cat, inline: "", explicitHeading: true }
+      return null
+    }
+    const boldStandalone = line.match(/^\s*(?:[-*•]\s*)?(?:\d+[.)、]\s*)?(?:\*\*|__)([^\n*_]{2,40}?)(?:\*\*|__)\s*$/u)
+    if (boldStandalone) {
+      const label = boldStandalone[1].trim()
+      const normalized = normalizeKeyName(label)
+      if (SUMMARY_KEYS.has(normalized)) return { kind: "summary", inline: "", explicitHeading: true }
+      const cat = resolveCategoryId(label)
+      if (cat) return { kind: cat, inline: "", explicitHeading: true }
+      return null
+    }
+    const labeled = line.match(/^\s*(?:[-*•]\s*)?(?:\d+[.)、]\s*)?(?:\*\*|__|【|\[)?([^\n：:*_【】[\]]{2,36}?)(?:\*\*|__|】|\])?\s*[：:]\s*(.*)$/u)
+    if (labeled) {
+      const rawLabel = labeled[1].trim()
+      const inline = labeled[2]?.trim() ?? ""
+      const isBold = /^\s*(?:[-*•]\s*)?(?:\d+[.)、]\s*)?(?:\*\*|__)/u.test(line)
+      const normalized = normalizeKeyName(rawLabel)
+      if (SUMMARY_KEYS.has(normalized)) return { kind: "summary", inline, explicitHeading: isBold }
+      const cat = resolveCategoryId(rawLabel)
+      if (cat) return { kind: cat, inline, explicitHeading: isBold }
+    }
+    return null
+  }
+
+  for (const line of lines) {
+    const matched = matchHeading(line)
+    if (matched) {
+      current = { kind: matched.kind, lines: matched.inline ? [matched.inline] : [], explicitHeading: matched.explicitHeading }
+      blocks.push(current)
+    } else if (current) {
+      current.lines.push(line)
+    } else {
+      preamble.push(line)
+    }
+  }
+
+  const nonEmptyBlocks = blocks
+    .map((block) => ({ ...block, text: block.lines.join("\n").trim() }))
+    .filter((block) => Boolean(block.text))
+  const hasExplicitHeading = nonEmptyBlocks.some((block) => block.explicitHeading)
+  // 单行普通句子（如“研究方法：先检索，再核对证据。”）走纯文本兜底以保留原始表述；显式标题或至少两段分类才按分节整理。
+  if (!nonEmptyBlocks.length || (!hasExplicitHeading && nonEmptyBlocks.length < 2)) return null
+
+  let summaryParts: string[] = []
+  const preambleText = preamble.join("\n").trim()
+  const sectionMap = new Map<AnalysisCategoryId, string>()
+  let clipped = false
+
+  for (const block of nonEmptyBlocks) {
+    if (block.kind === "summary") {
+      summaryParts.push(block.text)
+    } else {
+      const existing = sectionMap.get(block.kind)
+      const combined = existing ? `${existing}\n${block.text}` : block.text
+      if (combined.length > 1000) clipped = true
+      sectionMap.set(block.kind, boundedText(combined, 1000))
+    }
+  }
+  if (!summaryParts.length && preambleText) summaryParts = [preambleText]
+  const rawSummary = summaryParts.join("\n\n").trim()
+  if (rawSummary.length > 1600) clipped = true
+  const sections = ANALYSIS_CATEGORIES.flatMap(({ id }) => sectionMap.has(id) ? [{ category: id, summary: sectionMap.get(id)! }] : [])
+  const summary = boundedText(rawSummary || sections.map((section) => section.summary).join("\n\n"), 1600)
+  if (!summary && !sections.length) return null
+  const capturedLength = summary.length + sections.reduce((sum, s) => sum + s.summary.length, 0)
+  const preserveRaw = clipped || (cleaned.length > 2000 && capturedLength < cleaned.length * 0.7)
+  return { summary, sections, preserveRaw }
+}
+
 /** 只保留可安全绑定本地原句的批注；解析或某条内容失败时保留其余可读结果，不中断对话。 */
 export function parsePaperAnalysis(response: string, passages: readonly AnalysisPassage[]): PaperAnalysisResult {
   const result: PaperAnalysisResult = { summary: "", sections: [], annotations: [], skipped: 0, warnings: [] }
   const warnings = new Set<string>()
-  const input = response.slice(0, MAX_RESPONSE_LENGTH)
+  const clippedInput = response.slice(0, MAX_RESPONSE_LENGTH)
+  const input = stripThinkingBlocks(clippedInput)
   let value = readAnalysisObject(input)
+  let truncatedSummary: string | undefined
   if (!value) {
     const repaired = repairAnalysisSyntax(input)
+    const fencedRepaired = extractFencedCandidates(repaired)
     value = readAnalysisObject(repaired)
-    if (!value) value = readAnalysisObject(repairAnalysisSyntax(closeAnalysisContainers(repaired)))
+    if (!value) {
+      for (const candidate of [repaired, ...fencedRepaired]) {
+        value = readAnalysisObject(repairAnalysisSyntax(closeAnalysisContainers(candidate)))
+        if (value) break
+      }
+    }
+    if (!value) {
+      for (const candidate of [repaired, ...fencedRepaired]) {
+        const quoteRepaired = repairInteriorQuotes(candidate)
+        value = readAnalysisObject(quoteRepaired) ?? readAnalysisObject(repairAnalysisSyntax(closeAnalysisContainers(quoteRepaired)))
+        if (value) break
+      }
+    }
     if (value) warnings.add(uiText("已修复 AI 返回的 JSON 格式，批注仍按本地原句校验。", "The AI response format was repaired. Annotations are still validated against local source sentences."))
     else {
-      value = recoverAnalysisObject(repaired)
-      if (value) warnings.add(uiText("AI 返回的结构不完整，已恢复可读字段和完整条目；损坏片段未写入 PDF 批注。", "The AI response was incomplete. Readable fields and complete entries were recovered; damaged fragments were not written as PDF annotations."))
+      const recovered = recoverAnalysisObject(repaired)
+      if (recovered) {
+        value = recovered.value
+        truncatedSummary = recovered.truncatedSummary
+        warnings.add(uiText("AI 返回的结构不完整，已恢复可读字段和完整条目；损坏片段未写入 PDF 批注。", "The AI response was incomplete. Readable fields and complete entries were recovered; damaged fragments were not written as PDF annotations."))
+      }
     }
   }
   if (!value) {
-    result.rawText = boundedText(response, MAX_RESPONSE_LENGTH)
-    result.warnings.push(response.length > MAX_RESPONSE_LENGTH
-      ? uiText("AI 返回内容过长，已截断为文本展示，未生成 PDF 批注。", "The AI response was too long. Truncated text was retained for display; no PDF annotations were generated.")
-      : uiText("AI 返回内容未能解析为结构化结果，已保留原始文字，未生成 PDF 批注。", "The AI response could not be parsed. Original text was retained; no PDF annotations were generated."))
+    if (isEmptyStructuredShell(input)) {
+      result.rawText = boundedText(response, MAX_RESPONSE_LENGTH)
+      result.warnings.push(uiText("AI 返回内容为空，未生成解析结果。", "The AI returned empty content; no analysis result was generated."))
+      return result
+    }
+    if (response.length > MAX_RESPONSE_LENGTH) {
+      warnings.add(uiText("AI 返回内容过长，已截断为文本展示，未生成 PDF 批注。", "The AI response was too long. Truncated text was retained for display; no PDF annotations were generated."))
+    }
+    const markdown = parseMarkdownPaperAnalysis(input)
+    if (markdown) {
+      result.summary = markdown.summary
+      result.sections = markdown.sections
+      if (markdown.preserveRaw) result.rawText = boundedText(input, MAX_RESPONSE_LENGTH)
+      warnings.add(uiText("AI 返回了非 JSON 文本，已按结构整理可读内容，未生成 PDF 批注。", "The AI returned non-JSON text. Readable sections were organized for review; no PDF annotations were generated."))
+      result.warnings = [...warnings]
+      return result
+    }
+    result.summary = extractReadableSummary(input)
+    result.rawText = boundedText(input, MAX_RESPONSE_LENGTH)
+    warnings.add(uiText("AI 返回内容未能解析为结构化结果，已保留原始文字，未生成 PDF 批注。", "The AI response could not be parsed. Original text was retained; no PDF annotations were generated."))
+    result.warnings = [...warnings]
     return result
   }
 
   if (response.length > MAX_RESPONSE_LENGTH) warnings.add(uiText("AI 返回内容过长，已在处理范围内保留完整内容，超出部分未处理。", "The AI response exceeded the processing limit. Complete content within the limit was retained; the rest was not processed."))
   const readText = (text: unknown, limit: number) => {
-    const normalized = Array.isArray(text) ? text.filter((part): part is string => typeof part === "string").join("\n") : text
+    const normalized = typeof text === "string" ? text : flattenTextValue(text)
     const clipped = boundedText(normalized, limit)
-    if (typeof normalized === "string" && normalized.trim().length > limit) warnings.add(uiText("部分文字过长，已截断并标明。", "Some text exceeded the limit and was marked as truncated."))
+    if (normalized.trim().length > limit) warnings.add(uiText("部分文字过长，已截断并标明。", "Some text exceeded the limit and was marked as truncated."))
     return clipped
   }
   const categoryOf = (category: unknown): AnalysisCategoryId => {
-    const name = typeof category === "string" ? category.trim().toLowerCase() : ""
-    const match = ANALYSIS_CATEGORIES.find(({ id, label }) => id === name || label === name)
-    if (!match) warnings.add(uiText("未识别的分类已归入“补充要点”。", "Unknown categories were grouped under Additional points."))
-    return match?.id ?? "additional"
+    const matched = resolveCategoryId(category)
+    if (!matched) warnings.add(uiText("未识别的分类已归入“补充要点”。", "Unknown categories were grouped under Additional points."))
+    return matched ?? "additional"
   }
-  result.summary = readText(value.summary, 1600)
+
+  let rawSummary: unknown
+  let rawSections: unknown
+  let rawAnnotations: unknown
+  const topLevelCategoryEntries: { category: AnalysisCategoryId; summary: unknown }[] = []
+
+  for (const [key, entryValue] of Object.entries(value)) {
+    const canonical = canonicalTopLevelField(key)
+    if (canonical === "summary" && rawSummary === undefined) rawSummary = entryValue
+    else if (canonical === "sections" && rawSections === undefined) rawSections = entryValue
+    else if (canonical === "annotations" && rawAnnotations === undefined) rawAnnotations = entryValue
+    else if (canonical && canonical !== "summary" && canonical !== "sections" && canonical !== "annotations") {
+      topLevelCategoryEntries.push({ category: canonical, summary: entryValue })
+    }
+  }
+
+  result.summary = readText(rawSummary ?? truncatedSummary, 1600)
 
   const sections = new Map<AnalysisCategoryId, PaperAnalysisResult["sections"][number]>()
-  const sectionObject = asObject(value.sections)
-  const sectionEntries = Array.isArray(value.sections) ? value.sections : sectionObject
-    ? ("summary" in sectionObject || "category" in sectionObject ? [sectionObject]
-      : Object.entries(sectionObject).map(([category, summary]) => ({ category, summary }))) : []
-  if (value.sections !== undefined && !Array.isArray(value.sections) && !sectionObject) result.skipped += 1
-  for (const entry of sectionEntries) {
+  const sectionObject = asObject(rawSections)
+  const isSingleSectionObject = (row: Record<string, unknown>) => {
+    const hasCategoryKey = Object.keys(row).some((key) => resolveCategoryId(key) !== undefined)
+    if (hasCategoryKey && pickField(row, ["category"]) === undefined) return false
+    return pickField(row, SECTION_SUMMARY_FIELDS) !== undefined || pickField(row, SECTION_CATEGORY_FIELDS) !== undefined
+  }
+  const sectionEntries: unknown[] = Array.isArray(rawSections) ? rawSections : sectionObject
+    ? (isSingleSectionObject(sectionObject)
+      ? [sectionObject]
+      : Object.entries(sectionObject).map(([category, summary]) => ({ category, summary })))
+    : []
+  if (rawSections !== undefined && !Array.isArray(rawSections) && !sectionObject) result.skipped += 1
+  for (const entry of [...sectionEntries, ...topLevelCategoryEntries]) {
     const section = asObject(entry)
-    const summary = readText(typeof entry === "string" ? entry : section?.summary, 1000)
+    const rawTextValue = typeof entry === "string" ? entry : pickField(section, SECTION_SUMMARY_FIELDS)
+    const summary = readText(rawTextValue, 1000)
     if (!summary) { result.skipped += 1; continue }
-    const category = categoryOf(section?.category)
+    const category = categoryOf(pickField(section, SECTION_CATEGORY_FIELDS))
     const previous = sections.get(category)
     if (!previous) sections.set(category, { category, summary })
     else if (previous.summary === summary) result.skipped += 1
@@ -409,14 +895,14 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
     result.notes ??= []
     result.notes.push({ category, comment, ...(passageId ? { passageId } : {}), reason })
   }
-  const annotationEntries = Array.isArray(value.annotations) ? value.annotations : asObject(value.annotations) ? [value.annotations] : []
-  if (value.annotations !== undefined && !Array.isArray(value.annotations) && !asObject(value.annotations)) result.skipped += 1
+  const annotationEntries = Array.isArray(rawAnnotations) ? rawAnnotations : asObject(rawAnnotations) ? [rawAnnotations] : []
+  if (rawAnnotations !== undefined && !Array.isArray(rawAnnotations) && !asObject(rawAnnotations)) result.skipped += 1
   for (const entry of annotationEntries) {
     const annotation = asObject(entry)
-    const passageId = typeof annotation?.passageId === "string" ? annotation.passageId.trim() : ""
+    const passageId = normalizePassageId(pickField(annotation, ANNOTATION_PASSAGE_FIELDS), knownPassages, ambiguousIds)
     const passage = knownPassages.get(passageId)
-    const comment = readText(typeof entry === "string" ? entry : annotation?.comment, 800)
-    const category = categoryOf(annotation?.category)
+    const comment = readText(typeof entry === "string" ? entry : pickField(annotation, ANNOTATION_COMMENT_FIELDS), 800)
+    const category = categoryOf(pickField(annotation, ANNOTATION_CATEGORY_FIELDS))
     // 数据完整性边界：模型不能把批注写到未知或有歧义的原句位置；只跳过该条批注。
     if (!passage || ambiguousIds.has(passageId) || !comment) {
       result.skipped += 1
@@ -441,7 +927,10 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
       ...(passage.pageLabel ? { pageLabel: passage.pageLabel } : {}),
     })
   }
-  if (!result.summary && !result.sections.length && !result.annotations.length && !result.notes?.length) {
+  if (truncatedSummary && truncatedSummary.length > 1600 && !result.sections.length && !result.annotations.length && !result.notes?.length) {
+    result.rawText = boundedText(truncatedSummary, MAX_RESPONSE_LENGTH)
+  }
+  if (!hasUsablePaperAnalysis(result)) {
     result.rawText = boundedText(response, MAX_RESPONSE_LENGTH)
     warnings.add(uiText("未找到可用的解析内容，已保留原始文字，未生成 PDF 批注。", "No usable analysis content was found. Original text was retained; no PDF annotations were generated."))
   }

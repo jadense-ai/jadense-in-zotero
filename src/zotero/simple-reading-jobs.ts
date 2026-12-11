@@ -1,5 +1,6 @@
 import { reportProgress, requestError, requestIssue, requestIssueSummary, canRepairExecution, executionResult, RequestProgressTracker, type RequestProgressListener } from '@/chat/request-feedback'
 import { traceRequest, markDiagnosticAbort } from './diagnostics'
+import { recordTelemetryError, recordTelemetryFeature, telemetryAiMode } from './telemetry-runtime'
 import { expiredTaskIDs, TaskReaders } from './task-retention'
 /** 可见块优先的有限并发任务；显式 start 才调用服务，打开/历史只读缓存。 */
 import { requestHash } from '@/chat/request-hash'
@@ -91,7 +92,7 @@ export class SimpleReadingJobs {
   private observers = new Set<() => void>()
   private readers = new TaskReaders()
   private deleting = new Set<string>()
-  constructor(private store = new SimpleReadingStore()) {}
+  constructor(private store = new SimpleReadingStore(), private host?: ZoteroLike) {}
   list() { return [...this.tasks.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
   get(id: string) { return this.tasks.get(id) }
   subscribe(callback: () => void) { this.observers.add(callback); return () => { this.observers.delete(callback) } }
@@ -239,6 +240,26 @@ export class SimpleReadingJobs {
       task.issue = confirmedFailure ?? { code: 'BLOCK_VALIDATION_FAILED', stage: 'validation' }; task.error = requestIssueSummary(task.issue)
     }
     task.metrics!.totalMs = Date.now() - start
+    if (this.host) {
+      let mode: ReturnType<typeof telemetryAiMode> | 'machine' = transport.machine ? 'machine' : undefined
+      if (!mode) {
+        try { mode = telemetryAiMode(featureModelState(this.host, 'translation').selection.route) } catch { /* 可选埋点不阻断任务。 */ }
+      }
+      const outcome = task.status === 'complete' ? 'success'
+        : task.status === 'cancelled' ? 'cancelled'
+        : failure && !Object.keys(task.outputs).length ? 'error' : 'partial'
+      recordTelemetryFeature(this.host, { feature: 'simple_reading_translation', outcome, mode, elapsedMs: task.metrics!.totalMs })
+      if (outcome === 'error' || (outcome === 'partial' && (failure || task.issue))) {
+        recordTelemetryError(this.host, {
+          feature: 'simple_reading_translation',
+          stage: task.issue?.stage || 'translation',
+          error: failure,
+          errorCode: task.issue?.code,
+          httpStatus: task.issue?.status,
+          elapsedMs: task.metrics!.totalMs,
+        })
+      }
+    }
     this.running.delete(task.id)
     try { await this.save(task) } catch { /* 内存成果仍然可读，已显示存储警告。 */ }
     this.emit()
@@ -251,5 +272,5 @@ export function splitReadingBlock(block: ReadingBlock, limit: number, cost: (tex
   return capacitySlices(encoded, Math.max(32, limit - 96), cost).map((slice, i) => ({ id: `${block.id}:part:${i}`, text: slice.text.replace(/⟦F(\d+)⟧/gu, '⟦J$1⟧') }))
 }
 type Host = ZoteroLike & { __jadenseSimpleReading?: SimpleReadingJobs }
-export function simpleReadingJobs(host: ZoteroLike) { return (host as Host).__jadenseSimpleReading ??= new SimpleReadingJobs() }
+export function simpleReadingJobs(host: ZoteroLike) { return (host as Host).__jadenseSimpleReading ??= new SimpleReadingJobs(new SimpleReadingStore(), host) }
 export function stopSimpleReadingJobs(host: ZoteroLike) { (host as Host).__jadenseSimpleReading?.stop(); delete (host as Host).__jadenseSimpleReading }

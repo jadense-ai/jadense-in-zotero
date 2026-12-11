@@ -7,6 +7,7 @@ import { ByokResponseError } from '@/chat/byok-chat'
 import { createTextModelClient, modelServiceAddress, textModelSemanticIdentity } from './ai-client'
 import { allSubscriptionPrefKeys } from './subscription-credential'
 import { recordStarInvitationUse } from './star-invitation'
+import { recordTelemetryError, recordTelemetryFeature } from './telemetry-runtime'
 import { extractReferences, parseReferenceFields, stripReferenceLabel } from "@/chat/reference-list"
 import { applyReferenceBatch, referenceBatches, referencePrompt } from "@/chat/reference-batches"
 import { JadenseApiError } from '@/jadense/api'
@@ -323,6 +324,7 @@ export class DocumentJobs {
     this.emit()
     // 捕获排队前的导入承诺；同任务重新核验不得使用导入前的旧快照覆盖写入结果。
     const pendingImports = this.imports
+    const startedAt = Date.now()
     this.tail = this.tail.catch(() => undefined).then(async () => {
       try {
         if (task.kind === "references") await pendingImports
@@ -330,7 +332,21 @@ export class DocumentJobs {
         if (task.kind === "translation") await this.translate(task, controller.signal)
         else await this.references(task, controller.signal, identifyReferences)
         if (task.status === 'complete' && !controller.signal.aborted) recordStarInvitationUse(this.host)
-      } catch (error) { diagnostics()?.record("document-jobs", "operation_error", error); task.status = controller.signal.aborted || error instanceof TranslationRateLimitError ? "paused" : "error"; if (!controller.signal.aborted) this.fail(error, this.phases.get(id) ? 'generation' : 'preflight', task) }
+        if (task.kind === "references") {
+          const outcome = task.status === 'complete' ? 'success' : controller.signal.aborted ? 'cancelled' : 'partial'
+          recordTelemetryFeature(this.host, { feature: 'reference_verification', outcome, mode: 'online', elapsedMs: Date.now() - startedAt })
+        }
+      } catch (error) { diagnostics()?.record("document-jobs", "operation_error", error); task.status = controller.signal.aborted || error instanceof TranslationRateLimitError ? "paused" : "error"; if (!controller.signal.aborted) this.fail(error, this.phases.get(id) ? 'generation' : 'preflight', task)
+        if (task.kind === "references") {
+          const elapsedMs = Date.now() - startedAt
+          if (controller.signal.aborted) {
+            recordTelemetryFeature(this.host, { feature: 'reference_verification', outcome: 'cancelled', mode: 'online', elapsedMs })
+          } else {
+            recordTelemetryFeature(this.host, { feature: 'reference_verification', outcome: 'error', mode: 'online', elapsedMs })
+            recordTelemetryError(this.host, { feature: 'reference_verification', stage: this.phases.get(id) ? 'generation' : 'preflight', error, elapsedMs })
+          }
+        }
+      }
       finally { this.translationModels.delete(id); this.requestProgress.delete(id); this.configurations.delete(id); this.controllers.delete(id); this.referencePhases.delete(id); this.phases.delete(id); await this.save(task) }
     })
     this.executions.set(id, this.tail)

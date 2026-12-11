@@ -12,6 +12,7 @@ export const settingsGroups = {
       'translationReadingFontSize', 'translationReadingLineHeight', 'readerSidebarWidth',
       'chatQuickCommands', 'chatQuickCommandsExpandedManager', 'chatQuickCommandsExpandedReader',
       'onboardingProgress', 'selectionExperience', 'starInvitation',
+      'telemetryEnabled', 'telemetryInstallId', 'telemetryLastHeartbeatDay',
     ],
     relative: [
       'managerThemeDark', 'managerSidebarCollapsed', 'managerChatSessionsCollapsed',
@@ -97,6 +98,9 @@ export function validateSettingsValue(key: string, value: SettingsValue) {
     return isPointer(value, `jadense-sub-login:v1:${key.slice(subscriptionSettingsPrefix.length)}:`)
   }
   if (key === `${SETTINGS_PREFIX}baseUrl`) return isConnectionAddress(value)
+  if (key === `${SETTINGS_PREFIX}telemetryEnabled`) return typeof value === 'boolean'
+  if (key === `${SETTINGS_PREFIX}telemetryInstallId`) return typeof value === 'string' && (value === '' || uuid.test(value))
+  if (key === `${SETTINGS_PREFIX}telemetryLastHeartbeatDay`) return typeof value === 'string' && (value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value))
   if (key === `${SETTINGS_PREFIX}subscriptionState` || key.startsWith(`${SETTINGS_PREFIX}cloudOCR.`)) {
     if (value === '') return true
     if (typeof value !== 'string') return false

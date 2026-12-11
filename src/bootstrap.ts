@@ -24,6 +24,7 @@ import { saveDiagnosticExport } from './zotero/diagnostics-panel'
 import { analysisHistoryStore, stopAnalysisHistoryStore } from './zotero/analysis-history-store'
 import { analysisRuntime, stopAnalysisRuntime } from './zotero/analysis-runtime'
 import { diagnostics, stopDiagnostics } from "@/zotero/diagnostics"
+import { startTelemetryRuntime, stopTelemetryRuntime } from "@/zotero/telemetry-runtime"
 import { installedPluginVersion } from "@/zotero/manager-help"
 import { chatRuntime, stopChatRuntime } from "@/zotero/chat-runtime"
 import { chatDocuments, stopChatDocuments } from './zotero/chat-documents'
@@ -419,6 +420,7 @@ async function startup(data: BootstrapData = {}) {
     await migrateAutoFollowChatModel100(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
   })
   await step('locale', () => { initializeUiLocale(Zotero); loadLocalizationIntoOpenWindows() })
+  await step('telemetry', () => { startTelemetryRuntime(Zotero, { pluginID: pluginContext.pluginID }) })
   await step('settings_runtime', () => { startAccountAuthorizationRuntime(Zotero); startSettingsRuntime(Zotero) })
   await step('item_management', () => { startItemManagement(Zotero) })
   await step('local_records', async () => {
@@ -531,6 +533,7 @@ async function shutdown() {
     ['preferences', () => { const id = registeredPreferencesPaneID; registeredPreferencesPaneID = null; unregisterPreferencesPane(Zotero, id) }],
     ['panel', () => { const id = registeredSyncPanelID; registeredSyncPanelID = null; unregisterSyncPanel(Zotero, id, pluginContext.pluginID) }],
     ['settings_runtime', () => stopSettingsRuntime(Zotero)],
+    ['telemetry', () => stopTelemetryRuntime(Zotero)],
     ['settings_storage', () => stopSettingsStore(Zotero)],
     ['pdf_upload_recovery', () => new PdfUploadAttempts(Zotero).flush()],
     ['local_records', () => stopLocalRecords(Zotero)],

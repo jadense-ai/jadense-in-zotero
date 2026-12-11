@@ -15,6 +15,7 @@ import { startItemImportHints } from './import-hints'
 import { CitationKeyAccess, type CitationKeyStatus } from './citation-keys'
 import type { CitationKeyProposal } from '@/item-management/citation-keys'
 import { attachmentManagement, type AttachmentManagement } from './attachments'
+import { recordTelemetryError, recordTelemetryFeature } from '../telemetry-runtime'
 
 export type LookupOptions = ProviderLookupOptions & { itemKey?: string }
 type ItemManagementPhase = 'scanning' | 'ready' | 'looking-up' | 'applying' | 'undoing' | 'checking-duplicates'
@@ -48,6 +49,7 @@ type Services = {
   citationKeys?: Pick<CitationKeyAccess, 'preview'>
   applyCitationKeys?: (proposals: readonly CitationKeyProposal[], options: WriteOptions) => Promise<BatchReceipt>
   attachments?: AttachmentManagement
+  zotero?: ZoteroLike
 }
 
 /** 每个窗口保留冻结的选区和自己的计划，宿主 I/O 由进程内共享服务协调。 */
@@ -334,8 +336,27 @@ export class ItemManagementController {
   private run(phase: Exclude<ItemManagementPhase, 'ready'>, error: ItemManagementError, work: (signal: AbortSignal) => Promise<void>) {
     if (this.disposed || this.task) return this.task?.promise ?? Promise.resolve()
     const aborter = new AbortController()
-    const promise = Promise.resolve().then(() => work(aborter.signal)).catch(() => {
+    const track = phase !== 'scanning'
+    const startedAt = Date.now()
+    const mode = phase === 'looking-up' ? 'online' : 'local'
+    const promise = Promise.resolve().then(() => work(aborter.signal)).then(() => {
+      if (!track) return
+      recordTelemetryFeature(this.services.zotero, {
+        feature: 'item_management',
+        outcome: aborter.signal.aborted ? 'cancelled' : 'success',
+        mode,
+        elapsedMs: Date.now() - startedAt,
+      })
+    }).catch((err: unknown) => {
       if (!aborter.signal.aborted) this.publish({ error: this.services.writer.storageAvailable ? error : 'storage' })
+      if (!track) return
+      const elapsedMs = Date.now() - startedAt
+      if (aborter.signal.aborted) {
+        recordTelemetryFeature(this.services.zotero, { feature: 'item_management', outcome: 'cancelled', mode, elapsedMs })
+      } else {
+        recordTelemetryFeature(this.services.zotero, { feature: 'item_management', outcome: 'error', mode, elapsedMs })
+        recordTelemetryError(this.services.zotero, { feature: 'item_management', stage: error, error: err, elapsedMs })
+      }
     }).finally(() => {
       this.task = undefined
       this.publish({ phase: 'ready', progress: undefined })
@@ -397,6 +418,7 @@ export function openItemManagementSession(zotero: ZoteroLike, main: ZoteroManage
   const runtime = startItemManagement(zotero)
   const session = new ItemManagementController({
     ...runtime,
+    zotero,
     receiptsChanged: () => { for (const open of runtime.sessions) open.updateReceipts() },
     readRules: () => readItemRules(zotero),
     readCollections: (scope, signal) => collectCollectionItems(zotero, scope.refs, { includeChildren: scope.includeChildren, signal }),
