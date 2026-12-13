@@ -314,6 +314,7 @@ export async function runIndependentPaperAnalysis(input: {
   const activeActivities = new Map<number, { serial: number; activity: RequestProgress }>()
   let activitySlot = 0, activitySerial = 0
   const activityReporter = () => {
+    if (!isMultiChunkV3 || !input.onActivity) return input.onActivity
     const slot = ++activitySlot
     return (activity: RequestProgress | undefined) => {
       if (activity) activeActivities.set(slot, { serial: ++activitySerial, activity })
@@ -321,6 +322,36 @@ export async function runIndependentPaperAnalysis(input: {
       let latest: { serial: number; activity: RequestProgress } | undefined
       for (const row of activeActivities.values()) if (!latest || row.serial > latest.serial) latest = row
       try { input.onActivity?.(latest?.activity) } catch { /* 状态展示不能影响解析请求。 */ }
+    }
+  }
+
+  // 同一个 SSE 正文片段通常先报告字符数，再交付文本。每个请求独立去重心跳，
+  // 每个片段仍交给检查点逻辑；只有展示文案按秒格式化。
+  const streamHandlers = (
+    signal: AbortSignal,
+    progress: (kind?: StageProgressKind, state?: RequestProgress) => void,
+    onText: (text: string) => void,
+  ): Pick<TextChatSendInput, 'onProgress' | 'onTextDelta'> => {
+    let reportedLength = 0
+    return {
+      onProgress: state => {
+        if (signal.aborted || generationFinished) return
+        if (state.stage !== 'reasoning' && state.stage !== 'receiving' && state.stage !== 'recovering') return
+        reportedLength = state.receivedCharacters ?? 0
+        progress(reportedLength > 0 ? 'output' : 'activity', state)
+        const now = Date.now()
+        if (state.stage === 'receiving' && reportedLength > 0 || now - lastProgress < 1000) return
+        lastProgress = now
+        const message = requestActivityText(state, now)
+        if (message) notify(input.onProgress, message)
+      },
+      onTextDelta: (_delta, accumulatedText) => {
+        if (generationFinished || (signal.aborted && !input.signal.aborted)) return
+        if (!signal.aborted && accumulatedText.length !== reportedLength) {
+          progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
+        }
+        onText(accumulatedText)
+      },
     }
   }
 
@@ -425,20 +456,7 @@ export async function runIndependentPaperAnalysis(input: {
               requireComplete: true,
               ...(model.selection.route !== 'byok' ? { maxOutputTokens: plan!.outputTokens } : {}),
               ...(!isRepair ? { responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT } : {}),
-              onProgress: state => {
-                if (signal.aborted || generationFinished) return
-                if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) {
-                  progress((state.receivedCharacters ?? 0) > 0 ? 'output' : 'activity', state)
-                }
-                const message = requestActivityText(state)
-                if (message && Date.now() - lastProgress >= 1200) {
-                  lastProgress = Date.now()
-                  notify(input.onProgress, message)
-                }
-              },
-              onTextDelta: (_delta, accumulatedText) => {
-                if (generationFinished || (signal.aborted && !input.signal.aborted)) return
-                progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
+              ...streamHandlers(signal, progress, accumulatedText => {
                 if (!signal.aborted && Date.now() - lastProgress >= 1000) {
                   lastProgress = Date.now()
                   notify(input.onProgress, uiText(
@@ -446,7 +464,7 @@ export async function runIndependentPaperAnalysis(input: {
                     `Completed ${completedCount} / ${totalChunks} sections · Analyzing pp. ${chunk.pageStart}–${chunk.pageEnd} (${accumulatedText.length.toLocaleString()} chars)…`,
                   ))
                 }
-              },
+              }),
             })
             return generateAnalysis({
               signal: mapAbort.signal,
@@ -480,15 +498,7 @@ export async function runIndependentPaperAnalysis(input: {
 
                 let rawText = await sendSingleChunkRequest(chunk, initialPrompt, Boolean(chunk.repair))
                 if (chunk.repair) {
-                  if (!hasUsablePaperAnalysis(parsePaperAnalysis(rawText, chunkPassages))) {
-                    throw new RequestExecutionError(
-                      uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'),
-                      'partial',
-                      rawText,
-                      { code: 'ANALYSIS_OUTPUT_INCOMPLETE' },
-                    )
-                  }
-                  rawText = mergeAnalysisResponses(chunk.repair.retained, rawText, chunkSnapshot)
+                  rawText = mergeAnalysisResponses(chunk.repair.retained, rawText, chunkSnapshot, 'repair')
                 }
                 const filled = fillAnalysisSummary(rawText, chunkPassages)
                 const parsed = parsePaperAnalysis(filled, chunkPassages)
@@ -543,15 +553,7 @@ export async function runIndependentPaperAnalysis(input: {
 
                     const repairPrompt = analysisRepairPrompt(retained, chunkSnapshot, annotationSelectionGuidance(plan!.suggestedMaxAnnotations))
                     const repairRaw = await sendSingleChunkRequest(chunk, repairPrompt, true)
-                    if (!hasUsablePaperAnalysis(parsePaperAnalysis(repairRaw, chunkPassages))) {
-                      throw new RequestExecutionError(
-                        uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'),
-                        'partial',
-                        repairRaw,
-                        { code: 'ANALYSIS_OUTPUT_INCOMPLETE' },
-                      )
-                    }
-                    const merged = fillAnalysisSummary(mergeAnalysisResponses(retained, repairRaw, chunkSnapshot), chunkPassages)
+                    const merged = fillAnalysisSummary(mergeAnalysisResponses(retained, repairRaw, chunkSnapshot, 'repair'), chunkPassages)
                     const repairedParsed = parsePaperAnalysis(merged, chunkPassages)
                     if (!hasUsablePaperAnalysis(repairedParsed)) {
                       throw new RequestExecutionError(
@@ -694,26 +696,14 @@ export async function runIndependentPaperAnalysis(input: {
                   requireComplete: true,
                   ...(model.selection.route !== 'byok' ? { maxOutputTokens: plan!.outputTokens } : {}),
                   responseFormat: PAPER_ANALYSIS_RESPONSE_FORMAT,
-                  onProgress: state => {
-                    if (signal.aborted || generationFinished) return
-                    if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) {
-                      progress((state.receivedCharacters ?? 0) > 0 ? 'output' : 'activity', state)
-                    }
-                    const message = requestActivityText(state)
-                    if (message) notify(input.onProgress, message)
-                  },
-                  onTextDelta: (_delta, accumulatedText) => {
-                    if (generationFinished || (signal.aborted && !input.signal.aborted)) return
-                    if (accumulatedText.length > partialText.length) {
-                      progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
-                    }
+                  ...streamHandlers(signal, progress, accumulatedText => {
                     partialText = accumulatedText.slice(0, 256_000)
                     if (task && Date.now() - lastCheckpoint >= STREAM_CHECKPOINT_INTERVAL_MS) {
                       lastCheckpoint = Date.now()
                       task.response = partialText
                       streamCheckpoint = streamCheckpoint.then(() => persist()).catch(() => { if (task) task.storageWarning = true })
                     }
-                  },
+                  }),
                 })
                 const reduceRaw = await generateAnalysis({
                   signal: input.signal,
@@ -818,19 +808,7 @@ export async function runIndependentPaperAnalysis(input: {
             ...(!task?.repair
               ? { responseFormat: task && plan?.version !== 2 && plan?.version !== 3 ? LEGACY_PAPER_ANALYSIS_RESPONSE_FORMAT : PAPER_ANALYSIS_RESPONSE_FORMAT }
               : {}),
-            onProgress: state => {
-              if (signal.aborted || generationFinished) return
-              if (['reasoning', 'receiving', 'recovering'].includes(state.stage)) {
-                progress((state.receivedCharacters ?? 0) > 0 ? 'output' : 'activity', state)
-              }
-              const message = requestActivityText(state)
-              if (message) notify(input.onProgress, message)
-            },
-            onTextDelta: (_delta, accumulatedText) => {
-              if (generationFinished || (signal.aborted && !input.signal.aborted)) return
-              if (accumulatedText.length > partialText.length) {
-                progress('output', { stage: 'receiving', receivedCharacters: accumulatedText.length })
-              }
+            ...streamHandlers(signal, progress, accumulatedText => {
               partialText = accumulatedText.slice(0, 256_000)
               if (task) {
                 task.response = partialText
@@ -843,7 +821,7 @@ export async function runIndependentPaperAnalysis(input: {
                 lastProgress = Date.now()
                 notify(input.onProgress, uiText(`AI 正在解析 · 已收到 ${accumulatedText.length.toLocaleString()} 字符`, `AI analyzing · ${accumulatedText.length.toLocaleString()} characters received`))
               }
-            },
+            }),
           })
           response = await generateAnalysis({
             signal: input.signal,
@@ -868,10 +846,7 @@ export async function runIndependentPaperAnalysis(input: {
           })
           input.signal.throwIfAborted()
           if (task?.repair) {
-            if (!hasUsablePaperAnalysis(parsePaperAnalysis(response, snapshot.passages))) {
-              throw new RequestExecutionError(uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'), 'partial', response, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
-            }
-            response = mergeAnalysisResponses(task.repair.retained, response, snapshot)
+            response = mergeAnalysisResponses(task.repair.retained, response, snapshot, 'repair')
           }
           if (!plan || plan.level === 0) response = fillAnalysisSummary(response, snapshot.passages)
           if (!plan) break
@@ -880,7 +855,7 @@ export async function runIndependentPaperAnalysis(input: {
           if (!hasUsablePaperAnalysis(accepted)) {
             throw new RequestExecutionError(uiText('本批解析结构尚未完整，已保留结果并准备补齐。', 'This analysis batch is incomplete. Results were retained for repair.'), 'partial', response, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
           }
-          if (task) delete task.repair
+          if (task) { delete task.repair; delete task.issue }
           await streamCheckpoint
 
           if (plan.version === 3 && plan.chunks?.length === 1) {
@@ -1130,9 +1105,22 @@ Source: ${JSON.stringify({ title: snapshot.metadata.title, coverage: coverageTex
 Format: {"summary":"missing summary only","sections":[{"category":"claim","summary":"missing section"}],"annotations":[{"passageId":"source id","category":"claim","comment":"evidence note"}]}`
 }
 
-/** 两份已接受的片段按领域身份合并；所有批注仍重新通过本地 passage 校验。 */
-function mergeAnalysisResponses(retained: string, addition: string, snapshot: PdfAnalysisSnapshot) {
+/** 只识别补齐协议约定的显式空对象。空白、截断、缺字段或带错误字段的响应均不能确认完成。 */
+function confirmsRetainedAnalysis(response: string) {
+  try {
+    const value = JSON.parse(response)
+    return value?.summary === '' && Array.isArray(value.sections) && !value.sections.length
+      && Array.isArray(value.annotations) && !value.annotations.length && Object.keys(value).length === 3
+  } catch { return false }
+}
+
+/** 只有已正常结束的补齐请求才可确认旧成果。中断路径仅合并可读字段，不授予写入资格。 */
+function mergeAnalysisResponses(retained: string, addition: string, snapshot: PdfAnalysisSnapshot, mode: 'retain' | 'repair' = 'retain') {
   const before = parsePaperAnalysis(retained, snapshot.passages), after = parsePaperAnalysis(addition, snapshot.passages)
+  if (mode === 'repair' && !hasUsablePaperAnalysis(after)) {
+    if (before.rawText === undefined && hasUsablePaperAnalysis(before) && confirmsRetainedAnalysis(addition)) return retained
+    throw new RequestExecutionError(uiText('补齐响应格式不完整，已保留此前结果。', 'The repair response was incomplete. Prior results were retained.'), 'partial', addition, { code: 'ANALYSIS_OUTPUT_INCOMPLETE' })
+  }
   if (!hasUsablePaperAnalysis(before) && after.rawText !== undefined && !after.sections.length && !after.annotations.length) {
     return addition
   }

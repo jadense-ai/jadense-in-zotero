@@ -22,6 +22,7 @@ const DOCUMENT_BUDGET_FACTOR = 1.2
 const rawCost = (text: string) => tokenCost(text) * DOCUMENT_BUDGET_FACTOR
 /** 分段估算可先累加 token 权重；保守系数和向上取整只对完整请求应用一次。 */
 export const documentBudgetCost = (tokenWeight: number) => Math.ceil(tokenWeight * DOCUMENT_BUDGET_FACTOR)
+export const documentWeightLimit = (budget: number) => Math.floor(budget / DOCUMENT_BUDGET_FACTOR)
 const cost = (text: string) => documentBudgetCost(tokenCost(text))
 export const documentTokenCost = cost
 const ARRAY_WEIGHT = tokenCost('[]'), SEPARATOR_WEIGHT = tokenCost(',')

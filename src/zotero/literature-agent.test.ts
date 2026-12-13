@@ -121,12 +121,59 @@ describe('literature agent', () => {
     const res = await run(s1.model)
     expect(renderAgentPDFPage).toHaveBeenCalledTimes(2)
     expect(res.evidence.entries.map(e => e.kind)).toEqual(['image', 'image'])
-    expect(s1.requests[1]!.toolChoice).toEqual({ type: 'none' })
+    const available = s1.requests[1]!.tools?.map(tool => tool.name)
+    expect(available).toContain('read_source')
+    expect(available).not.toContain('render_pdf_page')
     expect(JSON.parse(resultContent(s1.requests[1]!.prompt, 2))).toMatchObject({ ok: false, code: 'IMAGE_LIMIT' })
 
     const controller = new AbortController(); controller.abort()
     await expect(runLiteratureAgent({ host: {} as never, model: sdk([{ calls: [{ id: 'c1', name: 'inspect_source', arguments: '{"source_id":"S1"}' }] }]).model, sources: [], upload, messages: [{ id: 'u', role: 'user', text: 'Read' }], evidenceEnabled: true, budget: new LiteratureTurnBudget(), signal: controller.signal, status: () => undefined })).rejects.toMatchObject({ name: 'AbortError' })
     expect(inspectAgentPDF).not.toHaveBeenCalled()
+  })
+
+  it('keeps reading after a search or image limit and reuses the same cited passage within a turn', async () => {
+    vi.mocked(inspectAgentPDF).mockResolvedValue({ pageCount: 400, pageLabels: [],
+      outline: Array.from({ length: 400 }, (_, pageIndex) => ({ pageIndex, title: '研究方法'.repeat(50), items: [] })) })
+    const scannedPages = Array.from({ length: 256 }, (_, i) => i + 1)
+    vi.mocked(searchAgentPDF).mockResolvedValue({
+      scannedPages, scannedPageLabels: scannedPages.map(String), textUnavailablePages: [], textUnavailableTotal: 0,
+      totalScanned: 256, totalPages: 400, hits: [{ pageIndex: 80, pageLabel: '81', text: 'Table 4', rects: [] }],
+    })
+    vi.mocked(renderAgentPDFPage).mockImplementation(async (_host, _target, page) =>
+      ({ dataUrl: 'data:image/png;base64,AQID', mimeType: 'image/png', pageLabel: String(page) }))
+    vi.mocked(readAgentPDFPages).mockResolvedValue([{ pageIndex: 80, pageLabel: '81', textAvailable: true,
+      paragraphs: [{ text: 'Table 4 reports improvement of 15%.', rects: [[1, 2, 3, 4]] }] }])
+    const generated = sdk([{ calls: [
+      { id: 'outline', name: 'inspect_source', arguments: '{"source_id":"S1"}' },
+      { id: 'first', name: 'search_source', arguments: '{"source_id":"S1","query":"Table 4"}' },
+      { id: 'second', name: 'search_source', arguments: '{"source_id":"S1","query":"Appendix"}' },
+      ...[2, 3, 4].map(page => ({ id: 'image' + page, name: 'render_pdf_page', arguments: JSON.stringify({ source_id: 'S1', page }) })),
+      ...['read', 'again'].map(id => ({ id, name: 'read_source', arguments: '{"source_id":"S1","page":81}' })),
+    ] }, { text: '15% [[evidence:s1b3]]' }])
+    const result = await run(generated.model)
+    const prompt = generated.requests[1].prompt
+    expect(JSON.parse(resultContent(prompt, 0))).toMatchObject({ page_count: 400, truncated: true })
+    expect(JSON.parse(resultContent(prompt, 2))).toMatchObject({ code: 'SEARCH_PAGE_LIMIT' })
+    expect(JSON.parse(resultContent(prompt, 5))).toMatchObject({ code: 'IMAGE_LIMIT' })
+    expect(JSON.parse(resultContent(prompt, 6)).text[0].text).toContain('15%')
+    expect(JSON.parse(resultContent(prompt, 7))).toMatchObject({ reused: true, evidence_ids: ['s1b3'] })
+    expect(readAgentPDFPages).toHaveBeenCalledOnce()
+    expect(result.evidence.entries.at(-1)).toMatchObject({ id: 's1b3', pageIndex: 80, rects: [[1, 2, 3, 4]] })
+    expect(result.coverage.readPages).toEqual([expect.objectContaining({ pageIndex: 80, status: 'complete' })])
+    expect(result.coverage.searchedPages).toHaveLength(256)
+    expect(result.coverage.imagePages).toHaveLength(2)
+  })
+
+  it('marks coverage complete only after all distinct blocks are delivered for a page', async () => {
+    vi.mocked(readAgentPDFPages).mockResolvedValue([{ pageIndex: 0, pageLabel: 'i', textAvailable: true,
+      paragraphs: ['Methods', 'Control group', 'Findings'].map(text => ({ text, rects: [] })) }])
+    const last = { id: 'last', name: 'read_source', arguments: '{"source_id":"S1","cursor":"S1:1:2"}' }
+    const partial = await run(sdk([{ calls: [last] }, { text: 'Findings only.' }]).model)
+    expect(partial.coverage.readPages[0].status).toBe('partial')
+    const generated = sdk([{ calls: [last] }, { calls: [{ id: 'rest', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] }, { text: 'All.' }])
+    const complete = await run(generated.model)
+    expect(complete.coverage.readPages[0].status).toBe('complete')
+    expect(complete.evidence.entries.map(row => row.quote)).toEqual(['Findings', 'Methods', 'Control group'])
   })
 
   it('handles item abstracts, deleted items, text files, and legacy page-marked PDF uploads', async () => {
@@ -183,7 +230,8 @@ describe('literature agent', () => {
     for (let i = 0; i < 12; i++) preBudget.markRead(manifest, { pageIndex: i, pageLabel: String(i + 1) }, false)
     const sPre = sdk([{ calls: [{ id: 'c1', name: 'read_source', arguments: '{"source_id":"S1","page":13}' }] }, { text: 'Limit.' }])
     await run(sPre.model, preBudget)
-    expect(sPre.requests[1]!.tools ?? []).toEqual([])
+    expect(sPre.requests[1]!.tools?.map(tool => tool.name)).not.toContain('read_source')
+    expect(sPre.requests[1]!.tools?.map(tool => tool.name)).toContain('render_pdf_page')
 
     const sCap = sdk([{ calls: Array.from({ length: 9 }, (_, i) => ({ id: `i-${i}`, name: 'inspect_source', arguments: '{"source_id":"S1"}' })) }, { text: '8 calls.' }])
     await run(sCap.model, new LiteratureTurnBudget(), [], { ...upload, text: 'Text.', bytes: undefined })
@@ -194,10 +242,12 @@ describe('literature agent', () => {
     const rStep = await run(sStep.model)
     expect(sStep.requests).toHaveLength(6); expect(sStep.requests[5]!.toolChoice).toEqual({ type: 'none' }); expect(rStep.coverage.exhausted).toBe(true)
 
-    const payload = JSON.stringify({ ok: true, source_id: 'S1', page: 1, page_label: '1', text: 'First block.', evidence_id: 's1b1', next_cursor: 'S1:1:1' })
+    const payload = JSON.stringify({ ok: true, source_id: 'S1', pages: [{ page: 1, page_label: '1', text_available: true }],
+      text: [{ page: 1, page_label: '1', text: 'First block.', evidence_id: 's1b1' }], next_cursor: 'S1:1:1' })
     vi.mocked(readAgentPDFPages).mockResolvedValueOnce([{ pageIndex: 0, pageLabel: '1', textAvailable: true, paragraphs: [{ text: 'First block.', rects: [] }, { text: 'Second. '.repeat(80), rects: [] }] }])
     const rPartial = await run(sdk([{ calls: [{ id: 'c1', name: 'read_source', arguments: '{"source_id":"S1","page":1}' }] }, { text: 'First.' }]).model, new LiteratureTurnBudget(textTokenCost(payload)))
     expect(rPartial.evidence.entries.map(e => e.id)).toEqual(['s1b1'])
+    expect(rPartial.coverage.evidenceTokens).toBe(textTokenCost(payload))
 
     const tinyPages = [{ pageIndex: 0, pageLabel: '1', textAvailable: true, paragraphs: [{ text: 'Very long text '.repeat(40), rects: [] }] }]
     Object.defineProperty(tinyPages, 'totalPages', { value: 9, enumerable: false })

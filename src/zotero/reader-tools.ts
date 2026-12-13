@@ -2607,7 +2607,8 @@ export function registerReaderTools(
         stop.type = 'button'; stop.className = 'jadense-reader-runtime-stop'; stop.textContent = '■'
         stop.title = uiText('停止本次解析', 'Stop analysis'); stop.setAttribute('aria-label', stop.title)
         stop.addEventListener('click', () => runtime.stop(event.reader.itemID))
-        const update = () => {
+        const update = (progressItemID?: number) => {
+          if (progressItemID !== undefined && progressItemID !== event.reader.itemID) return
           const run = runtime.get(event.reader.itemID)
           brand.dataset.runtime = run ? run.retrying ? 'retrying' : run.busy ? 'running' : run.error ? 'error' : run.resumable ? 'paused' : 'complete' : 'idle'
           brand.setAttribute('aria-busy', String(Boolean(run?.busy)))
@@ -2665,7 +2666,9 @@ export function registerReaderTools(
             label.textContent = continuing ? text : type === 'renderToolbar' ? action.short : text
             button.title = `Jadense · ${text}`; button.setAttribute('aria-label', text)
           }
-          const previous = analysisCleanups.get(group), unsubscribe = runtime.subscribe(updateLabel)
+          const previous = analysisCleanups.get(group), unsubscribe = runtime.subscribe(progressItemID => {
+            if (progressItemID === undefined) updateLabel()
+          })
           analysisCleanups.set(group, () => { previous?.(); unsubscribe() }); updateLabel()
         }
         button.addEventListener("mousedown", (mouseEvent) => mouseEvent.preventDefault())

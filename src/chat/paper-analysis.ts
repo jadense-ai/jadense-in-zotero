@@ -627,19 +627,6 @@ function pickField(row: Record<string, unknown> | null, aliases: readonly string
   return undefined
 }
 
-function normalizePassageId(
-  raw: unknown,
-  knownPassages: ReadonlyMap<string, AnalysisPassage>,
-  ambiguousIds: ReadonlySet<string>,
-): string {
-  if (typeof raw !== "string") return ""
-  const trimmed = raw.trim()
-  if (!trimmed || knownPassages.has(trimmed)) return trimmed
-  const unwrapped = trimmed.replace(/^[`"'[（(【《]+|[`"'\]）)】》]+$/gu, "").trim()
-  if (unwrapped && knownPassages.has(unwrapped) && !ambiguousIds.has(unwrapped)) return unwrapped
-  return trimmed
-}
-
 function isEmptyStructuredShell(text: string): boolean {
   const trimmed = text.trim()
   if (!trimmed) return true
@@ -763,7 +750,6 @@ function parseMarkdownPaperAnalysis(text: string): {
 
 /** 只保留可安全绑定本地原句的批注；解析或某条内容失败时保留其余可读结果，不中断对话。 */
 export function parsePaperAnalysis(response: string, passages: readonly AnalysisPassage[]): PaperAnalysisResult {
-  const result: PaperAnalysisResult = { summary: "", sections: [], annotations: [], skipped: 0, warnings: [] }
   const warnings = new Set<string>()
   const clippedInput = response.slice(0, MAX_RESPONSE_LENGTH)
   const input = stripThinkingBlocks(clippedInput)
@@ -797,6 +783,7 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
     }
   }
   if (!value) {
+    const result: PaperAnalysisResult = { summary: "", sections: [], annotations: [], skipped: 0, warnings: [] }
     if (isEmptyStructuredShell(input)) {
       result.rawText = boundedText(response, MAX_RESPONSE_LENGTH)
       result.warnings.push(uiText("AI 返回内容为空，未生成解析结果。", "The AI returned empty content; no analysis result was generated."))
@@ -822,6 +809,20 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
   }
 
   if (response.length > MAX_RESPONSE_LENGTH) warnings.add(uiText("AI 返回内容过长，已在处理范围内保留完整内容，超出部分未处理。", "The AI response exceeded the processing limit. Complete content within the limit was retained; the rest was not processed."))
+  return readAnalysisFields(value, passages, response, warnings, truncatedSummary)
+}
+
+/** 本地分段结果已是对象，不再反复序列化成模型响应。只投影合同字段，仍逐条核对原句。 */
+export function validateAnalysisCandidates(
+  candidates: ReadonlyArray<Pick<PaperAnalysisAnnotation, 'passageId' | 'category' | 'comment'>>,
+  passages: readonly AnalysisPassage[],
+) {
+  const annotations = candidates.map(({ passageId, category, comment }) => ({ passageId, category, comment }))
+  return readAnalysisFields({ annotations }, passages, '', new Set()).annotations
+}
+
+function readAnalysisFields(value: Record<string, unknown>, passages: readonly AnalysisPassage[], response: string, warnings: Set<string>, truncatedSummary?: string): PaperAnalysisResult {
+  const result: PaperAnalysisResult = { summary: "", sections: [], annotations: [], skipped: 0, warnings: [] }
   const readText = (text: unknown, limit: number) => {
     const normalized = typeof text === "string" ? text : flattenTextValue(text)
     const clipped = boundedText(normalized, limit)
@@ -877,14 +878,26 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
   }
   result.sections = ANALYSIS_CATEGORIES.flatMap(({ id }) => sections.has(id) ? [sections.get(id)!] : [])
 
+  const annotationEntries = Array.isArray(rawAnnotations) ? rawAnnotations : asObject(rawAnnotations) ? [rawAnnotations] : []
+  // 仅索引本次引用的 ID，但扫描完整来源，不能漏掉文末的重名原句。
+  const wanted = new Set<string>()
+  const candidates = annotationEntries.map(entry => {
+    const annotation = asObject(entry)
+    const raw = pickField(annotation, ANNOTATION_PASSAGE_FIELDS)
+    const id = typeof raw === 'string' ? raw.trim() : ''
+    const unwrapped = id.replace(/^[`"'[（(【《]+|[`"'\]）)】》]+$/gu, "").trim()
+    if (id) wanted.add(id)
+    if (unwrapped && unwrapped !== id) wanted.add(unwrapped)
+    return { entry, annotation, id, unwrapped }
+  })
   const knownPassages = new Map<string, AnalysisPassage>()
   const ambiguousIds = new Set<string>()
-  for (const passage of passages) {
-    if (!passage.id || !passage.text.trim() || !Number.isInteger(passage.pageIndex) || passage.pageIndex < 0) continue
+  for (const passage of wanted.size ? passages : []) {
+    if (!wanted.has(passage.id) || !passage.text.trim() || !Number.isInteger(passage.pageIndex) || passage.pageIndex < 0) continue
     if (knownPassages.has(passage.id)) ambiguousIds.add(passage.id)
     knownPassages.set(passage.id, passage)
   }
-  const seen = new Set<string>()
+  const seen = new Map<string, string>()
   const noteKeys = new Set<string>()
   const retainNote = (comment: string, category: AnalysisCategoryId, passageId: string, reason: NonNullable<PaperAnalysisResult["notes"]>[number]["reason"]) => {
     if (!comment) return
@@ -895,11 +908,9 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
     result.notes ??= []
     result.notes.push({ category, comment, ...(passageId ? { passageId } : {}), reason })
   }
-  const annotationEntries = Array.isArray(rawAnnotations) ? rawAnnotations : asObject(rawAnnotations) ? [rawAnnotations] : []
   if (rawAnnotations !== undefined && !Array.isArray(rawAnnotations) && !asObject(rawAnnotations)) result.skipped += 1
-  for (const entry of annotationEntries) {
-    const annotation = asObject(entry)
-    const passageId = normalizePassageId(pickField(annotation, ANNOTATION_PASSAGE_FIELDS), knownPassages, ambiguousIds)
+  for (const { entry, annotation, id, unwrapped } of candidates) {
+    const passageId = !knownPassages.has(id) && knownPassages.has(unwrapped) && !ambiguousIds.has(unwrapped) ? unwrapped : id
     const passage = knownPassages.get(passageId)
     const comment = readText(typeof entry === "string" ? entry : pickField(annotation, ANNOTATION_COMMENT_FIELDS), 800)
     const category = categoryOf(pickField(annotation, ANNOTATION_CATEGORY_FIELDS))
@@ -912,12 +923,12 @@ export function parsePaperAnalysis(response: string, passages: readonly Analysis
     const key = JSON.stringify([passageId, category])
     if (seen.has(key)) {
       result.skipped += 1
-      if (!result.annotations.some((saved) => saved.passageId === passageId && saved.category === category && saved.comment === comment)) {
+      if (seen.get(key) !== comment) {
         retainNote(comment, category, passageId, "duplicate")
       }
       continue
     }
-    seen.add(key)
+    seen.set(key, comment)
     result.annotations.push({
       passageId,
       category,

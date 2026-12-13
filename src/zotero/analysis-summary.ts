@@ -1,5 +1,5 @@
 /** 完整分段成果的本地整理与批注交付；摘要增强和展示容量不拥有整次解析的失败状态。 */
-import { parsePaperAnalysis, type AnalysisPassage, type PaperAnalysisResult } from '@/chat/paper-analysis'
+import { parsePaperAnalysis, validateAnalysisCandidates, type AnalysisPassage, type PaperAnalysisResult } from '@/chat/paper-analysis'
 import { retainCompletedAnalysis, retainCompletedChunksV3, restoreSummarySources, type AnalysisInputPlan, type AnalysisSourceNote } from './analysis-input'
 import { uiText } from './ui-preferences'
 
@@ -13,14 +13,12 @@ export function fillAnalysisSummary(response: string, passages: readonly Analysi
     annotations: [...parsed.annotations, ...(parsed.notes ?? [])].map(({ passageId, category, comment }) => ({ passageId, category, comment })) }) : response
 }
 
-/** 批注逐组重新校验，避免把原句重复序列化后撞上单次模型响应的字符边界。 */
+/** 每次预览或交付只建一次原句索引，不受单次模型响应的字符上限影响。 */
 export function attachAnalysisCandidates(analysis: PaperAnalysisResult, plan: AnalysisInputPlan | undefined, passages: readonly AnalysisPassage[]) {
   if (!plan?.annotationCandidates?.length) return analysis
   const annotations = new Map(analysis.annotations.map(row => [JSON.stringify([row.passageId, row.category]), row]))
-  for (let offset = 0; offset < plan.annotationCandidates.length; offset += 64) {
-    const candidates = plan.annotationCandidates.slice(offset, offset + 64).map(({ passageId, category, comment }) => ({ passageId, category, comment }))
-    const parsed = parsePaperAnalysis(JSON.stringify({ annotations: candidates }), passages)
-    for (const row of parsed.annotations) annotations.set(JSON.stringify([row.passageId, row.category]), row)
+  for (const row of validateAnalysisCandidates(plan.annotationCandidates, passages)) {
+    annotations.set(JSON.stringify([row.passageId, row.category]), row)
   }
   return { ...analysis, annotations: [...annotations.values()] }
 }

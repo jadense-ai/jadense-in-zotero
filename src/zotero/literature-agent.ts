@@ -3,6 +3,9 @@ import type { ChatImageInput } from '@/chat/image-input'
 import type { ChatSource } from '@/chat/research-context'
 import type { TextChatMessage } from '@/chat/text-chat'
 import type { ModelMessage } from 'ai'
+import { compactLiteratureStep } from '@/chat/literature-context'
+import { contextExcerpt, questionTerms, relevance } from '@/chat/chat-context'
+import { textTokenCost } from '@/chat/token-budget'
 import {
   TimelineAccumulator,
   toolNameLabel,
@@ -25,6 +28,7 @@ import {
 import {
   LiteratureTurnBudget,
   LITERATURE_MAX_MODEL_REQUESTS,
+  LITERATURE_MAX_TOOL_CALLS_PER_STEP,
   LITERATURE_IMAGE_TOKEN_ESTIMATE,
   buildLiteratureAgentPrompt,
   evidenceId,
@@ -48,6 +52,7 @@ import {
   readAgentPDFPages,
   renderAgentPDFPage,
   searchAgentPDF,
+  type AgentPDFPage,
   type AgentPDFTarget,
 } from './agent-pdf'
 import { uiText } from './ui-preferences'
@@ -80,6 +85,8 @@ export type LiteratureAgentInput = {
   sources: readonly ChatSource[]
   upload?: LiteratureUploadSource
   messages: readonly TextChatMessage[]
+  question?: string
+  continuationLimit?: number
   image?: ChatImageInput
   evidenceEnabled: boolean
   budget: LiteratureTurnBudget
@@ -282,6 +289,11 @@ function toolContent(value: unknown) {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
 }
 
+function windowFull(call: AgentToolCall) {
+  return errorResult(call, uiText('本批材料较多，请先利用已返回的内容。',
+    'Use the available results before requesting more material.'), 'EVIDENCE_WINDOW_FULL')
+}
+
 function evidenceEntry(record: SourceRecord, evidence: LiteratureEvidence): ChatEvidenceEntry {
   const source = record.source
   return {
@@ -325,12 +337,17 @@ class LiteratureExecutor {
   private readonly sequences = new Map<string, number>()
   private readonly evidence: LiteratureEvidence[] = []
   private readonly texts = new Map<string, string>()
+  private readonly delivered = new Map<string, Set<number>>()
+  private readonly cache = new Map<string, ExecutedToolResult>()
+  private readonly terms: string[]
 
   constructor(
     private readonly input: LiteratureAgentInput,
     private readonly records: readonly SourceRecord[],
     private readonly visible: ReadonlySet<string>,
-  ) {}
+  ) {
+    this.terms = questionTerms(input.question ?? '')
+  }
 
   get allEvidence() { return this.evidence }
 
@@ -412,9 +429,25 @@ class LiteratureExecutor {
     return ''
   }
 
-  private spend(content: string, images = 0) {
-    if (!this.input.budget.spendEvidence(content, images)) return false
-    return true
+  /** 优先保留检索位置和目录标题。长目录、扫描页码数组不能占满后续原文空间。 */
+  private navigationContent(data: Record<string, unknown>) {
+    const budget = this.input.budget
+    const limit = Math.min(1600, Math.max(160, budget.remainingEvidenceTokens * 0.22))
+    let content = toolContent(data)
+    if (textTokenCost(content) > limit) {
+      const outline = Array.isArray(data.outline) ? data.outline.slice(0, 32).map(row =>
+        ({ title: row.title.slice(0, 100), pageIndex: row.pageIndex })) : undefined
+      const hits = Array.isArray(data.hits) ? data.hits.map(row =>
+        ({ page: row.page, page_label: row.page_label, excerpt: row.excerpt.slice(0, 120) })) : undefined
+      const compact = { ...data, title: undefined, query: undefined, page_labels: undefined, page_labels_truncated: true,
+        scanned_page_numbers: undefined, scanned_page_labels: undefined, no_text_pages: undefined, truncated: true,
+        outline, hits }
+      content = toolContent(compact)
+      if (textTokenCost(content) > limit) {
+        content = toolContent({ ...compact, outline: outline?.slice(0, 4), hits: hits?.map(row => ({ page: row.page })) })
+      }
+    }
+    return budget.spendEvidence(content) ? content : null
   }
 
   private async inspect(call: AgentToolCall, record: SourceRecord): Promise<ExecutedToolResult> {
@@ -423,7 +456,7 @@ class LiteratureExecutor {
       const inspection = await inspectAgentPDF(this.input.host, target, this.input.signal)
       this.input.budget.setPageCount(record.manifest, inspection.pageCount)
       const labels = inspection.pageLabels.slice(0, 240)
-      const content = toolContent({
+      const content = this.navigationContent({
         ok: true,
         source_id: record.manifest.source_id,
         title: sourceTitle(record),
@@ -435,8 +468,7 @@ class LiteratureExecutor {
         ...(record.manifest.current_page !== undefined ? { current_page: record.manifest.current_page } : {}),
         ...(record.manifest.current_page_label ? { current_page_label: record.manifest.current_page_label } : {}),
       })
-      if (!this.spend(content)) return errorResult(call, uiText('本轮文献证据预算不足。',
-        'The literature evidence budget for this turn is exhausted.'), 'EVIDENCE_BUDGET_EXHAUSTED')
+      if (!content) return windowFull(call)
       const detail = uiText(
         `共 ${inspection.pageCount} 页${inspection.outline.length ? ` · ${inspection.outline.length} 条目录` : ''}`,
         `${inspection.pageCount} pages${inspection.outline.length ? ` · ${inspection.outline.length} outline entries` : ''}`,
@@ -461,7 +493,8 @@ class LiteratureExecutor {
       if (fresh.libraryID !== source.libraryID || fresh.itemKey !== source.itemKey) {
         return errorResult(call, uiText('条目身份已变化，请重新关联。', 'The item identity changed. Link it again.'), 'SOURCE_VERSION_CHANGED')
       }
-      const summary = fresh.text.replace(/^摘要[:：]\s*/u, '').trim()
+      const original = fresh.text.replace(/^摘要[:：]\s*/u, '').trim()
+      const summary = contextExcerpt(original, Math.min(1600, this.input.budget.remainingEvidenceTokens * 0.4), this.terms)
       const values: LiteratureEvidence[] = []
       if (summary) {
         const evidence = this.nextEvidence(record, 0, uiText('摘要', 'Abstract'), summary, [], 'item')
@@ -471,22 +504,20 @@ class LiteratureExecutor {
       const content = toolContent({
         ok: true,
         source_id: record.manifest.source_id,
-        title: fresh.title,
+        title: fresh.title.slice(0, 500),
         type: 'Zotero item',
         metadata_only: true,
         full_pdf_available: Boolean(linkedPdf),
         ...(linkedPdf ? { full_pdf_source_id: linkedPdf.manifest.source_id } : {}),
-        citation: fresh.citation,
-        abstract_available: Boolean(summary),
+        citation: fresh.citation.slice(0, 500),
+        abstract_available: Boolean(original),
+        ...(original !== summary ? { abstract_truncated: true } : {}),
         summary,
         ...(values[0] ? { evidence_id: values[0].id } : {}),
       })
-      if (!this.spend(content)) {
-        for (const value of values) {
-          const index = this.evidence.findIndex(entry => entry.id === value.id)
-          if (index >= 0) this.evidence.splice(index, 1)
-        }
-        return errorResult(call, uiText('本轮文献证据预算不足。', 'The literature evidence budget for this turn is exhausted.'), 'EVIDENCE_BUDGET_EXHAUSTED')
+      if (!this.input.budget.spendEvidence(content)) {
+        if (values.length) this.evidence.pop()
+        return windowFull(call)
       }
       const detail = summary
         ? uiText('已读取条目元数据与摘要', 'Read item metadata and abstract')
@@ -498,7 +529,7 @@ class LiteratureExecutor {
     const paragraphs = pages.flatMap(page => page.paragraphs)
     if (source?.kind === 'quote') {
       const charCount = text.trim().length
-      const content = toolContent({
+      const content = this.navigationContent({
         ok: true,
         source_id: record.manifest.source_id,
         title: sourceTitle(record),
@@ -516,16 +547,14 @@ class LiteratureExecutor {
           ? `This source is only a user-selected passage, not the full PDF. Use ${linkedPdf.manifest.source_id} with inspect_source, search_source, read_source, or render_pdf_page to read the full PDF.`
           : 'This source is only a user-selected passage from the paper, not a full PDF. Do not assume the original PDF has only one page or only this text; if full-paper evidence is needed, explain that the full PDF is not linked.',
       })
-      if (!this.spend(content)) {
-        return errorResult(call, uiText('本轮文献证据预算不足。', 'The literature evidence budget for this turn is exhausted.'), 'EVIDENCE_BUDGET_EXHAUSTED')
-      }
+      if (!content) return windowFull(call)
       const detail = linkedPdf
         ? uiText(`仅选中片段（${charCount} 字符，可改读原 PDF ${linkedPdf.manifest.source_id}）`, `Excerpt only (${charCount} chars; full PDF is ${linkedPdf.manifest.source_id})`)
         : uiText(`仅选中片段（${charCount} 字符，未关联原 PDF）`, `Excerpt only (${charCount} chars; full PDF not linked)`)
       return { callId: call.id, name: 'inspect_source', content, images: [], evidence: [], detail }
     }
     const labels = pages.slice(0, 240).map(page => page.pageLabel)
-    const content = toolContent({
+    const content = this.navigationContent({
       ok: true,
       source_id: record.manifest.source_id,
       title: sourceTitle(record),
@@ -541,9 +570,7 @@ class LiteratureExecutor {
       ...(source?.pageLabel ? { current_page_label: source.pageLabel } : {}),
       read_tool: 'read_source',
     })
-    if (!this.spend(content)) {
-      return errorResult(call, uiText('本轮文献证据预算不足。', 'The literature evidence budget for this turn is exhausted.'), 'EVIDENCE_BUDGET_EXHAUSTED')
-    }
+    if (!content) return windowFull(call)
     const detail = uiText(`共 ${pages.length} 页 · ${text.trim().length} 字符`, `${pages.length} pages · ${text.trim().length} chars`)
     return { callId: call.id, name: 'inspect_source', content, images: [], evidence: [], detail }
   }
@@ -562,7 +589,6 @@ class LiteratureExecutor {
     if (target) {
       const maxPages = this.input.budget.searchAllowance()
       if (!maxPages) {
-        this.input.budget.markExhausted()
         return errorResult(call, uiText('本轮本地检索页数已达上限。', 'The local search page limit for this turn is exhausted.'), 'SEARCH_PAGE_LIMIT')
       }
       const current = record.source?.pageIndex
@@ -577,7 +603,7 @@ class LiteratureExecutor {
           pageLabel: result.scannedPageLabels[index] || String(pageNumber),
         })
       }
-      const content = toolContent({ ok: true, source_id: record.manifest.source_id, query,
+      const content = this.navigationContent({ ok: true, source_id: record.manifest.source_id, query,
         hits: result.hits.map(hit => ({ page: hit.pageIndex + 1, page_label: hit.pageLabel, excerpt: hit.text })),
         scanned_pages: result.scannedPages.length,
         page_count: result.totalPages,
@@ -587,8 +613,7 @@ class LiteratureExecutor {
         no_text_page_count: result.textUnavailableTotal,
         truncated: result.totalScanned >= maxPages && maxPages < result.totalPages,
       })
-      if (!this.spend(content)) return errorResult(call, uiText('本轮文献证据预算不足。',
-        'The literature evidence budget for this turn is exhausted.'), 'EVIDENCE_BUDGET_EXHAUSTED')
+      if (!content) return windowFull(call)
       const detail = result.hits.length
         ? uiText(`命中 ${result.hits.length} 处（扫描 ${result.totalScanned}/${result.totalPages} 页）`, `${result.hits.length} hits (scanned ${result.totalScanned}/${result.totalPages} pages)`)
         : uiText(`未命中（扫描 ${result.totalScanned}/${result.totalPages} 页）`, `No hits (scanned ${result.totalScanned}/${result.totalPages} pages)`)
@@ -598,7 +623,6 @@ class LiteratureExecutor {
     if (!pages.length) return errorResult(call, uiText('这个来源没有可检索文字。',
       'This source has no searchable text.'), 'NO_SEARCHABLE_TEXT')
     if (!this.input.budget.searchAllowance()) {
-      this.input.budget.markExhausted()
       return errorResult(call, uiText('本轮本地检索页数已达上限。',
         'The local search page limit for this turn is exhausted.'), 'SEARCH_PAGE_LIMIT')
     }
@@ -631,7 +655,7 @@ class LiteratureExecutor {
     const hits = [...strongHits, ...fallbackHits].slice(0, 8)
     const noTextPages = pages.slice(0, scanned).filter(page => !page.paragraphs.length)
     const isQuote = record.source?.kind === 'quote'
-    const content = toolContent({ ok: true, source_id: record.manifest.source_id, query, hits,
+    const content = this.navigationContent({ ok: true, source_id: record.manifest.source_id, query, hits,
       ...(isQuote ? {
         selection_only: true,
         full_pdf_available: Boolean(linkedPdf),
@@ -641,8 +665,7 @@ class LiteratureExecutor {
         page_count: pages.length, truncated: scanned < pages.length,
         no_text_pages: noTextPages.map(page => page.pageIndex + 1), no_text_page_count: noTextPages.length,
       }) })
-    if (!this.spend(content)) return errorResult(call, uiText('本轮文献证据预算不足。',
-      'The literature evidence budget for this turn is exhausted.'), 'EVIDENCE_BUDGET_EXHAUSTED')
+    if (!content) return windowFull(call)
     const detail = hits.length
       ? uiText(`命中 ${hits.length} 处`, `${hits.length} hits`)
       : uiText('未命中', 'No hits')
@@ -660,145 +683,116 @@ class LiteratureExecutor {
       'UNSUPPORTED_SOURCE_TYPE')
     }
     const target = pdfTarget(record)
-    if (!target) {
-      const isQuote = record.source?.kind === 'quote'
-      const pages = textPages(await this.textSource(record), textPageHint(record))
-      let selected = cursor
-        ? pages.filter(item => item.pageIndex + 1 === page)
-        : pages.filter(item => item.pageIndex + 1 >= page && item.pageIndex + 1 <= endPage)
-      if (!selected.length && isQuote && !cursor && page === 1 && pages.length === 1) {
-        selected = pages
-      }
+    const isQuote = record.source?.kind === 'quote'
+    const budget = this.input.budget
+    const requested = Array.from({ length: endPage - page + 1 }, (_, index) => page + index)
+    if (!isQuote && !budget.canReadPages(record.manifest, requested.map(number => number - 1))) {
+      return errorResult(call, uiText('本轮已读取 12 页正文，可利用已有内容或查看关键页图。',
+        'Already read 12 pages. Use existing evidence or inspect a key figure.'), 'READ_PAGE_LIMIT')
+    }
+    let pages: AgentPDFPage[]
+    let totalPages: number | undefined
+    if (target) {
+      pages = await readAgentPDFPages(this.input.host, target, requested, this.input.signal)
+      totalPages = (pages as { totalPages?: number }).totalPages
+      if (totalPages) budget.setPageCount(record.manifest, totalPages)
+    } else {
+      const available = textPages(await this.textSource(record), textPageHint(record))
+      let selected = available.filter(row => requested.includes(row.pageIndex + 1))
+      if (!selected.length && isQuote && !cursor && page === 1 && available.length === 1) selected = available
       if (!selected.length) return errorResult(call, uiText('这个来源没有可读取正文。',
         'This source has no readable body text.'), 'NO_READABLE_TEXT')
-      if (!isQuote && !this.input.budget.canReadPages(record.manifest, selected.map(item => item.pageIndex))) {
-        this.input.budget.markExhausted()
-        return errorResult(call, uiText('本轮读取的不同物理页已达 12 页上限。',
-          'This turn has reached the 12 distinct physical page limit.'), 'READ_PAGE_LIMIT')
-      }
-      const values: LiteratureEvidence[] = []
-      const blocks = selected.flatMap(item => item.paragraphs.map((text, blockIndex) => ({
-        pageIndex: item.pageIndex, pageLabel: item.pageLabel, blockIndex, text,
-      })))
-      const cursorIndex = cursor ? blocks.findIndex(block =>
-        block.pageIndex + 1 === page && block.blockIndex >= (parseLiteratureCursor(cursor)?.blockIndex ?? 0)) : 0
-      if (cursor && cursorIndex < 0 || cursorIndex >= blocks.length) {
-        return errorResult(call, uiText('续读位置已失效，请从该页重新读取。',
-          'This continuation position is no longer valid. Read the page again.'), 'INVALID_CURSOR')
-      }
-      const start = cursorIndex
-      let nextCursor: string | null = null
-      const delivered = new Set<string>()
-      const navigation: LiteratureEvidence['navigation'] = isQuote || record.manifest.type === 'PDF'
-        ? record.upload?.mimeType === 'application/pdf' ? 'upload' : 'page'
-        : record.upload ? undefined : 'item'
-      for (const [offset, row] of blocks.slice(start, start + 24).entries()) {
-        const evidence = this.nextEvidence(record, row.pageIndex, row.pageLabel, row.text, [], navigation)
-        const next = blocks[start + offset + 1]
-        const content = toolContent({ ok: true, source_id: record.manifest.source_id, page: row.pageIndex + 1,
-          page_label: row.pageLabel, text: row.text, evidence_id: evidence.id,
-          ...(next ? { next_cursor: literatureCursor(record.manifest.source_id, next.pageIndex + 1, next.blockIndex) } : {}) })
-        if (!this.spend(content)) {
-          this.evidence.pop()
-          break
-        }
-        values.push(evidence)
-        delivered.add(`${row.pageIndex}:${row.blockIndex}`)
-        nextCursor = next ? literatureCursor(record.manifest.source_id, next.pageIndex + 1, next.blockIndex) : null
-      }
-      for (const pageRow of selected) {
-        const pageBlocks = blocks.filter(block => block.pageIndex === pageRow.pageIndex)
-        if (!pageBlocks.length) continue
-        const deliveredCount = pageBlocks.filter(block => delivered.has(`${block.pageIndex}:${block.blockIndex}`)).length
-        if (deliveredCount) {
-          if (isQuote) {
-            this.input.budget.markSelectionRead(record.manifest, { pageIndex: pageRow.pageIndex, pageLabel: pageRow.pageLabel })
-          } else {
-            this.input.budget.markRead(record.manifest,
-              { pageIndex: pageRow.pageIndex, pageLabel: pageRow.pageLabel }, deliveredCount < pageBlocks.length)
-          }
-        }
-      }
-      const content = toolContent({ ok: true, source_id: record.manifest.source_id,
-        ...(isQuote ? {
-          selection_only: true,
-          full_pdf_available: Boolean(linkedPdf),
-          ...(linkedPdf ? { full_pdf_source_id: linkedPdf.manifest.source_id } : {}),
-        } : {}),
-        text: values.map(value => ({
-          page: value.pageIndex + 1, page_label: value.pageLabel, text: value.quote, evidence_id: value.id })),
-        pages: selected.map(pageRow => ({ page: pageRow.pageIndex + 1, page_label: pageRow.pageLabel, text_available: true, ...(isQuote ? { selection_only: true } : {}) })),
-        ...(nextCursor ? { next_cursor: nextCursor } : {}),
-        ...(values.length ? {} : { error: uiText('证据预算不足，未返回正文。', 'The evidence budget did not allow body text.') }) })
-      const detail = isQuote
-        ? uiText(`已读选中片段（第 ${selected[0]!.pageLabel} 页，非整页正文）`, `Read quoted passage (p. ${selected[0]!.pageLabel}, excerpt only)`)
-        : values.length
-          ? uiText(`返回 ${values.length} 段正文${nextCursor ? '（未完，可续读）' : ''}`, `${values.length} passages${nextCursor ? ' (more available)' : ''}`)
-          : uiText('证据预算不足，未返回正文', 'Evidence budget exhausted')
-      return { callId: call.id, name: 'read_source', content, images: [], evidence: values, detail }
+      pages = selected.map(row => ({
+        ...row, textAvailable: true, paragraphs: row.paragraphs.map(text => ({ text, rects: [] })),
+      }))
     }
 
-    if (!this.input.budget.canReadPages(record.manifest, Array.from({ length: endPage - page + 1 }, (_, index) => page - 1 + index))) {
-      this.input.budget.markExhausted()
-      return errorResult(call, uiText('本轮读取的不同物理页已达 12 页上限。',
-        'This turn has reached the 12 distinct physical page limit.'), 'READ_PAGE_LIMIT')
+    // 切片尺寸只取决于本轮窗口，续读或重读时同一段的游标保持不变。
+    const chunkSize = Math.max(64, Math.min(1600, Math.floor(budget.evidenceLimit / 6)))
+    const source = record.manifest
+    const blocks = pages.flatMap(row => {
+      const key = `${source.source_id}:${row.pageIndex}`
+      const delivered = this.delivered.get(key) ?? new Set<number>()
+      this.delivered.set(key, delivered)
+      const parts = row.paragraphs.flatMap(paragraph => {
+        const chunks = []
+        for (let start = 0; start < paragraph.text.length;) {
+          let end = Math.min(paragraph.text.length, start + chunkSize)
+          if (end < paragraph.text.length && /[\uD800-\uDBFF]/u.test(paragraph.text[end - 1])) end--
+          chunks.push({ text: paragraph.text.slice(start, end), rects: paragraph.rects })
+          start = end
+        }
+        return chunks
+      })
+      return parts.map((part, index) => ({ ...part, row, index, count: parts.length, delivered,
+        cursor: literatureCursor(source.source_id, row.pageIndex + 1, index) }))
+    })
+    const start = cursor ? blocks.findIndex(block => block.cursor === cursor) : 0
+    if (start < 0) return errorResult(call, uiText('续读位置已失效，请从该页重新读取。',
+      'This continuation position is no longer valid. Read the page again.'), 'INVALID_CURSOR')
+
+    const navigation = record.upload ? 'upload' : (isQuote || target ? 'page' : 'item')
+    const base = {
+      ok: true, source_id: source.source_id, page_count: totalPages,
+      ...(isQuote ? { selection_only: true, full_pdf_available: Boolean(linkedPdf),
+        full_pdf_source_id: linkedPdf?.manifest.source_id } : {}),
+      pages: pages.map(row => ({ page: row.pageIndex + 1, page_label: row.pageLabel, text_available: row.textAvailable,
+        warning: row.warning, ...(isQuote ? { selection_only: true } : {}) })),
     }
-    const parsedCursor = cursor ? parseLiteratureCursor(cursor) : null
-    const requested = parsedCursor ? [parsedCursor.pageNumber] : Array.from({ length: endPage - page + 1 }, (_, index) => page + index)
-    const pages = await readAgentPDFPages(this.input.host, target, requested, this.input.signal)
-    const totalPages = (pages as { totalPages?: number }).totalPages
-    if (typeof totalPages === 'number' && Number.isSafeInteger(totalPages) && totalPages > 0) {
-      this.input.budget.setPageCount(record.manifest, totalPages)
-    }
+    const pending = blocks.slice(start).filter(block => !block.delivered.has(block.index))
+    const reused = blocks.length - start - pending.length
     const values: LiteratureEvidence[] = []
-    const blocks: Array<{ pageIndex: number; pageLabel: string; blockIndex: number; text: string; rects: Array<[number, number, number, number]> }> = []
-    for (const pageRow of pages) {
-      for (const [blockIndex, paragraph] of pageRow.paragraphs.entries()) {
-        if (parsedCursor && pageRow.pageIndex + 1 === parsedCursor.pageNumber && blockIndex < parsedCursor.blockIndex) continue
-        blocks.push({ pageIndex: pageRow.pageIndex, pageLabel: pageRow.pageLabel, blockIndex, text: paragraph.text, rects: paragraph.rects })
+    const rows: Array<{ page: number; page_label: string; text: string; evidence_id: string }> = []
+    const payload = (next?: string) => ({ ...base, text: rows, next_cursor: next, reused_blocks: reused || undefined })
+    // 只计算最终 JSON 中的一份外壳。给同批的其他页留空间，未读部分交给续读。
+    const limit = Math.min(budget.remainingEvidenceTokens, Math.max(512, Math.min(4800, budget.remainingEvidenceTokens * 0.55)))
+    // 长页和无分页文件常把表格或结论放在末尾。优先送出最匹配的一段，再从首个缺口顺序续读。
+    if (!cursor && this.terms.length && pending.length > 1
+      && pending.reduce((cost, block) => cost + textTokenCost(block.text) + 24, 0) > limit) {
+      let best = 0, score = 0
+      for (const [index, block] of pending.entries()) {
+        const hits = relevance(block.text, this.terms)
+        if (hits > score) { best = index; score = hits }
+      }
+      if (best) pending.unshift(...pending.splice(best, 1))
+    }
+    let rowCost = 0
+    const emptyCost = textTokenCost(toolContent(payload()))
+    for (const [index, block] of pending.entries()) {
+      if (!target && values.length >= 24) break
+      const row = { page: block.row.pageIndex + 1, page_label: block.row.pageLabel, text: block.text,
+        evidence_id: evidenceId(source.source_id, (this.sequences.get(source.source_id) ?? 0) + 1) }
+      const added = textTokenCost(toolContent(row)) + (index ? textTokenCost(',') : 0)
+      const next = pending[index + 1]?.cursor
+      const cursorCost = next ? textTokenCost(`,"next_cursor":"${next}"`) : 0
+      if (emptyCost + rowCost + added + cursorCost > (index ? limit : budget.remainingEvidenceTokens)) break
+      rowCost += added
+      rows.push(row)
+      values.push(this.nextEvidence(record, block.row.pageIndex, block.row.pageLabel, block.text, block.rects, navigation))
+    }
+
+    const nextCursor = pending[values.length]?.cursor
+    const noText = uiText('本页无可用文字层，可改读页图。', 'No text layer. Try the page image.')
+    const limited = uiText('本批已保留其他原文，可依据已读内容作答或按游标续读。',
+      'Use the available passages or continue from the cursor in a later step.')
+    const content = toolContent({ ...payload(nextCursor),
+      ...(!blocks.length ? { error: noText } : pending.length && !values.length ? { error: limited, code: 'EVIDENCE_WINDOW_FULL' } : {}) })
+    if (values.length) {
+      if (!budget.spendEvidence(content)) {
+        this.evidence.splice(-values.length)
+        return windowFull(call)
+      }
+      for (const index of values.keys()) {
+        const block = pending[index]
+        block.delivered.add(block.index)
+        if (isQuote) budget.markSelectionRead(source, block.row)
+        else budget.markRead(source, block.row, block.delivered.size < block.count)
       }
     }
-    let nextCursor: string | null = null, delivered = false
-    const deliveredBlocks = new Set<string>()
-    for (let index = 0; index < blocks.length; index += 1) {
-      const block = blocks[index]!
-      const evidence = this.nextEvidence(record, block.pageIndex, block.pageLabel, block.text, block.rects)
-      const next = blocks[index + 1]
-      const payload = toolContent({ ok: true, source_id: record.manifest.source_id, page: block.pageIndex + 1,
-        page_label: block.pageLabel, text: block.text, evidence_id: evidence.id,
-        ...(next ? { next_cursor: literatureCursor(record.manifest.source_id, next.pageIndex + 1, next.blockIndex) } : {}) })
-      if (!this.spend(payload)) {
-        this.evidence.pop()
-        this.input.budget.markExhausted()
-        break
-      }
-      values.push(evidence)
-      delivered = true
-      deliveredBlocks.add(`${block.pageIndex}:${block.blockIndex}`)
-      nextCursor = next ? literatureCursor(record.manifest.source_id, next.pageIndex + 1, next.blockIndex) : null
-    }
-    for (const pageRow of pages) {
-      const pageBlocks = blocks.filter(block => block.pageIndex === pageRow.pageIndex)
-      if (!pageBlocks.length) continue
-      const deliveredCount = pageBlocks.filter(block => deliveredBlocks.has(`${block.pageIndex}:${block.blockIndex}`)).length
-      if (deliveredCount) this.input.budget.markRead(record.manifest,
-        { pageIndex: pageRow.pageIndex, pageLabel: pageRow.pageLabel }, deliveredCount < pageBlocks.length)
-    }
-    const noBodyError = blocks.length
-      ? uiText('证据预算不足，未返回正文。', 'The evidence budget did not allow body text.')
-      : uiText('本页没有可用文字；请考虑读取页图。', 'This page has no usable text layer; consider rendering the page image.')
-    const content = toolContent({ ok: true, source_id: record.manifest.source_id,
-      ...(typeof totalPages === 'number' && totalPages > 0 ? { page_count: totalPages } : {}),
-      pages: pages.map(pageRow => ({ page: pageRow.pageIndex + 1, page_label: pageRow.pageLabel,
-        text_available: pageRow.textAvailable, ...(pageRow.warning ? { warning: pageRow.warning } : {}) })),
-      text: values.map(value => ({ page: value.pageIndex + 1, page_label: value.pageLabel, text: value.quote, evidence_id: value.id })),
-      ...(delivered ? {} : { error: noBodyError }),
-      ...(nextCursor ? { next_cursor: nextCursor } : {}) })
-    const detail = delivered
-      ? uiText(`返回 ${values.length} 段正文${nextCursor ? '（未完，可续读）' : ''}`, `${values.length} passages${nextCursor ? ' (more available)' : ''}`)
-      : blocks.length
-        ? uiText('证据预算不足，未返回正文', 'Evidence budget exhausted')
-        : uiText('本页无可用文字层，可改读页图', 'No text layer; try page image')
+    const detail = !blocks.length ? noText : !values.length
+      ? reused && !pending.length ? uiText('已复用本轮原文', 'Reused earlier passages') : limited
+      : isQuote ? uiText(`已读第 ${pages[0].pageLabel} 页选文`, `Read selection on p. ${pages[0].pageLabel}`)
+        : uiText(`返回 ${values.length} 段正文${nextCursor ? '（未完，可续读）' : ''}`, `${values.length} passages${nextCursor ? ' (more available)' : ''}`)
     return { callId: call.id, name: 'read_source', content, images: [], evidence: values, detail }
   }
 
@@ -831,14 +825,12 @@ class LiteratureExecutor {
         record.upload && record.upload.mimeType === 'application/pdf' ? 'ORIGINAL_FILE_REQUIRED' : 'UNSUPPORTED_SOURCE_TYPE')
     }
     if (!this.input.budget.canRender(record.manifest, page - 1)) {
-      this.input.budget.markExhausted()
       return errorResult(call, uiText('本轮发送的不同页图已达 2 张上限。',
         'This turn has reached the two page image limit.'), 'IMAGE_LIMIT')
     }
     if (this.input.budget.remainingEvidenceTokens < LITERATURE_IMAGE_TOKEN_ESTIMATE + 256) {
-      this.input.budget.markExhausted()
-      return errorResult(call, uiText('本轮文献证据预算不足，无法发送页图。',
-        'The literature evidence budget cannot send another page image this turn.'), 'EVIDENCE_BUDGET_EXHAUSTED')
+      return errorResult(call, uiText('当前空间不足以发送页图，可改读该页文字。',
+        'This image does not fit. Try reading the page text.'), 'IMAGE_WINDOW_LIMIT')
     }
     const image = await renderAgentPDFPage(this.input.host, target, page, String(page), this.input.signal)
     const totalPages = (image as { totalPages?: number }).totalPages
@@ -852,10 +844,9 @@ class LiteratureExecutor {
       page_label: image.pageLabel,
       ...(typeof totalPages === 'number' && totalPages > 0 ? { page_count: totalPages } : {}),
       evidence_id: evidence.id, image: true })
-    if (!this.spend(payload, 1)) {
+    if (!this.input.budget.spendEvidence(payload, 1)) {
       this.evidence.pop()
-      return errorResult(call, uiText('本轮文献证据预算不足，无法发送页图。',
-        'The literature evidence budget cannot send another page image this turn.'), 'EVIDENCE_BUDGET_EXHAUSTED')
+      return windowFull(call)
     }
     this.input.budget.markImage(record.manifest, { pageIndex: page - 1, pageLabel: image.pageLabel })
     const value: LiteratureToolImage = {
@@ -881,10 +872,25 @@ class LiteratureExecutor {
     if (!record) return errorResult(call, 'source_id is not visible in this turn.', 'SOURCE_NOT_VISIBLE')
     this.input.status(formatToolStatus(parsed.name, sourceTitle(record), parsed.args))
     try {
-      if (parsed.name === 'inspect_source') return await this.inspect(call, record)
-      if (parsed.name === 'search_source') return await this.search(call, record, String(parsed.args.query))
-      if (parsed.name === 'read_source') return await this.read(call, record, parsed.args)
-      return await this.render(call, record, Number(parsed.args.page))
+      const key = JSON.stringify(parsed)
+      const cached = this.cache.get(key)
+      if (cached) {
+        const row = JSON.parse(cached.content)
+        return {
+          callId: call.id, name: call.name, images: [], evidence: [],
+          content: toolContent({ ok: true, source_id: parsed.sourceId, reused: true, page_count: row.page_count,
+            next_cursor: row.next_cursor, selection_only: row.selection_only, full_pdf_source_id: row.full_pdf_source_id,
+            evidence_ids: cached.evidence.map(value => value.id), hit_pages: row.hits?.map((hit: { page: number }) => hit.page),
+            note: 'Use the previous result. For more text use next_cursor or read another page.' }),
+          detail: uiText('已复用本轮结果', 'Reused this turn’s result'),
+        }
+      }
+      const result = parsed.name === 'inspect_source' ? await this.inspect(call, record)
+        : parsed.name === 'search_source' ? await this.search(call, record, String(parsed.args.query))
+          : parsed.name === 'read_source' ? await this.read(call, record, parsed.args)
+            : await this.render(call, record, Number(parsed.args.page))
+      if (!result.error && (parsed.name !== 'read_source' || result.evidence.length)) this.cache.set(key, result)
+      return result
     } catch (error) {
       this.input.signal.throwIfAborted()
       const safe = safeToolError(error)
@@ -905,6 +911,10 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
   const executor = new LiteratureExecutor(input, records, new Set(manifests.map(manifest => manifest.source_id)))
   const timeline = new TimelineAccumulator()
   const outputs = new Map<string, ExecutedToolResult>()
+  const results: ExecutedToolResult[] = []
+  let previousResultCount = 0
+  let previousMessageCount = 0
+  let toolsCompressed = false
   const rawArgs = new Map<string, string>()
   const pageImages: ChatImageInput[] = []
   let stepTrace: import('./diagnostics').RequestDiagnostic | undefined
@@ -959,19 +969,17 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
       emit()
       let result: ExecutedToolResult
       const callIndex = toolsThisStep++
-      if (callIndex >= 8) {
+      if (callIndex >= LITERATURE_MAX_TOOL_CALLS_PER_STEP) {
         result = errorResult(call, uiText('单个模型步骤最多执行 8 次文献工具调用。', 'At most eight literature tool calls may run in one model step.'), 'TOOL_CALL_LIMIT')
         input.budget.markExhausted()
-      } else if (input.budget.exhausted && callIndex > 0) {
-        result = errorResult(call, uiText('本轮文献证据预算已用完，未执行这次读取。',
-          'The literature evidence budget is exhausted, so this read was not executed.'), 'EVIDENCE_BUDGET_EXHAUSTED')
       } else {
         result = await abortableTool(executor.execute(call), input.signal)
       }
       outputs.set(call.id, result)
+      results.push(result)
       if (result.images.length) pageImages.push(...result.images)
       const parsed = toolArgs(args)
-      const payload = toolArgs(JSON.parse(result.content.replace(/</g, '<').replace(/>/g, '>')))
+      const payload = toolArgs(JSON.parse(result.content))
       const detail: ChatToolPartDetail = {
         ...(typeof parsed?.query === 'string' ? { query: parsed.query } : {}),
         ...(result.evidence.length ? { evidenceCount: result.evidence.length } : {}),
@@ -1017,8 +1025,9 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
           protocol: input.model.protocol, model: input.model.model.modelId,
           ...(input.model.thinkingEffort ? { requestedThinkingEffort: input.model.thinkingEffort } : {}),
         }, input.signal)
-        stepTrace?.event('request_payload', { requestCharacters: JSON.stringify(stepMessages).length })
-        const forceFinal = stepNumber > 0 && (input.budget.exhausted || !input.budget.canContinueTools())
+        input.budget.beginBatch()
+        const limit = input.continuationLimit ?? input.budget.evidenceLimit + 1536
+        const forceFinal = limit < 256 || (stepNumber > 0 && (!input.budget.canContinueTools() || input.budget.remainingEvidenceTokens < 128))
         input.budget.requestStarted()
         if (forceFinal) input.budget.markExhausted()
         const imageMessages: ModelMessage[] = []
@@ -1029,10 +1038,36 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
             ...images.map(image => ({ type: 'file' as const, data: image.dataUrl, mediaType: image.mimeType })),
           ] })
         }
+        let nextMessages = [...stepMessages, ...imageMessages]
+        if (stepNumber > 0) {
+          const newResults = results.slice(previousResultCount)
+          const continuation = compactLiteratureStep({
+            previous: stepMessages.slice(messages.length, previousMessageCount),
+            latest: nextMessages.slice(previousMessageCount),
+            olderResults: results.slice(0, previousResultCount),
+            newResults, limit,
+            question: input.question ?? input.messages.at(-1)?.text ?? '',
+          })
+          if (continuation.shortenedLatest) {
+            for (const result of newResults) {
+              for (const row of result.evidence) {
+                if (row.kind === 'text') input.budget.markExcerpt(row.sourceId, row.pageIndex)
+              }
+            }
+          }
+          toolsCompressed ||= continuation.compressed
+          nextMessages = [...messages, ...continuation.messages]
+        }
+        if (forceFinal) nextMessages.push({ role: 'user', content:
+          'Answer the original question now using only available evidence. State which parts remain unverified and where to continue. Do not request more tools.' })
+        previousResultCount = results.length
+        previousMessageCount = nextMessages.length
+        stepTrace?.event('request_payload', { requestCharacters: JSON.stringify(nextMessages).length })
         activity(forceFinal ? 'text' : 'preparing')
         return {
-          ...(forceFinal ? { activeTools: [], toolChoice: 'none' as const } : {}),
-          ...(imageMessages.length ? { messages: [...stepMessages, ...imageMessages] } : {}),
+          activeTools: forceFinal ? [] : input.budget.availableTools(),
+          ...(forceFinal ? { toolChoice: 'none' as const } : {}),
+          messages: nextMessages,
         }
       },
       onStepFinish: ({ finishReason }) => {
@@ -1101,7 +1136,9 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
     const parts = timeline.finalize('complete')
     const text = visibleMessageText(parts).trim()
     const final = emit()
-    return { text, parts: final.parts, evidence: final.evidence, coverage: input.budget.coverage() }
+    const coverage = input.budget.coverage()
+    if (toolsCompressed) coverage.notice = uiText('本轮已压缩部分查阅结果。', 'Some tool results were compressed.') + ' ' + coverage.notice
+    return { text, parts: final.parts, evidence: final.evidence, coverage }
   } catch (error) {
     stepTrace?.fail(error)
     input.model.diagnostic?.fail(error)

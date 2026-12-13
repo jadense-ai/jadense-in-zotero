@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ChatSource } from './research-context'
 import {
   LiteratureTurnBudget,
+  LITERATURE_MAX_EVIDENCE_TOKENS,
   buildLiteratureAgentPrompt,
   formatToolStatus,
   formatToolTraceLabel,
@@ -94,6 +95,25 @@ describe('literature tool contract', () => {
     expect(pages.canRender(source, 2)).toBe(false)
     expect(pages.coverage().readPages).toHaveLength(12)
     expect(pages.coverage().imagePages).toHaveLength(2)
+  })
+
+  it('reclaims space between batches without resetting cumulative costs or poisoning smaller reads', () => {
+    const budget = new LiteratureTurnBudget(8000)
+    const full = 'x'.repeat(8000 * 4)
+    expect(budget.spendEvidence(full + 'x')).toBe(false)
+    expect(budget.canContinueTools()).toBe(true)
+    expect(budget.spendEvidence(full)).toBe(true)
+    for (let i = 0; i < 3; i++) {
+      budget.beginBatch()
+      const available = budget.remainingEvidenceTokens
+      expect(available).toBeGreaterThan(0)
+      expect(available).toBeLessThan(8000)
+      expect(budget.spendEvidence('x'.repeat(available * 4))).toBe(true)
+    }
+    budget.beginBatch()
+    expect(budget.evidenceTokens).toBe(LITERATURE_MAX_EVIDENCE_TOKENS)
+    expect(budget.remainingEvidenceTokens).toBe(0)
+    expect(budget.canContinueTools()).toBe(false)
   })
 
   it('keeps printed page labels and reports unread physical pages without double-counting search', () => {

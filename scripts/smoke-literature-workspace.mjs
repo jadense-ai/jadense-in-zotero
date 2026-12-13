@@ -21,6 +21,9 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   main.Zotero_Tabs.select(reader.tabID)
   // 真实工具条/侧栏，合成延迟 runner：验证启动与完成均不夺走阅读布局。
   const runtime = Zotero.__jadenseAnalysisRuntime, readerDoc = reader._iframeWindow.document
+  const writeSetting = (key, value) => Zotero.__jadenseSettingsStore?.status === 'ready' && Zotero.__jadenseSettingsStore.managed(key)
+    ? Zotero.__jadenseSettingsStore.setMany([{ key, value }])
+    : Zotero.Prefs.set(key, value, true)
   const originalRun = runtime.run, originalStart = jobs.start, originalContext = runtime.options.context
   const coverageWarnings = [
     '为控制解析长度，均匀选取 1200/4931 个可定位原句；结论仅基于这些原句。',
@@ -81,11 +84,11 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
     await waitForAnalysisAppearance()
     assertCoverageSuccess(brand, 'completed analysis')
     await screenshot('analysis-runtime-result', main)
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
+    await writeSetting('extensions.jadenseInZotero.theme', 'light')
     await waitForAnalysisAppearance('light')
     assertCoverageSuccess(brand, 'light completed analysis')
     await screenshot('analysis-runtime-result-light', main)
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'dark', true)
+    await writeSetting('extensions.jadenseInZotero.theme', 'dark')
     await waitForAnalysisAppearance('dark')
     assertCoverageSuccess(brand, 'dark completed analysis')
     await screenshot('analysis-runtime-completed-dark', main)
@@ -94,12 +97,34 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
       const pref = 'extensions.jadenseInZotero.paperAnalysisHistory', saved = Zotero.Prefs.get(pref)
       const savedStoreRecords = Zotero.__jadenseAnalysisHistoryStore ? Zotero.__jadenseAnalysisHistoryStore.records().map(r => ({ ...r })) : null
       finishAnalysis = undefined
-      runtime.run = async input => { input.onProgress('AI 正在解析 · 已收到 2,560 字符'); await new Promise(resolve => { finishAnalysis = resolve }); input.signal.throwIfAborted(); throw new Error('Synthetic provider failure') }
+      let stream
+      runtime.run = async input => {
+        stream = input
+        input.onProgress('AI 正在解析 · 已收到 2,560 字符')
+        await new Promise(resolve => { finishAnalysis = resolve })
+        input.signal.throwIfAborted()
+        throw new Error('Synthetic provider failure')
+      }
       readerDoc.querySelector('[data-jadense-action="analyze"]').click()
       await waitFor(() => finishAnalysis, 'second analysis')
       brand.click()
       await waitFor(() => doc.querySelector('.jdx-analysis-summary')?.textContent.includes('ANALYSIS_RESULT_VISIBLE'), 'rerun retains previous summary')
       await screenshot('analysis-runtime-pending', main)
+      // 已打开侧栏、保留上一版结果时，回放连续到达的正文进度，测量同步占用宿主线程的时间。
+      const samples = []
+      let receivedCharacters = 2560
+      for (let batch = 0; batch < 8; batch++) {
+        await Zotero.Promise.delay(250)
+        const start = main.performance.now()
+        for (let i = 0; i < 500; i++) {
+          receivedCharacters += 2
+          stream.onActivity({ stage: 'receiving', receivedCharacters })
+          stream.onProgress('Receiving text')
+        }
+        if (batch >= 3) samples.push(main.performance.now() - start)
+        assert(runtime.get(reader.itemID)?.activity?.receivedCharacters === receivedCharacters, 'Lost the latest analysis progress')
+      }
+      report.analysisProgress = { events: 500, samples, medianMs: [...samples].sort((a, b) => a - b)[2] }
       readerDoc.querySelector('.jadense-reader-runtime-stop').click(); finishAnalysis()
       await waitFor(() => !runtime.get(reader.itemID).busy, 'analysis stopped')
       assert(brand.dataset.runtime === 'paused', 'Explicit pause must remain resumable rather than success/error')
@@ -112,14 +137,14 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
       resumeButton.focus(); assert(doc.activeElement === resumeButton, 'Resume is not keyboard focusable')
       await screenshot('analysis-runtime-stopped', main)
       const oldSize = [main.outerWidth, main.outerHeight]
-      main.resizeTo(900, 700); Zotero.Prefs.set('extensions.jadenseInZotero.fontScale', '150', true)
+      main.resizeTo(900, 700); await writeSetting('extensions.jadenseInZotero.fontScale', '150')
       await Zotero.Promise.delay(300)
       assert(resumeButton.getBoundingClientRect().width > 0 && resumeButton.getBoundingClientRect().right <= main.innerWidth + 2, 'Resume action overflows narrow native window')
       const restartPaused = doc.querySelectorAll('.jdx-analysis-run-actions button')[1]
       const restartBounds = restartPaused.getBoundingClientRect(), bannerBounds = restartPaused.closest('.jdx-detail-run').getBoundingClientRect()
       assert(restartBounds.height > 0 && restartBounds.bottom <= bannerBounds.bottom && restartBounds.right <= main.innerWidth + 2, 'Reanalyze action is clipped in narrow native window')
       await screenshot('analysis-runtime-paused-narrow-150-dark', main)
-      Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
+      await writeSetting('extensions.jadenseInZotero.theme', 'light')
       await Zotero.Promise.delay(200)
       await screenshot('analysis-runtime-paused-narrow-150-light', main)
       runtime.run = async input => { assert(input.task.id === pausedTask.id, 'Resume replaced the original task identity'); return completedAnalysis(input) }
@@ -129,15 +154,15 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
       assert([...runtime.tasks.values()].find(task => task.id === pausedTask.id)?.status === 'complete', 'Completed continuation did not persist')
       assertCoverageSuccess(brand, 'resumed analysis')
       await screenshot('analysis-runtime-resumed', main)
-      main.resizeTo(...oldSize); Zotero.Prefs.set('extensions.jadenseInZotero.fontScale', '100', true)
+      main.resizeTo(...oldSize); await writeSetting('extensions.jadenseInZotero.fontScale', '100')
       runtime.run = async () => { throw Object.assign(new Error('Synthetic provider unavailable'), { code: 'SYNTHETIC_PROVIDER_UNAVAILABLE' }) }
       readerDoc.querySelector('[data-jadense-action="analyze"]').click()
       await waitFor(() => runtime.get(reader.itemID)?.message.includes('SYNTHETIC_PROVIDER_UNAVAILABLE'), 'safe classified analysis failure')
       await screenshot('analysis-runtime-error', main)
-      Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
+      await writeSetting('extensions.jadenseInZotero.theme', 'light')
       await Zotero.Promise.delay(200)
       await screenshot('analysis-runtime-error-light', main)
-      Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'dark', true)
+      await writeSetting('extensions.jadenseInZotero.theme', 'dark')
       let finishRetry
       runtime.run = async input => {
         input.onRetry(true); input.onProgress('AI 暂未完成，自动重试（1/2）')
@@ -333,7 +358,7 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   for (const width of [1360, 760]) {
     manager.resizeTo(width, 860); await Zotero.Promise.delay(150)
     for (const theme of ['light', 'dark']) {
-      Zotero.Prefs.set('extensions.jadenseInZotero.theme', theme, true); await Zotero.Promise.delay(120)
+      await writeSetting('extensions.jadenseInZotero.theme', theme); await Zotero.Promise.delay(120)
       const activeTab = md.querySelector('.jdx-literature-detail [role=tab][aria-selected=true]'), tabBounds = activeTab.getBoundingClientRect(), trackBounds = activeTab.parentElement.getBoundingClientRect()
       assert(tabBounds.left >= trackBounds.left - 2 && tabBounds.right <= trackBounds.right + 2, `Active result tab outside viewport: ${JSON.stringify({tab: [tabBounds.left, tabBounds.right], track:[trackBounds.left, trackBounds.right], scroll:activeTab.parentElement.scrollLeft, width:activeTab.parentElement.scrollWidth, overflow:manager.getComputedStyle(activeTab.parentElement).overflowX})}`)
       assert(md.documentElement.scrollWidth <= manager.innerWidth + 2, 'Paper workbench overflows viewport')

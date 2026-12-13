@@ -1019,14 +1019,13 @@ function renderPaperAnalysisHistory(elements: ManagerElements, zotero: ZoteroLik
       if (run && paperKey(run.source) === paperKey(source)) {
         run.referenceTaskID = task.id
         run.references = undefined
-        analysisWorkspace?.setRun(run)
+        analysisWorkspace?.refresh()
       }
       const record = paperAnalysisRecords(zotero).filter(record => paperKey(record.source) === paperKey(source)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
       if (record) linkAnalysisReference(zotero, record.id, task)
     },
   })
-  analysisWorkspace.refresh()
-  for (const run of analysisRuntime(zotero).list()) analysisWorkspace.setRun(run)
+  analysisWorkspace.setRuns(analysisRuntime(zotero).list())
 }
 
 /** 有图片上下文时，输入栏与追问共同使用图片解读模型。 */
@@ -2149,11 +2148,10 @@ async function analyzePaper(elements: ManagerElements, zotero: ZoteroLike, itemI
   activeChatAbort = operation; activeOperation = "analysis"; preparingAnalysisItemID = itemID
   setChatBusy(elements, zotero, true)
   let opened = false
-  const update = () => {
-    if (window.closed) return
+  const update = (progressItemID?: number) => {
+    if (window.closed || (progressItemID !== undefined && progressItemID !== itemID)) return
     const view = runtime.get(itemID)
     if (!view) return
-    renderPaperAnalysisHistory(elements, zotero)
     setStatus(elements.analysisStatus, view.message, view.error ? "error" : "idle")
     if (!opened && view.source.itemKey) { analysisWorkspace?.open(view.source, "summary"); opened = true }
   }
@@ -3866,11 +3864,8 @@ export function initJadenseManagerPage() {
     elements.detailsStop.hidden = elements.chatStop.hidden
   })
   window.addEventListener('unload', stopChatSubscription, { once: true })
-  window.addEventListener('unload', analysisRuntime(zotero).subscribe(() => {
-    if (!window.closed) renderPaperAnalysisHistory(elements, zotero)
-  }), { once: true })
-  window.addEventListener('unload', analysisHistoryStore(zotero).subscribe(() => {
-    if (!window.closed) renderPaperAnalysisHistory(elements, zotero)
+  window.addEventListener('unload', analysisRuntime(zotero).subscribe(progressItemID => {
+    if (!window.closed && progressItemID === undefined) renderPaperAnalysisHistory(elements, zotero)
   }), { once: true })
   chatPreferences(zotero)
   for (const feature of AI_FEATURES) readFeatureModelSelection(zotero, feature)

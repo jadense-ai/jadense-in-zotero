@@ -1,6 +1,7 @@
 /** 普通 Chat 的发送前文档准备：容量包括历史、来源、图片与输出预留，正文不经过来源快照截断。 */
 import { buildSourceContext, type ChatSource } from '@/chat/research-context'
-import { buildLongDocumentContext, documentBudgetCost, documentTokenCost, type DocumentReading } from '@/chat/long-document-context'
+import { buildLongDocumentContext, documentBudgetCost, documentTokenCost, documentWeightLimit, type DocumentReading } from '@/chat/long-document-context'
+import { chatMessagesCost, compactChatMessages, compressionNotice } from '@/chat/chat-context'
 import type { TextChatMessage } from '@/chat/text-chat'
 import { chatDocuments, type ChatDocument } from './chat-documents'
 import { type AiFeature, type FeatureModelSelection } from './ai-settings'
@@ -9,7 +10,7 @@ import { requestHash } from '@/chat/request-hash'
 import { validateDocument, type DocumentHost } from './pdf-document'
 import { readChatDocumentMode } from './chat-document-policy'
 import { modelRequestBudget } from './model-budget'
-import { fitTextContext, textTokenCost } from '@/chat/token-budget'
+import { fitTextContext } from '@/chat/token-budget'
 import { uiText } from './ui-preferences'
 import type { ChatEvidence } from '@/chat/evidence'
 
@@ -41,28 +42,16 @@ export async function prepareDocumentRequest(input: {
     }
   }
   const capacity = input.capacity ?? chatDocumentCapacity(input.host, input.feature)
-  const allMessages = input.messages.map(message => ({ ...message }))
-  const last = allMessages.at(-1)
-  if (!last) return { messages: [], sources }
   const imageBudget = input.imageCount * 4096
-  // 按 JSON 数组的精确组成累加，只序列化每条消息一次；删除最早轮次无需反复重建全数组。
-  const separator = textTokenCost(',')
-  const weight = (message: TextChatMessage) => textTokenCost(JSON.stringify({ role: message.role, content: message.text }))
-  const weights = allMessages.map(weight)
-  let historyWeight = textTokenCost('[]') + separator * (allMessages.length - 1) + weights.reduce((a, b) => a + b, 0)
-  let first = 0
+  const historyBudget = Math.max(0, (capacity.input - imageBudget) / (documents.length ? 2 : 1) - 512)
+  const { messages, weight, compressed } = compactChatMessages(input.messages, documentWeightLimit(historyBudget))
+  const last = messages.at(-1)
+  if (!last) return { messages: [], sources }
   // 当前用户指令不可静默截短；只对已知模型做本地容量提示，目录故障不能成为新准入条件。
   if (capacity.maximum && documentTokenCost(JSON.stringify(last.text)) + imageBudget + 64 > capacity.input) {
     throw Object.assign(new Error(uiText('当前消息超过所选模型的输入容量，请缩短指令或把长正文作为文件附加。', 'The current message exceeds this model’s input capacity. Shorten the instruction or attach the long text as a file.')), { code: 'AI_INPUT_CONTEXT_LIMIT' })
   }
-  const historyBudget = Math.max(0, (capacity.input - imageBudget) / (documents.length ? 2 : 1) - 512)
-  while (first < allMessages.length - 1 && documentBudgetCost(historyWeight) > historyBudget) {
-    historyWeight -= weights[first++] + separator
-    if (first < allMessages.length - 1 && allMessages[first].role === 'assistant') historyWeight -= weights[first++] + separator
-  }
-  const messages = allMessages.slice(first)
-  const dropped = first > 0
-  const historyCost = documentBudgetCost(historyWeight)
+  const historyCost = documentBudgetCost(weight)
   // 可选来源过多时只裁减本轮附加正文，不改变保存的选区和元数据。
   for (const source of sources) {
     delete source.textRef // 本轮片段投影不能再从正文引用自动恢复全文。
@@ -78,9 +67,8 @@ export async function prepareDocumentRequest(input: {
     if (sourceContext) last.text += `\n\n${sourceContext}`
     request.sources = []
   }
-  if (!documents.length) return { ...request, ...(dropped ? { reading: { notice: uiText('本轮省略较早对话，完整历史仍保留。', 'Earlier turns were omitted from this request; full history is retained.'), sources: [] } } : {}) }
-  // 证据模式可能刚向最新问题附加来源规则，重新核算该条即可。
-  const requestWeight = historyWeight - weights[weights.length - 1] + weight(last)
+  if (!documents.length) return { ...request, ...(compressed ? { reading: { notice: compressionNotice(), sources: [] } } : {}) }
+  const requestWeight = input.evidenceEnabled ? chatMessagesCost(messages) : weight
   const budget = capacity.input - imageBudget - documentBudgetCost(requestWeight) - documentTokenCost(buildSourceContext(request.sources)) - 256
   const recent = messages.slice(0, -1).slice(-4).map(row => row.text).join('\n').slice(-3000)
   const result = await buildLongDocumentContext({ documents, sourceNumbers: numbers, question, recent, budget,
@@ -107,7 +95,7 @@ export async function prepareDocumentRequest(input: {
     result.evidence = undefined
   }
   if (result.context) last.text += `\n\n${result.context}`
-  if (dropped) result.reading.notice += ' 本轮省略较早对话，完整历史仍保留。'
+  if (compressed) result.reading.notice += ` ${compressionNotice()}`
   if (sources.some(source => source.contentType === 'application/pdf' && !documents.some(document => document.source.id === source.id))) result.reading.notice += ' 部分 PDF 当前不可读取。'
   return { ...request, reading: result.reading, ...(input.evidenceEnabled ? { evidence: result.evidence ?? { entries: [] } } : {}) }
 }

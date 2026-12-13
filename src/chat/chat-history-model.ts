@@ -31,7 +31,7 @@ export type ChatSessionSummary = Pick<LocalChatSession, 'id' | 'title' | 'create
   snippet: string
   matchedMessageId: string | null
 }
-export type MessageQuery = { before?: string; after?: string; around?: string; limit?: number }
+export type MessageQuery = { before?: string; after?: string; around?: string; first?: boolean; limit?: number }
 export type MessagePage = { items: LocalChatMessage[]; before: string | null; after: string | null }
 export type ChatReferences = { sources: ChatSource[]; images: LocalChatImage[]; files: LocalChatFile[] }
 export type LocalChatMessageStatus = 'complete' | 'streaming' | 'failed'

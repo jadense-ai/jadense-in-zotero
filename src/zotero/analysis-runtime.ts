@@ -4,7 +4,7 @@ import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
 import { hasUsablePaperAnalysis, parsePaperAnalysis } from '@/chat/paper-analysis'
 import { requestHash } from '@/chat/request-hash'
 import { textModelSemanticIdentity } from './ai-client'
-import { requestIssue, requestIssueSummary, type RequestProgress } from '@/chat/request-feedback'
+import { requestIssue, requestIssueSummary } from '@/chat/request-feedback'
 import { runIndependentPaperAnalysis, paperAnalysisModelState } from './paper-analysis-runner'
 import { AnalysisTaskStore, AnalysisStorageError, newAnalysisTask, type AnalysisTask } from './analysis-task-store'
 import { analysisHistoryStore, stopAnalysisHistoryStore } from './analysis-history-store'
@@ -27,6 +27,10 @@ type RuntimeOptions = { store?: TaskStoreContract; context?: (signal: AbortSigna
 
 function issueMessage(issue: ReturnType<typeof requestIssue>) {
   if (issue.code === 'ANALYSIS_STORAGE') return new AnalysisStorageError().message
+  if (issue.code === 'ANALYSIS_OUTPUT_INCOMPLETE') return uiText(
+    '解析内容仍不完整，已保留进度。可检查模型输出上限后继续解析。（ANALYSIS_OUTPUT_INCOMPLETE）',
+    'Analysis is still incomplete. Progress was saved. Check the model output limit before continuing. (ANALYSIS_OUTPUT_INCOMPLETE)',
+  )
   if (issue.code === 'ANALYSIS_NO_TEXT') return uiText(
     '模型持续思考 5 分钟仍未返回正文，已停止等待；检查点已保留。请调整思考档位或更换模型后继续解析。继续会发起新请求，可能产生费用。',
     'The model reasoned for 5 minutes without returning text, so waiting stopped. The checkpoint is retained. Adjust thinking effort or switch models before continuing. Continuing starts a new request and may incur charges.',
@@ -66,6 +70,7 @@ function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | '
       : task.status === 'paused' && task.pauseReason === 'configuration'
         ? uiText('模型或账号配置已变更，解析已暂停；已完成内容保留，点击「继续解析」可使用当前配置继续。', 'The model or account configuration changed. Analysis is paused; completed work is retained. Select Continue analysis to resume with the current settings.')
       : task.status === 'paused' ? uiText('解析已暂停，继续将复用已完成内容。', 'Analysis paused. Continue to reuse completed work.')
+      : task.status === 'waiting' && task.repair && !deliveryError ? uiText('已保留进度，正在等待自动补齐缺失内容。', 'Progress saved. Waiting to retry the missing parts automatically.')
       : task.status === 'waiting' ? deliveryError || (task.issue ? issueMessage(task.issue) : uiText('正在等待恢复；已完成内容保留，无需重新解析。', 'Waiting to recover; completed work is retained.'))
       : task.status === 'needs_action' ? deliveryError || issueMessage(task.issue ?? {}) : uiText('正在准备文献解析…', 'Preparing analysis…'),
   }
@@ -147,6 +152,12 @@ async function analysisContext(host: ZoteroLike, _fetchImpl: typeof fetch, signa
 }
 
 const MAX_RETAINED_RECORDS = 24
+const PROGRESS_INTERVAL_MS = 200
+function recoveryStatus(task: AnalysisTask) {
+  return (task.retries ?? 0) >= 2 ? 'needs_action' : 'waiting'
+}
+// 仅正文、计时和进度变化时携带附件 ID。历史、来源、操作状态变化仍立即全量通知。
+type AnalysisListener = (progressItemID?: number) => void
 
 export class AnalysisRuntime {
   private runs = new Map<number, AnalysisRunView>()
@@ -154,7 +165,7 @@ export class AnalysisRuntime {
   private active = new Map<number, Promise<void>>()
   private tasks = new Map<string, AnalysisTask>()
   private retained = new Map<string, PaperAnalysisRecord>()
-  private listeners = new Set<() => void>()
+  private listeners = new Set<AnalysisListener>()
   private observers: unknown[] = []
   private stopHistorySubscription?: () => void
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -174,7 +185,7 @@ export class AnalysisRuntime {
     this.ready = initialTasks.then(rows => {
       for (const task of rows) {
         const active = ['queued', 'running', 'waiting'].includes(task.status)
-        const exhausted = task.status === 'waiting' && (task.retries ?? 0) >= 2
+        const exhausted = task.status === 'waiting' && recoveryStatus(task) === 'needs_action'
         if (active && (isAnalysisTerminalCode(task.issue?.code) || exhausted)) {
           task.status = 'needs_action'
           delete task.retryAt
@@ -238,32 +249,29 @@ export class AnalysisRuntime {
     return [...merged.values()]
   }
   unsaved(id: string) { return Boolean([...this.tasks.values()].find(task => task.record?.id === id)?.storageWarning) }
-  subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
-  private emit() { for (const fn of this.listeners) { try { fn() } catch { /* 展示失败不影响执行。 */ } } }
-  private setActivity(itemID: number, activity: RequestProgress | undefined) {
+  subscribe(fn: AnalysisListener) { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
+  private emit(progressItemID?: number) { for (const fn of this.listeners) { try { fn(progressItemID) } catch { /* 展示失败不影响执行。 */ } } }
+  private clearActivity(itemID: number) {
     const view = this.runs.get(itemID)
-    if (!view) return
-    if (activity) view.activity = activity
-    else delete view.activity
-    const timer = this.activityTimers.get(itemID)
-    if (!activity) {
-      if (timer) clearTimeout(timer)
-      this.activityTimers.delete(itemID)
-      this.activityEmittedAt.delete(itemID)
-      this.emit()
-      return
-    }
-    if (timer) return
-    const delay = Math.max(0, 200 - (Date.now() - (this.activityEmittedAt.get(itemID) ?? 0)))
-    if (!delay) {
+    if (view) delete view.activity
+    clearTimeout(this.activityTimers.get(itemID))
+    this.activityTimers.delete(itemID)
+    this.activityEmittedAt.delete(itemID)
+  }
+  /** 进度文字和活动来自同一个流。即时保留最新值，只合并展示通知，不延迟检查点、超时或取消。 */
+  private notifyProgress(itemID: number) {
+    if (this.disposed || this.activityTimers.has(itemID)) return
+    const last = this.activityEmittedAt.get(itemID)
+    const delay = last === undefined ? 0 : PROGRESS_INTERVAL_MS - (Date.now() - last)
+    if (delay <= 0) {
       this.activityEmittedAt.set(itemID, Date.now())
-      this.emit()
+      this.emit(itemID)
       return
     }
     this.activityTimers.set(itemID, setTimeout(() => {
       this.activityTimers.delete(itemID)
       this.activityEmittedAt.set(itemID, Date.now())
-      this.emit()
+      this.emit(itemID)
     }, delay))
   }
   private taskFor(itemID: number) {
@@ -298,7 +306,8 @@ export class AnalysisRuntime {
     if (controller) { markDiagnosticAbort(controller.signal, reason === 'user' ? 'user_stop' : 'parent_cancel'); controller.abort(reason) }
     const view = this.get(itemID)
     if (view) {
-      this.setActivity(itemID, undefined)
+      this.clearActivity(itemID)
+      view.retrying = false
       view.message = uiText('已暂停，保留已收到的内容。', 'Paused; received content is retained.')
       view.resumable = true
       this.emit()
@@ -351,7 +360,7 @@ export class AnalysisRuntime {
         if (terminalIssue) task.resumeRequested = true
       }
       delete task.pauseReason
-      this.setActivity(itemID, undefined)
+      this.clearActivity(itemID)
       await this.execute(task, controller, automatic)
     } finally { this.controllers.delete(itemID) }
     })()
@@ -416,6 +425,7 @@ export class AnalysisRuntime {
           const preview = { ...source, title: source.parentItem?.title || source.title, authors: [] }
           view.source = preview
           task.sourcePreview = preview
+          this.emit()
         }
       }
       if (readAnalysisReferencesEnabled(this.host)) {
@@ -451,13 +461,26 @@ export class AnalysisRuntime {
           view.source = preview.source
           this.emit()
         },
-        onProgress: message => { if (!signal.aborted) { view.message = message; this.emit() } },
-        onRetry: retrying => { view.retrying = retrying; this.emit() },
-        onActivity: activity => { if (!signal.aborted) this.setActivity(task.itemID, activity) },
+        onProgress: message => {
+          if (signal.aborted || view.message === message) return
+          view.message = message
+          this.notifyProgress(task.itemID)
+        },
+        onRetry: retrying => {
+          if (signal.aborted || view.retrying === retrying) return
+          view.retrying = retrying
+          this.emit()
+        },
+        onActivity: activity => {
+          if (signal.aborted) return
+          if (activity) view.activity = activity
+          else delete view.activity
+          this.notifyProgress(task.itemID)
+        },
       })
       task.record = result.record; this.rememberRetained(result.record); view.source = result.record.source
       if (!signal.aborted) {
-        task.status = result.continuation ?? 'complete'
+        task.status = result.continuation === 'waiting' ? recoveryStatus(task) : result.continuation ?? 'complete'
         if (!result.historySaved || result.historyError) task.storageWarning = true
         task.deliveryError = result.historyError || result.annotationError
           || (result.annotations.failed || result.annotations.unprocessed
@@ -478,13 +501,12 @@ export class AnalysisRuntime {
           || ['RECOVERY_PENDING', 'NETWORK_ERROR', 'STREAM_EARLY_EOF', 'STREAM_FAILED', 'STREAM_INCOMPLETE'].includes(task.issue.code ?? '')
           || (error as { name?: string })?.name === 'TypeError'
         )
-        const exhausted = (task.retries ?? 0) >= 2
-        task.status = retryable && !exhausted ? 'waiting' : 'needs_action'
+        task.status = retryable ? recoveryStatus(task) : 'needs_action'
       }
     } finally {
-      if (!(await this.save(task)) && task.status === 'complete') { task.status = 'waiting'; task.issue = { code: 'ANALYSIS_STORAGE' } }
+      if (!(await this.save(task)) && task.status === 'complete') { task.status = recoveryStatus(task); task.issue = { code: 'ANALYSIS_STORAGE' } }
       Object.assign(view, analysisViewState(task))
-      if (task.status !== 'running') this.setActivity(task.itemID, undefined)
+      this.clearActivity(task.itemID)
       if (task.status === 'complete' || task.status === 'needs_action' || signal.aborted) {
         const elapsedMs = Date.now() - startedAt
         const mode = telemetryAiMode(task.route)

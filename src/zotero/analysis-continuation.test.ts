@@ -75,6 +75,52 @@ it('bounds empty batches, recovers section-only summaries without extra requests
   await restored.ready; expect(restored.get(42)).toMatchObject({ error: false, resumable: false }); await restored.dispose()
 })
 
+it('accepts an explicit nothing-missing reply only after a finished repair with usable retained evidence', async () => {
+  const f = fixture(), svc = services(), store = f.store(), task = newAnalysisTask(42)
+  const confirmation = JSON.stringify({ summary: '', sections: [], annotations: [] })
+  const sse = (content: string, finish_reason: string) => new Response(
+    `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason }] })}\n\n`,
+    { headers: { 'content-type': 'text/event-stream' } },
+  )
+  const fetchImpl = vi.fn().mockResolvedValueOnce(sse(complete, 'length')).mockResolvedValueOnce(sse(confirmation, 'stop'))
+  const run = (current: AnalysisTask) => runIndependentPaperAnalysis({
+    zotero: f.host, itemID: 42, signal: new AbortController().signal, fetchImpl,
+    task: current, checkpoint: value => store.save(value),
+    services: { readPdf: svc.readPdf, validateSource: svc.validateSource, saveAnnotations: svc.saveAnnotations },
+  })
+  expect((await run(task)).continuation).toBe('waiting')
+  expect(task.issue?.code).toBe('STREAM_INCOMPLETE')
+  expect(svc.saveAnnotations).not.toHaveBeenCalled()
+  const [restored] = await f.store().list()
+  const repaired = await run(restored)
+  expect(repaired.continuation).toBeUndefined()
+  expect(repaired.record.summary).toBe(JSON.parse(complete).summary)
+  expect(restored.generation).toBe('complete')
+  expect(restored.issue).toBeUndefined()
+  expect(restored.repair).toBeUndefined()
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  expect(svc.readPdf).toHaveBeenCalledOnce()
+  expect(svc.saveAnnotations).toHaveBeenCalledOnce()
+  expect(svc.saveAnnotations).toHaveBeenCalledWith(expect.anything(), expect.anything(),
+    [expect.objectContaining({ passageId: 'p0', text: pdf.passages[0].text })], expect.anything())
+})
+
+it('does not treat malformed, ambiguous or unfinished repairs as confirmation', async () => {
+  const confirmation = JSON.stringify({ summary: '', sections: [], annotations: [] })
+  for (const reply of ['{}', '{"summary":""}', confirmation.slice(0, -1), '{"summary":"","sections":[],"annotations":[],"error":true}', null]) {
+    const f = fixture(), svc = services(), task = newAnalysisTask(42)
+    svc.send.mockRejectedValueOnce(new RequestExecutionError('Output limit', 'partial', complete))
+    if (reply === null) svc.send.mockRejectedValueOnce(new RequestExecutionError('Interrupted again', 'partial', confirmation))
+    else svc.send.mockResolvedValueOnce(reply)
+    const run = () => runIndependentPaperAnalysis({ zotero: f.host, itemID: 42, signal: new AbortController().signal, fetchImpl: vi.fn(), task, services: svc })
+    await run()
+    const result = await run()
+    expect(result.continuation).toBeDefined()
+    expect(result.record.summary).toBe(JSON.parse(complete).summary)
+    expect(svc.saveAnnotations).not.toHaveBeenCalled()
+  }
+})
+
 it('resumes annotation-only and post-generation checkpoint retries locally, and blocks dispatch on initial save failure', async () => {
   const f1 = fixture(), s1 = services()
   s1.saveAnnotations.mockRejectedValueOnce(new Error('Synthetic native failure'))

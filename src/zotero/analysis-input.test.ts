@@ -308,6 +308,28 @@ describe('model-aware independent analysis', () => {
     expect(task.stage).toBe('complete')
   })
 
+  it('accepts a finished no-additions repair on one chunk without dropping its evidence or repeating other chunks', async () => {
+    const { host, snapshot } = fixture(16384), task = newAnalysisTask(42)
+    const retained = JSON.stringify({ summary: 'Retained finding', sections: [], annotations: [
+      { passageId: snapshot.passages[0].id, category: 'claim', comment: 'First finding' },
+      { passageId: 'unknown', category: 'claim', comment: 'Unverified note' },
+    ] })
+    const send = vi.fn(async input => {
+      if (input.operationId.endsWith(':repair:1')) return JSON.stringify({ annotations: [], sections: [], summary: '' })
+      if (input.operationId.endsWith(':chunk-v3:0')) throw new RequestExecutionError('Length', 'partial', retained, { code: 'STREAM_INCOMPLETE' })
+      return JSON.stringify({ summary: 'Additional evidence', sections: [], annotations: [] })
+    })
+    const saveAnnotations = vi.fn(async (_host, _snapshot, entries) => ({ created: entries.length, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }))
+    await runIndependentPaperAnalysis({ zotero: host, itemID: 42, fetchImpl: vi.fn(), signal: new AbortController().signal,
+      task, services: { readPdf: async () => snapshot, send, saveAnnotations, validateSource: async () => {} } })
+    const chunks = task.inputPlan!.chunks!
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(chunks.every(chunk => chunk.generation === 'complete')).toBe(true)
+    expect(chunks[0].summary).toBe(JSON.parse(retained).summary)
+    expect(send).toHaveBeenCalledTimes(chunks.length + 2)
+    expect(saveAnnotations.mock.calls[0][2]).toEqual([expect.objectContaining({ passageId: snapshot.passages[0].id })])
+  })
+
   it('resumes after a local checkpoint failure without regenerating completed input batches', async () => {
     const { host, snapshot } = fixture(8192), task = newAnalysisTask(42), prompts: string[] = []
     host.Prefs!.set(ANALYSIS_ANNOTATION_SUGGESTION_PREF, '5', true)

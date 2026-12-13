@@ -6,6 +6,7 @@ export function serveChatFileFixture(response, payload, requests, sentences) {
   const prompt = messages[userIndex]?.content
   if (typeof prompt !== 'string') return false
   const upload = prompt.includes('SYNTHETIC_CHAT_FILE_QUESTION')
+  const followup = prompt.includes('SYNTHETIC_CHAT_FILE_QUESTION_FOLLOWUP')
   const evidence = prompt.includes('SYNTHETIC_EVIDENCE_QUESTION') && prompt.includes('Visible sources:')
   if (!upload && !evidence) return false
   const finish = (delta, reason) => {
@@ -14,10 +15,17 @@ export function serveChatFileFixture(response, payload, requests, sentences) {
       `data: ${JSON.stringify({ id:'synthetic-file-response', object:'chat.completion.chunk', choices:[{index:0, delta:part, finish_reason:index ? reason : null}] })}\n\n`).join('') + 'data: [DONE]\n\n')
   }
   const line = /Visible sources: (\[[^\r\n]+\])/u.exec(prompt)?.[1]
-  const sources = (line ? JSON.parse(line) : []).filter(row => row.type === 'PDF' && (!upload || row.title === 'research.pdf')).slice(0,upload ? 1 : 2)
+  const sources = (line ? JSON.parse(line) : []).filter(row => row.type === 'PDF' && (followup || !upload || row.title === 'research.pdf')).slice(0,upload && !followup ? 1 : 2)
   if (!sources.length) throw new Error('PDF source missing from manifest')
   const readers = messages.slice(userIndex+1).filter(message => message.role==='tool' && /^smoke-pdf-read-\d+$/u.test(message.tool_call_id))
   if (!readers.length) {
+    if (followup) {
+      const history = JSON.stringify(messages.slice(0, userIndex))
+      if (!history.includes('SYNTHETIC_CHAT_FILE_QUESTION') || !history.includes('COHORT_137')
+        || history.includes('s8b777') || history.length >= 20000) {
+        throw new Error('Long PDF follow-up did not retain the initial question and recent cohort in bounded context')
+      }
+    }
     if (!payload.tools?.some(tool => tool.function?.name === 'read_source')) throw new Error('PDF attachment offers no native read_source tool')
     if (sentences.flat().some(sentence => prompt.includes(sentence))) throw new Error('PDF attachment body was already in the initial request')
     requests.push({kind:upload?'chat-file-read-source':'evidence-read-source',requestedPage:1,count:sources.length})
@@ -37,7 +45,7 @@ export function serveChatFileFixture(response, payload, requests, sentences) {
   })
   if (upload) {
     requests.push({ kind:'chat-file', temporary:true, evidenceVerified:true, requestedPage:1 })
-    finish({content:'SYNTHETIC_FILE_UPLOAD_VERIFIED'},'stop')
+    finish({content:followup ? resolved.map(id => `[[evidence:${id}]]`).join(' ') : 'SYNTHETIC_FILE_UPLOAD_VERIFIED'},'stop')
   } else {
     if (resolved.some(id=>!/^s\d+b\d+$/u.test(id))) throw new Error('Native PDF tool returned no stable citation')
     requests.push({kind:'evidence',localPassage:resolved[0],sources:resolved.length})
@@ -122,4 +130,27 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
     await screenshot(`chat-file-${theme}`, manager)
   }
   report.checks.push('chat-file-text-read-remove', 'chat-file-native-word', 'chat-file-native-pdf', 'chat-file-persisted-reference', 'chat-file-reload-preview', 'chat-file-reader-pdf', 'chat-file-reader-word')
+  const runtime = Zotero.__jadenseChatRuntime
+  const sessionID = (await state()).sessions.find(session => session.messages.some(m => m.id === message.id)).id
+  const longAnswer = '研究对象与排除条件。'.repeat(200) + ' [[evidence:s8b777]]'
+  for (let index = 0; index < 56; index++) {
+    runtime.history.append(sessionID, {
+      id: 'context-' + index, createdAt: new Date().toISOString(), status: 'complete',
+      role: index % 2 ? 'assistant' : 'user',
+      text: index === 55 ? 'COHORT_137' : index % 2 ? longAnswer : 'Synthetic cohort ' + index,
+    })
+  }
+  await runtime.history.flush()
+  const toggle = chat.querySelector('[data-chat-evidence-toggle]')
+  if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+  await waitFor(() => toggle.getAttribute('aria-pressed') === 'true', 'Evidence enabled for compressed comparison')
+  await runtime.send({ sessionID, itemID: reader.itemID, prompt: 'SYNTHETIC_CHAT_FILE_QUESTION_FOLLOWUP' })
+  const persisted = (await state()).sessions.find(session => session.id === sessionID).messages
+  const last = persisted.at(-1)
+  const entries = last.evidence?.entries ?? []
+  assert(last.status === 'complete' && entries.some(row => row.source.itemID === reader.itemID)
+    && entries.some(row => row.uploadId === message.file.id) && entries.every(row => row.rects.length && row.pageIndex === 0)
+    && last.literatureCoverage?.readPages.length === 2, 'Compressed follow-up lost access to either PDF or original coordinates')
+  assert(persisted.find(m => m.id === 'context-1').text === longAnswer, 'Request compression changed stored history')
+  report.checks.push('chat-file-compressed-followup', 'chat-file-history-original-retained')
 }

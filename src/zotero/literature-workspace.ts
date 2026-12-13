@@ -121,7 +121,6 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
           returnToHistory.classList.add('jdx-history-return')
           container.prepend(returnToHistory)
         }
-        const run = runs.get(paperKey(source)); if (run) panel.view.setRun(run)
       }
     }
     tabs[modes.indexOf(tabMode)].setAttribute('aria-controls', panel.root.id)
@@ -172,7 +171,8 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
   function refresh() {
     if (disposed) return
     papers = literaturePapers(host, analyses(), jobs.list(), selections(), pdfs.list(), readings.list())
-    for (const entry of opened.values()) if (!papers.some(paper => paper.attachments.some(item => sameAttachment(item, entry)))) papers.push({ key: `attachment:${paperKey(entry)}`, title: entry.title, source: entry, date: '', results: [], attachments: [entry] })
+    const known = new Set(papers.flatMap(paper => paper.attachments.map(paperKey)))
+    for (const [key, entry] of opened) if (!known.has(key)) papers.push({ key: `attachment:${key}`, title: entry.title, source: entry, date: '', results: [], attachments: [entry] })
     if (selectedKey) {
       current = papers.find(paper => paper.key === selectedKey) || papers.find(paper => source && paper.attachments.some(item => sameAttachment(item, source!))) || current
       if (current) selectedKey = current.key
@@ -250,5 +250,15 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
   }
   loadHistory(() => readings.load(), uiText('暂时无法读取简阅译文。', 'Reading translations could not be loaded.'))
   loadHistory(() => pdfs.loadHistory(), uiText('暂时无法读取对照翻译文件。', 'Bilingual PDF files could not be loaded.'))
-  return { refresh, open, back, setRun(run: AnalysisRunView) { runs.set(paperKey(run.source), run); opened.set(paperKey(run.source), run.source); refresh(); for (const entry of mounted.values()) entry.view?.setRun(run) }, remove() { disposed = true; clearViews(); attachments.destroy(); cleanups.forEach(stop => stop()) } }
+  function setRuns(currentRuns: AnalysisRunView[]) {
+    runs.clear()
+    for (const run of currentRuns) {
+      if (!run.source.itemKey) continue
+      const key = paperKey(run.source)
+      runs.set(key, run)
+      opened.set(key, run.source)
+    }
+    refresh()
+  }
+  return { refresh, open, back, setRuns, remove() { disposed = true; clearViews(); attachments.destroy(); cleanups.forEach(stop => stop()) } }
 }

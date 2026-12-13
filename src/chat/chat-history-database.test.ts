@@ -209,6 +209,8 @@ describe('profile chat database', () => {
     await restart.ready()
     expect(restart.cached('chat')?.messages.at(-1)).toMatchObject({ text: '流式全文', status: 'failed' })
     expect((await restart.requestMessages('chat', 23)).map((m) => m.id)).toEqual(['m247', 'm248', 'm249'])
+    expect((await restart.requestMessages('chat', 23, undefined, undefined, 2)).map(m => m.id))
+      .toEqual(['m0', 'm1', 'm247', 'm248', 'm249'])
     await restart.close()
   })
   it('keeps open reader sessions across cache eviction and restores archived sessions only on user append', async () => {

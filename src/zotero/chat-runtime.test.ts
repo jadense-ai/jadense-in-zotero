@@ -5,6 +5,7 @@ import { addLocalChatSources, appendLocalChatMessage, createLocalChatSession, re
 import { saveByokModel, saveByokProvider, saveFeatureModelSelection } from './ai-settings'
 import type { ZoteroLike } from './runtime'
 import { CHAT_EVIDENCE_PREF_KEY } from './chat-evidence-settings'
+import { textTokenCost } from '@/chat/token-budget'
 import { readAgentPDFPages, readerAgentPDFPageHint } from './agent-pdf'
 
 vi.mock('./agent-pdf', () => ({
@@ -91,6 +92,53 @@ describe('shared Reader Chat lifecycle', () => {
     await runtime.send({ sessionID: figSession.id, feature: 'figure', image: { name: 'fig.txt', mimeType: 'text/plain', size: 19, text: 'Figure context body' }, prompt: 'Explain' })
     const figBody = JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))
     expect(figBody).not.toHaveProperty('tools'); expect(JSON.stringify(figBody)).toContain('Figure context body')
+  })
+
+  it.each([true, false])('compresses a paged conversation without replaying attachments or stale citations (PDF: %s)', async linked => {
+    const { host, runtime, fetch } = harness()
+    host.Prefs!.set(CHAT_EVIDENCE_PREF_KEY, true)
+    const session = createLocalChatSession(runtime.preferences)
+    const add = (id: string, role: 'user' | 'assistant', text: string, status: 'complete' | 'failed' = 'complete') =>
+      appendLocalChatMessage(runtime.preferences, session.id, { id, role, text, status, createdAt: new Date().toISOString() })
+    add('start', 'user', 'Use Hedges g for the effect size')
+    const longAnswer = '模拟背景材料'.repeat(400) + ' [[evidence:s8b777]]'
+    for (let i = 0; i < 40; i++) {
+      add('q' + i, 'user', '再比较一组 ' + i)
+      add('a' + i, 'assistant', longAnswer)
+    }
+    add('failed', 'assistant', 'DO_NOT_SEND_FAILED', 'failed')
+    add('near', 'user', '解释最小样本量')
+    add('last', 'assistant', 'n=137 [[evidence:s8b778]]')
+    const prompt = '按起初的定义重新计算，并核实第 9 页表 2'
+    if (linked) {
+      vi.mocked(readAgentPDFPages).mockResolvedValueOnce([{ pageIndex: 8, pageLabel: '9', textAvailable: true,
+        paragraphs: [{ text: 'Synthetic table 2: g=0.33.', rects: [] }] }])
+      fetch.mockResolvedValueOnce(toolCall('read_source', { source_id: 'S1', page: 9 }))
+        .mockResolvedValueOnce(answer('g=0.33 [[evidence:s1b1]]'))
+    }
+    await runtime.send({ sessionID: session.id, itemID: linked ? 2 : undefined, prompt })
+    expect(runtime.statusKind).toBe('success')
+    expect(fetch).toHaveBeenCalledTimes(linked ? 2 : 1)
+    const first = String(fetch.mock.calls[0][1]?.body)
+    expect(first).toContain('Hedges g')
+    expect(first).toContain('n=137')
+    expect(first).toContain(prompt)
+    expect(first).not.toContain('s8b77')
+    expect(first).not.toContain('DO_NOT_SEND_FAILED')
+    expect(first).not.toContain('Synthetic table 2')
+    for (const [, init] of fetch.mock.calls) expect(textTokenCost(String(init?.body))).toBeLessThan(8232)
+    const history = runtime.history.cached(session.id)!.messages
+    expect(history.find(row => row.id === 'a1')?.text).toBe(longAnswer)
+    expect(history.at(-2)?.text).toBe(prompt)
+    if (linked) {
+      expect(String(fetch.mock.calls[1][1]?.body)).toContain('Synthetic table 2')
+      expect(history.at(-1)?.evidence?.entries[0]).toMatchObject({ id: 's1b1', pageIndex: 8 })
+    }
+    fetch.mockResolvedValueOnce(answer('Independent answer'))
+    await runtime.send({ sessionID: session.id, prompt: 'Isolated', prepare: async () => ({ isolated: true, requestText: 'Separate task' }) })
+    const isolated = JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))
+    expect(isolated.messages).toEqual([{ role: 'user', content: 'Separate task' }])
+    expect(isolated.tools).toBeUndefined()
   })
 
   it('creates/associates linked PDF and selection sessions cleanly, refreshes metadata, and guards missing attachments', async () => {

@@ -563,12 +563,12 @@ export class ChatHistory {
     if (anchor && index < 0) return { items: [], before: null, after: null }
     const end = q.before
       ? index
-      : q.after
+      : q.after || q.first
         ? Math.min(rows.length, index + 1 + n)
         : q.around
           ? Math.min(rows.length, Math.max(0, index - Math.floor(n / 2)) + n)
           : rows.length
-    const start = q.after ? index + 1 : Math.max(0, end - n)
+    const start = q.after || q.first ? index + 1 : Math.max(0, end - n)
     const items = rows.slice(start, end)
     return {
       items,
@@ -581,6 +581,7 @@ export class ChatHistory {
     budget: number,
     cost: (message: LocalChatMessage) => number = (m) => m.text.length,
     signal?: AbortSignal,
+    opening = 0,
   ) {
     const result: LocalChatMessage[] = []
     let before: string | undefined,
@@ -598,7 +599,16 @@ export class ChatHistory {
       }
       before = page.before ?? undefined
     } while (before && remaining > 0)
-    return result.reverse()
+    result.reverse()
+    // 超长会话只多取开头一小页，保留研究目标和术语约定，无需加载整个数据库。
+    if (opening && remaining <= 0) {
+      const page = await this.messages(id, { first: true, limit: opening })
+      signal?.throwIfAborted()
+      const seen = new Set(result.map(row => row.id))
+      const earlier = page.items.filter(row => !seen.has(row.id) && row.status === 'complete' && row.text.trim())
+      return earlier.concat(result)
+    }
+    return result
   }
   async list(q: HistoryQuery = {}): Promise<{ items: ChatSessionSummary[]; nextCursor: string | null }> {
     await this.ready()

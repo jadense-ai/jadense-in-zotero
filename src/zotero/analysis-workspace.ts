@@ -55,7 +55,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   const runs = new Map<string, AnalysisRunView>(), papers = new Map<string, AnalysisPaper>()
   const openedSources = new Map<string, PaperAnalysisSource>()
   const rows = new Map<string, { root: HTMLElement; title: HTMLButtonElement; meta: HTMLElement; preview: HTMLElement; state: HTMLElement; date: HTMLElement }>()
-  type Detail = { root: HTMLElement; title: HTMLElement; meta: HTMLElement; date: HTMLElement; warning: HTMLElement; status: HTMLElement; statusTitle: HTMLElement; statusDescription: HTMLElement; statusTiming: HTMLElement; actions: HTMLElement; stop: HTMLButtonElement; resume: HTMLButtonElement; restart: HTMLButtonElement; readingTools: HTMLElement; retained: HTMLElement; retainedText: HTMLElement; summary: HTMLElement; notes: HTMLElement; loadOrigins?(): void; tabs: HTMLButtonElement[]; panels: HTMLElement[]; active: AnalysisDetailTab; scrolls: number[]; signature: string; reference: ReturnType<typeof mountReferenceDetails>; cleanup(): void }
+  type Detail = { root: HTMLElement; title: HTMLElement; meta: HTMLElement; date: HTMLElement; warning: HTMLElement; status: HTMLElement; statusTitle: HTMLElement; statusDescription: HTMLElement; statusTiming: HTMLElement; actions: HTMLElement; stop: HTMLButtonElement; resume: HTMLButtonElement; restart: HTMLButtonElement; readingTools: HTMLElement; retained: HTMLElement; retainedText: HTMLElement; summary: HTMLElement; notes: HTMLElement; loadNotes?(): void; tabs: HTMLButtonElement[]; panels: HTMLElement[]; active: AnalysisDetailTab; scrolls: number[]; signature: string; reference: ReturnType<typeof mountReferenceDetails>; cleanup(): void }
   const details = new Map<string, Detail>()
   let selected: string | undefined, savedScroll = 0, disposed = false, detailSequence = 0
   const labels: Record<AnalysisDetailTab, string> = { summary: uiText("解析总结", "Summary"), notes: uiText("解析笔记", "Analysis notes"), references: uiText("参考文献", "References") }
@@ -89,13 +89,12 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     detail.reference.suspend(); detail.active = tab
     detail.root.dataset.tab = tab
     detail.tabs.forEach((button, index) => { const active = tabNames[index] === tab; button.setAttribute("aria-selected", String(active)); button.tabIndex = active ? 0 : -1; detail.panels[index].hidden = !active })
+    if (tab === 'notes') detail.loadNotes?.()
     section.scrollTop = detail.scrolls[tabNames.indexOf(tab)]
-    if (tab === 'notes') detail.loadOrigins?.()
   }
   function renderNotes(detail: Detail, record?: PaperAnalysisRecord) {
     const target = detail.notes
     target.replaceChildren()
-    detail.loadOrigins = undefined
     if (!record?.notes) {
       if (record?.hasNotes) {
         target.append(element(doc, "p", "jdx-result-empty", uiText("正在加载解析笔记…", "Loading analysis notes…")))
@@ -121,27 +120,23 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
       } else { const text = element(doc, "div", "jdx-markdown jdx-note-paragraph"); updateChatMarkdown(text, block.text); target.append(text) }
     }
     if (!workbench || !anchors.length) return
-    detail.loadOrigins = () => {
-      detail.loadOrigins = undefined
-      void readAnalysisNoteOrigins(host, record.source).then(resolve => {
-        for (const { note, meta } of anchors) {
-          const open = resolve(note)
-          if (!open || !target.contains(meta)) continue
-          const link = action(doc, uiText('查看原文', 'View source'), () => {
-            void open().catch(() => false).then(opened => {
-              if (!opened) {
-                const status = notice(doc)
-                status.textContent = uiText('原文位置已不可用，请按页码核对。', 'The source location is unavailable. Check the displayed page.')
-                link.replaceWith(status)
-              }
-            })
+    void readAnalysisNoteOrigins(host, record.source).then(resolve => {
+      for (const { note, meta } of anchors) {
+        const open = resolve(note)
+        if (!open || !target.contains(meta)) continue
+        const link = action(doc, uiText('查看原文', 'View source'), () => {
+          void open().catch(() => false).then(opened => {
+            if (!opened) {
+              const status = notice(doc)
+              status.textContent = uiText('原文位置已不可用，请按页码核对。', 'The source location is unavailable. Check the displayed page.')
+              link.replaceWith(status)
+            }
           })
-          link.classList.add('jdx-analysis-text-action')
-          meta.append(link)
-        }
-      }).catch(() => { /* 批注定位是补充信息，缺少权限或宿主能力时保留页码。 */ })
-    }
-    if (detail.active === 'notes') detail.loadOrigins()
+        })
+        link.classList.add('jdx-analysis-text-action')
+        meta.append(link)
+      }
+    }).catch(() => { /* 批注定位是补充信息，缺少权限或宿主能力时保留页码。 */ })
   }
   function createDetail(paper: AnalysisPaper): Detail {
     const key = paper.key, prefix = `jdx-analysis-detail-${workspaceID}-${++detailSequence}`
@@ -204,7 +199,6 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   }
   function updateDetail(paper: AnalysisPaper, detail: Detail) {
     const run = runs.get(paper.key), record = paper.record
-    if (record?.hasNotes && record.notes === undefined) void analysisHistoryStore(host).ensureNotes(record.id)
     detail.title.textContent = paper.source.title; detail.meta.textContent = [metadataText(paper.source), paper.source.doi ? `DOI ${paper.source.doi}` : ""].filter(Boolean).join(" · ")
     detail.meta.hidden = !detail.meta.textContent
     detail.date.textContent = [record ? uiText(`解析于 ${timeText(record.createdAt)}`, `Analyzed ${timeText(record.createdAt)}`) : uiText("尚未生成解析总结", "No analysis summary yet"), uiText("本地保存", "Stored locally")].join(" · ")
@@ -212,7 +206,9 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     const referencesRunning = Boolean(run?.references?.running || paper.references?.status === 'running')
     const working = Boolean(run?.busy || run?.retrying || referencesRunning)
     const showStatus = working || Boolean(run?.error || run?.resumable)
-    detail.statusTitle.textContent = run?.busy || run?.retrying ? uiText('正在解析', 'Analysis in progress') : referencesRunning ? uiText('正在整理参考文献', 'Preparing references') : run?.error ? uiText('解析未完成', 'Analysis incomplete') : run?.resumable ? uiText('解析已暂停', 'Analysis paused') : ''
+    detail.statusTitle.textContent = run?.busy ? uiText('正在解析', 'Analysis in progress')
+      : run?.retrying ? uiText('等待自动重试', 'Waiting to retry')
+      : referencesRunning ? uiText('正在整理参考文献', 'Preparing references') : run?.error ? uiText('解析未完成', 'Analysis incomplete') : run?.resumable ? uiText('解析已暂停', 'Analysis paused') : ''
     const status = activityStatus(run, referencesRunning)
     detail.statusDescription.textContent = showStatus ? status.text : ''
     detail.statusTiming.textContent = showStatus ? status.timing : ''
@@ -228,7 +224,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     detail.status.hidden = !showStatus
     detail.status.parentElement!.hidden = !showStatus && detail.actions.hidden
     const warnings = analysisWarningsForDisplay(record).filter(text => text !== detail.statusDescription.textContent)
-    const retainedWarning = workbench && record?.notes?.trim() ? warnings.find(text => skippedAnnotations(text)) : undefined
+    const retainedWarning = workbench && (record?.hasNotes || record?.notes?.trim()) ? warnings.find(text => skippedAnnotations(text)) : undefined
     const unsaved = record && options.unsaved(record.id)
     detail.warning.textContent = [unsaved ? uiText("最新结果尚未完整保存，关闭窗口前请选中需要保留的内容并复制。", "The latest result is not fully saved. Select and copy anything you need before closing.") : "", ...warnings.filter(text => text !== retainedWarning)].filter(Boolean).join("\n")
     detail.warning.dataset.kind = unsaved ? "error" : "neutral"
@@ -236,15 +232,16 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     detail.readingTools.hidden = !quietRestart && !retainedWarning
     if (retainedWarning) {
       const skipped = skippedAnnotations(retainedWarning)!
-      const saved = /(?:^|\n)保留笔记（(\d+) 条，未写入 PDF 批注）(?:\n|$)/u.exec(record!.notes!)?.[1]
+      const saved = /(?:^|\n)保留笔记（(\d+) 条，未写入 PDF 批注）(?:\n|$)/u.exec(record?.notes ?? '')?.[1]
       const text = saved === skipped
         ? uiText(`${saved} 条笔记已保留，未写入 PDF 批注`, `${saved} retained in notes, not written to the PDF`)
         : uiText(`${skipped} 条内容未写入 PDF 批注`, `${skipped} entries not written to the PDF`)
       if (detail.retainedText.textContent !== text) detail.retainedText.textContent = text
     }
-    const signature = JSON.stringify([record || null, Boolean(run?.busy), Boolean(run?.error)])
+    const signature = JSON.stringify(record ? [record.id, record.summary, record.hasNotes, record.notes] : [null, Boolean(run?.busy), Boolean(run?.error)])
     if (signature !== detail.signature) {
       detail.signature = signature
+      detail.loadNotes = undefined
       updateChatMarkdown(detail.summary, record?.summary || uiText("尚无解析总结。请在 PDF 阅读器中点击「解析」。", "No analysis summary yet. Click Analyze in the PDF reader."))
       if (!record && run?.busy) {
         updateChatMarkdown(detail.summary, uiText('正在解析这篇文献，可继续阅读 PDF。结果准备好后会显示在这里。', 'Analysis is running. Keep reading your PDF; results will appear here when ready.'))
@@ -252,7 +249,11 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
       } else if (!record && run?.error) {
         updateChatMarkdown(detail.summary, uiText('本次解析未生成可展示的总结，可从阅读器工具条重试。', 'No summary is available from this run. Retry from the reader toolbar.'))
         detail.notes.replaceChildren()
-      } else renderNotes(detail, record)
+      } else if (detail.active === 'notes') renderNotes(detail, record)
+      else {
+        // 分段预览会多次替换结果。只在打开笔记时读取、渲染最新一版，避免在总结页排版整篇批注。
+        detail.loadNotes = () => { detail.loadNotes = undefined; renderNotes(detail, record) }
+      }
     }
     const reference = options.referenceTaskID ? jobs.get(options.referenceTaskID) : paper.references
     detail.reference.update(reference && paperKey(reference.source) === paperKey(paper.source) ? reference : paper.references, run?.references)

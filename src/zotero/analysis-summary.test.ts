@@ -132,4 +132,15 @@ describe('local summary recovery', () => {
     expect(result.annotations.at(-1)).toMatchObject({ passageId: 'p511', pageIndex: 511 })
     expect(result.warnings).toEqual([])
   })
+
+  it('rejects ambiguous source IDs even when a duplicate lies past the final candidate', () => {
+    const passages = Array.from({ length: 160 }, (_, i) => ({ id: `p${i}`, text: `Evidence ${i}`, pageIndex: i }))
+    passages.push({ ...passages[0], pageIndex: 160 })
+    const candidates = ['p0', '[p0]', '[p1]', 'missing', 'p1'].map(passageId => ({
+      passageId, category: 'claim' as const, comment: 'Finding', pageIndex: 999, text: 'Not from the PDF',
+    }))
+    const plan = { ...fixture().task.inputPlan!, annotationCandidates: candidates }
+    const result = attachAnalysisCandidates(parsePaperAnalysis('{"summary":"Findings"}', passages), plan, passages)
+    expect(result.annotations).toEqual([{ passageId: 'p1', pageIndex: 1, text: passages[1].text, category: 'claim', comment: 'Finding' }])
+  })
 })

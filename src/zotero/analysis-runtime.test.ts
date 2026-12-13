@@ -175,6 +175,47 @@ it('pauses recovery on config change, requires explicit stop/abandon for restart
   expect((await new AnalysisTaskStore(io, paths).list())[0]).toMatchObject({ id: abandoned.id, status: 'abandoned', requestID: abandoned.requestID })
 })
 
+it('coalesces progress by attachment, keeps the latest state and clears pending updates on stop and completion', async () => {
+  vi.useFakeTimers()
+  try {
+    const active = new Map<number, Parameters<typeof runIndependentPaperAnalysis>[0]>()
+    let finish!: () => void
+    const gate = new Promise<void>(resolve => { finish = resolve })
+    const runtime = new AnalysisRuntime({}, async input => {
+      active.set(input.itemID, input)
+      await gate
+      return result(input.itemID)
+    }, options())
+    const changed = vi.fn()
+    runtime.subscribe(changed)
+    const work = Promise.all([runtime.start(1), runtime.start(2)])
+    await vi.advanceTimersByTimeAsync(0)
+    changed.mockClear()
+    for (let index = 1; index <= 1000; index++) {
+      for (const stream of active.values()) {
+        stream.onActivity?.({ stage: 'receiving', receivedCharacters: index })
+        stream.onProgress?.(String(index))
+      }
+    }
+    expect(runtime.get(1)?.activity?.receivedCharacters).toBe(1000)
+    expect(runtime.get(2)?.message).toBe('1000')
+    expect(changed.mock.calls.length).toBeLessThan(10)
+    runtime.stop(1)
+    changed.mockClear()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(changed.mock.calls).toEqual([[2]])
+    active.get(2)!.onProgress?.('1001')
+    finish()
+    await work
+    expect(runtime.get(1)).toMatchObject({ busy: false, resumable: true })
+    expect(runtime.get(2)).toMatchObject({ busy: false, resumable: false })
+    changed.mockClear()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(changed).not.toHaveBeenCalled()
+    await runtime.dispose()
+  } finally { vi.useRealTimers() }
+})
+
 it('deduplicates per PDF, keeps live activity out of checkpoints, and contains stopped or timed-out source reads', async () => {
   let finish!: () => void
   const gate = new Promise<void>(resolve => { finish = resolve })
@@ -291,6 +332,29 @@ it('caps automatic retries, clears timers on restart, honors persisted backoff, 
     expect(run).toHaveBeenCalledTimes(3)
     expect(vi.getTimerCount()).toBe(0)
     await runtime.dispose()
+
+    const waiting = vi.fn<typeof runIndependentPaperAnalysis>(async input => ({
+      ...result(input.itemID), continuation: 'waiting' as const,
+    }))
+    const blocked = new AnalysisRuntime({}, waiting, { ...options(), retryDelay: 10 })
+    await blocked.start(42)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(waiting).toHaveBeenCalledTimes(3)
+    expect(blocked.get(42)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+    expect(vi.getTimerCount()).toBe(0)
+    await blocked.dispose()
+
+    const finishing = vi.fn<typeof runIndependentPaperAnalysis>(async input => ({ ...result(input.itemID), historySaved: true }))
+    const failedSave = new AnalysisRuntime({}, finishing, {
+      ...options(), retryDelay: 10,
+      store: { list: async () => [], save: async task => task.status !== 'complete' },
+    })
+    await failedSave.start(42)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(finishing).toHaveBeenCalledTimes(3)
+    expect(failedSave.get(42)).toMatchObject({ busy: false, error: true, retrying: false, resumable: true })
+    expect(vi.getTimerCount()).toBe(0)
+    await failedSave.dispose()
 
     const restartStore = options()
     const restartRun = vi.fn<typeof runIndependentPaperAnalysis>().mockRejectedValueOnce({ name: 'TypeError' }).mockImplementation(async input => result(input.itemID))

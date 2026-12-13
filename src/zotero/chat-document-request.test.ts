@@ -24,23 +24,24 @@ function setup() {
 }
 
 describe('PDF request preparation', () => {
-  it('retains the same newest turns as the serialized token budget for long bilingual conversations', async () => {
+  it('compresses earlier turns while keeping whole recent exchanges within the serialized budget', async () => {
     const { host } = setup()
     const capacity = { ...chatDocumentCapacity(host, 'chat'), input: 2600 }
     const messages = Array.from({ length: 251 }, (_, i) => ({
       id: String(i), role: i % 2 ? 'assistant' as const : 'user' as const,
       text: '测量 "claim" 🧪\n'.repeat(1 + i % 5),
     }))
-    const expected = [...messages]
-    const cost = () => documentTokenCost(JSON.stringify(expected.map(m => ({ role: m.role, content: m.text }))))
-    while (expected.length > 1 && cost() > capacity.input - 512) {
-      expected.shift()
-      if (expected.length > 1 && expected[0].role === 'assistant') expected.shift()
-    }
+    messages[0].text = 'Focus on the placebo arm 🧪'
+    const generate = vi.fn()
     const result = await prepareDocumentRequest({ host, feature: 'chat', sources: [], messages, imageCount: 0, capacity,
-      signal: new AbortController().signal, modelIdentity: 'fixture', progress: vi.fn(), update: vi.fn(), generate: vi.fn() })
-    expect(result.messages).toEqual(expected)
-    expect(result.messages.at(-1)?.id).toBe('250')
+      signal: new AbortController().signal, modelIdentity: 'fixture', progress: vi.fn(), update: vi.fn(), generate })
+    expect(documentTokenCost(JSON.stringify(localChatMessages(result.messages)))).toBeLessThanOrEqual(capacity.input - 512)
+    expect(result.messages[0].text).toContain(messages[0].text)
+    const recent = result.messages.slice(1)
+    expect(recent.length).toBeGreaterThan(2)
+    expect(recent[0].role).toBe('user')
+    expect(recent).toEqual(messages.slice(-recent.length))
+    expect(generate).not.toHaveBeenCalled()
     expect(result.reading?.notice).toBeTruthy()
   })
   it('budgets multi-PDF text, history, image and output while finding both tail pages', async () => {

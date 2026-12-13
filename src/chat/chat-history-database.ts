@@ -271,7 +271,7 @@ export class HistoryDatabase {
         n: limit - preceding.length,
       })
       rows = preceding.reverse().concat(following)
-    } else if (query.after) {
+    } else if (query.after || query.first) {
       rows = await this.db.execute(select + ' AND seq>:seq ORDER BY seq LIMIT :n', { session, seq, n: limit })
     } else {
       rows = (

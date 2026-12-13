@@ -31,9 +31,17 @@ await build({
     "export { chunkTranslationDocument } from './src/zotero/translation-chunks.ts'",
     "export { translationReadingRows } from './src/zotero/translation-reading.ts'",
     "export { mergeCandidates, matchCandidates } from './src/item-management/matching.ts'",
+    ...(selectedCase === 'paper-analysis-stream' ? [
+      "export { AnalysisRuntime } from './src/zotero/analysis-runtime.ts'",
+      "export { runIndependentPaperAnalysis } from './src/zotero/paper-analysis-runner.ts'",
+      "export { newAnalysisTask } from './src/zotero/analysis-task-store.ts'",
+      "export { literaturePapers } from './src/zotero/analysis-workspace-model.ts'",
+    ] : []),
+    ...(selectedCase === 'paper-analysis-annotations' ? ["export { attachAnalysisCandidates } from './src/zotero/analysis-summary.ts'"] : []),
     ...(selectedCase === 'lineage-graph-build' ? ["export { addWork, addEdge, addSimilarity, shortestChain, annotateBranches } from './src/lineage/model.ts'", "export { layoutLineage } from './src/lineage/layout.ts'"] : []),
   ].join('\n'), resolveDir: root },
   bundle: true, platform: 'node', target: 'node24', format: 'esm', outfile: runtimePath,
+  ...(selectedCase?.startsWith('paper-analysis-') ? { packages: 'external' } : {}),
   plugins: revision ? [{ name: 'benchmark-reference-source', setup(builder) {
     builder.onLoad({ filter: /\.ts$/ }, input => {
       const relative = path.relative(root, input.path)
@@ -109,7 +117,69 @@ function lineageGraphFixture() {
   return { nodes: graph.nodes.length, citations: graph.edges.length, path, similarity: neighborhood.edges.slice(4500), points: [...points], timeline: [...timeline] }
 }
 
+// Replay a complete response through the production SSE reader, runner and runtime.
+// Model latency, disk, PDF extraction, native writes and DOM layout are outside this measurement.
+function analysisStreamFixture() {
+  const doc = documentFixture(16, 20), source = { ...doc.state.source, authors: [] }
+  const pdf = { ...source, metadata: source, passages: doc.pages.flatMap(page => page.paragraphs),
+    coverage: { totalPages: 16, pagesRead: 16, limited: false, warnings: [], pageNumbers: doc.pages.map(page => page.pageIndex + 1) } }
+  const annotations = pdf.passages.filter((_, i) => i % 11 === 0).map(({ id }) => ({
+    passageId: id, category: 'evidence', comment: '合成证据及比较基准。'.repeat(6),
+  }))
+  const response = JSON.stringify({ summary: 'Synthetic summary', sections: [], annotations })
+  const events = response.match(/.{1,2}/gu).map(content => ({ choices: [{ delta: { content } }] }))
+  events.push({ choices: [{ delta: {}, finish_reason: 'stop' }] })
+  const body = events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join('')
+  const history = Array.from({ length: 100 }, (_, i) => ({ id: 'saved-' + i, createdAt: new Date(i * 1000).toISOString(),
+    source: { ...source, itemID: i + 2, itemKey: 'SYNTHETIC' + i }, summary: 'Prior analysis ' + i }))
+  const selection = { route: 'byok', modelId: 'm' }
+  const prefs = new Map([
+    ['extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: false, models: { chat: selection, analysis: selection } })],
+    ['extensions.jadenseInZotero.byokConfig', JSON.stringify({ version: 2, providers: [{ id: 'p', protocol: 'openai-chat-completions', baseUrl: 'https://synthetic.invalid/v1', apiKey: 'synthetic' }], models: [{ id: 'm', providerId: 'p', model: 'synthetic', contextWindow: 131072, maxOutputTokens: 16384 }] })],
+  ])
+  return { id: 'paper-analysis-stream', workload: `16 pages; ${events.length} SSE events; 100 saved analyses; history projection; ${annotations.length} annotations`,
+    async run() {
+      const host = { Prefs: { get: key => prefs.get(key) },
+        __jadenseAnalysisHistoryStore: { records: () => history, hasFileStorage: () => false, subscribe: () => () => {} } }
+      const task = { ...runtime.newAnalysisTask(1), id: doc.state.id, createdAt: '2026-01-01T00:00:00.000Z', sourcePreview: source }
+      let writes, projection, requests = 0
+      const runner = input => runtime.runIndependentPaperAnalysis({ ...input,
+        fetchImpl: async () => { requests++; return new Response(body, { headers: { 'content-type': 'text/event-stream' } }) },
+        services: { readPdf: async () => pdf, validateSource: async () => {}, appendHistory: async (_prefs, record) => record,
+          saveAnnotations: async (_host, _snapshot, entries) => {
+            writes = entries
+            return { created: entries.length, skipped: 0, failed: 0, unprocessed: 0, warnings: [] }
+          } },
+      })
+      const analysis = new runtime.AnalysisRuntime(host, runner, {
+        context: async () => ({ account: 'synthetic', configuration: 'synthetic', route: 'byok' }),
+        store: { list: async () => [task], save: async () => true },
+      })
+      analysis.subscribe(() => { projection = runtime.literaturePapers(host, analysis.records(), [], []) })
+      try {
+        await analysis.start(1)
+        assert.equal(task.status, 'complete', JSON.stringify(task.issue))
+        assert.equal(requests, 1)
+        assert.equal(writes.length, annotations.length)
+        assert.equal(projection.length, history.length + 1)
+        return { projection, writes }
+      } finally { await analysis.dispose() }
+    } }
+}
+
 const cases = [
+  ...(selectedCase === 'paper-analysis-stream' ? [analysisStreamFixture()] : []),
+  ...(selectedCase === 'paper-analysis-annotations' ? [{
+    id: 'paper-analysis-annotations', workload: '1000 pages; 20,000 passages; 1000 retained annotations; local validation',
+    run: () => {
+      const passages = readingPages.flatMap(page => page.paragraphs)
+      const annotationCandidates = readingPages.map(page => ({ passageId: page.paragraphs[0].id, category: 'evidence', comment: 'Synthetic evidence ' + page.pageIndex }))
+      const analysis = runtime.attachAnalysisCandidates({ summary: 'Synthetic summary', sections: [], annotations: [], warnings: [], skipped: 0 },
+        { annotationCandidates }, passages)
+      assert.equal(analysis.annotations.length, annotationCandidates.length)
+      return analysis
+    },
+  }] : []),
   ...(selectedCase === 'lineage-graph-build' ? [{ id: 'lineage-graph-build',
     workload: '1,500 works; 6,000 citations; bounded similarity, shortest chain, branch detection, star/timeline layout (not renderer)',
     run: lineageGraphFixture }] : []),

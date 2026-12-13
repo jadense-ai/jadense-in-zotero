@@ -6,6 +6,7 @@ import { simulateReadableStream } from 'ai'
 import type { ChatSdkModel } from '@/chat/chat-sdk'
 import type { ChatMessagePart } from '@/chat/chat-timeline'
 import { LiteratureTurnBudget } from '@/chat/literature-tools'
+import { textTokenCost } from '@/chat/token-budget'
 import type { LiteratureAgentUpdate } from './literature-agent'
 import { runLiteratureAgent } from './literature-agent'
 import { AgentPDFError, inspectAgentPDF, readAgentPDFPages, renderAgentPDFPage, searchAgentPDF } from './agent-pdf'
@@ -43,13 +44,15 @@ const call = (id: string, name: string, input: Record<string, unknown>): Languag
   { type: 'tool-call', toolCallId: id, toolName: name, input: JSON.stringify(input) },
 ]
 
-function sdkModel(steps: LanguageModelV4StreamPart[][], protocol: ChatSdkModel['protocol'] = 'openai-chat-completions') {
+type SyntheticStep = LanguageModelV4StreamPart[] | ((options: LanguageModelV4CallOptions) => LanguageModelV4StreamPart[])
+function sdkModel(steps: SyntheticStep[], protocol: ChatSdkModel['protocol'] = 'openai-chat-completions') {
   const requests: LanguageModelV4CallOptions[] = []
   const model = new MockLanguageModelV4({
     provider: 'synthetic', modelId: 'synthetic-model',
     doStream: async options => {
       requests.push(options)
-      const configured = steps[requests.length - 1] ?? text('Missing synthetic answer.')
+      const step = steps[requests.length - 1] ?? text('Missing synthetic answer.')
+      const configured = typeof step === 'function' ? step(options) : step
       const chunks = [
         { type: 'stream-start' as const, warnings: [] },
         ...configured,
@@ -72,12 +75,16 @@ function run(model: ChatSdkModel, options: {
   activity?: ReturnType<typeof vi.fn>
   status?: ReturnType<typeof vi.fn>
   budget?: LiteratureTurnBudget
+  continuationLimit?: number
+  question?: string
   signal?: AbortSignal
   source?: boolean
 } = {}) {
   return runLiteratureAgent({
     host: {} as never, model, sources: [], upload,
-    messages: [{ id: 'user', role: 'user', text: 'What does the paper say?' }],
+    messages: [{ id: 'user', role: 'user', text: options.question ?? 'What does the paper say?' }],
+    question: options.question,
+    continuationLimit: options.continuationLimit,
     evidenceEnabled: true, budget: options.budget ?? new LiteratureTurnBudget(), signal: options.signal ?? new AbortController().signal,
     status: options.status ?? (() => undefined), onUpdate: update => {
       options.onUpdate?.(update)
@@ -142,6 +149,31 @@ describe('SDK literature agent', () => {
     expect(last.toolChoice).toEqual({ type: 'none' })
   })
 
+  it.each(['openai-chat-completions', 'openai-responses', 'anthropic-messages'] as const)(
+    'condenses earlier tool exchanges while preserving citations and the newest call pair on %s', async protocol => {
+      vi.mocked(readAgentPDFPages).mockImplementation(async (_host, _target, [page]) => [{
+        pageIndex: page - 1, pageLabel: String(page), textAvailable: true,
+        paragraphs: [{ text: (page === 1 ? 'paper baseline 47.3% ' : `experiment-${page} `) + '实验组与对照组。'.repeat(97), rects: [] }],
+      }])
+      const steps = [1, 4, 8, 12].map(page => [...call('page' + page, 'read_source', { source_id: 'S1', page }), finish('tool-calls')])
+      const synthetic = sdkModel([...steps, text('Based on [[evidence:s1b1]].')], protocol)
+      const result = await run(synthetic.model, { budget: new LiteratureTurnBudget(2300), continuationLimit: 2600 })
+      expect(result.coverage.readPages.map(row => row.pageIndex)).toEqual([0, 3, 7, 11])
+      expect(result.coverage.evidenceTokens).toBeGreaterThan(2300)
+      const prompt = synthetic.requests.at(-1)!.prompt
+      const projected = JSON.stringify(prompt)
+      expect(projected).toContain('47.3%')
+      expect(projected).toContain('s1b1')
+      expect(projected).toContain('experiment-12')
+      expect(textTokenCost(projected)).toBeLessThan(2700)
+      const calls = prompt.flatMap(row => row.role === 'assistant' ? row.content.filter(p => p.type === 'tool-call').map(p => p.toolCallId) : [])
+      const results = prompt.flatMap(row => row.role === 'tool' ? row.content.filter(p => p.type === 'tool-result').map(p => p.toolCallId) : [])
+      expect(calls).toContain('page12')
+      expect(calls).toEqual(results)
+      expect(calls.length).toBeLessThan(4)
+      expect(result.evidence.entries[0]).toMatchObject({ id: 's1b1', pageIndex: 0 })
+    })
+
   it('keeps partial text and closes running steps after cancellation', async () => {
     const controller = new AbortController()
     const synthetic = sdkModel([[
@@ -161,6 +193,59 @@ describe('SDK literature agent', () => {
       expect.objectContaining({ type: 'text', text: 'Partial answer' }),
       expect.objectContaining({ type: 'tool', id: 'read-1', status: 'interrupted' }),
     ]))
+  })
+
+  it('retrieves a result at the end of a dense page and continues at the earliest gap with no repeated evidence', async () => {
+    const paragraphs = [...Array.from({ length: 7 }, (_, index) => `背景${index} ` + '背景'.repeat(66)), '消融实验显示误差下降 18.7%。']
+    vi.mocked(readAgentPDFPages).mockResolvedValue([{
+      pageIndex: 7, pageLabel: 'vi', textAvailable: true, paragraphs: paragraphs.map(text => ({ text, rects: [] })),
+    }])
+    let firstGap = -1
+    const synthetic = sdkModel([
+      [...call('tail', 'read_source', { source_id: 'S1', page: 8 }), finish('tool-calls')],
+      ({ prompt }) => {
+        const tool = prompt.find(row => row.role === 'tool')?.content[0]
+        if (tool?.type !== 'tool-result' || tool.output.type !== 'text') throw new Error('No page payload')
+        const stored = JSON.parse(tool.output.value)
+        expect(stored.text[0].text).toContain('18.7%')
+        firstGap = paragraphs.findIndex(text => !stored.text.some((row: { text: string }) => row.text === text))
+        expect(stored.next_cursor).toBe(`S1:8:${firstGap}`)
+        return [...call('gap', 'read_source', { source_id: 'S1', cursor: stored.next_cursor }), finish('tool-calls')]
+      },
+      text('18.7% [[evidence:s1b1]]'),
+    ])
+    const result = await run(synthetic.model, { budget: new LiteratureTurnBudget(900),
+      continuationLimit: 1200, question: '消融实验的误差变化是多少？' })
+    expect(result.coverage.readPages[0]).toMatchObject({ status: 'partial', pageLabel: 'vi' })
+    expect(result.evidence.entries.some(entry => entry.quote === paragraphs[firstGap])).toBe(true)
+    expect(new Set(result.evidence.entries.map(row => row.quote)).size).toBe(result.evidence.entries.length)
+  })
+
+  it('preserves freshly read evidence even when the assistant preamble exceeds the continuation window', async () => {
+    vi.mocked(readAgentPDFPages).mockResolvedValue([{ pageIndex: 0, pageLabel: '1', textAvailable: true,
+      paragraphs: [{ text: 'Table 3 reports a 0.57 effect.', rects: [[1, 2, 3, 4]] }] }])
+    const synthetic = sdkModel([
+      [...text('Checking. '.repeat(1000)), ...call('read', 'read_source', { source_id: 'S1', page: 1 }), finish('tool-calls')],
+      text('0.57 [[evidence:s1b1]]'),
+    ])
+    const result = await run(synthetic.model, { budget: new LiteratureTurnBudget(700), continuationLimit: 900 })
+    const serialized = JSON.stringify(synthetic.requests[1].prompt)
+    expect(serialized).toContain('0.57')
+    expect(serialized).toContain('s1b1')
+    expect(textTokenCost(serialized)).toBeLessThan(950)
+    expect(result.evidence.entries[0]).toMatchObject({ id: 's1b1', rects: [[1, 2, 3, 4]] })
+  })
+
+  it('reports partial coverage if an oversized first result must itself be excerpted', async () => {
+    vi.mocked(readAgentPDFPages).mockResolvedValue([{ pageIndex: 0, pageLabel: '1', textAvailable: true,
+      paragraphs: [{ text: 'Measurements show 0.57. ' + '背景。'.repeat(200), rects: [] }] }])
+    const synthetic = sdkModel([
+      [...call('read', 'read_source', { source_id: 'S1', page: 1 }), finish('tool-calls')],
+      text('0.57 [[evidence:s1b1]]'),
+    ])
+    const result = await run(synthetic.model, { budget: new LiteratureTurnBudget(5000), continuationLimit: 380, question: 'Measurements?' })
+    expect(result.coverage.readPages[0].status).toBe('partial')
+    expect(JSON.stringify(synthetic.requests[1].prompt)).toContain('0.57')
   })
 
   it('adds page images as a user message on compatible routes', async () => {

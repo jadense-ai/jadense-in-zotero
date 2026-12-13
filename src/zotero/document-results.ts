@@ -117,13 +117,14 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
     refreshing = true
     try { do {
       dirty = false
-      if (mode === 'analysis' && !options.analysis) analysisRun = analysisRuntime(host).get(source.itemID)
+      if (mode === 'analysis') analysisRun = analysisRuntime(host).get(source.itemID)
       const selections = mode === 'selection' && host.Prefs
         ? readTranslationHistory(host.Prefs).records.filter(record => sameAttachment(record.source, source)) : []
       const records = mode === 'analysis' ? analysisOptions.records().filter(record => sameAttachment(record.source, source))
         : mode === 'selection' ? selections : rows()
       const ordered = [...records].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      if (!selected || !ordered.some(record => record.id === selected)) selected = ordered[0]?.id
+      // 默认视图跟随本次解析，防止首次预览落盘后进度与停止操作停在旧版本。手动选择的历史版本保持不变。
+      if ((mode === 'analysis' && !requestedRecordID) || !selected || !ordered.some(record => record.id === selected)) selected = ordered[0]?.id
       // 历史解析引用自己的参考文献任务；当前运行的进度只属于当前版本。
       const analysisRecord = mode === 'analysis' ? ordered.find(record => record.id === selected) : undefined
       const requestedTask = mode === 'analysis' && requestedRecordID ? jobs.get(requestedRecordID) : undefined
@@ -154,7 +155,11 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
       }
       if (mode === 'source') renderDocumentIssueActions(issueActions, host, task?.issue)
       if (mode === 'source' && task?.storageWarning) { message.textContent = uiText('成果未完整保存，关闭窗口前请复制。', 'Not fully saved. Copy before closing.'); message.dataset.kind = 'error' }
-      if (nextSignature === signature) { if (analysisRun && showAnalysisRun) analysis?.setRun(analysisRun); analysis?.refresh(); continue }
+      if (nextSignature === signature) {
+        if (analysisRun && showAnalysisRun) analysis?.setRun(analysisRun)
+        else analysis?.refresh()
+        continue
+      }
       signature = nextSignature; stopContent(); stopContent = () => {}; analysis = undefined; body.replaceChildren()
       if (mode === 'source') {
         body.append(emptyResult(doc, uiText('正在读取原文…', 'Loading source…'), ''))
@@ -219,9 +224,10 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
     } while (dirty && !disposed) } catch (error) { readFailed(error) } finally { refreshing = false }
   }
   versions.onChange(value => { selected = value; requestedRecordID = value; void refresh() })
-  if (mode === 'analysis') {
+  if (mode === 'analysis' && !options.analysis) {
     const history = analysisHistoryStore(host)
-    cleanups.push(analysisRuntime(host).subscribe(() => { void refresh() }), history.subscribe(() => { void refresh() }))
+    // 详情计时器直接读取当前 run。仅来源、状态或结果变化时刷新版本，工作台由父视图统一刷新。
+    cleanups.push(analysisRuntime(host).subscribe(progressItemID => { if (progressItemID === undefined) void refresh() }))
     void history.ready.then(() => { if (!disposed) void refresh() })
   }
   cleanups.push(jobs.subscribe(() => { void refresh() }))
