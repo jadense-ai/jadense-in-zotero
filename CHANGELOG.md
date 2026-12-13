@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 1.1.1 — 2026-12-14
+
+- 长对话接近模型输入上限时，插件会在本机摘录早期目标和相关内容，尽量保留最近的完整问答。压缩只影响本次发送，完整历史仍保存在本机，也不会为压缩额外调用模型。
+- 连续查阅文献时，优先读取与问题相关的段落，并复用本轮已读内容。达到检索或页图上限后，仍可在剩余空间内读取正文。回复下方会区分完整读取、部分读取、仅搜索和已查看的页图。
+- 文献解析合并高频进度刷新，按需加载解析笔记，并加快大量批注的原句校验。查看历史版本时，新进度不会切走手动选定的版本。
+- 解析中断后，若模型在补齐时明确确认没有遗漏，插件会沿用已核验的结果。自动重试达到上限后保留进度，可手动继续。
+
+- When a conversation nears the model’s input limit, the plugin selects relevant excerpts locally and keeps recent exchanges together when possible. This uses no extra model call and leaves the full local history intact.
+- Chat prioritizes relevant passages and reuses material read during the current turn. It can still read text after reaching the search or page image limit. Coverage distinguishes full and partial reads, searches, and page images.
+- Paper analysis batches progress updates, loads notes on demand, and checks large sets of annotations faster. New progress leaves a manually selected historical version in view.
+- After an interruption, analysis keeps verified results if the model explicitly confirms that nothing is missing. When automatic retries run out, progress is saved for manual resumption.
+
 ## 1.1.0 — 2026-12-11
 
 - 新增默认关闭的「产品改进计划」：可在入门完成页或「设置 → 常规」开启，匿名上报功能使用次数、结果状态、量化耗时、版本环境与脱敏错误码。独立随机安装 ID 与账号隔离，关闭时清除并在再次开启后重新生成；设置页可预览本地样本。
