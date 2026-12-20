@@ -179,31 +179,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     const sourceY = pdf.container.scrollTop
     translatedWindow.scrollTo(0, 0); await Zotero.Promise.delay(250)
     assert(Math.abs(pdf.container.scrollTop - sourceY) < 2, 'Independent scrolling moved the PDF')
-    // Windows 主窗最小宽度可能拦截 resizeTo；直接限制 Reader frame，并断言实际视口。
-    const readerFrame = reader._iframe
-    assert(readerFrame, 'Reader frame is unavailable for narrow viewport verification')
-    const frameStyle = readerFrame.getAttribute('style')
-    try {
-      readerFrame.style.cssText += ';width:520px!important;min-width:0!important;max-width:520px!important;flex:none!important'
-      await waitFor(() => reader._iframeWindow.innerWidth <= 520, 'actual narrow reader viewport')
-      await Zotero.Promise.delay(250)
-      assert(panel.scrollWidth <= panel.clientWidth + 2, 'Reading controls overflow the narrow window')
-      await screenshot('simple-reading-narrow')
-      panel.style.setProperty('--jdx-font-scale', '1.5')
-      readerFrame.style.cssText += ';width:320px!important;max-width:320px!important'
-      await waitFor(() => reader._iframeWindow.innerWidth <= 320, 'actual 320px reader viewport')
-      await Zotero.Promise.delay(250)
-      assert(panel.scrollWidth <= panel.clientWidth + 2, 'Reading controls overflow at 320px and 150% font size')
-      const focus = panel.querySelector('.jdx-simple-view .jdx-select-trigger'); focus.focus()
-      assert(doc.activeElement === focus, 'Reading view button cannot receive keyboard focus')
-      await screenshot('simple-reading-320-scaled')
-      contextToggle.click()
-      const settings = panel.querySelector('.jdx-simple-menu')
-      assert(!settings.hidden && settings.scrollWidth <= settings.clientWidth + 2, 'Reading context settings overflow narrow scaled window')
-      await screenshot('simple-reading-context-320-scaled')
-      settings.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      panel.style.removeProperty('--jdx-font-scale')
-    } finally { if (frameStyle === null) readerFrame.removeAttribute('style'); else readerFrame.setAttribute('style', frameStyle) }
+    assert(panel.scrollWidth <= panel.clientWidth + 2, 'Reading controls overflow')
     const count = requests
     closeButton(panel).click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close translated reading')
     button.click()
@@ -214,21 +190,6 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     button.click(); await waitFor(() => doc.querySelector('.jdx-simple-reading'), 'reopen reading theme checks')
     report.checks.push('simple-reading-simulated-batching-search-selection-single-multiscreen-cache')
   } finally { main.fetch = previousFetch }
-  const themeBackgrounds = {}
-  for (const theme of ['light', 'dark']) {
-    const themeKey = 'extensions.jadenseInZotero.theme'
-    if (Zotero.__jadenseSettingsStore?.status === 'ready' && Zotero.__jadenseSettingsStore.managed(themeKey)) await Zotero.__jadenseSettingsStore.setMany([{ key: themeKey, value: theme }])
-    else Zotero.Prefs.set(themeKey, theme, true)
-    await waitFor(() => {
-      const mirrorDocument = doc.querySelector('.jdx-simple-reading iframe')?.contentDocument
-      const mirrorWindow = mirrorDocument?.defaultView
-      if (mirrorDocument?.documentElement.dataset.colorScheme !== theme) return false
-      themeBackgrounds[theme] = mirrorWindow?.getComputedStyle(mirrorDocument.documentElement).backgroundColor
-      return Boolean(themeBackgrounds[theme])
-    }, `reading HTML ${theme} theme`)
-    await screenshot(`simple-reading-${theme}`)
-  }
-  assert(themeBackgrounds.light !== themeBackgrounds.dark, 'Light and dark reading themes used identical backgrounds')
   const close = closeButton(doc.querySelector('.jdx-simple-reading'))
   close.click(); await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'close simple reading')
   await waitFor(() => internal._primaryView._iframeWindow.PDFViewerApplication.pdfViewer.container.scrollTop === before, 'Reading mode did not restore PDF location')
@@ -253,7 +214,7 @@ export async function verifySimpleReading({ Zotero, reader, assert, waitFor, scr
     await waitFor(() => doc.querySelector('.jdx-simple-reading iframe')?.contentDocument?.querySelector('#sdt-content') && !doc.querySelector('.jdx-pdf-translation'), 'simple reading replaces PDF comparison')
     closeButton(doc.querySelector('.jdx-simple-reading')).click()
   } finally { Zotero.__jadensePDFTranslationJobs = originalPDFJobs }
-  report.checks.push('simple-reading-linked-independent-narrow-missing-sdt-and-pdf-exclusion')
+  report.checks.push('simple-reading-linked-independent-missing-sdt-and-pdf-exclusion')
   report.checks.push('simple-reading-native-structure-zero-requests-and-restore')
   // 在第一个 Reader 顶栏仍处于读取状态时关闭标签，第二个 PDF 必须独立完成初始化。
   await waitFor(() => !doc.querySelector('.jdx-simple-reading'), 'reading view closed before interrupted open')

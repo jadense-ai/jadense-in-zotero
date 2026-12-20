@@ -7,6 +7,7 @@ export async function smokeChatFixtureBundle() {
     absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
     stdin: { contents: [
       "export * from './src/chat/local-chat-store.ts'",
+      "export { machineServices } from './src/chat/machine-services.ts'",
       "export { settingsPrefs } from './src/zotero/settings-store.ts'",
       "export { saveByokProvider, saveByokModel, saveFeatureModelSelection } from './src/zotero/ai-settings.ts'",
     ].join('\n'), resolveDir: fileURLToPath(new URL('..', import.meta.url)) },

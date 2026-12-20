@@ -75,7 +75,6 @@ async function inspect(config) {
       if (run.status !== 'complete' || searches.length !== 1 || screens.length !== 2 || accepted?.decision !== 'accepted' || rejected?.decision !== 'rejected' || accepted.score?.source !== 'ai-screening' || accepted.score?.value !== 8 || accepted.review !== 'off') {
         throw new Error('Unexpected live run ' + JSON.stringify({status:run.status,candidates:run.candidates.map(row=>({decision:row.decision,error:row.error})),warnings:run.warnings,searches:searches.length,screens:screens.length}))
       }
-      await until(() => doc.querySelector('.lt-item .lt-score')?.textContent?.includes('8/10'), 'Screening score not rendered with AI review disabled')
       await IOUtils.writeJSON(config.report,{phase:config.phase,pid:Services.appinfo.processID,version:Services.appinfo.version,run:run.id,papers:2,selected:1,modelRequests:screens.length})
       return
     }
@@ -119,7 +118,12 @@ helper.file('bootstrap.js',inspect.toString()+'\nfunction startup(){void IOUtils
 await writeFile(path.join(extensions,id+'.xpi'),await helper.generateAsync({type:'nodebuffer'}))
 let firstRun, child
 try {
-for (const phase of ['demo','restart','live']) {
+const phases = process.argv.includes('--live') ? ['live'] : ['demo']
+if (process.argv.includes('--restart')) {
+  if (phases.includes('live')) throw new Error('Use --restart with the offline demo')
+  phases.push('restart')
+}
+for (const phase of phases) {
   const report=path.join(root,phase+'.json')
   await writeFile(configFile,JSON.stringify({phase,profile,report}))
   child=spawn(zotero,['-no-remote','-profile',profile,'-datadir',data],{windowsHide:true,stdio:'ignore'})

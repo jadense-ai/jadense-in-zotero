@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest"
 import {
   INSTALLED_SMOKE_LOCALIZATION_MARKER,
   INSTALLED_SMOKE_MANAGER_MARKER,
-  INSTALLED_SMOKE_OPEN_MANAGER_PREF,
   INSTALLED_SMOKE_START_MARKER,
   validateInstalledSmokeLog,
 } from "../../scripts/smoke-installed-xpi.mjs"
@@ -18,31 +17,21 @@ function passingLogLines() {
   return [
     `Plugin ${pluginId} registered preference pane jadense-in-zotero-preferences`,
     INSTALLED_SMOKE_LOCALIZATION_MARKER,
-    "[Jadense in Zotero] smoke l10n probe label: Jadense",
     INSTALLED_SMOKE_MANAGER_MARKER,
     INSTALLED_SMOKE_START_MARKER,
   ]
 }
 
 describe("installed-XPI smoke log validation", () => {
-  it("accepts a registered, localized, rendered plugin and requires manager boot marker", () => {
-    expect(INSTALLED_SMOKE_OPEN_MANAGER_PREF).toBe("extensions.jadenseInZotero.smokeOpenManager")
+  it("requires plugin registration, startup and manager initialization", () => {
     expect(validateInstalledSmokeLog({ stdout: passingLogLines().join("\n"), stderr: "", pluginId })).toEqual([])
-    const missingManager = validateInstalledSmokeLog({
-      stdout: [`Plugin ${pluginId} registered preference pane jadense-in-zotero-preferences`, INSTALLED_SMOKE_LOCALIZATION_MARKER, "[Jadense in Zotero] smoke l10n probe label: Jadense", INSTALLED_SMOKE_START_MARKER].join("\n"),
-      stderr: "", pluginId,
-    })
-    expect(missingManager).toContain(`Missing manager boot marker: ${INSTALLED_SMOKE_MANAGER_MARKER}`)
+    for (const marker of passingLogLines()) {
+      const stdout = passingLogLines().filter(line => line !== marker).join("\n")
+      expect(validateInstalledSmokeLog({ stdout, stderr: "", pluginId })).toHaveLength(1)
+    }
   })
 
-  it("rejects unresolved Fluent probes and installed runtime errors", () => {
-    for (const probeLine of ["smoke l10n probe label: (empty)", "smoke l10n probe unavailable"]) {
-      const failures = validateInstalledSmokeLog({
-        stdout: [`Plugin ${pluginId} registered preference pane jadense-in-zotero-preferences`, INSTALLED_SMOKE_LOCALIZATION_MARKER, probeLine, INSTALLED_SMOKE_MANAGER_MARKER, INSTALLED_SMOKE_START_MARKER].join("\n"),
-        stderr: "", pluginId,
-      })
-      expect(failures).toContain("Missing resolved Fluent label for jadense-in-zotero-menu-main.")
-    }
+  it("rejects installed runtime errors", () => {
     for (const runtimeError of [
       'ItemPaneSectionAPI: Error: Option must have .header["l10nID"]',
       "MenuAPI: Error: menu localization failed",

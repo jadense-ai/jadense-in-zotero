@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 1.2.0 — 2026-12-21
+
+- 新增 WebDAV 云同步试用功能，默认关闭。登录同一 Zotero 个人账号的桌面端可通过同一个 HTTPS 网盘目录同步已完成的问答、标题、置顶、归档及个人库文献定位。旧对话与自定义快捷指令分别选择同步。
+- 默认沿用 Zotero 已验证的 WebDAV 配置，也支持独立连接和不同电脑使用不同应用密码。中国科技云数据胶囊的新空间采用 ZIP 格式。
+- 跨设备并行续聊时保留冲突分支，删除会话后其他设备保留归档副本；支持手动同步、暂停、断开和空间清理。附件、图片、模型配置与凭据留在本机。新空间正文由网盘权限保护，可被有读取权限的人查看。
+
+- Optional WebDAV sync (preview, off by default) keeps completed chats, titles, pin/archive state, and personal-library source links available across desktops signed in to the same Zotero account. Older chats and custom quick commands have separate opt-in controls.
+- Reuse Zotero's verified WebDAV connection or configure a separate one, with different app passwords on each computer. New CSTCloud Data Capsule spaces use ZIP files.
+- Concurrent replies keep separate branches, and deleted chats are archived on other devices. Sync manually, pause, disconnect or clear the space. Attachments, images, model settings and credentials stay local. New cloud records are readable by anyone with folder read access.
+
 ## 1.1.1 — 2026-12-14
 
 - 长对话接近模型输入上限时，插件会在本机摘录早期目标和相关内容，尽量保留最近的完整问答。压缩只影响本次发送，完整历史仍保存在本机，也不会为压缩额外调用模型。

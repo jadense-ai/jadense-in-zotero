@@ -21,6 +21,7 @@ import { bindChatQuickCommandSettings } from './chat-quick-commands-ui'
 import { observeOutlineTranslationMode, OUTLINE_TRANSLATION_MODE_PREF, readOutlineTranslationMode } from './outline-translation-mode'
 import { mountItemManagementSettings } from './item-management/settings-ui'
 import { mountLineageSettings } from './lineage-settings'
+import { wireWebDAV } from './webdav-settings'
 
 export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, ocrRoot: HTMLElement, show: (ocr: boolean) => void) {
   if (!host) return () => {}
@@ -203,6 +204,7 @@ export function wireFeatureSettings(host: ZoteroLike | null, root: HTMLElement, 
     note.append(doc.createTextNode(' '), change)
     stops.push(() => change.remove())
   }
+  stops.push(wireWebDAV(host, chatTask))
   stops.push(wireSettingsNavigation(root, '[data-settings-task]', 'chat'))
   syncControls.forEach(sync => sync()); syncSummary()
   return () => {

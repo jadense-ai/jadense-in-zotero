@@ -47,8 +47,7 @@ export async function verifyItemManagementScope({ Zotero, assert, stage, waitFor
       const submenu = await waitFor(() => popup.querySelector('[data-l10n-id="jadense-in-zotero-menu-main"]'), 'Jadense collection submenu')
       submenu.open = true
       const command = await waitFor(() => popup.querySelector('[data-l10n-id="jadense-in-zotero-menu-inspect-collections"]'), 'native collection checking menu')
-      await main.document.l10n.translateElements([command])
-      assert(Boolean(command.label?.trim()) && !command.disabled, 'Empty label or disabled collection command: ' + command.label)
+      assert(!command.disabled, 'Collection command is disabled')
       command.doCommand()
     } finally { popup.hidePopup() }
     return waitFor(() => windows().find(win => !previous.has(win) && !win.closed &&

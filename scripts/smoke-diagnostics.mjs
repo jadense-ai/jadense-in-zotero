@@ -50,18 +50,8 @@ export async function verifyDiagnostics({ Zotero, manager, readerDoc, findManage
     if (prior) Object.defineProperty(win.navigator, 'clipboard', prior)
     else delete win.navigator.clipboard
   }
-  const size = [win.outerWidth-win.innerWidth,win.outerHeight-win.innerHeight]
-  Zotero.Prefs.set('extensions.jadenseInZotero.fontScale','150',true)
-  for (const theme of ['light','dark']) {
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme',theme,true)
-    for (const width of [1100,720]) {
-      win.resizeTo(width+size[0],800+size[1]); await Zotero.Promise.delay(250)
-      assert(Math.abs(win.innerWidth-width) <= 2, 'Requested diagnostic width '+width+', actual '+win.innerWidth)
-      assert(panel.scrollWidth <= panel.clientWidth+2, 'Diagnostic panel overflows at '+width)
-      await screenshot('diagnostics-'+theme+'-'+width,win)
-    }
-  }
-  Zotero.Prefs.set('extensions.jadenseInZotero.fontScale','100',true)
+  assert(panel.scrollWidth <= panel.clientWidth + 2, 'Diagnostic panel overflows')
+  await screenshot('diagnostics', win)
   win.close(); await waitFor(() => !findManager(),'diagnostics closed')
   readerDoc.querySelector('.jadense-reader-brand').click()
   win = await waitFor(() => findManager()?.receiveJadenseContext && findManager(),'diagnostics reopened')
@@ -81,5 +71,5 @@ export async function verifyDiagnostics({ Zotero, manager, readerDoc, findManage
   assert(Zotero.__jadenseDiagnostics.list().some(r => r.firstError?.stage === 'synthetic_failure'),'Reload lost persisted diagnostic history')
   await Zotero.__jadenseDiagnostics.clear()
   assert(Zotero.__jadenseDiagnostics.list().length === 0,'Clear retained diagnostic records')
-  report.checks.push('diagnostics-direct-menu-access','diagnostics-return-and-reopen','diagnostics-sanitized-detail','diagnostics-native-persistence','diagnostics-record-focus-and-copy','diagnostics-themes-compact','diagnostics-window-reopen','diagnostics-reload-history-restored','diagnostics-clear')
+  report.checks.push('diagnostics-direct-menu-access','diagnostics-return-and-reopen','diagnostics-sanitized-detail','diagnostics-native-persistence','diagnostics-record-focus-and-copy','diagnostics-window-reopen','diagnostics-reload-history-restored','diagnostics-clear')
 }

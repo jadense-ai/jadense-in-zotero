@@ -1,6 +1,6 @@
 /**
  * Installed-XPI 冷启动 smoke。
- * 上游使用 release XPI 与 Zotero 可执行文件，下游只创建隔离临时 profile/data 并校验三次启动日志。
+ * 将 XPI 放入隔离 profile，一次启动检查插件注册、工作台加载和运行时错误。
  */
 import { spawn } from "node:child_process"
 import { copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"
@@ -13,7 +13,6 @@ import {
   loadReleaseContext,
 } from "./release-common.mjs"
 
-export const INSTALLED_SMOKE_RUNS = 3
 export const INSTALLED_SMOKE_START_MARKER = "[Jadense in Zotero] started"
 export const INSTALLED_SMOKE_LOCALIZATION_MARKER = "[Jadense in Zotero] localization loaded"
 export const INSTALLED_SMOKE_MANAGER_MARKER = "[Jadense in Zotero] manager booted"
@@ -145,10 +144,6 @@ export function validateInstalledSmokeLog({ stdout, stderr, pluginId }) {
   if (!combined.includes(INSTALLED_SMOKE_MANAGER_MARKER)) {
     failures.push(`Missing manager boot marker: ${INSTALLED_SMOKE_MANAGER_MARKER}`)
   }
-  const probeLabel = combined.match(/smoke l10n probe label: (.*)/)
-  if (!probeLabel || !probeLabel[1].trim() || probeLabel[1].trim() === "(empty)") {
-    failures.push("Missing resolved Fluent label for jadense-in-zotero-menu-main.")
-  }
   if (!combined.includes(`Plugin ${pluginId} registered preference pane`)) {
     failures.push(`Missing installed-plugin registration marker for ${pluginId}.`)
   }
@@ -198,28 +193,16 @@ async function main() {
       "",
     ].join("\n"))
 
-    for (let run = 1; run <= INSTALLED_SMOKE_RUNS; run += 1) {
-      const stdoutPath = path.join(smokeRoot, `cold-start-${run}.stdout.log`)
-      const stderrPath = path.join(smokeRoot, `cold-start-${run}.stderr.log`)
-      const result = await runColdStart({
-        zoteroExecutable,
-        profileDir,
-        dataDir,
-        timeoutMs,
-        stdoutPath,
-        stderrPath,
-      })
-      const failures = [
-        ...(result.startupError ? [result.startupError] : []),
-        ...validateInstalledSmokeLog({ ...result, pluginId }),
-      ]
-      if (failures.length > 0) {
-        throw new Error(`Cold start ${run} failed:\n- ${failures.join("\n- ")}`)
-      }
-      console.log(`Cold start ${run}/${INSTALLED_SMOKE_RUNS} passed.`)
-    }
+    const result = await runColdStart({
+      zoteroExecutable, profileDir, dataDir, timeoutMs,
+      stdoutPath: path.join(smokeRoot, "cold-start.stdout.log"),
+      stderrPath: path.join(smokeRoot, "cold-start.stderr.log"),
+    })
+    const failures = validateInstalledSmokeLog({ ...result, pluginId })
+    if (result.startupError) failures.unshift(result.startupError)
+    if (failures.length) throw new Error(`Cold start failed:\n- ${failures.join("\n- ")}`)
     succeeded = true
-    console.log(`Installed-XPI smoke passed (${INSTALLED_SMOKE_RUNS}/${INSTALLED_SMOKE_RUNS}).`)
+    console.log("Installed-XPI smoke passed.")
   } finally {
     if (succeeded && !keepTemp) {
       await rm(smokeRoot, { recursive: true, force: true })

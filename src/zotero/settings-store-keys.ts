@@ -49,6 +49,8 @@ export const dynamicSettingsPrefixes = [articleSettingsPrefix, subscriptionSetti
 const staticKeys = new Set(
   Object.values(settingsGroups).flatMap(group => [...group.global, ...group.relative].map(key => SETTINGS_PREFIX + key)),
 )
+// Local-only binding. Never import this opt-in from a legacy preference.
+staticKeys.add(SETTINGS_PREFIX + 'webdavBinding')
 
 export function isDynamicSettingsKey(key: string) {
   if (key.startsWith(articleSettingsPrefix)) return /^\d+\.[A-Za-z0-9_%!'().~-]+$/.test(key.slice(articleSettingsPrefix.length))
@@ -91,6 +93,16 @@ function isConnectionAddress(value: SettingsValue, cloud = false) {
 }
 
 export function validateSettingsValue(key: string, value: SettingsValue) {
+  if (key === SETTINGS_PREFIX + 'webdavBinding') {
+    if (typeof value !== 'string') return false
+    try {
+      const { pointer, device, paused, commands, last, domain, ...other } = JSON.parse(value)
+      const id = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s)
+      return id(pointer) && id(device) && typeof paused === 'boolean' && typeof commands === 'boolean'
+        && Number.isSafeInteger(last) && last >= 0 && typeof domain === 'string'
+        && new URL('https://' + domain).host === domain && !Object.keys(other).length
+    } catch { return false }
+  }
   if (key === `${SETTINGS_PREFIX}token`) {
     return value === 'jadense-account:authorization-required' || isPointer(value, 'jadense-login:v1:browser:')
   }

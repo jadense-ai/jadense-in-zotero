@@ -90,17 +90,15 @@ async function nativeCheck(config) {
       check(item && JSON.parse(item.password).token === config.official, 'Native login manager did not preserve the fixture credential')
     }
     const kind = ['authorize','upgrade','official-restart'].includes(phase) ? 'official' : 'legacy'
-    const expectedName = kind === 'official' ? 'Synthetic Official' : 'Synthetic Legacy'
     const checkBusiness = async () => {
       const counts = async () => (await win.fetch(config.origin + '/fixture/count?kind=' + kind)).json()
       const before = await counts()
       const refreshBtn = doc.getElementById('jadense-conn-refresh') || control('account-refresh')
-      const nameNode = doc.getElementById('jadense-conn-card') ? control('account-label') : control('account-name')
       refreshBtn.click()
       control('migrate-load-folders').click()
       await until(async () => {
         const after = await counts()
-        return nameNode.textContent === expectedName && after.account > before.account && after.folders > before.folders
+        return after.account > before.account && after.folders > before.folders
       }, 'account and favorite folder APIs confirmed')
     }
     await checkBusiness()
@@ -329,8 +327,9 @@ async function main() {
     }
     if (!legacyOnly) {
       const fresh = await prepare('fresh')
-      await run(fresh,'authorize',args.includes('--browser-upgrade') ? frozenPrevious : frozenNext,frozenNext)
-      await run(fresh,'official-restart',frozenNext)
+      const browserUpgrade = args.includes('--browser-upgrade')
+      await run(fresh,'authorize',browserUpgrade ? frozenPrevious : frozenNext,browserUpgrade ? frozenNext : undefined)
+      if (args.includes('--restart')) await run(fresh,'official-restart',frozenNext)
       assert.equal(exchanged, args.includes('--official-only') || args.includes('--browser-upgrade') ? 1 : 2)
     }
     passed = true

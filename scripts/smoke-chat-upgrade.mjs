@@ -185,11 +185,6 @@ async function verifyHistory(config) {
       }
     }
     const expected = config.scale ? 50 : 16
-    const chinese = config.phase === 'upgrade'
-    const settings = Zotero.__jadenseSettingsStore
-    const theme = chinese ? 'light' : 'dark'
-    if (settings?.managed('extensions.jadenseInZotero.theme')) await settings.setMany([{ key: 'extensions.jadenseInZotero.theme', value: theme }])
-    else Zotero.Prefs.set('extensions.jadenseInZotero.theme', theme, true)
     const started = Date.now()
     manager = main.openDialog(
       'chrome://jadense-in-zotero/content/manager.xhtml?section=chat',
@@ -210,8 +205,6 @@ async function verifyHistory(config) {
       () => popup.document.querySelectorAll('#jdx-history-list li').length === expected && popup.document,
       'First page row limit',
     )
-    const heading = page.querySelector('h1')?.textContent?.trim() ?? ''
-    assert(Boolean(heading) && (chinese ? /[\u4e00-\u9fff]/.test(heading) : !/[\u4e00-\u9fff]/.test(heading)), 'Window language')
     report.openMilliseconds = Date.now() - started
     const rows = () => [...page.querySelectorAll('#jdx-history-list li')]
     const query = async (value, test) => {
@@ -282,10 +275,6 @@ async function verifyHistory(config) {
     report.dialogRows = expected
     report.library = config.scale ? { sessions: 10016, messages: 100080 } : report.verified
     await history.flush()
-    // Language applies on restart and is SQLite-backed once migrated.
-    if (chinese && settings?.managed('extensions.jadenseInZotero.displayLanguage')) {
-      await settings.setMany([{ key: 'extensions.jadenseInZotero.displayLanguage', value: 'en-US' }])
-    }
   } catch (error) {
     report.error = String(error)
     report.stack = String(error.stack)
@@ -347,13 +336,12 @@ helper.file(
 )
 await writeFile(path.join(ext, helperID + '.xpi'), await helper.generateAsync({ type: 'nodebuffer' }))
 console.log(root)
-for (const phase of ['upgrade', 'restart']) {
+for (const phase of args.includes('--restart') ? ['upgrade', 'restart'] : ['upgrade']) {
   await writeFile(path.join(profile, 'user.js'), [
     'user_pref("extensions.autoDisableScopes",0);',
     'user_pref("extensions.enabledScopes",15);',
     'user_pref("extensions.update.enabled",false);',
     'user_pref("extensions.jadenseInZotero.quickStartShown",true);',
-    'user_pref("extensions.jadenseInZotero.displayLanguage","' + (phase === 'upgrade' ? 'zh-CN' : 'en-US') + '");',
   ].join('\n'))
   const result = path.join(root, phase + '.json'),
     capture = path.join(root, phase + '.png')

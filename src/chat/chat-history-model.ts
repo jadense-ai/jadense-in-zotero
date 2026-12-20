@@ -52,6 +52,8 @@ export type LocalChatMessage = {
   toolCalls?: LiteratureToolTraceEntry[]
   parts?: ChatMessagePart[]
   evidence?: ChatEvidence
+  cloudAttachment?: 'image' | 'file'
+  cloudCitations?: { key: string; page: number; label: string; marker: string }[]
 }
 
 export type LocalChatSession = {
@@ -62,6 +64,7 @@ export type LocalChatSession = {
   pinnedAt?: string | null
   archivedAt?: string | null
   lastAttachment?: Pick<LocalChatMessage, 'image' | 'file'>
+  cloudMissing?: string[]
   messages: LocalChatMessage[]
   sources: ChatSource[]
 }
@@ -270,6 +273,10 @@ export function normalizeMessage(value: unknown): LocalChatMessage | null {
     ...(toolCalls ? { toolCalls } : {}),
     ...(parts ? { parts } : {}),
     ...(evidence ? { evidence } : {}),
+    ...(row.cloudAttachment === 'image' || row.cloudAttachment === 'file' ? { cloudAttachment: row.cloudAttachment as 'image' | 'file' } : {}),
+    ...(Array.isArray(row.cloudCitations) ? { cloudCitations: row.cloudCitations.slice(0, 256).filter(c =>
+      c && typeof c.key === 'string' && /^[A-Z0-9]{8}$/.test(c.key) && Number.isSafeInteger(c.page)
+      && c.page >= 0 && typeof c.label === 'string' && typeof c.marker === 'string') } : {}),
   }
 }
 

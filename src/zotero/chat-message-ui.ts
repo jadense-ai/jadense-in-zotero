@@ -190,10 +190,12 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
     wrapper.append(actions)
   }
   const evidence = message.role === 'assistant' ? message.evidence : undefined
-  const evidenceKey = JSON.stringify(evidence)
+  const evidenceKey = JSON.stringify(evidence ?? message.cloudCitations)
   const researchKey = JSON.stringify(message.research)
   const coverage = message.role === 'assistant' ? message.literatureCoverage : undefined
-  const coverageKey = coverage?.notice ?? ''
+  const coverageKey = message.cloudAttachment
+    ? uiText("原附件仅保存在发送设备。需要查阅时请重新添加。", "The attachment is on the sending device. Add it again to use it here.")
+    : coverage?.notice ?? ''
   const parts = message.role === 'assistant' && !message.research ? message.parts : undefined
   const partsKey = JSON.stringify(parts)
   const stopped = message.status === 'failed' && (message.interrupted === true || /^(已停止|对话已中止|Generation stopped\.|Chat was stopped\.)/.test(message.text))
@@ -220,7 +222,14 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
     body.dataset.timelineRendered = 'true'
   } else if (!isAnalysis) {
     delete body.dataset.timelineRendered
-    updateChatMarkdown(body, message.text, undefined, evidence)
+    const display = message.cloudCitations?.length && !evidence
+      ? message.text.replace(/\[\[evidence:([^\]]+)\]\]/gu, (_match, id: string) => {
+        const cite = message.cloudCitations?.find(c => c.marker === id)
+        if (!cite) return ''
+        const page = /^[a-zA-Z0-9.-]{1,20}$/.test(cite.label) ? cite.label : String(cite.page + 1)
+        return uiText('（第 ' + page + ' 页）', ' (p. ' + page + ')')
+      }) : message.text
+    updateChatMarkdown(body, display, undefined, evidence)
   } else {
     delete body.dataset.timelineRendered
   }
@@ -228,9 +237,9 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   renderEvidenceSources(wrapper, evidence, message.status === 'complete')
   const actions = wrapper.querySelector<HTMLElement>(".jdx-chat-message-actions")!
   const previousCoverage = wrapper.querySelector<HTMLElement>('.jdx-chat-message-coverage')
-  if (coverage?.notice) {
+  if (coverageKey) {
     const notice = previousCoverage ?? create('p', 'jdx-chat-message-coverage')
-    notice.textContent = coverage.notice
+    notice.textContent = coverageKey
     if (!previousCoverage) wrapper.insertBefore(notice, actions)
   } else previousCoverage?.remove()
   const previousOutcome = wrapper.querySelector<HTMLElement>('.jdx-chat-message-outcome')

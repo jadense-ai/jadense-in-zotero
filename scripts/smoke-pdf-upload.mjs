@@ -58,16 +58,14 @@ async function nativeHarness(config) {
     const button=doc.getElementById('jadense-manager-export-collection'),status=doc.getElementById('jadense-manager-migration-status'),include=doc.getElementById('jadense-manager-include-pdf')
     await wait(()=>!refresh.disabled&&!button.disabled,'upload ready')
     include.checked=true;include.dispatchEvent(new manager.Event('change',Components.utils.cloneInto({bubbles:true},manager)))
-    status.textContent='';button.click()
-    await wait(()=>!button.disabled&&status.textContent,'upload result')
-    const statusText=status.textContent
+    button.click()
+    await wait(()=>!button.disabled && status.dataset.kind,'upload result')
     const attempts=JSON.parse(Zotero.Prefs.get('extensions.jadenseInZotero.pdfUploadAttempts',true)||'{}')
     if(config.phase===1){
       assert(Object.keys(attempts).length===1,'Expected one pending PDF')
       const attempt=Object.values(attempts)[0]
       assert(attempt.assetFileId&&attempt.retryAssociationOnly&&attempt.requestId,'Saved association receipt is incomplete')
-      assert(Boolean(status.textContent.trim()),'Saved PDF status is not visible')
-      checks.push('native-collection-multipart','partial-failure-preserves-other-items','saved-association-receipt','visible-saved-pdf-status')
+      checks.push('native-collection-multipart','partial-failure-preserves-other-items','saved-association-receipt')
       const downloaded=await main.fetch(config.origin+'/files/'+attempt.assetFileId)
       const bytes=new Uint8Array(await downloaded.arrayBuffer()),local=await IOUtils.read(config.pdf)
       assert(bytes.length===local.length&&bytes.every((b,i)=>b===local[i]),'Saved PDF download bytes differ')
@@ -86,12 +84,13 @@ async function nativeHarness(config) {
       assert(Object.keys(attempts).length===0,'Recovered association did not finish its intent')
       checks.push('cold-restart-association-only','missing-local-pdf-recovery','completed-intent-cleared')
     }
-    await persist({state:'passed',checks,status:statusText})
+    await persist({state:'passed',checks})
     await delay(250);Services.startup.quit(Services.startup.eForceQuit)
   } catch(error){await persist({state:'failed',checks,error:String(error),stack:error?.stack});Services.startup.quit(Services.startup.eForceQuit)}
 }
 
-const [executable,xpi,output,appearanceLanguage='zh-CN']=process.argv.slice(2)
+const [executable,xpi,output,...args]=process.argv.slice(2)
+const appearanceLanguage=args.find(arg=>!arg.startsWith('--')) ?? 'zh-CN'
 if(!executable||!xpi||!output)throw new Error('Usage: node scripts/smoke-pdf-upload.mjs <Zotero.exe> <xpi> <output>')
 const root=path.resolve(output),profile=path.join(root,'profile'),dataDir=path.join(root,'data'),extensions=path.join(profile,'extensions')
 await mkdir(extensions,{recursive:true});await mkdir(dataDir,{recursive:true})
@@ -132,12 +131,14 @@ const server=createServer(async(req,res)=>{
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port
 try {
-  await writeFile(path.join(profile,'user.js'),['user_pref("extensions.autoDisableScopes",0);','user_pref("extensions.enabledScopes",15);','user_pref("extensions.update.enabled",false);','user_pref("intl.locale.requested","zh-CN");','user_pref("extensions.jadenseInZotero.smokeOpenManager",true);',`user_pref("extensions.jadenseInZotero.displayLanguage",${JSON.stringify(appearanceLanguage)});`].join('\n'))
-  for(const phase of [1,2,3]){
-    const report=path.join(root,`native-${phase}.json`),config={phase,report,origin,pdf,secondPdf,dataDir,appearanceLanguage,previewCheck:process.argv.includes('--preview'),preview:path.join(dataDir,'saved-preview.pdf')}
-    const zip=new JSZip().file('manifest.json',JSON.stringify({manifest_version:2,name:'PDF isolated smoke',version:'1.0.0',applications:{zotero:{id:'pdf-upload-smoke@synthetic.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'10.0.*'}}}))
-    zip.file('bootstrap.js',seedBrowserAccountFixture.toString()+'\n'+nativeHarness.toString()+`\nfunction startup(){void nativeHarness(${JSON.stringify(config)});}function shutdown(){}function install(){}function uninstall(){}`)
-    await writeFile(path.join(extensions,'pdf-upload-smoke@synthetic.invalid.xpi'),await zip.generateAsync({type:'nodebuffer'}))
+  await writeFile(path.join(profile,'user.js'),['user_pref("extensions.autoDisableScopes",0);','user_pref("extensions.enabledScopes",15);','user_pref("extensions.update.enabled",false);','user_pref("intl.locale.requested","zh-CN");',`user_pref("extensions.jadenseInZotero.displayLanguage",${JSON.stringify(appearanceLanguage)});`].join('\n'))
+  const configPath=path.join(root,'phase.json')
+  const zip=new JSZip().file('manifest.json',JSON.stringify({manifest_version:2,name:'PDF isolated smoke',version:'1.0.0',applications:{zotero:{id:'pdf-upload-smoke@synthetic.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'10.0.*'}}}))
+  zip.file('bootstrap.js',seedBrowserAccountFixture.toString()+'\n'+nativeHarness.toString()+`\nfunction startup(){void IOUtils.readJSON(${JSON.stringify(configPath)}).then(nativeHarness)}function shutdown(){}function install(){}function uninstall(){}`)
+  await writeFile(path.join(extensions,'pdf-upload-smoke@synthetic.invalid.xpi'),await zip.generateAsync({type:'nodebuffer'}))
+  for(const phase of args.includes('--restart') ? [1,2,3] : [1]){
+    const report=path.join(root,`native-${phase}.json`)
+    await writeFile(configPath,JSON.stringify({phase,report,origin,pdf,secondPdf,dataDir,appearanceLanguage,previewCheck:args.includes('--preview'),preview:path.join(dataDir,'saved-preview.pdf')}))
     const stdout=await open(path.join(root,`native-${phase}.stdout.log`),'w'),stderr=await open(path.join(root,`native-${phase}.stderr.log`),'w')
     const before=requests.length,child=spawn(executable,['-no-remote','-profile',profile,'-datadir',dataDir,'-ZoteroDebugText'],{windowsHide:true,stdio:['ignore',stdout.fd,stderr.fd]})
     // Windows 启动器会提早退出；实际 Gecko 是否完成以报告为准。

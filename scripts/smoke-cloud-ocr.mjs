@@ -1,9 +1,9 @@
+/* global fixtureAPI */
 /** 安装包云 OCR 原生验收：隔离 profile，真实 PDF.js/设置/缓存，合成 HTTPS Provider 响应。 */
 export async function verifyCloudOCR({ Zotero, reader, assert, waitFor, screenshot, report, findManager }) {
   const { IOUtils, PathUtils } = globalThis
   const main = Zotero.getMainWindow(), jobs = Zotero.__jadenseDocumentJobs
-  Zotero.Prefs.set('extensions.jadenseInZotero.quickStartShown', true)
-  Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
+  const prefs = fixtureAPI().settingsPrefs(Zotero)
   await jobs.ready
   assert(!await IOUtils.exists(PathUtils.join(PathUtils.profileDir, 'jadense-ocr', 'v1', 'ready-2.126.0-3.9.2')), 'Expected clean OCR profile')
   let count = 0, fail = false
@@ -24,22 +24,21 @@ export async function verifyCloudOCR({ Zotero, reader, assert, waitFor, screensh
     await waitFor(() => manager.document.querySelector('[data-ocr-setting="endpoint"]'), 'cloud controls')
     if (manager.document.querySelector('#jadense-quick-start-dialog')?.open) manager.document.querySelector('#jadense-quick-start-close').click()
     const root = manager.document.querySelector('.jdx-ocr-settings')
-    const button = root.querySelector('.jdx-select-trigger')
-    assert(button, 'OCR engine selector missing'); button.click()
-    const option = await waitFor(() => [...manager.document.querySelectorAll('[role="option"]')].find(node => node.textContent.includes('OpenAI compatible')), 'custom engine option'); option.click()
+    await prefs.set('extensions.jadenseInZotero.ocrEngine', 'custom', true)
+    await waitFor(() => root.querySelector('[data-ocr-engine="custom"]'), 'custom OCR settings')
     const endpoint = root.querySelector('[data-ocr-setting="endpoint"]'), key = root.querySelector('[data-ocr-setting="key"]'), model = root.querySelector('[data-ocr-setting="model"]')
     const [save, test] = root.querySelectorAll('.jdx-actions button')
     await waitFor(() => !save?.disabled, 'configuration ready')
     endpoint.value = 'https://cloud-ocr.invalid/v1'; model.value = 'synthetic-ocr'; key.value = 'synthetic-cloud-key'
     const consent = root.querySelector('.jdx-cloud-ocr-consent input[type="checkbox"]'); consent.checked = true
     save.click()
-    await waitFor(() => Zotero.Prefs.get('extensions.jadenseInZotero.ocrEngine', true) === 'custom', 'saved cloud config')
-    assert(!String(Zotero.Prefs.get('extensions.jadenseInZotero.cloudOCR.custom', true)).includes('synthetic-cloud-key'), 'Secret leaked into preferences')
+    await waitFor(() => prefs.get('extensions.jadenseInZotero.ocrEngine', true) === 'custom', 'saved cloud config')
+    assert(!String(prefs.get('extensions.jadenseInZotero.cloudOCR.custom', true)).includes('synthetic-cloud-key'), 'Secret leaked into preferences')
     test.click()
     await waitFor(() => root.querySelector('[data-ocr-summary-state="verified"]'), 'built-in image test')
     manager.document.getElementById('jadense-settings-tab-features').click()
     const enabled = manager.document.querySelector('[data-ocr-setting="document"]'); if (!enabled.checked) enabled.click()
-    await waitFor(() => Zotero.Prefs.get('extensions.jadenseInZotero.documentOCR', true) === true, 'cloud enhancement enabled without Python')
+    await waitFor(() => prefs.get('extensions.jadenseInZotero.documentOCR', true) === true, 'cloud enhancement enabled without Python')
     await screenshot('cloud-ocr-settings', manager)
     report.checks.push('cloud-settings-save', 'cloud-key-not-in-prefs', 'cloud-test-built-in-image', 'cloud-enable-without-python')
     const before = count
@@ -58,7 +57,7 @@ export async function verifyCloudOCR({ Zotero, reader, assert, waitFor, screensh
     await view._ensureBasicPageData(0)
     const chars = view._pdfPages[0].chars.slice(0, 20), rects = chars.map(c => c.rect).filter(Boolean)
     const rect = [Math.min(...rects.map(r => r[0])), Math.min(...rects.map(r => r[1])), Math.max(...rects.map(r => r[2])), Math.max(...rects.map(r => r[3]))]
-    Zotero.Prefs.set('extensions.jadenseInZotero.ocrSelection', true, true)
+    await prefs.set('extensions.jadenseInZotero.ocrSelection', true, true)
     const selectionCount = count
     const selectionText = chars.filter(c => !c.ignorable).map(c => c.c + (c.spaceAfter || c.lineBreakAfter ? ' ' : '')).join('').trim()
     view._setSelectionRanges(Components.utils.cloneInto([{ pageIndex: 0, position: { pageIndex: 0, rects: [rect] }, sortIndex: '00000|000000|00000', text: selectionText, collapsed: false, anchor: true, head: true, anchorOffset: 0, headOffset: 20 }], reader._iframeWindow))
@@ -72,7 +71,7 @@ export async function verifyCloudOCR({ Zotero, reader, assert, waitFor, screensh
     assert(imageSizes.at(-1) < imageSizes[1], 'Selection uploaded a full page')
     report.checks.push('native-cloud-selection', 'selection-cropped-upload')
     model.value = 'synthetic-failure'; save.click()
-    await waitFor(() => String(Zotero.Prefs.get('extensions.jadenseInZotero.cloudOCR.custom', true)).includes('synthetic-failure'), 'changed cloud model')
+    await waitFor(() => String(prefs.get('extensions.jadenseInZotero.cloudOCR.custom', true)).includes('synthetic-failure'), 'changed cloud model')
     fail = true
     const fallback = await jobs.start('extraction', reader.itemID, true, { useOCR: true })
     assert(fallback.status === 'partial' && fallback.warnings.length, 'Cloud failure masked as success')

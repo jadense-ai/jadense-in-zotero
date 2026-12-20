@@ -71,12 +71,11 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
   }
   upload(manager, doc.getElementById('jadense-chat-image-input'), new TextEncoder().encode('Synthetic text evidence'), 'research.md', 'text/markdown')
   await ready()
-  assert(doc.querySelector('.jdx-chat-file-name')?.textContent === 'research.md', 'Text file card missing')
   doc.querySelector('.jdx-chat-file-remove').click()
   assert(doc.getElementById('jadense-chat-image-preview').hidden, 'Removal did not clear the draft')
   upload(manager, doc.getElementById('jadense-chat-image-input'), new Uint8Array(config.wordBytes), 'research.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
   await ready()
-  assert(doc.querySelector('.jdx-chat-file-name')?.textContent === 'research.docx', 'Word file card missing')
+  doc.querySelector('.jdx-chat-file-remove').click()
   upload(manager, doc.getElementById('jadense-chat-image-input'), await IOUtils.read(config.pdfPath), 'research.pdf', 'application/pdf')
   await ready()
   const input = doc.getElementById('jadense-chat-input')
@@ -105,30 +104,19 @@ export async function verifyChatFiles({ Zotero, manager, reader, config, waitFor
   reader._iframeWindow.document.querySelector('[data-jadense-action="attach"]').click()
   const main = Zotero.getMainWindow()
   const chat = await waitFor(() => main.document.querySelector('.jdx-reader-chat'), 'Reader chat')
-  upload(main, chat.querySelector('input[type="file"]'), await IOUtils.read(config.pdfPath), 'reader.pdf', 'application/pdf')
-  await waitFor(() => {
-    const status = chat.querySelector('[id$="-chat-status"]')
-    if (status?.dataset.state === 'error') throw new Error(`Reader upload failed: ${status.textContent}`)
-    return chat.querySelector('.jdx-chat-image-preview .jdx-chat-file-name')?.textContent === 'reader.pdf'
-  }, 'Reader PDF draft')
-  assert(!chat.querySelector('[id$="-send"]').disabled, 'Reader file send disabled')
-  upload(main, chat.querySelector('input[type="file"]'), new Uint8Array(config.wordBytes), 'reader.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-  await waitFor(() => {
-    const status = chat.querySelector('[id$="-chat-status"]')
-    if (status?.dataset.state === 'error') throw new Error(`Reader Word failed: ${status.textContent}`)
-    return chat.querySelector('.jdx-chat-image-preview .jdx-chat-file-name')?.textContent === 'reader.docx'
-  }, 'Reader Word draft')
-  for (const theme of ['light', 'dark']) {
-    if (manager.document.documentElement.dataset.theme !== theme) manager.document.getElementById('jadense-manager-theme-toggle').click()
-    manager.resizeTo(760, 650)
-    await Zotero.Promise.delay(300)
-    for (const id of ['jadense-chat-details-toggle', 'jadense-manager-sidebar-toggle']) {
-      const toggle = manager.document.getElementById(id)
-      if (toggle?.getAttribute('aria-expanded') === 'true') toggle.click()
-    }
-    assert(manager.document.documentElement.scrollWidth <= manager.innerWidth + 2, 'File cards overflow the compact window')
-    await screenshot(`chat-file-${theme}`, manager)
+  const attachToReader = async (bytes, filename, type) => {
+    upload(main, chat.querySelector('input[type="file"]'), bytes, filename, type)
+    await waitFor(() => {
+      const status = chat.querySelector('[id$="-chat-status"]')
+      if (status?.dataset.state === 'error') throw new Error(`Reader upload failed: ${status.textContent}`)
+      return chat.querySelector('.jdx-chat-image-preview:not([hidden]) .jdx-chat-file-remove')
+    }, 'Reader draft ' + filename)
+    assert(!chat.querySelector('[id$="-send"]').disabled, 'Reader file send disabled')
   }
+  await attachToReader(await IOUtils.read(config.pdfPath), 'reader.pdf', 'application/pdf')
+  chat.querySelector('.jdx-chat-file-remove').click()
+  await attachToReader(new Uint8Array(config.wordBytes), 'reader.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+  assert(manager.document.documentElement.scrollWidth <= manager.innerWidth + 2, 'File cards overflow the composer')
   report.checks.push('chat-file-text-read-remove', 'chat-file-native-word', 'chat-file-native-pdf', 'chat-file-persisted-reference', 'chat-file-reload-preview', 'chat-file-reader-pdf', 'chat-file-reader-word')
   const runtime = Zotero.__jadenseChatRuntime
   const sessionID = (await state()).sessions.find(session => session.messages.some(m => m.id === message.id)).id

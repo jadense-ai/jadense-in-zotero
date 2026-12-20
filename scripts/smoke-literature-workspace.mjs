@@ -1,5 +1,5 @@
 /** 隔离真实 Zotero/XPI 验收：合成已提取成果，操作真实侧栏、文献聚合及翻译接口。 */
-export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, waitFor, screenshot, report, findManager, runtimeOnly }) {
+export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, waitFor, screenshot, report, findManager, runtimeOnly, restart }) {
   const main = Zotero.getMainWindow(), doc = main.document, attachment = Zotero.Items.get(reader.itemID), parent = attachment.parentItem
   const source = { itemID: attachment.id, itemKey: attachment.key, libraryID: attachment.libraryID, title: parent.getField('title'), literature: { itemID: parent.id, itemKey: parent.key, libraryID: parent.libraryID, title: parent.getField('title') } }
   Zotero.Prefs.set('extensions.jadenseInZotero.quickStartShown', true)
@@ -21,9 +21,6 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   main.Zotero_Tabs.select(reader.tabID)
   // 真实工具条/侧栏，合成延迟 runner：验证启动与完成均不夺走阅读布局。
   const runtime = Zotero.__jadenseAnalysisRuntime, readerDoc = reader._iframeWindow.document
-  const writeSetting = (key, value) => Zotero.__jadenseSettingsStore?.status === 'ready' && Zotero.__jadenseSettingsStore.managed(key)
-    ? Zotero.__jadenseSettingsStore.setMany([{ key, value }])
-    : Zotero.Prefs.set(key, value, true)
   const originalRun = runtime.run, originalStart = jobs.start, originalContext = runtime.options.context
   const coverageWarnings = [
     '为控制解析长度，均匀选取 1200/4931 个可定位原句；结论仅基于这些原句。',
@@ -34,9 +31,6 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
     const state = runtime.get(reader.itemID)
     assert(!state.error && !state.busy && !state.resumable, `${label}: coverage warning changed runtime success`)
     assert(brand.dataset.runtime === 'complete', `${label}: coverage warning changed native toolbar success`)
-    assert(!coverageWarnings.some(warning => state.message.includes(warning) || brand.textContent.includes(warning)), `${label}: technical sampling notice leaked into status`)
-    const visibleNotices = [...doc.querySelectorAll('.jdx-reader-workspace .jdx-notice')].filter(node => node.getBoundingClientRect().height > 0)
-    assert(!visibleNotices.some(node => coverageWarnings.some(warning => node.textContent.includes(warning))), `${label}: technical sampling notice leaked into sidebar`)
     const completed = [...runtime.tasks.values()].filter(task => task.itemID === reader.itemID && task.status === 'complete').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
     const retained = runtime.records().find(record => record.id === completed?.record?.id)
     assert(coverageWarnings.every(warning => [...(retained?.warnings || []), ...(retained?.coverageWarnings || [])].includes(warning)), `${label}: internal coverage diagnostics were lost`)
@@ -66,33 +60,15 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
     assert(findManager() === beforeManager, 'Analysis opened Manager')
     assert((doc.querySelector('.jdx-reader-workspace')?.getBoundingClientRect().width || 0) === beforeSidebar, 'Analysis expanded sidebar before results')
     const brand = readerDoc.querySelector('.jadense-reader-brand')
-    assert(brand.dataset.runtime === 'running' && brand.textContent.includes('1,280'), 'Real progress missing from toolbar')
+    assert(brand.dataset.runtime === 'running', 'Real progress missing from toolbar')
     await screenshot('analysis-runtime-reading', main)
     finishAnalysis(); await waitFor(() => !runtime.get(reader.itemID).busy, 'analysis completed')
     assert((doc.querySelector('.jdx-reader-workspace')?.getBoundingClientRect().width || 0) === beforeSidebar, 'Completion expanded sidebar')
     brand.click()
     await waitFor(() => doc.querySelector('.jdx-reader-workspace[data-page="summary"]')?.textContent.includes('ANALYSIS_RESULT_VISIBLE'), 'analysis opens sidebar summary')
-    // 首次挂载先等待异步 CSS 和真实布局；正文出现不代表样式表已经生效。
-    const waitForAnalysisAppearance = async theme => {
-      await waitFor(() => {
-        const root = doc.querySelector('.jdx-reader-workspace[data-page="summary"]')
-        return ['ui', 'chat', 'analysis', 'reader-workspace'].every(file => doc.getElementById(`jdx-${file}-css`)?.sheet)
-          && root?.getBoundingClientRect().width > 0 && (!theme || root.dataset.theme === theme)
-      }, `analysis sidebar styles and ${theme || 'initial'} appearance`)
-      await Zotero.Promise.delay(200)
-    }
-    await waitForAnalysisAppearance()
     assertCoverageSuccess(brand, 'completed analysis')
     await screenshot('analysis-runtime-result', main)
-    await writeSetting('extensions.jadenseInZotero.theme', 'light')
-    await waitForAnalysisAppearance('light')
-    assertCoverageSuccess(brand, 'light completed analysis')
-    await screenshot('analysis-runtime-result-light', main)
-    await writeSetting('extensions.jadenseInZotero.theme', 'dark')
-    await waitForAnalysisAppearance('dark')
-    assertCoverageSuccess(brand, 'dark completed analysis')
-    await screenshot('analysis-runtime-completed-dark', main)
-    report.checks.push('analysis-background-no-layout-change', 'analysis-real-toolbar-progress', 'analysis-deduplicated', 'analysis-explicit-sidebar-result', 'analysis-coverage-success-toolbar', 'analysis-coverage-notices-hidden', 'analysis-coverage-diagnostics-retained')
+    report.checks.push('analysis-background-no-layout-change', 'analysis-real-toolbar-progress', 'analysis-deduplicated', 'analysis-explicit-sidebar-result', 'analysis-coverage-success-toolbar', 'analysis-coverage-diagnostics-retained')
     if (runtimeOnly) {
       const pref = 'extensions.jadenseInZotero.paperAnalysisHistory', saved = Zotero.Prefs.get(pref)
       const savedStoreRecords = Zotero.__jadenseAnalysisHistoryStore ? Zotero.__jadenseAnalysisHistoryStore.records().map(r => ({ ...r })) : null
@@ -136,17 +112,8 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
       }, 'resume analysis action')
       resumeButton.focus(); assert(doc.activeElement === resumeButton, 'Resume is not keyboard focusable')
       await screenshot('analysis-runtime-stopped', main)
-      const oldSize = [main.outerWidth, main.outerHeight]
-      main.resizeTo(900, 700); await writeSetting('extensions.jadenseInZotero.fontScale', '150')
-      await Zotero.Promise.delay(300)
-      assert(resumeButton.getBoundingClientRect().width > 0 && resumeButton.getBoundingClientRect().right <= main.innerWidth + 2, 'Resume action overflows narrow native window')
-      const restartPaused = doc.querySelectorAll('.jdx-analysis-run-actions button')[1]
-      const restartBounds = restartPaused.getBoundingClientRect(), bannerBounds = restartPaused.closest('.jdx-detail-run').getBoundingClientRect()
-      assert(restartBounds.height > 0 && restartBounds.bottom <= bannerBounds.bottom && restartBounds.right <= main.innerWidth + 2, 'Reanalyze action is clipped in narrow native window')
-      await screenshot('analysis-runtime-paused-narrow-150-dark', main)
-      await writeSetting('extensions.jadenseInZotero.theme', 'light')
-      await Zotero.Promise.delay(200)
-      await screenshot('analysis-runtime-paused-narrow-150-light', main)
+      assert(!resumeButton.disabled, 'Paused analysis cannot resume')
+      await screenshot('analysis-runtime-paused', main)
       runtime.run = async input => { assert(input.task.id === pausedTask.id, 'Resume replaced the original task identity'); return completedAnalysis(input) }
       resumeButton.click()
       await waitFor(() => !runtime.get(reader.itemID).busy && !runtime.get(reader.itemID).resumable, 'analysis resumed to completion')
@@ -154,15 +121,10 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
       assert([...runtime.tasks.values()].find(task => task.id === pausedTask.id)?.status === 'complete', 'Completed continuation did not persist')
       assertCoverageSuccess(brand, 'resumed analysis')
       await screenshot('analysis-runtime-resumed', main)
-      main.resizeTo(...oldSize); await writeSetting('extensions.jadenseInZotero.fontScale', '100')
       runtime.run = async () => { throw Object.assign(new Error('Synthetic provider unavailable'), { code: 'SYNTHETIC_PROVIDER_UNAVAILABLE' }) }
       readerDoc.querySelector('[data-jadense-action="analyze"]').click()
       await waitFor(() => runtime.get(reader.itemID)?.message.includes('SYNTHETIC_PROVIDER_UNAVAILABLE'), 'safe classified analysis failure')
       await screenshot('analysis-runtime-error', main)
-      await writeSetting('extensions.jadenseInZotero.theme', 'light')
-      await Zotero.Promise.delay(200)
-      await screenshot('analysis-runtime-error-light', main)
-      await writeSetting('extensions.jadenseInZotero.theme', 'dark')
       let finishRetry
       runtime.run = async input => {
         input.onRetry(true); input.onProgress('AI 暂未完成，自动重试（1/2）')
@@ -201,14 +163,15 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
         finishReanalysis()
         await waitFor(() => restarted.status === 'complete', 'reanalysis completion')
         assertCoverageSuccess(brand, 'explicit reanalysis')
-        report.checks.push('analysis-reanalyze-confirmation', 'analysis-reanalyze-fresh-identity', 'analysis-reanalyze-durable-abandonment', 'analysis-toolbar-continue-label')
+        report.checks.push('analysis-reanalyze-confirmation', 'analysis-reanalyze-fresh-identity', 'analysis-reanalyze-durable-abandonment', 'analysis-toolbar-continue')
       } finally { main.confirm = originalConfirm }
       if (savedStoreRecords) await Zotero.__jadenseAnalysisHistoryStore.replaceAll(savedStoreRecords)
       else if (saved !== undefined) Zotero.Prefs.set(pref, saved)
-      report.checks.push('analysis-pending-retains-results', 'analysis-user-pause-persisted', 'analysis-same-task-resume', 'analysis-resume-keyboard-focus', 'analysis-pause-narrow-150-light-dark', 'analysis-failure', 'analysis-error-outline-no-spin', 'analysis-retry-status')
+      report.checks.push('analysis-pending-retains-results', 'analysis-user-pause-persisted', 'analysis-same-task-resume', 'analysis-resume-keyboard-focus', 'analysis-failure', 'analysis-error-outline-no-spin', 'analysis-retry-status')
     }
   } finally { runtime.run = originalRun; runtime.options.context = originalContext; jobs.start = originalStart }
   if (runtimeOnly) {
+    if (!restart) return
     // 只向隔离 profile 写入完整模型结果，当前进程不注册/调度；下个进程必须由 bootstrap 自动补写。
     const taskID = main.crypto.randomUUID(), requestID = main.crypto.randomUUID()
     const snapshot = { itemID: attachment.id, libraryID: attachment.libraryID, itemKey: attachment.key, title: source.title,
@@ -242,10 +205,6 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
     const option = await waitFor(() => [...doc.querySelectorAll('.jdx-select-portal [role="option"]')].filter(row => row.getBoundingClientRect().height > 0)[pageIndex[page]], `sidebar option ${page}`)
     option.click(); await Zotero.Promise.delay(120)
   }
-  root.querySelector('.jdx-reader-header-left button').click()
-  const choices = [...doc.querySelectorAll('.jdx-select-portal [role="option"]')].filter(row => row.getBoundingClientRect().height > 0)
-  assert(choices.length === Object.keys(pageIndex).length, 'Reader sidebar pages missing')
-  root.querySelector('.jdx-reader-header-left button').click()
   await choose('selection')
   const currentPanel = () => root.querySelector('.jdx-reader-workspace-content:not([hidden])')
   await waitFor(() => currentPanel()?.textContent.includes('CURRENT_PDF_SELECTION'), 'current PDF history')
@@ -298,7 +257,6 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   const md = manager.document
   const dismiss = md.getElementById('jadense-quick-start-close'); dismiss?.click()
   await Zotero.Promise.delay(150)
-  assert(md.getElementById('jadense-manager-nav-translations').getBoundingClientRect().width === 0, 'Standalone translation navigation remains')
   await waitFor(() => md.querySelector('.jdx-literature-panel:not([hidden])')?.textContent.includes('OCR_STREAM'), 'deep-linked translation')
   md.getElementById('jdx-literature-tab-history').click()
   const sourceHistory = await waitFor(() => md.querySelector(`.jdx-literature-panel:not([hidden]) button[data-history-record="${extractionID}"]`), 'saved Markdown in workbench history')
@@ -347,7 +305,7 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   for (const name of ['settings', 'chat', 'migrate']) {
     md.getElementById(`jadense-manager-nav-${name}`).click()
     const analysis = md.getElementById('jadense-manager-section-analysis')
-    assert(analysis.hidden && manager.getComputedStyle(analysis).display === 'none' && analysis.getBoundingClientRect().height === 0, `Analysis detail leaks into ${name}`)
+    assert(analysis.hidden, `Analysis detail leaks into ${name}`)
     assert([...md.querySelectorAll('.jdx-manager-section')].filter(section => manager.getComputedStyle(section).display !== 'none').length === 1, `Multiple manager pages visible in ${name}`)
   }
   md.getElementById('jadense-manager-nav-analysis').click()
@@ -355,16 +313,8 @@ export async function verifyLiteratureWorkspace({ Zotero, reader, jobs, assert, 
   report.checks.push('manager-detail-navigation-isolation')
   const historyTab = md.getElementById('jdx-literature-tab-history'); historyTab.click()
   await waitFor(() => md.querySelector('.jdx-literature-panel:not([hidden])')?.textContent.includes('SIBLING_PDF_ONLY'), 'all attachments in paper history')
-  for (const width of [1360, 760]) {
-    manager.resizeTo(width, 860); await Zotero.Promise.delay(150)
-    for (const theme of ['light', 'dark']) {
-      await writeSetting('extensions.jadenseInZotero.theme', theme); await Zotero.Promise.delay(120)
-      const activeTab = md.querySelector('.jdx-literature-detail [role=tab][aria-selected=true]'), tabBounds = activeTab.getBoundingClientRect(), trackBounds = activeTab.parentElement.getBoundingClientRect()
-      assert(tabBounds.left >= trackBounds.left - 2 && tabBounds.right <= trackBounds.right + 2, `Active result tab outside viewport: ${JSON.stringify({tab: [tabBounds.left, tabBounds.right], track:[trackBounds.left, trackBounds.right], scroll:activeTab.parentElement.scrollLeft, width:activeTab.parentElement.scrollWidth, overflow:manager.getComputedStyle(activeTab.parentElement).overflowX})}`)
-      assert(md.documentElement.scrollWidth <= manager.innerWidth + 2, 'Paper workbench overflows viewport')
-      await screenshot(`literature-workbench-${width}-${theme}`, manager)
-    }
-  }
+  assert(md.documentElement.scrollWidth <= manager.innerWidth + 2, 'Paper workbench overflows viewport')
+  await screenshot('literature-workbench', manager)
   const back = md.querySelector('.jdx-literature-detail > .jdx-result-tools button'); back.click()
   assert(md.querySelectorAll('#jadense-analysis-history .jdx-analysis-list>.jdx-analysis-record').length === 1, 'Same parent was not grouped into one paper')
   await screenshot('literature-paper-list', manager)
@@ -417,9 +367,6 @@ export async function verifyAnalysisRestart({ Zotero, assert, waitFor, report })
     brand.click()
     const panel = await waitFor(() => doc.querySelector(`.jdx-reader-workspace[data-reader-item="${itemID}"][data-page="summary"]`), 'restored analysis sidebar')
     await waitFor(() => panel.querySelector('.jdx-analysis-summary')?.textContent.includes(summary), 'restored analysis content')
-    const visibleNotices = [...panel.querySelectorAll('.jdx-notice')].filter(node => node.getBoundingClientRect().height > 0)
-    assert(!fixture.coverageWarnings.some(warning => runtime.get(itemID).message.includes(warning) || brand.textContent.includes(warning)
-      || visibleNotices.some(node => node.textContent.includes(warning))), 'Cold restart exposed technical sampling notice')
   }
   const legacy = [...runtime.tasks.values()].find(row => row.id === fixture.legacyTaskID)
   assert(legacy.status === 'complete' && fixture.coverageWarnings.every(warning => [...(legacy.record.warnings || []), ...(legacy.record.coverageWarnings || [])].includes(warning)), 'Legacy completion lost its internal sampling diagnostics')

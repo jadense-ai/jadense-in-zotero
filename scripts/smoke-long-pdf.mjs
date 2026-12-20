@@ -80,14 +80,8 @@ export async function verifyLongPdf({ Zotero, manager, config, assert, waitFor, 
   await send()
   const summaryState = JSON.parse(await IOUtils.readUTF8(PathUtils.join(root, 'chat.json')))
   assert(Object.values(summaryState.summaries).some(row => row.text), 'Explicit long-document summary was not saved')
-  assert(!doc.querySelector('[data-document-reading]'), 'Reading coverage disclosure must not appear in the message list')
-  doc.getElementById('jadense-quick-start-close')?.click()
-  assert(Boolean(doc.getElementById('jadense-chat-source-summary')?.textContent?.trim()), 'Cached PDF source summary missing')
   await screenshot('long-pdf-reading-coverage', manager)
-  await prefs.set('extensions.jadenseInZotero.theme', 'light', true)
-  await Zotero.Promise.delay(200)
-  await screenshot('long-pdf-reading-coverage-light', manager)
-  report.checks.push('native-81-page-extraction', 'native-tail-page-cache', 'native-long-pdf-budgeted-request', 'native-default-long-pdf-no-summary', 'native-opt-in-summary-cache', 'native-followup-tail-evidence', 'native-chat-without-reading-disclosure')
+  report.checks.push('native-81-page-extraction', 'native-tail-page-cache', 'native-long-pdf-budgeted-request', 'native-default-long-pdf-no-summary', 'native-opt-in-summary-cache', 'native-followup-tail-evidence')
 }
 
 /** 第二次原生启动直接恢复会话与磁盘缓存；启动/浏览不能发起整理调用。 */

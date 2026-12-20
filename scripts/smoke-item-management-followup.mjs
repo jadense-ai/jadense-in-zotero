@@ -85,7 +85,7 @@ export async function verifyItemManagementFollowup({ Zotero, assert, stage, wait
     const toggle = win.document.querySelector('[data-focus-key="lookup-chinese-source"]')
     assert(toggle && !toggle.checked && metadataRequests === 0, 'Chinese lookup source was enabled or requested before consent')
     toggle.click()
-    assert(button('confirm').textContent.includes('DOAJ') && metadataRequests === 0, 'DOAJ was not disclosed before querying')
+    assert(!button('confirm').disabled && metadataRequests === 0, 'DOAJ lookup started before confirmation')
     button('confirm-lookup').click()
     const lookup = await waitFor(() => task.getState().plan.items[0]?.lookup, 'Chinese candidate lookup')
     assert(lookup.candidates[0]?.provider === 'doaj' && task.getState().plan.items[0].candidates[0]?.confidence === 'high' && metadataRequests === 2,

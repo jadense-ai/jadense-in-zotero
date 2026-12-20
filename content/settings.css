@@ -92,6 +92,21 @@
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) .jdx-settings-detail [role="status"]:empty { display: none; }
 :is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) button.jdx-settings-link { border: 0; padding: 0; min-height: 0; background: transparent; color: var(--settings-green); font: inherit; cursor: pointer; }
 
+/* WebDAV 的展开按钮与下拉菜单共用箭头，状态由对应的面板控制。 */
+[data-webdav-sync] button[aria-expanded="true"] .jdx-select-chevron { transform: rotate(180deg); }
+[data-webdav-sync] .jdx-manager-checkbox { align-items: baseline; cursor: pointer; }
+/* 对话标题可能很长，列表内保留复选框焦点轮廓的空间。 */
+[data-webdav-sync] .jdx-cloud-chats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-block-size: 15em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+[data-webdav-sync] .jdx-cloud-chats label span { font-weight: 400; }
+
 [data-chat-quick-commands-settings] {
   --jdx-command-list-control: 30px;
   --jdx-command-list-actions: calc(2 * var(--jdx-command-list-control) + 2px);

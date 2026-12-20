@@ -30,9 +30,20 @@ pnpm run lint
 pnpm run build
 ```
 
-`build` 包含类型检查和完整 XPI 制品校验；产物在 `release/zotero/v<版本>/`。需要原生验证时使用 `smoke:installed` 或 `smoke:research`，仅运行与改动有关的场景。声明兼容范围不代表所有平台已实测。
+`build` 包含类型检查和完整 XPI 制品校验，产物在 `release/zotero/v<版本>/`。声明兼容范围不代表所有平台已实测。
+
+原生冒烟使用隔离 profile。日常验证只需选一条命令，每条默认安装一次、启动一次。
+
+- `pnpm run smoke:installed "<Zotero 可执行文件路径>"` 快速检查插件注册和管理器启动。
+- `pnpm run smoke:research "<Zotero 可执行文件路径>"` 已包含上述启动检查，并验证批注去重、对话和历史回读、参考文献导入、全文翻译及阅读位置。需要验证截图、图表解读和图片上传时单独加 `--figures-only`。
+
+可用 `--xpi "<测试包路径>"` 指定已有安装包。只有验证跨进程恢复时才需要重启。全文翻译断点续传使用 `--documents-only --document-restart`。长文、功能设置、解析、简易阅读、PDF 翻译和Jadense 模式专项可在对应的 `--long-pdf-only`、`--feature-settings-only`、`--analysis-runtime-only`、`--simple-reading-only`、`--pdf-translation-only` 或 `--jadense-mode-only` 后追加 `--restart`。第二阶段复用已安装插件的 profile。
+
+独立脚本 `smoke-chat-upgrade.mjs`、`smoke-outline-translation.mjs`、`smoke-pdf-upload.mjs` 和 `smoke-frontier-radar.mjs` 也用 `--restart` 启用冷启动回读。前沿雷达的模拟跟踪使用 `--live`。账号升级脚本保留旧版迁移和全新授权所需的独立启动，可用 `--official-only` 只测全新授权。
 
 本仓库包含完整客户端、提示词和测试。客户端测试使用合成资料和本地服务响应。文档配图请使用演示文库和演示账号，裁去本机路径及与步骤无关的内容。
+
+WebDAV 同步可用 `pnpm exec vitest run src/cloud` 验证空间发现、合并、网络故障和旧空间兼容。使用 `node scripts/smoke-research.mjs "<Zotero 可执行文件路径>" --xpi "<测试包路径>" --webdav-only --documents-only --restart` 在两套隔离 profile 间验证不同应用密码下的同步、文献关联、续聊、重启恢复与空间清理。追加 `--webdav-capsule` 验证 Zotero 原生请求和 ZIP 读写。两种场景均使用合成账号和本机 WebDAV 模拟服务，不连接个人网盘。
 
 文献条目管理使用独立 profile 和模拟元数据响应验证。基本场景覆盖选区、条目菜单、工具菜单、字段写入和条件撤销。扩展场景增加原生转换器无导入查询、回执恢复、原生未保存编辑和 100 条文献的分段预览。
 
@@ -79,7 +90,7 @@ node scripts/smoke-research.mjs <Zotero可执行文件> --document-performance-o
 node scripts/smoke-research.mjs <Zotero可执行文件> --item-management-metadata-only
 ```
 
-长文专项覆盖 81 页提取、尾页证据、摘要缓存、冷启动复用及原生批注标签和去重。翻译专项通过已安装 XPI 的任务接口检查连续切片、跨页坐标、完整译文及阅读位置持久化。元数据专项检查中文匹配、按类型规则、引文键冲突和撤销。合成模型配置通过正常设置与凭据保存接口写入测试 profile。
+长文专项覆盖 81 页提取、尾页证据、摘要缓存及原生批注标签和去重，追加 `--restart` 可检查冷启动后的摘要复用。翻译专项通过已安装 XPI 的任务接口检查连续切片、跨页坐标、完整译文及阅读位置持久化。元数据专项检查中文匹配、按类型规则、引文键冲突和撤销。合成模型配置通过正常设置与凭据保存接口写入测试 profile。
 
 ## 当前 GitHub 自动化
 

@@ -201,6 +201,12 @@ export class ChatTranscriptWindow {
       button.onclick = () => { void this.move(direction).catch(this.report) }
       place(button)
     }
+    if (session.cloudMissing?.length) {
+      const notice = list.querySelector<HTMLElement>('[data-cloud-missing]') ?? element(list.ownerDocument, 'p', 'jdx-chat-message-coverage')
+      notice.dataset.cloudMissing = 'true'
+      notice.textContent = uiText('以下来源暂不可用。请同步 Zotero 文献或重新添加选文。', 'Sync Zotero items or reattach excerpts to use these missing sources. ') + session.cloudMissing.join(', ')
+      place(notice)
+    }
     if (this.before) control('before')
     let newAnalysis: HTMLElement | undefined
     for (const message of this.page) {

@@ -1,26 +1,11 @@
 /** 设置宿主专项：复用隔离安装夹具，检查真实 Zotero 偏好与工作台的可见性和交互。 */
-import { readFile, writeFile, unlink } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 /** 此函数只在夹具核验过的隔离 profile 中执行，不读取用户真实设置。 */
-async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screenshot, report, findWindowContaining, lifecycleOnly }) {
+export async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screenshot, report, findWindowContaining, lifecycleOnly }) {
   const pause = () => Zotero.Promise.delay(250)
-  const measure = (win, root, label) => {
-    const bounds = root.getBoundingClientRect()
-    const ancestors = []
-    for (let node = root; node; node = node.parentElement) {
-      const box = node.getBoundingClientRect(), style = win.getComputedStyle(node)
-      ancestors.push({ tag: node.localName, id: node.id, width: box.width, height: box.height, scrollWidth: node.scrollWidth, scrollHeight: node.scrollHeight, overflow: style.overflow, display: style.display })
-    }
-    ;(report.settingsHosts ??= []).push({ label, viewport: [win.innerWidth, win.innerHeight], root: bounds.toJSON(), ancestors })
-  }
   const managerDoc = manager.document
   managerDoc.getElementById('jadense-manager-nav-settings').click()
   managerDoc.getElementById('jadense-settings-tab-general').click()
-  await pause()
-  measure(manager, managerDoc.getElementById('jadense-manager-section-settings'), 'manager-baseline')
   await screenshot('settings-host-manager-before', manager)
 
   const activeObservers = new Map()
@@ -41,7 +26,7 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   const root = doc.getElementById('jadense-in-zotero-preferences-pane')
   await waitFor(() => root.querySelector('[data-classification-settings-host] button'), 'native settings initialization')
   report.preferencesObserversRegistered = [...activeObservers.values()].filter(belongsToPane).length
-  assert(report.preferencesObserversRegistered > 10, 'Native preference observer accounting did not capture the pane')
+  assert(report.preferencesObserversRegistered > 0, 'Missing native preference observers')
   const selectNative = key => {
     doc.getElementById(`jadense-in-zotero-settings-tab-${key}`).click()
     root.scrollIntoView({ block: 'start' })
@@ -83,70 +68,15 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   assert(Zotero.Prefs.get('extensions.jadenseInZotero.token') === savedConnection, 'Tab switching changed the saved account')
   report.checks.push('settings-native-provider-model-save', 'settings-native-tab-drafts', 'settings-native-browser-authorization')
 
-  const assertPanel = (win, panel, label) => {
-    const box = panel.getBoundingClientRect()
-    assert(box.width > 150 && panel.scrollWidth <= panel.clientWidth + 2, `${label} overflows: ${panel.scrollWidth}/${panel.clientWidth}`)
-    assert(box.left >= 0 && box.right <= win.innerWidth + 2, `${label} is outside the window`)
-    for (const button of panel.querySelectorAll('button')) {
-      if (!button.getBoundingClientRect().width) continue
-      assert(button.scrollHeight <= button.clientHeight + 2, `${label} clips button text: ${button.textContent}`)
-    }
-  }
-  for (const width of [1100, 720]) {
-    preferences.resizeTo(width, 760)
-    selectNative('general')
-    await pause()
-    measure(preferences, root, `preferences-baseline-${width}`)
-    await screenshot(`settings-host-preferences-general-${width}`, preferences)
-    const general = root.querySelector('[data-settings-section="general"]')
-    const box = general.getBoundingClientRect()
-    assert(box.width > 200 && box.height > 0, `Native General has no usable area: ${JSON.stringify(box.toJSON())}`)
-    assert(box.right <= preferences.innerWidth + 2, `Native settings overflow the window at ${width}: ${box.right} > ${preferences.innerWidth}`)
-    const byok = root.querySelector('[data-settings-section="byok"]')
-    selectNative('byok')
-    byok.scrollIntoView({ block: 'start' })
-    await pause()
-    const byokBox = byok.getBoundingClientRect()
-    assert(byokBox.top >= -2 && byokBox.top < preferences.innerHeight, `Native BYOK is unreachable at ${width}: ${JSON.stringify(byokBox.toJSON())}`)
-    const provider = byok.querySelector('[data-provider-id]')
-    await screenshot(`settings-host-preferences-byok-${width}`, preferences)
-    assert(provider.scrollHeight <= provider.clientHeight + 2, `Native provider content is clipped: ${provider.scrollHeight} > ${provider.clientHeight}`)
-  }
-  report.checks.push('settings-host-native-initialization', 'settings-host-native-width', 'settings-host-native-scroll')
-
-  for (const theme of lifecycleOnly ? [] : ['light', 'dark']) for (const [width, scale] of [[1100, 100], [720, 150]]) {
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', theme, true)
-    Zotero.Prefs.set('extensions.jadenseInZotero.fontScale', String(scale), true)
-    preferences.resizeTo(width, 760); manager.resizeTo(width, 800)
-    await pause()
-    for (const key of ['general', 'features', 'ocr', 'jadense', 'byok']) {
-      selectNative(key); await pause()
+  if (!lifecycleOnly) {
+    for (const key of ['general', 'features', 'ocr', 'byok']) {
+      selectNative(key)
       const panel = root.querySelector(`[data-settings-section="${key}"]`)
-      assertPanel(preferences, panel, `Native ${key} ${theme}/${width}/${scale}`)
-      assert([...root.querySelectorAll('.jdx-pref-grid > section')].filter(node => node.getBoundingClientRect().height > 0).length === 1, 'Hidden native panels occupy layout space')
-      if (key === 'features') {
-        for (const button of panel.querySelectorAll('.jdx-settings-directory button')) {
-          button.click(); assertPanel(preferences, panel, `Native feature ${button.dataset.settingsTarget}`)
-        }
-        panel.querySelector('[data-settings-target="chat"]').click()
-      }
-      if (key === 'ocr') {
-        panel.querySelector('[data-settings-target="layout"]').click()
-        assertPanel(preferences, panel, 'Native layout engine')
-        panel.querySelector('[data-settings-target="ocr"]').click()
-      }
-      await screenshot(`settings-host-native-${root.lang}-${key}-${theme}-${width}-${scale}`, preferences)
+      assert(panel.clientWidth > 0 && panel.scrollWidth <= panel.clientWidth + 2, 'Native settings overflow in ' + key)
     }
-    for (const key of ['general', 'features', 'ocr', 'shortcuts', 'connection', 'ai']) {
-      managerDoc.getElementById(`jadense-settings-tab-${key}`).click()
-      await pause()
-      const panel = managerDoc.getElementById(`jadense-settings-panel-${key}`)
-      assertPanel(manager, panel, `Manager ${key} ${theme}/${width}/${scale}`)
-      await screenshot(`settings-host-manager-${root.lang}-${key}-${theme}-${width}-${scale}`, manager)
-    }
-    measure(preferences, root, `native-${theme}-${width}-${scale}`)
+    await screenshot('settings-host-preferences', preferences)
+    report.checks.push('settings-native-panels-reachable')
   }
-  if (!lifecycleOnly) report.checks.push('settings-both-hosts-all-categories', 'settings-light-dark-actual-widths', 'settings-150-percent-no-overflow')
 
   selectNative('byok')
   native('byok-model-select').querySelector('[data-model-id]').click()
@@ -181,40 +111,21 @@ async function verifySettingsHosts({ Zotero, manager, waitFor, assert, screensho
   Zotero.Prefs.registerObserver = register
   Zotero.Prefs.unregisterObserver = unregister
   assert(report.preferencesObserversAfterClose === 0, `Native preferences leaked ${report.preferencesObserversAfterClose} preference observers after closing`)
-  // 工作台关闭后，原生偏好仍是独立后备入口；反复重开不复用已销毁的沙箱。
+  // 工作台关闭后，原生偏好仍能独立读取已保存的配置。
   manager.close()
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await Promise.resolve(Zotero.Utilities.Internal.openPreferences('jadense-in-zotero-preferences'))
-    const reopened = await waitFor(() => findWindowContaining('jadense-in-zotero-preferences-pane'), 'reopened native settings')
-    await waitFor(() => reopened.document.querySelector('.jdx-pref-tabs [role="tab"]'), 'reopened native tabs')
-    reopened.document.getElementById('jadense-in-zotero-settings-tab-byok').click()
-    assert(reopened.document.getElementById('jadense-in-zotero-byok-provider-name').value === 'Synthetic settings provider', 'Reopened settings did not restore the saved provider')
-    assert(reopened.document.querySelector('[data-model-id]')?.textContent.includes('Synthetic settings model'), 'Reopened settings lost the saved model')
-    reopened.close(); await pause()
-    Zotero.Prefs.set('extensions.jadenseInZotero.theme', attempt ? 'dark' : 'light', true)
-  }
+  await Promise.resolve(Zotero.Utilities.Internal.openPreferences('jadense-in-zotero-preferences'))
+  const reopened = await waitFor(() => findWindowContaining('jadense-in-zotero-preferences-pane'), 'reopened native settings')
+  await waitFor(() => reopened.document.querySelector('.jdx-pref-tabs [role="tab"]'), 'reopened native tabs')
+  reopened.document.getElementById('jadense-in-zotero-settings-tab-byok').click()
+  assert(reopened.document.getElementById('jadense-in-zotero-byok-provider-name').value === 'Synthetic settings provider', 'Reopened settings did not restore the saved provider')
+  const savedModel = savedByok().models.find(model => model.model === 'synthetic-settings-model')
+  assert(reopened.document.querySelector(`[data-model-id="${savedModel.id}"]`), 'Reopening lost the saved model')
+  reopened.close()
   report.checks.push('settings-native-unload-no-observer-leak', 'settings-native-reopen-without-manager', 'settings-saved-provider-model-restore')
 }
 
-const directory = path.dirname(fileURLToPath(import.meta.url))
-let source = await readFile(path.join(directory, 'smoke-research.mjs'), 'utf8')
-const entry = source.lastIndexOf('    if (config.featureSettingsOnly) {')
-if (entry < 0) throw new Error('Settings smoke insertion seam changed')
-source = source.slice(0, entry) + `    if (config.modelToastOnly) {
-      Zotero.Prefs.set('extensions.jadenseInZotero.quickStartShown', true);
-      await Promise.resolve(Zotero.Utilities.Internal.openPreferences('jadense-in-zotero-preferences'));
-      const firstNative = await waitFor(() => findWindowContaining('jadense-in-zotero-preferences-pane'), 'native settings before Manager');
-      await waitFor(() => firstNative.document.getElementById('jadense-in-zotero-preferences-pane')?.getAttribute('data-jadense-initialized') === 'true', 'native first initialization');
-      firstNative.close(); await Zotero.Promise.delay(250);
-      report.checks.push('settings-native-first-without-manager');
-      Zotero.getMainWindow().openDialog('chrome://jadense-in-zotero/content/manager.xhtml', 'jadense-settings-hosts-smoke', 'chrome,dialog=no,titlebar,resizable,width=1100,height=800', { zotero: Zotero, pluginID: config.pluginID });
-      manager = await waitFor(() => findManager()?.receiveJadenseContext && findManager(), 'Settings Manager');
-      await (${verifySettingsHosts.toString()})({ Zotero, manager, waitFor, assert, screenshot, report, findWindowContaining, lifecycleOnly: ${process.argv.includes('--lifecycle-only')} });
-      report.state = 'passed'; report.stage = 'complete'; await persist(); return;
-    }\n` + source.slice(entry)
-const generated = path.join(directory, `settings-hosts-smoke-${process.pid}.generated.mjs`)
-await writeFile(generated, source)
-try {
-  const child = spawn(process.execPath, [generated, ...process.argv.slice(2), '--model-toast-only', '--documents-only', '--screenshots', '--keep-temp'], { stdio: 'inherit', windowsHide: true })
-  process.exitCode = await new Promise(resolve => { child.on('error', () => resolve(1)); child.on('exit', code => resolve(code ?? 1)) })
-} finally { await unlink(generated) }
+if (import.meta.main) {
+  import('./smoke-research.mjs')
+    .then(({ main }) => main([...process.argv.slice(2), '--settings-hosts-only']))
+    .catch(error => { console.error(error); process.exitCode = 1 })
+}

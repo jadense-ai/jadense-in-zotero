@@ -69,6 +69,8 @@ export class ChatHistory {
   warning: string | null = null
   activeSessionId: string | null = null
   listRevision = 0
+  /** Suspend the connection-local journal if the user or the configured drive changes. */
+  captureSync?: () => boolean
   constructor(
     readonly host: ZoteroLike,
     readonly prefs: LocalChatPreferenceStore,
@@ -263,6 +265,10 @@ export class ChatHistory {
       this.running = (async () => {
         await this.ready()
         while (this.jobs.length) {
+          if (this.captureSync && !this.captureSync()) {
+            await this.connection!.db.execute('DELETE FROM wd_active')
+            this.captureSync = undefined
+          }
           await this.jobs[0](this.connection!)
           this.jobs.shift()
         }
@@ -301,6 +307,43 @@ export class ChatHistory {
     await this.ready()
     this.checkpoint()
     await this.drain()
+  }
+  /** Join the repository write queue without retaining a failed sync job ahead of local edits.
+   * Network I/O never runs in this callback. An edit arriving during import wins a retry. */
+  async syncTransaction<T>(work: (db: HistoryDatabase, refresh: Set<string>) => Promise<T>): Promise<T> {
+    await this.flush()
+    let result!: T
+    let failure: unknown
+    this.enqueue(async db => {
+      const refresh = new Set<string>()
+      const revision = this.listRevision
+      try {
+        await db.db.executeTransaction(async () => {
+          result = await work(db, refresh)
+          if (refresh.size && (this.listRevision !== revision || [...refresh].some(id =>
+            this.deleting.has(id) || this.cache.get(id)?.messages.some(m => m.status === 'streaming'))))
+            throw new Error('CLOUD_LOCAL_EDIT')
+        })
+        for (const id of refresh) {
+          const cached = this.cache.get(id)
+          if (!cached) continue
+          const current = await db.load(id)
+          if (this.listRevision !== revision) continue
+          if (current) {
+            Object.assign(cached, current)
+            cached.lastAttachment = current.lastAttachment
+            cached.cloudMissing = current.cloudMissing
+          } else {
+            this.cache.delete(id)
+            if (this.activeSessionId === id) this.activeSessionId = null
+          }
+        }
+        if (refresh.size) this.changed()
+      } catch (error) { failure = error }
+    })
+    await this.drain()
+    if (failure) throw failure
+    return result
   }
   async close() {
     if (this.closed) return
@@ -413,6 +456,7 @@ export class ChatHistory {
     if (!this.memory && s.messages.length > 50) s.messages = s.messages.slice(-50)
     s.updatedAt = message.createdAt
     if (message.image || message.file) s.lastAttachment = { image: message.image, file: message.file }
+    else if (message.cloudAttachment) s.lastAttachment = {}
     if (message.role === 'user') s.archivedAt = null
     this.enqueue((db) =>
       db.db.executeTransaction(async () => {
@@ -517,6 +561,7 @@ export class ChatHistory {
         for (const id of targets) {
           mergeRefs(deleted, await db.references(id))
           await db.db.execute('DELETE FROM sessions WHERE id=:id', { id })
+          await db.db.execute('DELETE FROM metadata WHERE name=:name', { name: 'cloud-missing:' + id })
           await db.db.execute("UPDATE metadata SET value='' WHERE name='active' AND value=:id", { id })
         }
       })

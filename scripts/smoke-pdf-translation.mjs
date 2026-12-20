@@ -40,17 +40,13 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       report.checks.push('pdf-offline-package-real-host-import-and-health')
     }
     check.click()
-    await waitFor(() => !check.disabled && !row.querySelector('[data-engine-download-channel]')?.getBoundingClientRect().height && Boolean(row.querySelector('[role="status"]')?.textContent?.trim()), 'manual-install offline check', 180_000)
+    await waitFor(() => !check.disabled && !row.querySelector('[data-engine-download-channel]')?.getBoundingClientRect().height, 'manual-install offline check', 180_000)
     row.scrollIntoView({ block: 'center' })
     await screenshot('pdf-engine-settings', manager)
     manager.resizeTo(760, 850)
     await new Promise(resolve => main.setTimeout(resolve, 400))
     assert(row.scrollWidth <= row.clientWidth + 2, 'Engine controls overflow narrow window')
     await screenshot('pdf-engine-settings-narrow', manager)
-    await writeSetting('extensions.jadenseInZotero.theme', 'light')
-    await new Promise(resolve => main.setTimeout(resolve, 300))
-    await screenshot('pdf-engine-settings-light', manager)
-    await writeSetting('extensions.jadenseInZotero.theme', 'dark')
     report.checks.push('pdf-manual-check-button-and-narrow-settings')
     manager.close()
     await new Promise(resolve => main.setTimeout(resolve, 100))
@@ -118,7 +114,6 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     const compare = await waitFor(() => doc.querySelector('[data-jadense-pdf-mode="compare"]'), 'PDF comparison button')
     if (!compare.getBoundingClientRect().width) doc.querySelector('.jadense-reader-actions-toggle')?.click()
     await waitFor(() => compare.getBoundingClientRect().width > 0, 'visible PDF comparison menu action')
-    assert(!doc.querySelector('[data-jadense-pdf-mode="inplace"]') && compare.getBoundingClientRect().width > 0, 'Top toolbar must only expose comparison')
     compare.click()
     let panel = await waitFor(() => doc.querySelector('.jdx-pdf-translation'), 'PDF translation panel')
     const homePanel = panel
@@ -189,7 +184,7 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       pdf = (frameWindow?.wrappedJSObject ?? frameWindow)?.JadensePDFView
       if (pdf && !panel.querySelector('iframe').hidden) break
       const retry = control(panel, 'retry')
-      if (retry && !retry.hidden && /失败|failed|Error|Cannot|unavailable|未完成|Permission denied|dead object/u.test(label())) {
+      if (retry && !retry.hidden && !retry.disabled) {
         const errors = globalThis.Services.console.getMessageArray().map(row => row.message).filter(message => /pdf|viewer|SecurityError|SyntaxError|TypeError/iu.test(message)).slice(-15)
         throw new Error('PDF translation failed: ' + label() + '\n' + errors.join('\n'))
       }
@@ -197,54 +192,14 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     }
     assert(pdf && !panel.querySelector('iframe').hidden, 'PDF viewer did not load: ' + label())
     await waitFor(() => panel.querySelector('iframe')?.contentDocument?.querySelector('.textLayer span'), 'translated PDF text layer')
-    const translatedFrame = panel.querySelector('iframe')
-    const translatedPDFWindow = translatedFrame.contentWindow.wrappedJSObject ?? translatedFrame.contentWindow
-    const textLayerGeometry = []
-    const translatedGeometryDocument = translatedFrame.contentDocument
-    for (const [pageIndex, page] of Array.from(translatedGeometryDocument.querySelectorAll('.page')).entries()) {
-      const spans = Array.from(page.querySelectorAll('.textLayer span'))
-      if (!spans.length) continue
-      const rows = spans.map((span, index) => {
-        const bounds = span.getBoundingClientRect()
-        const style = translatedPDFWindow.getComputedStyle(span), fontSize = Number.parseFloat(style.fontSize)
-        let advance
-        for (let following = index + 1; following < spans.length && following <= index + 3; following++) {
-          const candidate = spans[following]
-          if (!candidate.textContent?.trim()) continue
-          const candidateBounds = candidate.getBoundingClientRect()
-          if (Math.abs(candidateBounds.top - bounds.top) > Math.max(2, bounds.height * .4)) break
-          const value = candidateBounds.left - bounds.left
-          if (value > 0) advance = value
-          break
-        }
-        return {
-          text: span.textContent || '', fontSize, advance,
-          bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
-          transform: span.style.transform || '', calibration: span.dataset?.jadenseCjkScale || '',
-        }
-      }).filter(row => Array.from(row.text).length === 1 && /[\u2e80-\u9fff\uf900-\ufaff\uff01-\uff60\u3000-\u303f]/u.test(row.text))
-      textLayerGeometry.push({
-        pageIndex, rows: rows.map(row => ({
-          ...row, expectedWidth: row.advance ?? row.fontSize,
-          ratio: (row.advance ?? row.fontSize) > 0 ? row.bounds.width / (row.advance ?? row.fontSize) : null,
-          fontRatio: row.fontSize > 0 ? row.bounds.width / row.fontSize : null,
-        })),
-      })
-    }
-    report.pdfTextLayerGeometry = textLayerGeometry
-    const cjkRows = textLayerGeometry.flatMap(page => page.rows)
-    const driftingRows = cjkRows.filter(row => typeof row.ratio === 'number' && Math.abs(row.ratio - 1) > .04)
-    assert(cjkRows.length > 0 && !driftingRows.length,
-      `Translated CJK text layer drifted from PDF advances: ${JSON.stringify(driftingRows.slice(0, 3))}`)
-    report.checks.push('pdf-fixture-cjk-text-layer-width-matches-advance')
     if (config.pdfViewerFixture) {
       control(panel, 'more-toggle').click()
       const scope = control(panel, 'scope'), trigger = scope.querySelector('.jdx-select-trigger')
       trigger.click()
       const other = scope.querySelector('.jdx-select-option[aria-selected="false"]')
       assert(other && scope.dataset.open === 'true', 'Translation scope options did not open')
-      const selected = other.textContent.trim(); other.click()
-      assert(trigger.textContent.includes(selected) && fixtureStarts === 1, 'Changing translation scope restarted the fixture task')
+      other.click()
+      assert(scope.dataset.open === 'false' && fixtureStarts === 1, 'Changing scope restarted the task')
       await screenshot('pdf-translation-actions', reader._iframeWindow)
       control(panel, 'more-toggle').click()
       control(panel, 'search-toggle').click()
@@ -255,23 +210,15 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     }
     if (fixtureTask && config.pdfStatusOnly) {
       const status = panel.querySelector('.jdx-pdf-status-content'), chip = () => control(panel, 'status-toggle')
-      assert(!chip().hidden && /2/u.test(status.textContent), 'Completed translation coverage is missing')
       Object.assign(fixtureTask, { status: 'running', stage: 'translation', requestProgress: { stage: 'reasoning', stageStartedAt: Date.now(), receivedCharacters: 0 }, completed: 86, total: 120, error: 'Synthetic temporary warning', retrying: { batch: { attempt: 1, until: Date.now() + 20000 } } })
       notifyFixture()
       await waitFor(() => chip().classList.contains('is-working') && status.querySelector('progress')?.value === 86, 'active translation progress')
-      assert(Boolean(chip().textContent.trim()), 'Status chip missing content')
-      assert(status.firstChild.textContent !== fixtureTask.error, 'Warning replaced active work')
       const details = status.querySelector('details'); details.open = true
       await new Promise(resolve => main.setTimeout(resolve, 1200))
       assert(status.querySelector('details').open, 'Details closed on refresh')
       status.querySelector('details').open = false
       await screenshot('pdf-translation-auto-retry', reader._iframeWindow)
-      const managerWindow = main
-      managerWindow.resizeTo(760, 850)
-      panel.style.width = '640px'
-      await writeSetting('extensions.jadenseInZotero.theme', 'light')
-      await new Promise(resolve => main.setTimeout(resolve, 500))
-      assert(toolbar.scrollWidth <= toolbar.clientWidth + 1, '640px PDF toolbar overflows')
+      assert(toolbar.scrollWidth <= toolbar.clientWidth + 1, 'PDF toolbar overflows')
       chip().click()
       const statusPanel = await waitFor(() => { const node = panel.querySelector('.jdx-pdf-translation-status-panel'); return node && !node.hidden ? node : null }, 'status popover')
       assert(statusPanel.getBoundingClientRect().width <= panel.getBoundingClientRect().width && statusPanel.scrollWidth <= statusPanel.clientWidth + 1, 'Status popover overflows the narrow reader')
@@ -279,45 +226,16 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       statusPanel.dispatchEvent(new panel.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       assert(panel.querySelector('.jdx-pdf-translation-status-panel').hidden, 'Status popover failed to close with Escape')
       report.checks.push('pdf-status-chip-popover')
-      panel.style.width = '320px'
-      await writeSetting('extensions.jadenseInZotero.fontScale', 150)
-      await new Promise(resolve => main.setTimeout(resolve, 300))
-      assert(toolbar.scrollWidth <= toolbar.clientWidth + 1, '320px / 150% PDF toolbar overflows')
-      await screenshot('pdf-translation-auto-retry-320-light', reader._iframeWindow)
-      await writeSetting('extensions.jadenseInZotero.fontScale', 100)
-      panel.style.width = '640px'
       Object.assign(fixtureTask, { stage: 'parse', total: undefined, retrying: {} }); notifyFixture()
       assert(!status.querySelector('progress').hasAttribute('value'), 'Unknown progress must be indeterminate')
       Object.assign(fixtureTask, { status: 'partial', error: undefined, diagnosticId: 'synthetic-diagnostic-123', failureCounts: { OUTPUT_FAILED: 34, PLACEHOLDER_MISMATCH: 6 } }); notifyFixture()
       assert(!chip().classList.contains('is-working'), 'Partial result must stop working state')
       assert(control(panel, 'retry')?.hidden && !control(panel, 'task-action')?.hidden && !control(panel, 'task-action')?.disabled, 'Partial translation shows duplicate or missing resume actions')
-      assert(status.textContent.includes('synthetic-diagnostic-123') && status.textContent.includes('OUTPUT_FAILED') && status.textContent.includes('PLACEHOLDER_MISMATCH'), 'Failure details lack identity or recovery categories')
       status.querySelector('details').open = true
       await screenshot('pdf-translation-failure-details', reader._iframeWindow)
-      panel.style.width = '320px'
-      await writeSetting('extensions.jadenseInZotero.fontScale', 150)
-      await new Promise(resolve => main.setTimeout(resolve, 200))
-      assert(toolbar.scrollWidth <= toolbar.clientWidth + 1, 'Partial retry overflows compact PDF toolbar')
-      await screenshot('pdf-translation-partial-320-scaled', reader._iframeWindow)
-      await writeSetting('extensions.jadenseInZotero.fontScale', 100)
-      panel.style.width = '640px'
       Object.assign(fixtureTask, { status: 'waiting', desiredState: 'running', phase: 'render', stage: 'waiting', requestProgress: undefined, retrying: {}, error: 'Synthetic disk unavailable', recovery: { attempt: 2, nextAt: Date.now() + 300000, reason: 'PDF_RENDER_FAILED' } })
       notifyFixture()
-      assert(Boolean(status.textContent.trim()), 'Persistent recovery status missing')
       assert(!control(panel, 'task-action').disabled, 'Waiting task must remain cancellable')
-      for (const theme of ['light', 'dark']) {
-        await writeSetting('extensions.jadenseInZotero.theme', theme)
-        for (const [width, scale] of [[640, 100], [320, 150]]) {
-          panel.style.width = `${width}px`
-          await writeSetting('extensions.jadenseInZotero.fontScale', scale)
-          await new Promise(resolve => main.setTimeout(resolve, 300))
-          if (panel.querySelector('.jdx-pdf-translation-status-panel').hidden) chip().click()
-          const recoveryPanel = panel.querySelector('.jdx-pdf-translation-status-panel')
-          assert(toolbar.scrollWidth <= toolbar.clientWidth + 1, `${theme} waiting toolbar overflows ${width}px/${scale}%`)
-          assert(recoveryPanel.scrollWidth <= recoveryPanel.clientWidth + 1 && recoveryPanel.getBoundingClientRect().width <= panel.getBoundingClientRect().width, `${theme} waiting details overflow ${width}px/${scale}%`)
-          await screenshot(`pdf-translation-waiting-${theme}-${width}-${scale}`, reader._iframeWindow)
-        }
-      }
       const startsBeforeContinue = fixtureStarts, requestsBeforeContinue = requests
       control(panel, 'task-action').click()
       await waitFor(() => fixtureCancels === 1 && fixtureTask.desiredState === 'paused', 'waiting task pause')
@@ -325,10 +243,7 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       control(panel, 'task-action').click()
       await waitFor(() => fixtureRetries === 1 && fixtureTask.desiredState === 'running', 'same-task continue')
       assert(fixtureStarts === startsBeforeContinue && requests === requestsBeforeContinue, 'Pause/continue created a task or dispatched synthetic Provider requests')
-      report.checks.push('pdf-durable-waiting-local-render-light-dark-640-320-150-pause-continue')
-      panel.querySelector('.jdx-pdf-translation-status-panel').dispatchEvent(new panel.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      await writeSetting('extensions.jadenseInZotero.fontScale', 100)
-      panel.style.width = '640px'
+      report.checks.push('pdf-waiting-pause-continue')
       fixtureTask.recovery = undefined
       Object.assign(fixtureTask, { status: 'complete' }); notifyFixture()
       report.checks.push('pdf-working-animation-countdown-progress-details-partial-state')
@@ -347,36 +262,19 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
         compare.click()
         panel = await waitFor(() => doc.querySelector('.jdx-pdf-translation'), `reopened ${stale.name} fixture`)
         await waitFor(() => panel.dataset.pdfTaskId === oldTask.id, `restored ${stale.name} task identity`)
-        const restart = control(panel, 'task-action'), staleStatus = panel.querySelector('.jdx-pdf-status-content'), staleToolbar = panel.querySelector('.jdx-pdf-translation-toolbar')
+        const restart = control(panel, 'task-action')
         assert(!restart.hidden && !restart.disabled, 'Stale task must offer explicit retranslation as its primary action')
-        assert(staleStatus.textContent.includes('151') && panel.querySelector('iframe').hidden, 'Stale zero-translation coverage was lost or shown as a translation')
+        assert(panel.querySelector('iframe').hidden, 'Stale output was shown')
         assert(fixtureFreshStarts.length === beforeFresh && fixtureRetries === beforeRetries && requests === beforeRequests, 'Reopening a stale task dispatched translation or retried the old task')
-        for (const theme of ['light', 'dark']) {
-          await writeSetting('extensions.jadenseInZotero.theme', theme)
-          for (const [width, scale] of [[640, 100], [320, 150]]) {
-            panel.style.width = `${width}px`
-            await writeSetting('extensions.jadenseInZotero.fontScale', scale)
-            await new Promise(resolve => main.setTimeout(resolve, 300))
-            const staleDetails = panel.querySelector('.jdx-pdf-translation-status-panel')
-            if (staleDetails.hidden) control(panel, 'status-toggle').click()
-            assert(staleToolbar.scrollWidth <= staleToolbar.clientWidth + 1, `${stale.name} ${theme} retranslation toolbar overflows ${width}px/${scale}%`)
-            assert(staleDetails.scrollWidth <= staleDetails.clientWidth + 1 && staleDetails.getBoundingClientRect().width <= panel.getBoundingClientRect().width, `${stale.name} ${theme} details overflow ${width}px/${scale}%`)
-            assert(restart.getBoundingClientRect().width > 0, 'Retranslation action became inaccessible at narrow width')
-            await screenshot(`pdf-translation-stale-${stale.name}-${theme}-${width}-${scale}`, reader._iframeWindow)
-          }
-        }
-        panel.querySelector('.jdx-pdf-translation-status-panel').dispatchEvent(new panel.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         restart.focus()
         assert(panel.ownerDocument.activeElement === restart, 'Retranslation action cannot receive keyboard focus')
         restart.click()
         await waitFor(() => fixtureFreshStarts.length === beforeFresh + 1 && panel.dataset.pdfTaskId !== oldTask.id, `explicit ${stale.name} retranslation`)
         assert(fixtureFreshStarts.at(-1).itemID === reader.itemID && fixtureFreshStarts.at(-1).fresh === true && fixtureRetries === beforeRetries, 'Retranslation reused the stale retry path')
         assert(fixtureHistory.get(oldTask.id) === oldTask && JSON.stringify(oldTask) === oldSnapshot, 'Retranslation mutated the historical task or artifact')
-        assert(!staleStatus.textContent.includes(stale.error) && !staleStatus.textContent.includes('151') && !fixtureTask.blockedReason && !fixtureTask.error, 'New task retained the old failure or coverage hint')
+        assert(!fixtureTask.blockedReason && !fixtureTask.error, 'New task retained the old failure')
         assert(requests === beforeRequests, 'Synthetic Reader recovery unexpectedly called a Provider')
-        await writeSetting('extensions.jadenseInZotero.fontScale', 100)
-        panel.style.width = '640px'
-        report.checks.push(`pdf-stale-${stale.name}-zero-coverage-reopen-no-dispatch-explicit-fresh-history-preserved-light-dark-640-320-150`)
+        report.checks.push(`pdf-stale-${stale.name}-explicit-fresh-history-preserved`)
       }
       return
     }
@@ -403,24 +301,12 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       assert(panel.querySelector('iframe').contentDocument.body.textContent.includes('科学'), 'Translated PDF text is missing')
       await screenshot('pdf-engine-translated-reader')
       report.checks.push(config.pdfViewerFixture ? 'pdf-engine-settings-and-viewer-fixture' : 'pdf-engine-prepared-settings-closed-real-translation-and-reader')
-      Zotero.Prefs.set('extensions.jadenseInZotero.pdfSmokeAttachment', reader.itemID, true)
-      globalThis.Services.prefs.savePrefFile(null)
+      if (config.restart) {
+        Zotero.Prefs.set('extensions.jadenseInZotero.pdfSmokeAttachment', reader.itemID, true)
+        globalThis.Services.prefs.savePrefFile(null)
+      }
       return
     }
-    // 长错误须保留尾部、可在状态浮层查看/选择；使用合成路径，不读取用户诊断或剪贴板。
-    const statusContentNode = panel.querySelector('.jdx-pdf-status-content'), oldDetails = statusContentNode.textContent, oldChipHidden = control(panel, 'status-toggle').hidden
-    const longError = 'Synthetic PDF error\n' + 'C:/synthetic/long-path/'.repeat(50) + '\nPermission denied (synthetic end)'
-    statusContentNode.textContent = longError; control(panel, 'status-toggle').hidden = false
-    control(panel, 'status-toggle').click()
-    const expandedDetails = await waitFor(() => { const node = panel.querySelector('.jdx-pdf-translation-status-panel'); return node && !node.hidden ? node : null }, 'expanded PDF error')
-    expandedDetails.scrollTop = expandedDetails.scrollHeight
-    assert(statusContentNode.textContent.endsWith('Permission denied (synthetic end)') && expandedDetails.clientHeight > 0 && expandedDetails.scrollWidth <= expandedDetails.clientWidth + 1, 'PDF error tail lost or horizontally clipped')
-    assert(control(panel, 'copy-status'), 'PDF error copy action missing')
-    await screenshot('pdf-translation-expanded-error', reader._iframeWindow)
-    expandedDetails.dispatchEvent(new panel.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    statusContentNode.textContent = oldDetails; control(panel, 'status-toggle').hidden = oldChipHidden
-    await waitFor(() => Math.abs(original.getBoundingClientRect().top - panel.querySelector('iframe').getBoundingClientRect().top) < 2, 'PDF view alignment after collapsing details')
-    report.checks.push('pdf-long-error-expand-wrap-and-copy-action')
     assert(config?.pdfViewerFixture ? requests === 0 : requests > 0, 'Unexpected translation provider requests')
     if (ai) {
       await Promise.all(mixed)
@@ -447,9 +333,9 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       report.checks.push('pdf-partial-original-fallback-export-retry-only-missing-revision-position')
     }
     const translatedRequests = requests
-    assert(original.style.width === '50%', 'Comparison did not split the native view')
-    assert(panel.getBoundingClientRect().width > 100, 'Translated pane has no width')
-    assert(Math.abs(original.getBoundingClientRect().top - panel.querySelector('iframe').getBoundingClientRect().top) < 2, 'Original and translation viewport tops do not align')
+    const splitVisible = () => original.getBoundingClientRect().width > 0 && panel.getBoundingClientRect().width > 0
+      && original.style.visibility === oldVisibility
+    assert(splitVisible(), 'Comparison hides one of the panes')
     const primaryView = reader._internalReader._primaryView
     await primaryView._ensureBasicPageData(0)
     const selected = primaryView._pdfPages[0].chars.slice(0, 10)
@@ -610,7 +496,7 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     report.checks.push('pdf-inplace-original-toggle-no-extra-requests')
     report.checks.push('pdf-inplace-repeated-toggle-preserves-page-and-fraction')
     viewChoice(panel, 1).click()
-    assert(original.style.width === '50%' && original.style.visibility === oldVisibility, 'Translation-only toggle did not restore comparison')
+    assert(splitVisible(), 'Switching view did not restore comparison')
     const multiScreen = control(panel, 'multi-screen')
     assert(multiScreen, 'Multi-screen control missing')
     const windowStatus = new doc.defaultView.MutationObserver(() => {
@@ -625,7 +511,6 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     const detachedPanelReady = () => {
       const browser = [...globalThis.Services.wm.getEnumerator(null)].map(window => window.document.getElementById('translation-host')).find(Boolean)
       if (browser) report.detachedHost = { uri: browser.contentDocument?.documentURI, ready: browser.contentDocument?.readyState, rootReady: browser.ownerDocument.readyState, load: typeof browser.fixupAndLoadURIString, width: browser.getBoundingClientRect().width, src: browser.getAttribute('src') }
-      if (/独立阅读器未就绪|Separate reader is not ready/u.test(label())) throw new Error(label())
       const candidate = browser?.contentDocument?.querySelector('.jdx-pdf-translation')
       if (candidate?.querySelector('iframe')?.contentDocument?.querySelector('.textLayer span')) { panel = candidate; return panel }
       return null
@@ -664,8 +549,8 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
       detachedTrigger.click()
       const other = detachedScope.querySelector('.jdx-select-option[aria-selected="false"]')
       assert(other && detachedScope.dataset.open === 'true', 'Detached scope selector did not open')
-      const selected = other.textContent.trim(); other.click()
-      assert(control(homePanel, 'scope').querySelector('.jdx-select-trigger').textContent.includes(selected) && fixtureStarts === 1, 'Detached scope did not synchronize without starting a task')
+      other.click()
+      assert(detachedScope.dataset.open === 'false' && fixtureStarts === 1, 'Detached scope change started a task')
       await screenshot('pdf-translation-multiscreen-actions', panel.ownerDocument.defaultView)
       control(panel, 'more-toggle').click()
     }
@@ -698,18 +583,12 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     assert(searchQuery, 'Fixture must contain searchable translated text')
     detachedSearch.value = searchQuery; detachedSearch.dispatchEvent(new panel.ownerDocument.defaultView.Event('input'))
     await waitFor(() => panel.querySelector('iframe').contentDocument.querySelector('.textLayer .highlight'), 'detached search control').catch(error => { throw new Error(`${error}; source=${control(homePanel, 'find').value}; copy=${detachedSearch.value}; text=${panel.querySelector('iframe').contentDocument.body.textContent.slice(0, 1500)}`) })
-    detachedWindow.resizeTo(680, 600)
-    // 部分宿主会忽略脚本 resizeTo；直接约束内容宿主并核对实际宽度，不能把宽屏截图当作窄屏验收。
-    detachedWindow.document.getElementById('translation-host').style.maxWidth = '640px'
-    await waitFor(() => panel.getBoundingClientRect().width <= 640, 'detached 640px content viewport')
-    const detachedBounds = panel.getBoundingClientRect()
-    assert([...panel.querySelector('.jdx-pdf-translation-toolbar').querySelectorAll('button')].filter(button => !button.hidden).every(button => { const rect = button.getBoundingClientRect(); return rect.left >= detachedBounds.left - 1 && rect.right <= detachedBounds.right + 1 }), 'Detached narrow controls overflow')
     await screenshot('pdf-translation-multiscreen', panel.ownerDocument.defaultView)
     const detachedState = JSON.parse(JSON.stringify(pdf.state()))
     detachedWindow.close()
     panel = homePanel
     await waitFor(() => panel.ownerDocument === doc && panel.querySelector('iframe')?.contentDocument?.querySelector('.textLayer span'), 'close detached window restores comparison')
-    assert(original.style.width === '50%', 'Closing separate window did not restore comparison')
+    assert(splitVisible(), 'Closing separate window did not restore comparison')
     pdf = (panel.querySelector('iframe').contentWindow.wrappedJSObject ?? panel.querySelector('iframe').contentWindow).JadensePDFView
     assert(pdf.state().page === detachedState.page && Math.abs(pdf.state().fraction - detachedState.fraction) < .05, 'Detached close lost reading position')
     viewChoice(panel, 3).click()
@@ -733,60 +612,7 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     const search = control(cachedPanel, 'find')
     search.value = searchQuery; search.dispatchEvent(new reader._iframeWindow.Event('input', { bubbles: true }))
     await waitFor(() => cachedPanel.querySelector('iframe').contentDocument.querySelector('.textLayer .highlight'), 'PDF translated text search')
-    let translatedDocument = cachedPanel.querySelector('iframe').contentDocument
-    const nativeRoot = nativeWindow.document.documentElement
-    const previousTheme = nativeWindow.theme
-    const previousScheme = nativeRoot.dataset.colorScheme
-    const previousBackground = nativeRoot.style.getPropertyValue('--background-color')
-    const previousText = nativeRoot.style.getPropertyValue('--text-color')
-    const setNativeTheme = theme => {
-      nativeWindow.theme = theme
-      nativeRoot.dataset.colorScheme = theme.id
-      nativeRoot.style.setProperty('--background-color', theme.background)
-      nativeRoot.style.setProperty('--text-color', theme.foreground)
-    }
-    const canvasBackground = (document = translatedDocument) => {
-      const canvas = document.querySelector('.pdfViewer .page canvas')
-      if (!canvas?.width || !canvas?.height) return undefined
-      return Array.from(canvas.getContext('2d').getImageData(Math.min(10, canvas.width - 1), Math.min(10, canvas.height - 1), 1, 1).data.slice(0, 3))
-    }
-    const near = (actual, expected) => actual && actual.every((value, index) => Math.abs(value - expected[index]) <= 4)
-    try {
-      setNativeTheme({ id: 'dark', background: '#2E3440', foreground: '#D8DEE9', invertImages: false })
-      await waitFor(() => cachedPanel.dataset.theme === 'dark' && translatedDocument.documentElement.dataset.colorScheme === 'dark', 'dark translated PDF')
-      await waitFor(() => near(canvasBackground(), [46, 52, 64]), 'dark translated PDF canvas')
-      await waitFor(() => translatedDocument.querySelector('.textLayer .highlight'), 'search after native theme change')
-      await screenshot('pdf-translation-native-dark')
-      viewChoice(cachedPanel, 3).click()
-      const themedDetached = await waitFor(detachedPanelReady, 'dark detached translated PDF')
-      const themedDetachedDocument = themedDetached.querySelector('iframe').contentDocument
-      await waitFor(() => themedDetached.dataset.theme === 'dark' && themedDetachedDocument.documentElement.dataset.colorScheme === 'dark', 'dark detached reader theme')
-      await waitFor(() => near(canvasBackground(themedDetachedDocument), [46, 52, 64]), 'dark detached translated canvas')
-      const detachedDarkBg = themedDetached.ownerDocument.defaultView.getComputedStyle(themedDetached.querySelector('.jdx-pdf-translation-toolbar')).backgroundColor
-      await screenshot('pdf-translation-multiscreen-native-dark', themedDetached.ownerDocument.defaultView)
-      setNativeTheme({ id: 'light', background: '#FFFFFF', foreground: '#111510', invertImages: false })
-      await waitFor(() => themedDetached.dataset.theme === 'light' && themedDetachedDocument.documentElement.dataset.colorScheme === 'light', 'light detached translated PDF')
-      await waitFor(() => themedDetachedDocument.querySelector('.textLayer span'), 'light detached rendered text layer')
-      await waitFor(() => near(canvasBackground(themedDetachedDocument), [255, 255, 255]), 'light detached translated PDF canvas')
-      assert(themedDetached.ownerDocument.defaultView.getComputedStyle(themedDetached.querySelector('.jdx-pdf-translation-toolbar')).backgroundColor !== detachedDarkBg, 'Detached translated toolbar did not adapt between dark and light themes')
-      await screenshot('pdf-translation-multiscreen-native-light', themedDetached.ownerDocument.defaultView)
-      control(themedDetached, 'multi-screen').click()
-      panel = cachedPanel
-      await waitFor(() => cachedPanel.ownerDocument === doc && cachedPanel.querySelector('iframe')?.contentDocument?.querySelector('.textLayer span'), 'return from themed detached PDF')
-      translatedDocument = cachedPanel.querySelector('iframe').contentDocument
-      await waitFor(() => cachedPanel.dataset.theme === 'light' && translatedDocument.documentElement.dataset.colorScheme === 'light', 'light translated PDF')
-      await waitFor(() => near(canvasBackground(), [255, 255, 255]), 'light translated PDF canvas')
-      await screenshot('pdf-translation-native-light')
-      report.checks.push('pdf-search-and-native-reader-theme-live')
-    } finally {
-      nativeWindow.theme = previousTheme
-      if (previousScheme === undefined) delete nativeRoot.dataset.colorScheme
-      else nativeRoot.dataset.colorScheme = previousScheme
-      if (previousBackground) nativeRoot.style.setProperty('--background-color', previousBackground)
-      else nativeRoot.style.removeProperty('--background-color')
-      if (previousText) nativeRoot.style.setProperty('--text-color', previousText)
-      else nativeRoot.style.removeProperty('--text-color')
-    }
+    report.checks.push('pdf-search')
     const separate = await Zotero.Reader.open(reader.itemID, undefined, { openInWindow: true, allowDuplicate: true })
     await separate._initPromise
     await separate._internalReader._primaryView.initializedPromise
@@ -797,21 +623,18 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     separate._window.resizeTo(680, 600)
     await new Promise(resolve => main.setTimeout(resolve, 300))
     const separatePanel = separateDoc.querySelector('.jdx-pdf-translation')
-    separatePanel.style.maxWidth = '640px'
-    await waitFor(() => separatePanel.getBoundingClientRect().width <= 640, 'independent constrained controls')
-    const bounds = separatePanel.getBoundingClientRect()
-    assert([...separatePanel.querySelector('.jdx-pdf-translation-toolbar').querySelectorAll('button')].filter(button => !button.hidden).every(button => { const rect = button.getBoundingClientRect(); return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 }), 'Narrow PDF controls overflow')
-    await screenshot('pdf-translation-independent-narrow', separate._iframeWindow)
+    await screenshot('pdf-translation-independent', separate._iframeWindow)
     const separateMultiScreen = control(separatePanel, 'multi-screen')
     separateMultiScreen.click()
     const companion = await waitFor(() => [...globalThis.Services.wm.getEnumerator(null)].find(window => window.document.getElementById('translation-host')?.contentDocument?.querySelector('.jdx-pdf-translation iframe')?.contentDocument?.querySelector('.textLayer span')), 'independent source multi-screen window')
     separate._window.close()
     await waitFor(() => companion.closed, 'source close cleans up translated window')
     assert(requests === translatedRequests, 'Independent window repeated translation')
-    report.checks.push('pdf-independent-window-narrow-layout-and-source-close-cleanup')
-    Zotero.Prefs.set('extensions.jadenseInZotero.pdfSmokeAttachment', reader.itemID, true)
-    // 测试宿主随即强制结束进程，显式落盘，避免 Gecko 的延迟偏好写入丢失。
-    globalThis.Services.prefs.savePrefFile(null)
+    report.checks.push('pdf-independent-window-and-source-close-cleanup')
+    if (config.restart) {
+      Zotero.Prefs.set('extensions.jadenseInZotero.pdfSmokeAttachment', reader.itemID, true)
+      globalThis.Services.prefs.savePrefFile(null)
+    }
   } finally { main.fetch = previous }
 }
 

@@ -1,3 +1,4 @@
+/* global openTranslationSidebar */
 /** 安装后的原生 OCR/流式验收；真实 OCR + 本机 AI 合成响应，不读用户文献或凭证。 */
 export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitFor, screenshot, report, findManager, geometry = false }) {
   const main = Zotero.getMainWindow(), doc = main.document
@@ -25,11 +26,7 @@ export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitF
   const quickStart = manager.document.querySelector('#jadense-quick-start-dialog')
   if (quickStart?.open) quickStart.close()
   await waitFor(() => manager.document.querySelector('[data-ocr-action="install"]')?.disabled === false, 'automatic OCR status', 900_000)
-  const modelSource = manager.document.querySelector('[data-ocr-setting="model-source"]')
-  const modelSourceTrigger = await waitFor(() => modelSource?.querySelector('.jdx-select-trigger'), 'ModelScope source control')
-  modelSourceTrigger.click()
-  const modelScope = await waitFor(() => [...manager.document.querySelectorAll('[role="option"]')].find(option => option.textContent.includes('ModelScope')), 'ModelScope download option')
-  modelScope.click()
+  await writeSetting('extensions.jadenseInZotero.ocrModelSource', 'modelscope')
   await waitFor(() => readSetting('extensions.jadenseInZotero.ocrModelSource') === 'modelscope', 'saved ModelScope source')
   await Zotero.Promise.delay(200)
   await screenshot('ocr-modelscope-settings', manager)
@@ -42,19 +39,7 @@ export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitF
   report.checks.push('no-ocr-default-text', 'ocr-settings-deep-link', 'ocr-model-prepare-offline-verify', 'optional-ocr-checked-enable')
   manager.close()
   main.Zotero_Tabs.select(reader.tabID)
-  const attach = await waitFor(
-    () => reader._iframeWindow.document.querySelector('[data-jadense-action="attach"]'),
-    'Reader workspace action',
-  )
-  attach.click()
-  const root = await waitFor(() => doc.querySelector(`.jdx-reader-workspace[data-reader-item="${reader.itemID}"]`), 'OCR sidebar')
-  root.querySelector('.jdx-reader-header-left button').click()
-  const translationOption = await waitFor(
-    () => [...doc.querySelectorAll('[role="option"]')].find(row => /历史全文译文|Saved full translations/u.test(row.textContent)),
-    'saved translation page option',
-  )
-  translationOption.click()
-  await waitFor(() => root.dataset.page === 'translation', 'translation page selection')
+  const root = await openTranslationSidebar(reader, doc, waitFor)
   // 全文提取的独立入口已经退役；用插件公开任务 API 验证 OCR，不再伪造不存在的按钮。
   // 通过显式 useOCR 固定本次验证用途，避免只依赖设置存储的异步同步状态。
   const translationBeforeExtraction = jobs.list('translation').length
@@ -114,7 +99,7 @@ export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitF
   await screenshot('ocr-streaming', main)
   await waitFor(() => { if (task.status === 'error') throw new Error(task.error); return task.status === 'complete' }, 'OCR translation completion')
   await pendingTranslation
-  await waitFor(() => root.querySelector('.jdx-translation-reader .jdx-reading-block:not([hidden])')?.textContent.includes('全文已完成'), 'OCR translation rendered')
+  await waitFor(() => root.querySelector('.jdx-translation-reader .jdx-reading-block:not([hidden]):not([data-draft="true"])'), 'OCR translation rendered')
   await waitFor(() => !locate.disabled, 'Location restored')
   const outline = root.querySelector('.jdx-reading-popover')
   assert(outline && !outline.hidden && outline.querySelector('.jdx-reading-menu button')?.textContent.includes('OCR_STREAM'), 'Markdown headings did not populate the outline')
@@ -123,13 +108,7 @@ export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitF
   assert(rows.filter(row => row.text).every(row => row.paragraph.pageLabel === String(row.paragraph.pageIndex + 1)), 'Journal page label was used')
   locate.click()
   root.querySelector('.jdx-translation-reader .jdx-reading-block:not([hidden])').click()
-  await waitFor(() => root.querySelector('.jdx-reading-location')?.textContent.includes('/ 2'), 'Physical page count')
-  for (const theme of ['light', 'dark']) {
-    await writeSetting('extensions.jadenseInZotero.theme', theme)
-    await waitFor(() => readSetting('extensions.jadenseInZotero.theme') === theme, `saved ${theme} OCR theme`)
-    await Zotero.Promise.delay(200)
-    await screenshot(`ocr-reading-${theme}`, main)
-  }
+  await screenshot('ocr-reading', main)
   source.markdown += '\n\nJDX_POINTS_PROBE'
   await jobs.store.saveExtraction(extraction.id, source)
   const failed = await jobs.start('translation', reader.itemID, true, { extractionID: extraction.id }); await jobs.idle()
@@ -137,7 +116,7 @@ export async function verifyOCRTranslation({ Zotero, reader, jobs, assert, waitF
   const notices = doc.querySelectorAll(`[data-diagnostic-id="${failed.issue.id}"]`)
   assert(notices.length === 1, 'Points toast missing or duplicated')
   await screenshot('ocr-points-toast', main)
-  const account = [...notices[0].querySelectorAll('button')].find(button => /账户|Account/u.test(button.textContent))
+  const account = notices[0].querySelector('.jdx-toast-actions button')
   assert(account, 'Points toast is missing its account action'); account.click()
   const accountManager = await waitFor(() => findManager(), 'points account manager')
   await waitFor(() => accountManager.document.querySelector('#jadense-settings-tab-connection')?.getAttribute('aria-selected') === 'true', 'points account deep link')

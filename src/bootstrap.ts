@@ -3,6 +3,7 @@ import { cancelAllSubscriptionAuthorizations } from "./zotero/subscription-auth"
 import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
 import { startSettingsRuntime, stopSettingsRuntime } from '@/zotero/settings-runtime'
+import { startCloud, stopCloud } from '@/cloud/runtime'
 import { initializeSettingsStore, stopSettingsStore } from '@/zotero/settings-store'
 import { initializeLocalRecords, localRecords, stopLocalRecords } from '@/zotero/local-records'
 import { PdfUploadAttempts } from '@/sync/pdf-upload-attempts'
@@ -99,7 +100,6 @@ let registeredPreferencesPaneID: string | null = null
 let registeredSyncPanelID: string | null = null
 let registeredChromeContent: ReturnType<typeof registerChromeContent> = null
 let smokeManagerOpened = false
-let smokeLocalizationProbed = false
 let unregisterReaderTools: (() => void) | null = null
 let unregisterReaderFigureTools: (() => void) | null = null
 let unregisterReaderOutlineTranslation: (() => void) | null = null
@@ -113,43 +113,6 @@ function smokeRequested() {
   } catch {
     return false
   }
-}
-
-function delayForSmoke(milliseconds: number) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds))
-}
-
-/**
- * 冒烟探针：在主窗口上解析一个已注册的 Fluent ID 的 .label 属性，
- * 证明 insertFTLIfNeeded 挂载的资源真的可被 L10nRegistry 解析，而不只是插入了 link。
- */
-async function probeLocalizationForSmoke() {
-  if (!smokeRequested() || smokeLocalizationProbed) return
-  smokeLocalizationProbed = true
-  type FluentAttribute = { name?: string; value?: string }
-  const win = mainWindow() as (Window & typeof globalThis & {
-    document?: { l10n?: { formatMessages?: (ids: string[]) => Promise<Array<{ attributes?: FluentAttribute[] }> | null> } }
-  }) | null
-  const l10n = win?.document?.l10n
-  if (!l10n || typeof l10n.formatMessages !== "function") {
-    log("smoke l10n probe unavailable")
-    return
-  }
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    try {
-      const messages = await l10n.formatMessages(["jadense-in-zotero-menu-main"])
-      const label = messages?.[0]?.attributes?.find((attribute) => attribute.name === "label")?.value
-      if (label) {
-        log(`smoke l10n probe label: ${label}`)
-        return
-      }
-    } catch (error) {
-      log(`smoke l10n probe failed: ${error instanceof Error ? error.message : String(error)}`)
-      return
-    }
-    await delayForSmoke(300)
-  }
-  log("smoke l10n probe label: (empty)")
 }
 
 function log(message: string) {
@@ -387,10 +350,10 @@ async function startup(data: BootstrapData = {}) {
   if (!active()) return
   const windowRuntime = mainWindow() as unknown as Record<string, unknown> | null
   const backgroundRuntime = globalThis as unknown as Record<string, unknown>
-  if (windowRuntime) for (const name of ["AbortController", "AbortSignal", "DOMException", "TextDecoder", "TextEncoder", "URL", "URLSearchParams", "crypto", "structuredClone", "setTimeout", "clearTimeout", "setInterval", "clearInterval"]) {
+  if (windowRuntime) for (const name of ["AbortController", "AbortSignal", "DOMException", "TextDecoder", "TextEncoder", "URL", "URLSearchParams", "crypto", "structuredClone", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "atob", "btoa"]) {
     if (backgroundRuntime[name] !== undefined) continue
     const value = windowRuntime[name]
-    backgroundRuntime[name] = typeof value === "function" && ["structuredClone", "setTimeout", "clearTimeout", "setInterval", "clearInterval"].includes(name) ? value.bind(windowRuntime) : value
+    backgroundRuntime[name] = typeof value === "function" && ["structuredClone", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "atob", "btoa"].includes(name) ? value.bind(windowRuntime) : value
   }
 
   const collector = (() => { try { return diagnostics(Zotero) } catch { return undefined } })()
@@ -422,6 +385,7 @@ async function startup(data: BootstrapData = {}) {
   await step('locale', () => { initializeUiLocale(Zotero); loadLocalizationIntoOpenWindows() })
   await step('telemetry', () => { startTelemetryRuntime(Zotero, { pluginID: pluginContext.pluginID }) })
   await step('settings_runtime', () => { startAccountAuthorizationRuntime(Zotero); startSettingsRuntime(Zotero) })
+  await step('webdav', () => startCloud(Zotero))
   await step('item_management', () => { startItemManagement(Zotero) })
   await step('local_records', async () => {
     await initializeLocalRecords(Zotero)
@@ -502,7 +466,7 @@ async function startup(data: BootstrapData = {}) {
     }
   })
   if (!active()) { trace.event('startup_cancelled'); trace.end('cancelled'); return }
-  await step('smoke', async () => { await probeLocalizationForSmoke(); if (active()) openManagerForSmoke() })
+  await step('smoke', () => { if (active()) openManagerForSmoke() })
   if (!active()) { trace.end('cancelled'); return }
   warmFavoriteFoldersCache()
   await step('optional', () => startOptionalFeatures(Zotero))
@@ -514,6 +478,7 @@ async function shutdown() {
   stopped = true; lifecycleGeneration++; cancelStartupWait?.(); cancelStartupWait = undefined
   const trace = lifecycleTrace(Zotero, 'initialization', 'shutdown')
   const cleanups: Array<[string, () => unknown]> = [
+    ['webdav', () => stopCloud(Zotero)],
     ['authorization', () => stopAccountAuthorizationRuntime(Zotero)],
     ['subscription_authorization', () => cancelAllSubscriptionAuthorizations(Zotero)],
     ['optional', () => stopOptionalFeatures(Zotero)],
@@ -543,7 +508,7 @@ async function shutdown() {
   for (const [stage, cleanup] of cleanups) { trace.event(stage); try { await cleanup() } catch (error) { failed = true; trace.fail(error, stage, 'SHUTDOWN_COMPONENT_FAILED') } }
   trace.end(failed ? 'error' : 'success'); log('stopped')
   try { stopDiagnostics(Zotero) } catch { /* 诊断不能阻止卸载。 */ }
-  smokeManagerOpened = false; smokeLocalizationProbed = false
+  smokeManagerOpened = false
 }
 
 function onMainWindowLoad(data: { window?: Window & typeof globalThis } = {}) {

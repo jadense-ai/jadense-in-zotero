@@ -171,7 +171,7 @@ export class HistoryDatabase {
     const { text, ...data } = message
     const body = persistedVisibleMessageText(message.parts, text, Boolean(message.textRef))
     const attachment =
-      message.image || message.file ? JSON.stringify({ image: message.image, file: message.file }) : null
+      message.image || message.file ? JSON.stringify({ image: message.image, file: message.file }) : message.cloudAttachment ? '{}' : null
     await this.db.execute(
       'INSERT INTO messages(session,id,body,data,attachment) VALUES(:session,:id,:body,:data,:attachment) ON CONFLICT(session,id) ' +
         (importing
@@ -213,8 +213,10 @@ export class HistoryDatabase {
       'SELECT attachment FROM messages WHERE session=:id AND attachment IS NOT NULL ORDER BY seq DESC LIMIT 1',
       { id },
     )
+    const missing = await this.meta('cloud-missing:' + id)
     return {
       ...metadata(row),
+      ...(missing ? { cloudMissing: missing.split(',') } : {}),
       sources,
       messages: page.items,
       ...(attachment ? { lastAttachment: JSON.parse(String(field(attachment, 'attachment'))) } : {}),

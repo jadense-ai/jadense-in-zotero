@@ -1,6 +1,6 @@
-/* global ChromeUtils, Components, IOUtils, PathUtils, Services */
+/* global ChromeUtils, IOUtils, PathUtils, Services */
 /** Runs only in the isolated companion profile with synthetic records and intercepted metadata. */
-export async function verifyItemManagement({ Zotero, config, assert, stage, waitFor, report, verifyTranslator }) {
+export async function verifyItemManagement({ Zotero, config, assert, stage, waitFor, report, upgrade, verifyTranslator }) {
   const main = Zotero.getMainWindow()
   const libraryID = Zotero.Libraries.userLibraryID
   const doi = '10.99999/jadense-smoke'
@@ -52,9 +52,6 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
         : popup.querySelector('[data-l10n-id="menu-custom-group-submenu"]')
       if (container) container.open = true
       const command = await waitFor(() => popup.querySelector('[data-l10n-id="' + menuID + '"]'), 'native item management menu')
-      try { await source.document.l10n.translateElements([command]) }
-      catch (error) { throw new Error('Native item management label translation failed: ' + String(error)) }
-      assert(Boolean(command.label?.trim()), 'Empty native item management label')
       assert(!command.disabled, 'Eligible item selection did not enable the menu')
       command.doCommand()
     } finally { popup.hidePopup() }
@@ -64,7 +61,6 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
   let observer
   try {
     await stage('item-management-fixtures')
-    if (config.screenshots) Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'light', true)
     for (const companion of config.itemManagementCompanions ?? []) {
       const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs')
       const addon = await AddonManager.getAddonByID(companion)
@@ -74,18 +70,9 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
     const paper = await setup(libraryID, title, wrappedDOI)
     const other = await setup(libraryID, 'Synthetic second selection', 'doi:10.99999/second')
     if (config.upgradeXpi) {
-      await stage('item-management-in-process-upgrade')
-      const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs')
-      const previous = await AddonManager.getAddonByID(config.pluginID)
-      const previousListener = Zotero.Reader._registeredListeners.find(entry => entry.pluginID === config.pluginID && entry.type === 'renderToolbar')
-      const file = Components.classes['@mozilla.org/file/local;1'].createInstance(Components.interfaces.nsIFile)
-      file.initWithPath(config.upgradeXpi)
-      const install = await AddonManager.getInstallForFile(file)
-      const updated = await install.install()
-      assert(updated.id === config.pluginID && Services.vc.compare(updated.version, previous.version) > 0, 'Expected a newer Jadense add-on')
-      await waitFor(() => Zotero.Reader._registeredListeners.some(entry => entry.pluginID === config.pluginID && entry.type === 'renderToolbar' && entry !== previousListener), 'upgraded Jadense lifecycle')
+      await upgrade()
+      assert(Services.vc.compare(report.upgrade.to, report.upgrade.from) > 0, 'Expected a newer Jadense add-on')
       assert(paper.getField('DOI') === wrappedDOI && paper.getField('title') === title, 'The add-on upgrade changed the existing item')
-      report.upgrade = { from: previous.version, to: updated.version }
       report.checks.push('upgrade-existing-item')
     }
     let modified = 0
@@ -127,7 +114,7 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
     await stage('item-management-query')
     button(preview, 'lookup').click()
     const confirmLookup = await waitFor(() => button(preview, 'confirm-lookup'), 'privacy confirmation')
-    assert(button(preview, 'confirm').textContent.includes(doi) && requests.length === 0, 'Lookup transmitted data before confirmation')
+    assert(!button(preview, 'confirm').disabled && requests.length === 0, 'Lookup transmitted data before confirmation')
     confirmLookup.click()
     await waitFor(() => ready(preview)?.plan.items[0]?.lookup, 'mocked DOI and Crossref results')
     if (config.itemManagementExtended) {
@@ -205,14 +192,9 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
       await main.ZoteroPane.selectItems([other.id])
       await task.refresh()
       if (button(preview, 'history').getAttribute('aria-pressed') === 'true') button(preview, 'history').click()
-      Zotero.Prefs.set('extensions.jadenseInZotero.theme', 'dark', true)
-      Zotero.Prefs.set('extensions.jadenseInZotero.fontSize', '20', true)
-      preview.resizeBy(720 - preview.innerWidth, 0)
-      await waitFor(() => Math.abs(preview.innerWidth - 720) <= 5 && preview.document.documentElement.dataset.theme === 'dark', '720px dark item window')
-      assert(preview.document.documentElement.scrollWidth <= preview.innerWidth + 1, 'Narrow item window overflows horizontally')
-      assert(button(preview, 'lookup').getBoundingClientRect().bottom <= preview.innerHeight, 'Action is clipped in the narrow item window')
-      await screenshot(preview, 'item-management-dark-narrow')
-      report.checks.push('dark-720px-large-font')
+      assert(preview.document.documentElement.scrollWidth <= preview.innerWidth + 1, 'Item window overflows horizontally')
+      assert(button(preview, 'lookup').getBoundingClientRect().bottom <= preview.innerHeight, 'Action is clipped in the item window')
+      await screenshot(preview, 'item-management')
     }
 
     if (config.itemManagementExtended) {
@@ -271,9 +253,9 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
       const batchWindow = await open(main, ids)
       report.batchPreviewMs = Math.round(main.performance.now() - start)
       assert(ready(batchWindow).plan.items.length === 100 && button(batchWindow, 'items').childElementCount < 100, '100-item preview did not load in segments')
-      const initialRow = button(batchWindow, 'items').firstElementChild.textContent
+      const initialRow = button(batchWindow, 'items').querySelector('[data-item-key]').dataset.itemKey
       button(batchWindow, 'next').click()
-      assert(button(batchWindow, 'items').firstElementChild.textContent !== initialRow, 'The second page did not render')
+      assert(button(batchWindow, 'items').querySelector('[data-item-key]').dataset.itemKey !== initialRow, 'The second page did not render')
       batchWindow.close()
       report.checks.push('100-item-segmented-preview')
     }

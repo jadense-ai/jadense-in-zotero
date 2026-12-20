@@ -24,4 +24,5 @@ export async function verifyDocumentPerformance({ Zotero, reader, config, assert
   assert(restored.blockID === position.blockID && restored.offset === position.offset, 'Native reading position changed')
   assert((await jobs.reading(task.id)).map(row => row.text).join('') === rows.map(row => row.text).join(''), 'Reopening native results changed translation content')
   report.checks.push('native-contiguous-translation-chunks', 'native-cross-page-source-geometry', 'native-complete-reading-projection', 'native-reading-position-persistence')
+  return task
 }
