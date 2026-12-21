@@ -21,8 +21,7 @@ export function chatMessagesCost(messages: readonly TextChatMessage[]) {
 }
 
 export function compressionNotice() {
-  return uiText('本轮已压缩较早对话，完整记录保存在本机。',
-    'Earlier conversation was compressed for this request. The full history is saved locally.')
+  return uiText('chat-context.earlier-conversation-was-compressed-for-this-request')
 }
 
 /** 同时支持英文术语、图表编号和无空格的中文提问，限制长粘贴文本的检索开销。 */

@@ -79,7 +79,7 @@ export function summarizeZoteroSelection(zotero: ZoteroLike, selection = readUpl
   return {
     selectedItemCount: selectedItems.length,
     hasSelectedCollection: Boolean(collection),
-    collectionName: collections.length > 1 ? uiText(`${collections.length} 个分类`, `${collections.length} collections`) : selectedCollectionName(collection),
+    collectionName: collections.length > 1 ? uiText('sync-panel.collections', { length: collections.length }) : selectedCollectionName(collection),
   }
 }
 
@@ -95,24 +95,24 @@ export function buildSyncPanelState(zotero: ZoteroLike): SyncPanelState {
 
   return {
     stage,
-    managerActionLabel: uiText("打开攻玉工作台", "Open Jadense Workspace"),
+    managerActionLabel: uiText('reader-sidebar.open-jadense-workspace'),
     connected,
     baseUrl: connection.baseUrl,
     defaultFolderId: connection.defaultFolderId,
     includePdfDefault: readCollectionUploadIncludePdfDefault(zotero),
     selection,
-    hintLabel: stage === "connect" ? uiText("连接账号后即可上传选中的文献。", "Connect your account to upload papers.")
-      : stage === "folder" ? uiText("选择一个攻玉收藏夹来接收文献。", "Choose the Jadense folder that will receive your papers.")
-      : stage === "no-selection" ? uiText("在 Zotero 文库中选择条目或分类。", "Select items or a collection in your Zotero library.") : "",
-    connectionLabel: connected ? uiText(`已连接 ${connection.baseUrl}`, `Connected to ${connection.baseUrl}`) : uiText("未连接攻玉", "Jadense is disconnected"),
-    folderLabel: (folder && folder.name.trim()) || connection.defaultFolderId || uiText("尚未选择", "Not selected"),
+    hintLabel: stage === "connect" ? uiText('sync-panel.connect-your-account-to-upload-papers')
+      : stage === "folder" ? uiText('sync-panel.choose-the-jadense-folder-that-will-receive')
+      : stage === "no-selection" ? uiText('sync-panel.select-items-or-a-collection-in-your') : "",
+    connectionLabel: connected ? uiText('sync-panel.connected-to', { baseUrl: connection.baseUrl }) : uiText('sync-panel.jadense-is-disconnected'),
+    folderLabel: (folder && folder.name.trim()) || connection.defaultFolderId || uiText('sync-panel.not-selected'),
     selectionLabels: [
       selection.hasSelectedCollection
-        ? selection.collectionName || uiText("未命名分类", "Untitled collection")
-        : uiText("未选中", "None selected"),
+        ? selection.collectionName || uiText('sync-panel.untitled-collection')
+        : uiText('sync-panel.none-selected'),
       selection.selectedItemCount > 0
-        ? uiText(`${selection.selectedItemCount} 个条目`, `${selection.selectedItemCount} ${selection.selectedItemCount === 1 ? "item" : "items"}`)
-        : uiText("未选中", "None selected"),
+        ? uiText(selection.selectedItemCount === 1 ? 'sync-panel.item' : 'sync-panel.items', { selectedItemCount: selection.selectedItemCount })
+        : uiText('sync-panel.none-selected'),
     ],
     canExportItems: connected && hasDefaultFolder && selection.selectedItemCount > 0,
     canExportCollection: connected && hasDefaultFolder && selection.hasSelectedCollection,
@@ -190,7 +190,7 @@ export function renderSyncPanel(input: {
   const root = element(doc, "section", "jdx-sync-panel")
   const style = element(doc, "style", "", PANEL_STYLES)
   const header = element(doc, "header")
-  const title = element(doc, "h2", "", uiText("上传到攻玉", "Upload to Jadense"))
+  const title = element(doc, "h2", "", uiText('sync-panel.upload-to-jadense'))
   const hint = element(doc, "p", "jdx-sync-hint")
   header.append(title, hint)
   const facts = element(doc, "dl", "jdx-sync-facts")
@@ -214,19 +214,19 @@ export function renderSyncPanel(input: {
     else control.disabled = true
     return control
   }
-  const destination = field("destination", uiText("上传至", "Upload to"))
+  const destination = field("destination", uiText('sync-panel.upload-to'))
   destination.className = "jdx-sync-destination"
-  const itemsValue = field("items", uiText("选中条目", "Selected items"))
-  const collectionValue = field("collection", uiText("Zotero 分类", "Zotero collection"))
-  const pdf = field("pdf", uiText("上传内容", "Include"))
-  const connect = button("connect", uiText("连接攻玉", "Connect Jadense"), callbacks?.openConnection)
-  const chooseFolder = button("folder", uiText("选择目标收藏夹", "Choose destination folder"), callbacks?.openUploadDestination)
+  const itemsValue = field("items", uiText('sync-panel.selected-items'))
+  const collectionValue = field("collection", uiText('sync-panel.zotero-collection'))
+  const pdf = field("pdf", uiText('sync-panel.include'))
+  const connect = button("connect", uiText('connection-display.connect-jadense'), callbacks?.openConnection)
+  const chooseFolder = button("folder", uiText('sync-panel.choose-destination-folder'), callbacks?.openUploadDestination)
   connect.dataset.primary = chooseFolder.dataset.primary = "true"
-  const changeFolder = button("change-folder", uiText("更改", "Change"), callbacks?.openUploadDestination)
+  const changeFolder = button("change-folder", uiText('sync-panel.change'), callbacks?.openUploadDestination)
   changeFolder.className = "jdx-sync-link"
-  changeFolder.setAttribute("aria-label", uiText("更改上传收藏夹和 PDF 设置", "Change upload folder and PDF settings"))
+  changeFolder.setAttribute("aria-label", uiText('sync-panel.change-upload-folder-and-pdf-settings'))
   destination.after(doc.createTextNode(" "), changeFolder)
-  const manager = button("workspace", uiText("打开攻玉工作台", "Open Jadense Workspace"), callbacks?.openManager)
+  const manager = button("workspace", uiText('reader-sidebar.open-jadense-workspace'), callbacks?.openManager)
   manager.className = "jdx-sync-link"
   footer.append(manager)
 
@@ -234,12 +234,12 @@ export function renderSyncPanel(input: {
   const upload = async (scope: "items" | "collection") => {
     const state = buildSyncPanelState(zotero)
     const run = scope === "items" ? pushSelectedItemsToJadense : pushSelectedCollectionToJadense
-    setStatus(status, uiText(`正在上传至「${state.folderLabel}」…`, `Uploading to ${state.folderLabel}…`))
+    setStatus(status, uiText('sync-panel.uploading-to', { folderLabel: state.folderLabel }))
     try {
       const result = await run(zotero, { includePdf: state.includePdfDefault })
-      setStatus(status, uiText(`已完成向「${state.folderLabel}」的上传。\n`, `Upload to ${state.folderLabel} finished.\n`) + formatJadenseSyncResult(result), "success")
+      setStatus(status, uiText('sync-panel.upload-to-finished', { folderLabel: state.folderLabel }) + formatJadenseSyncResult(result), "success")
     } catch (error) {
-      setStatus(status, error instanceof Error ? error.message : uiText("上传失败。", "Upload failed."), "error")
+      setStatus(status, error instanceof Error ? error.message : uiText('bootstrap.upload-failed'), "error")
     }
   }
   const items = button("items", "", () => { void upload("items") })
@@ -256,21 +256,21 @@ export function renderSyncPanel(input: {
     root.dataset.state = state.stage
     const ready = state.stage === "ready"
     const count = state.selection.selectedItemCount
-    title.textContent = ready && count ? uiText(`已选 ${count} 个条目`, `${count} ${count === 1 ? "item" : "items"} selected`)
-      : ready ? uiText(`已选分类「${state.selectionLabels[0]}」`, `Selected collection · ${state.selectionLabels[0]}`)
-      : uiText("上传到攻玉", "Upload to Jadense")
+    title.textContent = ready && count ? uiText(count === 1 ? 'sync-panel.item-selected' : 'sync-panel.items-selected', { count })
+      : ready ? uiText('sync-panel.selected-collection', { value: state.selectionLabels[0] })
+      : uiText('sync-panel.upload-to-jadense')
     hint.textContent = state.hintLabel; hint.hidden = !state.hintLabel
     connect.hidden = state.stage !== "connect"; chooseFolder.hidden = state.stage !== "folder"
     itemsValue.textContent = state.selectionLabels[1]; collectionValue.textContent = state.selectionLabels[0]
     destination.textContent = state.folderLabel
-    pdf.textContent = state.includePdfDefault ? uiText("题录和可读取的 PDF", "Metadata and readable PDFs") : uiText("仅题录", "Metadata only")
+    pdf.textContent = state.includePdfDefault ? uiText('sync-panel.metadata-and-readable-pdfs') : uiText('manager.metadata-only')
     for (const value of [itemsValue, collectionValue, pdf]) value.closest("div")!.hidden = ready
     changeFolder.hidden = !state.connected || !state.defaultFolderId
     actions.hidden = state.stage === "connect" || state.stage === "folder"
-    const attachmentScope = state.includePdfDefault ? uiText("（含 PDF）", " with PDFs") : uiText("（仅题录）", " (metadata only)")
-    const uploadItems = count ? uiText(`上传 ${count} 个条目`, `Upload ${count} ${count === 1 ? "item" : "items"}`) : uiText("上传选中条目", "Upload selected items")
+    const attachmentScope = state.includePdfDefault ? uiText('sync-panel.with-pdfs') : uiText('sync-panel.metadata-only')
+    const uploadItems = count ? uiText(count === 1 ? 'sync-panel.upload-item' : 'sync-panel.upload-items', { count }) : uiText('manager.upload-selected-items')
     items.textContent = uploadItems + attachmentScope
-    collectionLabel.textContent = uiText("上传分类及子分类", "Upload collection and subcollections") + attachmentScope
+    collectionLabel.textContent = uiText('sync-panel.upload-collection-and-subcollections') + attachmentScope
     collectionScope.textContent = state.selectionLabels[0]
     collectionScope.hidden = !state.canExportCollection || !state.canExportItems
     items.disabled = !state.canExportItems

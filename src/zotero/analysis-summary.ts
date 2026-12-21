@@ -26,12 +26,9 @@ export function attachAnalysisCandidates(analysis: PaperAnalysisResult, plan: An
 function formatPartLabel(index: number, note: AnalysisSourceNote): string {
   const hasPages = note.pageStart !== undefined && note.pageEnd !== undefined
   const pageSuffix = hasPages
-    ? uiText(
-        `（第 ${note.pageStart}${note.pageEnd! > note.pageStart! ? `–${note.pageEnd}` : ''} 页）`,
-        ` (pp. ${note.pageStart}${note.pageEnd! > note.pageStart! ? `–${note.pageEnd}` : ''})`,
-      )
+    ? uiText('analysis-summary.pp', { pageStart: note.pageStart, value: note.pageEnd! > note.pageStart! ? `–${note.pageEnd}` : '' })
     : ''
-  return uiText(`第 ${index + 1} 部分${pageSuffix}`, `Part ${index + 1}${pageSuffix}`)
+  return uiText('analysis-summary.part', { value: index + 1, pageSuffix })
 }
 
 /** 本地只编排已有文字，不编造新结论；短概览覆盖每段，完整分段总结与证据留在笔记。 */

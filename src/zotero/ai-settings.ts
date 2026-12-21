@@ -52,11 +52,11 @@ export const AI_FEATURES = ["chat", "translation", "fullTranslation", "analysis"
 export const AI_SETTINGS_FEATURES = ["chat", "translation", "analysis"] as const
 export type AiFeature = typeof AI_FEATURES[number]
 export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
-  get chat() { return uiText("AI 对话", "AI Chat") },
-  get translation() { return uiText("翻译", "Translation") },
-  get fullTranslation() { return uiText("翻译", "Translation") },
-  get analysis() { return uiText("文献解析", "Literature analysis") },
-  get figure() { return uiText("图片解读", "Image interpretation") },
+  get chat() { return uiText('ai-settings.ai-chat') },
+  get translation() { return uiText('ai-settings.translation') },
+  get fullTranslation() { return uiText('ai-settings.translation') },
+  get analysis() { return uiText('ai-settings.literature-analysis') },
+  get figure() { return uiText('ai-settings.image-interpretation') },
 }
 export const FEATURE_MODEL_PREF_KEYS: Record<AiFeature, string> = {
   chat: "extensions.jadenseInZotero.chatModel",
@@ -419,7 +419,7 @@ function changeAiModelSettings<T>(zotero: ZoteroLike, change: (settings: AiModel
       JSON.stringify(change(parseAiModelSettings(zotero, saved) ?? legacyAiModelSettings(zotero))), true))
       .then(() => { migrationFailures.delete(zotero); return result })
   }
-  if (!zotero.Prefs?.set) throw new Error(uiText('模型设置无法保存。', 'Model settings could not be saved.'))
+  if (!zotero.Prefs?.set) throw new Error(uiText('ai-settings.model-settings-could-not-be-saved'))
   zotero.Prefs.set(AI_MODEL_SETTINGS_PREF_KEY, JSON.stringify(change(readAiModelSettings(zotero))), true)
   migrationFailures.delete(zotero)
   return result
@@ -507,19 +507,19 @@ export function featureModelDescription(host: ZoteroLike, feature: AiFeature) {
   if (value.route === 'byok') {
     const model = readByokMetadata(host).models.find(model => model.id === value.modelId)
     const valid = Boolean(value.thinkingEffort && byokModelThinkingEfforts(model).includes(value.thinkingEffort))
-    return `BYOK · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('提供商默认', 'Provider default')}`
+    return `BYOK · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('ai-model-select.provider-default')}`
   }
   if (value.route === 'subscription') {
     const providerLabel = subscriptionProviderDescriptor(value.provider).shortName()
     const model = readSubscriptionProviderState(host, value.provider).models.find(item => item.id === value.modelId)
     const efforts = model?.thinkingEfforts ?? []
     const valid = Boolean(value.thinkingEffort && efforts.includes(value.thinkingEffort))
-    return `${providerLabel} · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('模型默认', 'Model default')}`
+    return `${providerLabel} · ${model?.name ?? value.modelId} · ${valid ? value.thinkingEffort : uiText('ai-model-select.model-default')}`
   }
-  if (!value.selection) return uiText('未选择模型', 'No model selected')
-  if (value.selection.kind !== 'model') return uiText('模型默认', 'Model default')
-  const effort = value.selection.thinkingEffort ?? uiText('模型默认', 'Model default')
-  return `${value.selection.modelId} · ${uiText('已选', 'Selected')} ${effort}`
+  if (!value.selection) return uiText('ai-settings.no-model-selected')
+  if (value.selection.kind !== 'model') return uiText('ai-model-select.model-default')
+  const effort = value.selection.thinkingEffort ?? uiText('ai-model-select.model-default')
+  return `${value.selection.modelId} · ${uiText('source-picker.selected')} ${effort}`
 }
 
 export function readFeatureModelSelection(zotero: ZoteroLike, feature: AiFeature): FeatureModelSelection {
@@ -535,8 +535,8 @@ export function effectiveFeatureModelSelection(zotero: ZoteroLike, feature: AiFe
 export function saveFeatureModelSelection(zotero: ZoteroLike, feature: AiFeature, selection: FeatureModelSelection, catalog = currentModelCatalog(zotero), expectedSelectionKey?: string) {
   let normalized = normalizeFeatureModelSelection(selection, catalog)
   // 目的地完整性：不能把不完整的显式选择默认成另一个提供商。
-  if (!normalized || (normalized.route === "byok" && !normalized.modelId)) throw new Error(uiText("BYOK 模型不能为空。", "Select a BYOK model."))
-  if (normalized.route === "subscription" && !normalized.modelId) throw new Error(uiText("订阅模型不能为空。", "Select a subscription model."))
+  if (!normalized || (normalized.route === "byok" && !normalized.modelId)) throw new Error(uiText('ai-settings.select-a-byok-model'))
+  if (normalized.route === "subscription" && !normalized.modelId) throw new Error(uiText('ai-settings.select-a-subscription-model'))
   if (normalized.route === 'jadense' && normalized.selection?.kind === 'model' && !normalized.selection.thinkingEffort) {
     const selected = normalized.selection
     const option = catalog?.options.find(option => option.kind === 'model' && option.modelId === selected.modelId)
@@ -594,28 +594,28 @@ export function readSubscriptionConfigForSelection(
   if (!pointer) {
     return {
       config: null,
-      issue: uiText(`请先在「设置 → 订阅接入」中登录 ${providerLabel}。`, `Sign in to ${providerLabel} in Settings → Subscriptions first.`),
+      issue: uiText('ai-settings.sign-in-to-in-settings-subscriptions-first', { providerLabel }),
     }
   }
   const credential = readSubscriptionCredential(zotero, selection.provider)
   if (!credential) {
     return {
       config: null,
-      issue: uiText(`无法读取已保存的 ${providerLabel} 凭据；请解锁 Zotero 密码管理器后在「设置 → 订阅接入」恢复。`, `Saved ${providerLabel} credentials are locked. Unlock the Zotero password manager and restore in Settings → Subscriptions.`),
+      issue: uiText('ai-settings.saved-credentials-are-locked-unlock-the-zotero', { providerLabel }),
     }
   }
   const stored = readSubscriptionProviderState(zotero, selection.provider)
   if (stored.authExpired) {
     return {
       config: null,
-      issue: uiText(`${providerLabel} 授权已过期，请在「设置 → 订阅接入」中重新登录。`, `Your ${providerLabel} authorization expired. Sign in again in Settings → Subscriptions.`),
+      issue: uiText('ai-settings.your-authorization-expired-sign-in-again-in', { providerLabel }),
     }
   }
   const model = stored.models.find((item) => item.id === selection.modelId.trim())
   if (!model) {
     return {
       config: null,
-      issue: uiText(`已选择的 ${providerLabel} 模型当前不可用；请在「设置 → 订阅接入」刷新模型列表，或在「设置 → 功能配置」重新选择。`, `The selected ${providerLabel} model is unavailable. Refresh models in Settings → Subscriptions or choose another in Settings → Feature settings.`),
+      issue: uiText('ai-settings.the-selected-model-is-unavailable-refresh-models', { providerLabel }),
     }
   }
   const efforts = model.thinkingEfforts ?? []
@@ -638,16 +638,16 @@ export function featureModelState(zotero: ZoteroLike, feature: AiFeature, invali
   const selection = effectiveFeatureModelSelection(zotero, feature)
   const storage = settingsPrefs(zotero)
   const storageIssue = storage?.managed(AI_MODEL_SETTINGS_PREF_KEY) && !storage.writable(AI_MODEL_SETTINGS_PREF_KEY)
-    ? uiText('本地模型设置暂不可用，请在设置中恢复后重试。', 'Local model settings are unavailable. Restore access in Settings and retry.') : ''
+    ? uiText('ai-settings.local-model-settings-are-unavailable-restore-access') : ''
   if (selection.route === "jadense" && !selection.selection) {
-    return { selection, route: selection.route, ready: false, label: uiText("未选择模型", "No model selected"), issue: storageIssue || uiText("请先连接攻玉、登录订阅或配置 BYOK，然后前往「设置 → 功能配置」选择模型。", "Connect Jadense, sign in to a subscription, or configure BYOK, then choose a model in Settings → Feature settings.") }
+    return { selection, route: selection.route, ready: false, label: uiText('ai-settings.no-model-selected'), issue: storageIssue || uiText('ai-settings.connect-jadense-sign-in-to-a-subscription') }
   }
   if (selection.route === "jadense") {
     const token = storageIssue ? '' : readConnection(zotero).token
     const invalid = Boolean(token && token === invalidToken)
-    return { selection, route: selection.route, ready: Boolean(token) && !invalid, label: uiText("攻玉", "Jadense"), issue: storageIssue || (token
-      ? invalid ? uiText("授权已失效，请在「连接攻玉」中重新连接账号。", "Your Jadense token is invalid or expired. Reconnect in Connect Jadense.") : ""
-      : uiText("请先在「连接攻玉」中连接账号。", "Connect your account in Connect Jadense first.")) }
+    return { selection, route: selection.route, ready: Boolean(token) && !invalid, label: uiText('ai-settings.jadense'), issue: storageIssue || (token
+      ? invalid ? uiText('ai-settings.your-jadense-token-is-invalid-or-expired') : ""
+      : uiText('ai-client.connect-your-account-in-connect-jadense-first')) }
   }
   if (selection.route === "subscription") {
     const providerLabel = subscriptionProviderDescriptor(selection.provider).shortName()
@@ -656,14 +656,14 @@ export function featureModelState(zotero: ZoteroLike, feature: AiFeature, invali
       selection,
       route: selection.route,
       ready: Boolean(resolved.config),
-      label: resolved.config ? `${providerLabel} · ${resolved.config.modelName}` : `${providerLabel} · ${uiText("已失效模型", "Unavailable model")}`,
+      label: resolved.config ? `${providerLabel} · ${resolved.config.modelName}` : `${providerLabel} · ${uiText('ai-settings.unavailable-model')}`,
       issue: resolved.issue,
       ...(resolved.config ? { subscription: resolved.config } : {}),
     }
   }
   const config = storageIssue ? null : readByokConfigForSelection(zotero, selection)
-  return { selection, route: selection.route, ready: Boolean(config), label: config ? `BYOK · ${config.model}` : uiText("BYOK · 已失效模型", "BYOK · Unavailable model"),
-    issue: storageIssue || (config ? "" : uiText(`已选择的 BYOK 模型已删除或配置不完整；请在「设置 → 功能配置」中重新选择${AI_FEATURE_LABELS[feature]}模型，或前往 BYOK 修复。`, `The selected BYOK model was deleted or is incomplete. Select a ${AI_FEATURE_LABELS[feature]} model in Settings → Feature settings, or repair it in BYOK.`)),
+  return { selection, route: selection.route, ready: Boolean(config), label: config ? `BYOK · ${config.model}` : uiText('ai-settings.byok-unavailable-model'),
+    issue: storageIssue || (config ? "" : uiText('ai-settings.the-selected-byok-model-was-deleted-or', { value: AI_FEATURE_LABELS[feature] })),
     ...(config ? { config } : {}) }
 }
 
@@ -758,7 +758,7 @@ function changeByokSettings<T>(zotero: ZoteroLike, change: ChangeByokSettings<T>
   const storage = settingsPrefs(zotero)
   if (!storage?.managed(PREF_BYOK_CONFIG)) {
     // Zotero 的实际窗口必须走由 bootstrap 管理的持久化路径。
-    if (geckoModules(zotero)) throw new Error(uiText('BYOK 设置存储暂不可用。', 'BYOK settings storage is unavailable.'))
+    if (geckoModules(zotero)) throw new Error(uiText('ai-settings.byok-settings-storage-is-unavailable'))
     const settings = readByokSettings(zotero)
     initializeFeatureModelSelections(zotero)
     const result = change(settings)
@@ -770,7 +770,7 @@ function changeByokSettings<T>(zotero: ZoteroLike, change: ChangeByokSettings<T>
     return result
   }
   return (async () => {
-    if (!storage.writable(PREF_BYOK_CONFIG)) throw new Error(uiText('BYOK 设置尚未就绪。请解锁 Zotero 密码管理器并重试。', 'BYOK settings are unavailable. Unlock the Zotero login manager and retry.'))
+    if (!storage.writable(PREF_BYOK_CONFIG)) throw new Error(uiText('ai-settings.byok-settings-are-unavailable-unlock-the-zotero'))
     initializeFeatureModelSelections(zotero)
     let result!: T
     const staged = new Set<string>()
@@ -843,13 +843,14 @@ export function readByokConfig(zotero: ZoteroLike): ByokConfig {
 function updateByokProvider(settings: ByokSettings, input: ByokProvider) {
   const pristineDefault = settings.providers.length === 1
     && settings.providers[0].id === "default-provider"
+    && !settings.providers[0].baseUrl
     && !settings.providers[0].apiKey
     && !settings.providers[0].credentialRef
     && settings.models.length === 0
   if (pristineDefault && input.id !== "default-provider") settings.providers = []
   const existing = settings.providers.find((provider) => provider.id === input.id)
   const provider = normalizeProvider({ ...input, credentialRef: existing?.credentialRef, apiKey: input.apiKey.trim() || existing?.apiKey || "" })
-  if (!provider) throw new Error(uiText("提供商 ID 不能为空。", "A provider ID is required."))
+  if (!provider) throw new Error(uiText('ai-settings.a-provider-id-is-required'))
   const index = settings.providers.findIndex((item) => item.id === provider.id)
   if (index >= 0) settings.providers[index] = provider
   else settings.providers.push(provider)
@@ -870,7 +871,7 @@ export function saveByokProvider(zotero: ZoteroLike, input: ByokProvider) {
 
 function updateByokModel(settings: ByokSettings, input: ByokModel) {
   const model = normalizeModel(input, new Set(settings.providers.map((provider) => provider.id)))
-  if (!model) throw new Error(uiText("模型必须关联已保存的提供商。", "A model must belong to a saved provider."))
+  if (!model) throw new Error(uiText('ai-settings.a-model-must-belong-to-a-saved'))
   const index = settings.models.findIndex((item) => item.id === model.id)
   if (index >= 0) settings.models[index] = model
   else settings.models.push(model)

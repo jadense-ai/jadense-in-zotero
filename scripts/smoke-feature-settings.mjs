@@ -144,6 +144,32 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   const preferences = await waitFor(() => findWindowContaining('jadense-in-zotero-preferences-pane'), 'native preferences')
   const native = preferences.document.querySelector('[data-settings-section="features"]')
   await waitFor(() => native.querySelector('[data-classification-settings-host] button'), 'native classification model settings')
+  const startupLocale = Zotero.__jadenseInZoteroUiLocale
+  doc.getElementById('jadense-settings-tab-general').click()
+  preferences.document.getElementById('jadense-in-zotero-settings-tab-general').click()
+  const languageField = (owner, key) => owner.querySelector('[data-language-preference="' + prefix + key + '"]')
+  const chooseLanguage = async (field, value) => {
+    field.querySelector('.jdx-select-trigger').click()
+    const option = await waitFor(() => field.querySelector('[role="option"][data-value="' + value + '"]'), 'language option ' + value)
+    option.click()
+  }
+  await screenshot('settings-general', manager)
+  for (const [from, to, key, code] of [
+    [doc, preferences.document, 'aiOutputLanguage', 'ko'],
+    [preferences.document, doc, 'translationTargetLanguage', 'zh-TW'],
+  ]) {
+    await chooseLanguage(languageField(from, key), code)
+    await waitFor(() => get(key) === code, 'persist ' + key)
+    const other = languageField(to, key)
+    other.querySelector('.jdx-select-trigger').click()
+    await waitFor(() => other.querySelector('[aria-selected="true"]')?.dataset.value === code, 'synchronize ' + key)
+    other.querySelector('.jdx-select-trigger').click()
+  }
+  await chooseLanguage(doc.getElementById('jadense-display-language'), 'ja-JP')
+  await waitFor(() => get('displayLanguage') === 'ja-JP', 'persist startup language')
+  assert(Zotero.__jadenseInZoteroUiLocale === startupLocale && get('aiOutputLanguage') === 'ko' && get('translationTargetLanguage') === 'zh-TW', 'Language choices interfered with each other')
+  report.checks.push('languages-independent-and-synced')
+  doc.getElementById('jadense-settings-tab-features').click()
   preferences.document.getElementById('jadense-in-zotero-settings-tab-features').click()
   openGroup(native, 'chat')
   const follow = doc.getElementById('jadense-auto-follow-chat-model')
@@ -208,6 +234,21 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   ocrRoot.querySelector('.jdx-actions button').click()
   await waitFor(() => ocrRoot.querySelector('[data-ocr-summary-state="configured"]'), 'persistent OCR save')
   report.checks.push('settings-ocr-key-persisted')
+  doc.getElementById('jadense-settings-tab-ai').click()
+  const providerSettings = () => JSON.parse(get('byokConfig') || '{}')
+  const previous = providerSettings()
+  doc.querySelector('.jdx-byok-presets .jdx-select-trigger').click()
+  const gemini = await waitFor(() => doc.querySelector('[role="option"][data-value="Google Gemini"]'), 'provider template')
+  gemini.click()
+  const preset = await waitFor(() => {
+    const current = providerSettings()
+    return current.providers?.find(provider => provider.id === current.activeProviderId && provider.id !== previous.activeProviderId)
+  }, 'provider saved')
+  assert(preset.protocol === 'openai-chat-completions' && preset.baseUrl === 'https://generativelanguage.googleapis.com/v1beta/openai', 'Wrong provider route')
+  await waitFor(() => doc.getElementById('jadense-manager-byok-base-url').value === preset.baseUrl, 'provider editor route')
+  assert(!preset.apiKey && !doc.getElementById('jadense-manager-byok-key-input').value && !providerSettings().activeModelId, 'New provider inherited a key or model')
+  assert((previous.providers ?? []).every(original => providerSettings().providers.some(provider => provider.id === original.id && provider.baseUrl === original.baseUrl)), 'A previous provider was overwritten')
+  report.checks.push('settings-byok-preset-credential-isolation')
   if (!config.restart) return
   // 登录管理器延迟写盘；外层强制结束进程前留出原生存储落盘时间。
   await Zotero.Promise.delay(3000)
@@ -220,6 +261,8 @@ export function verifyFeatureSettingsRestart({ Zotero, assert, report }) {
   const logins = Zotero.getMainWindow().Services.logins.findLogins('chrome://jadense-in-zotero', null, 'glm:https://open.bigmodel.cn/api/paas/v4/layout_parsing')
   assert(logins.some(login => login.password === 'synthetic-persistent-ocr-key'), 'Restart lost OCR credential')
   report.checks.push('settings-ocr-key-cold-restart')
+  assert(Zotero.__jadenseInZoteroUiLocale === 'ja-JP' && get('aiOutputLanguage') === 'ko' && get('translationTargetLanguage') === 'zh-TW', 'Restart lost language choices')
+  report.checks.push('languages-cold-restart')
   assert(JSON.parse(get('selectionTranslationInterface')).service === 'google', 'Restart lost selection settings')
   assert(JSON.parse(get('fullTranslationInterface')).kind === 'ai', 'Restart lost full translation settings')
   assert(JSON.parse(get('aiModelSettings')).followChatModel === false && !get('ocrSelection'), 'Restart lost follow/OCR settings')

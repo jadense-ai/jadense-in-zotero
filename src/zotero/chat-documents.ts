@@ -94,7 +94,7 @@ export class ChatDocuments {
             if (!state!.pageIndexes.includes(page.pageIndex)) state!.pageIndexes.push(page.pageIndex)
             await this.save(state!)
           }
-          progress(uiText(`已提取 ${page.pageIndex + 1}/${total} 页`, `Extracted ${page.pageIndex + 1}/${total} pages`))
+          progress(uiText('chat-documents.extracted-pages', { value: page.pageIndex + 1, total }))
         }, identity.modificationTime === undefined ? [] : pages)
         await validateDocument(documentHost, identity)
         signal?.throwIfAborted()
@@ -108,9 +108,9 @@ export class ChatDocuments {
       signal?.throwIfAborted()
       const readablePages = pages.filter(page => page.paragraphs.some(row => row.text.trim())).length
       const missing = pages.filter(page => !page.paragraphs.some(row => row.text.trim()) || page.warning).map(page => page.pageLabel)
-      const warning = [uiText(`已提取 ${pages.length}/${state.totalPages} 页；${readablePages} 页有可读文字。`, `Extracted ${pages.length}/${state.totalPages} pages; ${readablePages} pages contain readable text.`),
-        missing.length ? uiText(`缺失或需核对的页码：${missing.slice(0, 20).join('、')}${missing.length > 20 ? ` 等 ${missing.length} 页` : ''}。扫描页需要先完成 OCR。`, `Missing or uncertain pages: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ` (${missing.length} pages total)` : ''}. Scanned pages need prior OCR.`) : '',
-        state.storageWarning ? uiText('正文暂未完整保存到本机，重启后可能需要重新提取。', 'Local storage is incomplete; extraction may be needed after restarting.') : ''].filter(Boolean).join(' ')
+      const warning = [uiText('chat-documents.extracted-pages-pages-contain-readable-text', { length: pages.length, totalPages: state.totalPages, readablePages }),
+        missing.length ? uiText('chat-documents.missing-or-uncertain-pages-scanned-pages', { missing: missing.slice(0, 20).join(uiText('common.separator')), missing2: missing.length > 20 ? uiText('chat-documents.pages-total', { missing: missing.length }) : '' }) : '',
+        state.storageWarning ? uiText('chat-documents.local-storage-is-incomplete-extraction-may-be') : ''].filter(Boolean).join(' ')
       return { state, pages, source: { ...source, text: '', warning, document: { id: state.id, version: 1, totalPages: state.totalPages, readablePages, complete: state.complete } } }
     } finally { this.active.delete(state.id) }
   }

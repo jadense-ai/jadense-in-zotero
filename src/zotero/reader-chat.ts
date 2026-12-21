@@ -31,7 +31,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   root.classList.add('jdx-reader-chat')
   const messageList = element(doc, 'div', 'jdx-chat-message-list')
   messageList.setAttribute('role', 'log'); messageList.setAttribute('aria-live', 'polite'); messageList.tabIndex = 0
-  const chatLatest = element(doc, 'button', 'jdx-chat-latest', uiText('↓ 回到最新', '↓ Back to latest')); chatLatest.type = 'button'
+  const chatLatest = element(doc, 'button', 'jdx-chat-latest', uiText('reader-chat.back-to-latest')); chatLatest.type = 'button'
   const dock = element(doc, 'div', 'jdx-chat-dock'); mountChatComposer(dock, prefix)
   cleanups.push(bindChatEvidenceToggle(dock, host))
   const get = <T extends HTMLElement>(suffix: string) => dock.querySelector<T>(`#${prefix}-chat-${suffix}`)!
@@ -41,7 +41,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   const association = element(doc, 'small', 'jdx-chat-association')
   const otherGeneration = element(doc, 'div', 'jdx-reader-other-generation'), owner = element(doc, 'span')
   owner.setAttribute('role', 'status')
-  const returnChat = element(doc, 'button', 'jdx-reader-return-chat', uiText('返回该对话', 'Go to conversation'))
+  const returnChat = element(doc, 'button', 'jdx-reader-return-chat', uiText('reader-chat.go-to-conversation'))
   returnChat.type = 'button'; otherGeneration.append(owner, returnChat)
   const modelIssue = element(doc, 'div', 'jdx-reader-model-issue'), issueText = element(doc, 'span')
   issueText.id = `${prefix}-model-issue`; issueText.setAttribute('role', 'status')
@@ -49,16 +49,16 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   configure.type = 'button'; modelIssue.append(issueText, configure)
   dock.querySelector('.jdx-chat-status-panel')!.prepend(association, otherGeneration, modelIssue); root.append(messageList, chatLatest, dock)
   const elements = { messageList, chatLatest, chatStatus }
-  const newTitle = uiText('新对话', 'New conversation')
+  const newTitle = uiText('local-chat-store.new-conversation')
   const draftTitle = element(doc, 'strong', 'jdx-reader-draft-title', newTitle), history = element(doc, 'div')
-  const manage = element(doc, 'button', 'jdx-chat-history-link', uiText('管理', 'Manage'))
+  const manage = element(doc, 'button', 'jdx-chat-history-link', uiText('reader-chat.manage'))
   manage.type = 'button'; manage.setAttribute('aria-haspopup', 'dialog')
-  manage.title = uiText('管理对话', 'Manage conversations'); manage.setAttribute('aria-label', manage.title)
+  manage.title = uiText('reader-chat.manage-conversations'); manage.setAttribute('aria-label', manage.title)
   selector.classList.add('jdx-reader-chat-history')
   selector.append(draftTitle, history, manage)
-  const sessions = createJdxSelect(history, { compact: true, portal: true, ariaLabel: uiText('切换对话', 'Switch conversation'), popupWidth: 280 })
+  const sessions = createJdxSelect(history, { compact: true, portal: true, ariaLabel: uiText('reader-chat.switch-conversation'), popupWidth: 280 })
   cleanups.push(() => sessions.destroy())
-  const models = createModelSelect(get('model-select'), { portal: true, modelNoticeInPopup: true, ariaLabel: uiText('对话模型', 'Chat model') })
+  const models = createModelSelect(get('model-select'), { portal: true, modelNoticeInPopup: true, ariaLabel: uiText('manager-quick-start.chat-model') })
   bindModelSelectToast(models)
   models.onOpen(() => { void refreshCatalog() })
   cleanups.push(() => models.destroy())
@@ -80,13 +80,13 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   const error = (value: unknown) => { if (disposed) return; chatStatus.textContent = value instanceof Error ? value.message : String(value); chatStatus.dataset.state = 'error' }
   const quick = new QuickChatHistory(runtime.history, update, error)
   const transcript = new ChatTranscriptWindow(runtime.history, host, elements, update, error)
-  const retryHistory = element(doc, 'button', 'jdx-reader-return-chat', uiText('重新读取对话', 'Retry conversation history'))
+  const retryHistory = element(doc, 'button', 'jdx-reader-return-chat', uiText('reader-chat.retry-conversation-history'))
   retryHistory.type = 'button'; retryHistory.hidden = true
   dock.querySelector('.jdx-chat-status-panel')!.append(retryHistory)
   retryHistory.onclick = () => { void runtime.history.flush().then(() => quick.retry()).catch(error) }
   cleanups.push(() => { quick.close(); transcript.reset('') })
   manage.onclick = () => {
-    if (!openChatHistoryWindow(host, win, openConversation)) error(uiText('无法打开对话管理窗口。', 'The conversation manager could not open.'))
+    if (!openChatHistoryWindow(host, win, openConversation)) error(uiText('manager.the-conversation-manager-could-not-open'))
   }
   const renderImage = () => {
     renderUploadDraft(preview, image, () => { image = undefined; saveDraft(); renderImage(); update(); attach.focus() })
@@ -102,7 +102,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     if (key !== sessionOptionsKey) {
       history.hidden = !sessionID && ordered.length === 0; draftTitle.hidden = !history.hidden
       if (history.hidden) sessions.close()
-      const options = ordered.map(row => ({ value: row.id, label: row.title, group: row.pinnedAt ? uiText('已置顶', 'Pinned') : uiText('最近对话', 'Recent') }))
+      const options = ordered.map(row => ({ value: row.id, label: row.title, group: row.pinnedAt ? uiText('chat-history-ui.pinned') : uiText('manager.recent') }))
       sessions.setOptions([{ value: '', label: newTitle }, ...options], sessionID)
       if (session && !ordered.some(row => row.id === sessionID)) {
         const label = history.querySelector<HTMLElement>('.jdx-select-value')
@@ -114,7 +114,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     if (!session?.messages.length) {
       if (!messageList.querySelector('.jdx-chat-empty')) {
         const empty = element(doc, 'div', 'jdx-chat-empty')
-        empty.append(element(doc, 'h3', '', uiText('与当前文献对话', 'Discuss this paper')), element(doc, 'p', '', uiText('发送问题时会关联当前 PDF，并按需检索和读取相关页面。', 'Your question links this PDF and retrieves relevant pages on demand.')))
+        empty.append(element(doc, 'h3', '', uiText('reader-chat.discuss-this-paper')), element(doc, 'p', '', uiText('reader-chat.your-question-links-this-pdf-and-retrieves')))
         messageList.replaceChildren(empty)
       }
     } else {
@@ -123,8 +123,8 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     }
     if (!transcript.navigating && follow && !root.hidden) followMessageUpdate(elements, true, top)
     const linked = source && session?.sources.some(item => item.kind === 'file' && item.libraryID === source!.libraryID && item.itemKey === source!.itemKey)
-    association.textContent = linked ? uiText(`已关联：${source!.title}`, `Linked: ${source!.title}`)
-      : uiText(`发送时将关联当前 PDF：${source?.title ?? '…'}`, `Sending will link this PDF: ${source?.title ?? '…'}`)
+    association.textContent = linked ? uiText('reader-chat.linked', { title: source!.title })
+      : uiText('reader-chat.sending-will-link-this-pdf', { value: source?.title ?? '…' })
     association.title = association.textContent
     const feature = image ? 'chat' : runtime.feature(sessionID), ai = featureModelState(host, feature), selection = effectiveFeatureModelSelection(host, feature)
     const options = buildFeatureModelSelectOptions(host, catalog, selection)
@@ -136,24 +136,24 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
     send.disabled = !ai.ready || !!issue || runtime.busy || creating || (!sessionID && firstSendPending) || readingImage || (!input.value.trim() && !image)
     const generating = runtime.history.cached(runtime.activeSessionID)?.title
     stop.hidden = !runtime.busy || runtime.activeSessionID !== sessionID
-    stop.title = generating ? uiText(`停止生成：${generating}`, `Stop generating: ${generating}`) : uiText('停止生成', 'Stop generating')
+    stop.title = generating ? uiText('reader-chat.stop-generating', { generating }) : uiText('reader-chat.stop-generating-2')
     stop.setAttribute('aria-label', stop.title)
     otherGeneration.hidden = !runtime.busy || runtime.activeSessionID === sessionID
     const ownerText = otherGeneration.hidden ? '' : generating
-      ? uiText(`「${generating}」正在生成回复。`, `“${generating}” is generating a reply.`)
-      : uiText('其他对话正在生成回复。', 'Another conversation is generating a reply.')
+      ? uiText('reader-chat.is-generating-a-reply', { generating })
+      : uiText('reader-chat.another-conversation-is-generating-a-reply')
     if (owner.textContent !== ownerText) owner.textContent = ownerText
     returnChat.hidden = !generating
     attach.disabled = readingImage
     modelIssue.hidden = ai.ready && !issue
     needsConnection = !ai.ready && ai.route === 'jadense' && Boolean(ai.selection.selection)
     needsSubscription = !ai.ready && ai.route === 'subscription'
-    const reason = modelIssue.hidden ? '' : ai.ready ? issue : needsConnection ? uiText('尚未连接攻玉。', 'Jadense is not connected.')
-      : ai.route === 'subscription' ? uiText('当前订阅对话模型不可用。', 'The selected subscription chat model is unavailable.')
-      : ai.route === 'byok' ? uiText('当前 BYOK 对话模型不可用。', 'The selected BYOK chat model is unavailable.')
-      : uiText('尚未配置对话模型。', 'Choose a chat model to send a message.')
+    const reason = modelIssue.hidden ? '' : ai.ready ? issue : needsConnection ? uiText('reader-chat.jadense-is-not-connected')
+      : ai.route === 'subscription' ? uiText('reader-chat.the-selected-subscription-chat-model-is-unavailable')
+      : ai.route === 'byok' ? uiText('reader-chat.the-selected-byok-chat-model-is-unavailable')
+      : uiText('reader-chat.choose-a-chat-model-to-send-a')
     if (issueText.textContent !== reason) issueText.textContent = reason
-    configure.textContent = needsConnection ? uiText('连接攻玉', 'Connect Jadense') : needsSubscription ? uiText('配置订阅接入', 'Open Subscriptions') : uiText('配置对话模型', 'Configure chat model')
+    configure.textContent = needsConnection ? uiText('connection-display.connect-jadense') : needsSubscription ? uiText('reader-chat.open-subscriptions') : uiText('reader-chat.configure-chat-model')
     hint.hidden = !modelIssue.hidden
     input.setAttribute('aria-describedby', modelIssue.hidden ? hint.id : issueText.id)
     input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, Math.max(48, Math.min(160, root.clientHeight * .28)))}px`
@@ -188,7 +188,7 @@ export function mountReaderChat(root: HTMLElement, selector: HTMLElement, host: 
   configure.onclick = () => {
     const opened = openManagerWindow({ zotero: host, win: host.getMainWindow?.() ?? win as Window & typeof globalThis,
       context: { pluginID: 'jadense-in-zotero@jadense.cn', rootURI: '' }, section: needsConnection ? 'settings-connection' : needsSubscription ? 'settings-subscription' : 'settings-features', focusChatModel: !needsConnection && !needsSubscription })
-    if (!opened) error(uiText('暂时无法打开设置，请从工作台进入设置。', 'Settings could not open. Open Settings from the workbench.'))
+    if (!opened) error(uiText('reader-chat.settings-could-not-open-open-settings-from'))
   }
   models.onChange(async value => {
     const selected = featureModelSelectionFromKey(value)

@@ -6,6 +6,8 @@ import {sources,defaultSources,type SourceID} from './sources'
 import {identities,mergePaper,normalizePaper,publicURL} from './papers'
 import {fetchPDF} from './download'
 import {filterSources} from './source-picker'
+import { UI_LANGUAGES } from '@/i18n/locale'
+import { formatMessage } from '@/i18n/messages'
 import {demoPapers} from './demo'
 const doi='10.1234/example',title='Machine learning for biology',date='2026-09-20'
 const fixtures: Partial<Record<SourceID,unknown>>={
@@ -61,6 +63,12 @@ describe('source catalog and legacy records',()=>{
   })
   it('defaults new profiles and records with no sources field to arXiv',()=>{expect(sources).toHaveLength(13);expect(defaultSources).toEqual(['arxiv']);expect(defaultProfile().sources).toEqual(defaultSources);expect(normalizeProfile({keywords:['test']} ).sources).toEqual(['arxiv']);expect(normalizeProfile({sources:[]} ).sources).toEqual([])})
   it('normalizes old history without losing new optional source data',()=>{const old=normalizePaper(demoPapers[0]);expect(old.origins?.[0].source).toBe('arxiv');expect(old.oa).toBe('open');const modern=parseSource('hal',fixtures.hal).papers[0];expect(normalizePaper({...modern,future:true} as Paper)).toMatchObject({itemType:'thesis',datePrecision:'year',origins:modern.origins})})
+  it.each(UI_LANGUAGES)('finds the same source using its $value field description', ({ value }) => {
+    const source = sources.find(item => item.id === 'pubmed')!
+    const term = formatMessage(value, source.fields)
+    expect(filterSources(sources, term).map(item => item.id)).toContain(source.id)
+    expect(filterSources(sources, 'ＰｕｂＭｅｄ').map(item => item.id)).toContain(source.id)
+  })
   it('searches a hundred sources by name and fields without hiding selections',()=>{const catalog=Array.from({length:100},(_,i)=>({...sources[i%13],name:`Source ${i}`}));expect(filterSources(catalog,'Source 99')).toHaveLength(1);expect(filterSources(catalog,'医学').length).toBeGreaterThan(1);expect(filterSources(catalog,'')).toHaveLength(100)})
 })
 describe('adapter normalization',()=>{

@@ -186,7 +186,7 @@ export class TranslationScheduler {
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
       const timeout = input.totalTimeoutMs && input.totalTimeoutMs > 0 ? new Promise<never>((_resolve, reject) => {
         totalDeadline = setTimeout(() => {
-          const error = Object.assign(new Error(uiText('AI 翻译请求已超过 15 分钟，已停止等待；可用原请求身份核对或恢复结果。', 'AI translation exceeded 15 minutes. Waiting stopped; check or recover the original request.')), { code: 'TRANSLATION_TIMEOUT', stage: 'translation' })
+          const error = Object.assign(new Error(uiText('translation-queue.ai-translation-exceeded-15-minutes-waiting-stopped')), { code: 'TRANSLATION_TIMEOUT', stage: 'translation' })
           reject(error)
           markDiagnosticAbort(controller.signal, 'translation_timeout')
           controller.abort(error)

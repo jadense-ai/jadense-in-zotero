@@ -9,7 +9,7 @@ type Node = Destination & { key: string; label: string; editable: boolean; child
 
 /** 顶栏图标按钮保留可访问名称及原生悬停提示。 */
 export function favoriteIcon(doc: Document, download: boolean, action: () => void) {
-  const label=download?t('收藏并下载 PDF','Save with PDF'):t('收藏','Save to Zotero')
+  const label=download?t('favorite-dialog.save-with-pdf'):t('favorite-dialog.save-to-zotero')
   const control=button(doc,'',action);control.classList.add('lt-icon-button');control.title=label;control.setAttribute('aria-label',label)
   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
   const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',download?'M5 3h9v6M5 3v18l5-3 4 3v-5M18 8v8m-3-3 3 3 3-3M15 20h6':'M6 3h12v18l-6-4-6 4V3Z');svg.append(path);control.append(svg)
@@ -18,9 +18,9 @@ export function favoriteIcon(doc: Document, download: boolean, action: () => voi
 
 export function chooseFavoriteDestination(doc: Document, host: ImportHost, count: number, download: boolean, save: (destination: Destination) => Promise<void>) {
   const opener=doc.activeElement as HTMLElement|null,dialog=el(doc,'dialog','lt-dialog lt-favorite-dialog')
-  const title=el(doc,'h2','',download?t('收藏并自动下载 PDF','Save and download PDF'):t('收藏到','Save to Zotero'));title.id='lt-favorite-title';dialog.setAttribute('aria-labelledby',title.id)
-  const hint=el(doc,'p','lt-muted',t(`将 ${count} 篇文献收藏到所选文库或分类。`,`Save ${count} papers to the selected library or collection.`))
-  const tree=el(doc,'div','lt-destination-tree');tree.setAttribute('role','tree');tree.setAttribute('aria-label',t('文库与分类','Libraries and collections'))
+  const title=el(doc,'h2','',download?t('favorite-dialog.save-and-download-pdf'):t('favorite-dialog.save-to-zotero-2'));title.id='lt-favorite-title';dialog.setAttribute('aria-labelledby',title.id)
+  const hint=el(doc,'p','lt-muted',t('favorite-dialog.save-papers-to-the-selected-library-or', { count }))
+  const tree=el(doc,'div','lt-destination-tree');tree.setAttribute('role','tree');tree.setAttribute('aria-label',t('favorite-dialog.libraries-and-collections'))
   const selectedText=el(doc,'p','lt-muted'),feedback=el(doc,'p','lt-status');feedback.setAttribute('role','status')
   const roots:Node[]=[],expanded=new Set<string>();let selected:Node|undefined,focusKey='',busy=false,closed=false
   try {
@@ -33,12 +33,12 @@ export function chooseFavoriteDestination(doc: Document, host: ImportHost, count
           const node=nodes.get(folder.id)!,parent=folder.parentID?nodes.get(folder.parentID):undefined
           ;(parent&&parent!==node?parent:root).children.push(node)
         }
-      } catch { feedback.textContent=t('部分分类暂不可用，可以选择文库收藏。','Some collections are unavailable; you can still choose a library.') }
+      } catch { feedback.textContent=t('favorite-dialog.some-collections-are-unavailable-you-can-still') }
     }
-  } catch { feedback.textContent=t('暂时无法读取文库，请稍后重试。','Unable to read libraries. Please try again.') }
+  } catch { feedback.textContent=t('favorite-dialog.unable-to-read-libraries-please-try-again') }
   selected=roots.find(node=>node.libraryID===host.Libraries.userLibraryID&&node.editable)??roots.find(node=>node.editable);focusKey=(selected??roots[0])?.key??''
-  const cancel=button(doc,t('取消','Cancel'),()=>dialog.close())
-  const confirm=button(doc,download?t('收藏并下载 PDF','Save with PDF'):t('收藏','Save'),()=>{void(async()=>{
+  const cancel=button(doc,t('dialog.cancel'),()=>dialog.close())
+  const confirm=button(doc,download?t('favorite-dialog.save-with-pdf'):t('favorite-dialog.save'),()=>{void(async()=>{
     if(busy||!selected)return
     const destination={libraryID:selected.libraryID,collectionID:selected.collectionID};busy=true;confirm.disabled=cancel.disabled=true;tree.setAttribute('aria-busy','true');renderTree()
     try{await save(destination);if(!closed)dialog.close()}catch(error){feedback.textContent=(error as Error).message}finally{busy=false;if(!closed){cancel.disabled=false;tree.removeAttribute('aria-busy');renderTree()}}
@@ -54,7 +54,7 @@ export function chooseFavoriteDestination(doc: Document, host: ImportHost, count
       const siblings=parent?.children??roots;row.setAttribute('aria-setsize',String(siblings.length));row.setAttribute('aria-posinset',String(siblings.indexOf(node)+1))
       if(node.children.length)row.setAttribute('aria-expanded',String(expanded.has(node.key)))
       const twist=el(doc,'span','lt-tree-twist');twist.setAttribute('aria-hidden','true');if(node.children.length)twist.append(createChevron(doc,'lt-tree-chevron',expanded.has(node.key)?'down':'right'));twist.addEventListener('click',event=>{if(busy||!node.children.length)return;event.stopPropagation();if(expanded.has(node.key))expanded.delete(node.key);else expanded.add(node.key);focusNode(node.key)})
-      row.append(twist,el(doc,'span','lt-tree-kind',node.collectionID===undefined?'▤':'▱'),el(doc,'span','lt-tree-label',node.label));if(!node.editable)row.append(el(doc,'span','lt-muted',t('只读','Read-only')))
+      row.append(twist,el(doc,'span','lt-tree-kind',node.collectionID===undefined?'▤':'▱'),el(doc,'span','lt-tree-label',node.label));if(!node.editable)row.append(el(doc,'span','lt-muted',t('favorite-dialog.read-only')))
       row.addEventListener('keydown',event=>{
         if(busy)return
         const index=visible.findIndex(v=>v.node===node);let next:string|undefined
@@ -68,7 +68,7 @@ export function chooseFavoriteDestination(doc: Document, host: ImportHost, count
         event.preventDefault();if(next)focusNode(next)
       });tree.append(row)
     }
-    confirm.disabled=busy||!selected;selectedText.textContent=selected?t(`收藏位置：${selected.label}`,`Destination: ${selected.label}`):t('没有可写入的文库','No writable library available')
+    confirm.disabled=busy||!selected;selectedText.textContent=selected?t('favorite-dialog.destination', { label: selected.label }):t('favorite-dialog.no-writable-library-available')
     if(focus)Array.from(tree.querySelectorAll<HTMLButtonElement>('button')).find(row=>row.dataset.key===focusKey)?.focus()
   }
   const footer=el(doc,'div','lt-dialog-footer');footer.append(cancel,confirm);dialog.append(title,hint,tree,selectedText,feedback,footer)

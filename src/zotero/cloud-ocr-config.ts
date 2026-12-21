@@ -1,3 +1,4 @@
+import { uiText } from '@/i18n/messages'
 import { settingsPrefs } from "./settings-store"
 /** 云 OCR 配置与凭证：偏好仅存公开参数，密钥由 Gecko 登录管理器或宿主会话保存。 */
 import type { ZoteroLike } from './runtime'
@@ -7,10 +8,10 @@ export { OCR_ENGINE_PREF } from './jadense-mode-state'
 const PREFIX = 'extensions.jadenseInZotero.cloudOCR.'
 export const CLOUD_OCR_SERVICES = {
   mineru: { name: 'MinerU', endpoint: 'https://mineru.net/api/v4', model: 'vlm', link: 'https://mineru.net/apiManage/token' },
-  glm: { name: '智谱 GLM-OCR', endpoint: 'https://open.bigmodel.cn/api/paas/v4/layout_parsing', model: 'glm-ocr', link: 'https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys' },
-  siliconflow: { name: '硅基流动', endpoint: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-OCR', link: 'https://cloud.siliconflow.cn/account/ak' },
-  aliyun: { name: '阿里百炼', endpoint: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation', model: 'qwen-vl-ocr', link: 'https://bailian.console.aliyun.com/' },
-  custom: { name: 'OpenAI compatible', endpoint: '', model: '', link: '' },
+  glm: { get name() { return uiText('ocr.glm') }, endpoint: 'https://open.bigmodel.cn/api/paas/v4/layout_parsing', model: 'glm-ocr', link: 'https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys' },
+  siliconflow: { get name() { return uiText('ocr.siliconflow') }, endpoint: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-OCR', link: 'https://cloud.siliconflow.cn/account/ak' },
+  aliyun: { get name() { return uiText('ocr.aliyun') }, endpoint: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation', model: 'qwen-vl-ocr', link: 'https://bailian.console.aliyun.com/' },
+  custom: { get name() { return uiText('ocr.custom') }, endpoint: '', model: '', link: '' },
 } as const
 export type CloudOCREngine = keyof typeof CLOUD_OCR_SERVICES
 export type OCREngine = 'local' | 'jadense' | CloudOCREngine

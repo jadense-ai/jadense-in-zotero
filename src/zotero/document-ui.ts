@@ -120,11 +120,11 @@ export function installDocumentStyles(doc: Document) {
 export function translationAppearanceControl(host: ZoteroLike, doc: Document) {
   installDocumentStyles(doc)
   const element = node(doc, "details", undefined, "jdx-window-appearance")
-  const toggle = node(doc, "summary", uiText("外观", "Appearance"))
+  const toggle = node(doc, "summary", uiText('document-ui.appearance'))
   const menu = node(doc, "div", undefined, "jdx-window-appearance-menu")
-  const styleLabel = node(doc, "label", uiText("浮窗样式", "Window style"))
+  const styleLabel = node(doc, "label", uiText('document-ui.window-style'))
   styleLabel.append(translationStyleControl(host, doc))
-  const opacityLabel = node(doc, "label", uiText("背景透明度", "Background transparency"))
+  const opacityLabel = node(doc, "label", uiText('document-ui.background-transparency'))
   const opacity = translationOpacityControl(host, doc)
   const value = node(doc, "output", `${opacity.value}%`)
   value.setAttribute("data-jdx-translation-opacity-value", "")
@@ -194,7 +194,7 @@ export function makeTranslationWindowInteractive(root: HTMLElement, header: HTML
   const glass = translationGlassBackground(root)
   root.setAttribute("data-jdx-floating-window", "")
   header.tabIndex = 0
-  const hint = uiText("拖动标题栏移动；方向键移动，Shift + 方向键调整大小", "Drag the title bar to move; arrow keys move, Shift + arrow keys resize")
+  const hint = uiText('document-ui.drag-the-title-bar-to-move-arrow')
   header.title = hint; header.setAttribute("aria-label", hint)
   const limit = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(value, Math.max(minimum, maximum)))
   const bounds = () => ({ right: (win?.innerWidth || 800) - 8, bottom: (win?.innerHeight || 600) - 8 })
@@ -325,11 +325,11 @@ function prepare(root: HTMLElement, host: ZoteroLike) {
   return observeTheme(host, root)
 }
 function taskStatus(task: DocumentTask) {
-  const labels = { running: uiText("处理中", "Running"), paused: uiText("已暂停", "Paused"), complete: uiText("已完成", "Complete"), partial: uiText("部分完成", "Partial"), error: uiText("需要处理", "Needs attention") }
-  return `${labels[task.status]} · ${task.completed}/${task.total}${task.kind === "references" ? uiText(" 来源片段", " source fragments") : ""}${task.storageWarning ? uiText(" · 尚未完整保存，请及时复制", " · Not fully saved; copy before closing") : ""}`
+  const labels = { running: uiText('document-ui.running'), paused: uiText('document-results.paused'), complete: uiText('document-results.complete'), partial: uiText('document-results.partial'), error: uiText('document-ui.needs-attention') }
+  return `${labels[task.status]} · ${task.completed}/${task.total}${task.kind === "references" ? uiText('document-ui.source-fragments') : ""}${task.storageWarning ? uiText('document-ui.not-fully-saved-copy-before-closing') : ""}`
 }
 async function copy(host: ZoteroLike, text: string) {
-  if (!await copyTextToClipboard(host, text)) throw new Error(uiText("复制失败，请检查剪贴板权限。", "Copy failed. Check clipboard permissions."))
+  if (!await copyTextToClipboard(host, text)) throw new Error(uiText('document-ui.copy-failed-check-clipboard-permissions'))
 }
 function errorText(error: unknown) { return error instanceof Error ? error.message : String(error) }
 
@@ -366,14 +366,14 @@ export function renderDocumentHistory(root: HTMLElement, host: ZoteroLike, openS
   const doc = root.ownerDocument, jobs = selectionSource ? undefined : documentJobs(host)
   let selected: string | undefined, stopDetail = () => {}, savedScroll = 0
   const toolbar = node(doc, "div", undefined, "jdx-history-toolbar")
-  const search = node(doc, "input"); search.type = "search"; search.placeholder = uiText("文献标题、引用信息、原文或译文", "Paper title, citation, source or translation")
-  const searchLabel = node(doc, "label", uiText("搜索翻译历史", "Search translations")); searchLabel.append(search)
+  const search = node(doc, "input"); search.type = "search"; search.placeholder = uiText('document-ui.paper-title-citation-source-or-translation')
+  const searchLabel = node(doc, "label", uiText('document-ui.search-translations')); searchLabel.append(search)
   const type = node(doc, "select"), period = node(doc, "select")
-  for (const [value, title] of [["all", uiText("全部类型", "All types")], ["full", uiText("全文", "Full PDF")], ["selection", uiText("选文", "Selection")]]) { const option = node(doc, "option", title); option.value = value; type.append(option) }
-  for (const [value, title] of [["0", uiText("全部时间", "All time")], ["7", uiText("最近 7 天", "Last 7 days")], ["30", uiText("最近 30 天", "Last 30 days")], ["90", uiText("最近 90 天", "Last 90 days")]]) { const option = node(doc, "option", title); option.value = value; period.append(option) }
-  const typeLabel = node(doc, "label", uiText("翻译类型", "Type")); typeLabel.append(type)
-  const periodLabel = node(doc, "label", uiText("时间范围", "Date")); periodLabel.append(period)
-  const clear = button(doc, uiText("清除筛选", "Clear filters"), () => { search.value = ""; type.value = "all"; period.value = "0"; refresh(); search.focus() })
+  for (const [value, title] of [["all", uiText('document-ui.all-types')], ["full", uiText('document-ui.full-pdf')], ["selection", uiText('document-ui.selection')]]) { const option = node(doc, "option", title); option.value = value; type.append(option) }
+  for (const [value, title] of [["0", uiText('document-ui.all-time')], ["7", uiText('document-ui.last-7-days')], ["30", uiText('document-ui.last-30-days')], ["90", uiText('document-ui.last-90-days')]]) { const option = node(doc, "option", title); option.value = value; period.append(option) }
+  const typeLabel = node(doc, "label", uiText('document-ui.type')); typeLabel.append(type)
+  const periodLabel = node(doc, "label", uiText('document-ui.date')); periodLabel.append(period)
+  const clear = button(doc, uiText('diagnostics-panel.clear-filters'), () => { search.value = ""; type.value = "all"; period.value = "0"; refresh(); search.focus() })
   typeLabel.hidden = Boolean(selectionSource)
   toolbar.append(searchLabel, typeLabel, periodLabel, clear)
   const count = node(doc, "div", undefined, "jdx-history-count"); count.setAttribute("role", "status")
@@ -384,39 +384,39 @@ export function renderDocumentHistory(root: HTMLElement, host: ZoteroLike, openS
     root.classList.remove("jdx-history-detail")
     const expanded = new Set(Array.from(root.querySelectorAll<HTMLDetailsElement>("details[open][data-record]")).map(row => row.dataset.record))
     const records = (host.Prefs ? readTranslationHistory(host.Prefs).records : []).filter(record => !selectionSource || matchesTranslationSource(record.source, selectionSource))
-    if (!root.contains(toolbar)) root.replaceChildren(toolbar, node(doc, 'p', uiText('选文历史最多保留 200 条、768,000 UTF-8 字节；超限移除最旧记录。单条原文最多 20,000 字符，译文最多 40,000 字符。', 'Selection history keeps up to 200 records and 768,000 UTF-8 bytes, removing the oldest first. Each record keeps up to 20,000 source characters and 40,000 translated characters.'), 'jdx-history-count'), count, list)
+    if (!root.contains(toolbar)) root.replaceChildren(toolbar, node(doc, 'p', uiText('document-ui.selection-history-keeps-up-to-200-records'), 'jdx-history-count'), count, list)
     list.replaceChildren()
     const rows = [...records.map(record => ({ date: record.createdAt, selection: record, task: undefined })), ...(jobs?.list("translation") ?? []).map(task => ({ date: task.createdAt, task, selection: undefined }))].sort((a, b) => b.date.localeCompare(a.date))
     const filtered = rows.filter(row => matchesTranslationHistory((row.task || row.selection)!, search.value, type.value, Number(period.value)))
     clear.disabled = !search.value && type.value === "all" && period.value === "0"
-    count.textContent = uiText(`${filtered.length} 条记录 · 共 ${rows.length} 条`, `${filtered.length} of ${rows.length} translations`)
-    if (!filtered.length) list.append(node(doc, "div", rows.length ? uiText("没有匹配的翻译记录，请尝试其他关键词或清除筛选。", "No matching translations. Try another keyword or clear filters.") : uiText("还没有翻译记录。在 PDF 阅读器中翻译后，可在这里回看。", "No translations yet. Translate in the PDF reader to see your history here."), "jdx-history-empty"))
+    count.textContent = uiText('document-ui.of-translations', { length: filtered.length, length2: rows.length })
+    if (!filtered.length) list.append(node(doc, "div", rows.length ? uiText('document-ui.no-matching-translations-try-another-keyword-or') : uiText('document-ui.no-translations-yet-translate-in-the-pdf'), "jdx-history-empty"))
     for (const row of filtered) {
       if (row.task) {
         const task = row.task, article = node(doc, "article", undefined, "jdx-history-row")
         const openButton = button(doc, "", () => open(task.id)); openButton.className = "jdx-history-summary"
-        openButton.append(node(doc, "span", uiText("全文", "Full PDF")), node(doc, "strong", task.source.title), node(doc, "small", `${task.languages ? `${translationLanguageLabel(task.languages.sourceLanguage)} → ${translationLanguageLabel(task.languages.targetLanguage)} · ` : ""}${taskStatus(task)} · ${new Date(task.createdAt).toLocaleString()}`))
+        openButton.append(node(doc, "span", uiText('document-ui.full-pdf')), node(doc, "strong", task.source.title), node(doc, "small", `${task.languages ? `${translationLanguageLabel(task.languages.sourceLanguage)} → ${translationLanguageLabel(task.languages.targetLanguage)} · ` : ""}${taskStatus(task)} · ${new Date(task.createdAt).toLocaleString()}`))
         openButton.append(createChevron(doc, 'jdx-history-chevron', 'right'))
         article.append(openButton); list.append(article)
       } else if (row.selection) {
         const record = row.selection, article = node(doc, "details", undefined, "jdx-history-row"); article.dataset.record = record.id; article.open = expanded.has(record.id)
         const summary = node(doc, "summary", undefined, "jdx-history-summary")
-        summary.append(node(doc, "span", uiText("选文", "Selection")), node(doc, "strong", record.source.title || "PDF"), node(doc, "small", `${record.result.sourceLanguage} → ${record.result.targetLanguage}${record.source.pageLabel ? uiText(` · 第 ${record.source.pageLabel} 页`, ` · Page ${record.source.pageLabel}`) : ""} · ${new Date(record.createdAt).toLocaleString()}`), node(doc, "div", record.source.text.replace(/\s+/gu, " ").slice(0, 180), "jdx-history-preview"))
+        summary.append(node(doc, "span", uiText('document-ui.selection')), node(doc, "strong", record.source.title || "PDF"), node(doc, "small", `${translationLanguageLabel(record.result.sourceLanguage)} → ${translationLanguageLabel(record.result.targetLanguage)}${record.source.pageLabel ? uiText('document-ui.page', { pageLabel: record.source.pageLabel }) : ""} · ${new Date(record.createdAt).toLocaleString()}`), node(doc, "div", record.source.text.replace(/\s+/gu, " ").slice(0, 180), "jdx-history-preview"))
         summary.append(createChevron(doc, 'jdx-history-chevron', 'right'))
         const original = node(doc, "div", undefined, "jdx-document-original jdx-markdown"), result = node(doc, "div", undefined, "jdx-markdown")
         updateChatMarkdown(original, record.source.text)
         updateChatMarkdown(result, record.result.text)
         const state = node(doc, "p")
-        const sourceTitle = button(doc, record.source.title || uiText("打开原文", "Open original"), async () => { try { const value = await openSource(record); if (value === false) state.textContent = uiText("原附件不可用", "Original attachment unavailable") } catch (error) { state.textContent = errorText(error) } })
+        const sourceTitle = button(doc, record.source.title || uiText('analysis-workspace.open-original'), async () => { try { const value = await openSource(record); if (value === false) state.textContent = uiText('document-ui.original-attachment-unavailable') } catch (error) { state.textContent = errorText(error) } })
         sourceTitle.className = "jdx-translation-title"
-        sourceTitle.setAttribute("aria-label", uiText("在 Zotero 阅读器中打开原文", "Open original in Zotero Reader"))
+        sourceTitle.setAttribute("aria-label", uiText('document-ui.open-original-in-zotero-reader'))
         const body = node(doc, "div", undefined, "jdx-history-body"), columns = node(doc, "div", undefined, "jdx-history-columns")
         const sourceColumn = node(doc, "section"), resultColumn = node(doc, "section")
-        sourceColumn.append(node(doc, "h4", uiText("原文", "Source")), original); resultColumn.append(node(doc, "h4", uiText("译文", "Translation")), result); columns.append(sourceColumn, resultColumn)
-        sourceTitle.textContent = uiText("打开原文", "Open original")
+        sourceColumn.append(node(doc, "h4", uiText('document-results.source')), original); resultColumn.append(node(doc, "h4", uiText('document-ui.translation')), result); columns.append(sourceColumn, resultColumn)
+        sourceTitle.textContent = uiText('analysis-workspace.open-original')
         const actions = node(doc, "div", undefined, "jdx-history-actions")
         state.setAttribute("role", "status")
-        actions.append(sourceTitle, button(doc, uiText("复制译文", "Copy translation"), async () => { try { await copy(host, record.result.text); state.textContent = uiText("已复制", "Copied") } catch (error) { state.textContent = errorText(error) } }), state)
+        actions.append(sourceTitle, button(doc, uiText('document-ui.copy-translation'), async () => { try { await copy(host, record.result.text); state.textContent = uiText('connection-display.copied') } catch (error) { state.textContent = errorText(error) } }), state)
         body.append(columns, actions); article.append(summary, body)
         list.append(article)
       }
@@ -427,9 +427,9 @@ export function renderDocumentHistory(root: HTMLElement, host: ZoteroLike, openS
     const task = jobs?.get(id); if (!task || !jobs) return
     if (!selected) savedScroll = root.scrollTop
     selected = id; stopDetail(); root.replaceChildren()
-    const back = button(doc, uiText("← 翻译历史", "← Translation history"), () => { selected = undefined; stopDetail(); refresh(); root.scrollTop = savedScroll })
+    const back = button(doc, uiText('document-ui.translation-history'), () => { selected = undefined; stopDetail(); refresh(); root.scrollTop = savedScroll })
     const title = node(doc, "h3", task.source.title), detail = node(doc, "section")
-    const remove = button(doc, uiText("删除此全文记录", "Delete this full translation"), async () => { if (!doc.defaultView?.confirm(uiText("删除此全文翻译记录？", "Delete this full translation?"))) return; try { stopDetail(); await jobs.delete(id); selected = undefined; refresh() } catch (error) { doc.defaultView?.alert(errorText(error)); selected = undefined; refresh() } })
+    const remove = button(doc, uiText('document-ui.delete-this-full-translation'), async () => { if (!doc.defaultView?.confirm(uiText('document-ui.delete-this-full-translation-2'))) return; try { stopDetail(); await jobs.delete(id); selected = undefined; refresh() } catch (error) { doc.defaultView?.alert(errorText(error)); selected = undefined; refresh() } })
     const header = node(doc, "header"); header.append(back, title, remove)
     root.classList.add("jdx-history-detail"); root.style.setProperty("--jdx-history-top", `${root.getBoundingClientRect().top + 24}px`)
     root.append(header, detail); stopDetail = mountFullTranslation(detail, host, id, open)

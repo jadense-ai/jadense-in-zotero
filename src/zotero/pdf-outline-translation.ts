@@ -4,6 +4,7 @@ import { observeOutlineTranslationMode, readOutlineTranslationMode } from './out
 import { readPDFOutline } from './pdf-outline-source'
 import type { ZoteroLike } from './runtime'
 import { readArticleTranslationLanguages } from './translation-settings'
+import { defaultTranslationLanguages } from './language-settings'
 import { uiText } from './ui-preferences'
 import { localRecords } from './local-records'
 import { utf8Bytes } from './sync-limits'
@@ -69,7 +70,6 @@ type Storage = {
   PathUtils?: { profileDir: string; join(...parts: string[]): string }
 }
 
-const DEFAULT_LANGUAGES = { sourceLanguage: 'auto', targetLanguage: 'zh-CN' }
 const PENDING_DOWNLOADS_PREF = 'extensions.jadenseInZotero.outlinePendingDownloads'
 export const OUTLINE_PENDING_RETENTION = { count: 1000, ageMs: 30 * 86400_000, fallbackBytes: 768_000 } as const
 const pendingNamespace = 'outline-pending-downloads'
@@ -276,7 +276,9 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
 
   private async target(attachment: Attachment, outline: OutlineTitle[]): Promise<OutlineTarget> {
     const rows = outlineRows(outline)
-    const languages = await readArticleTranslationLanguages(this.host, attachment.id, DEFAULT_LANGUAGES)
+    const languages = await readArticleTranslationLanguages(this.host, attachment.id, {
+      ...defaultTranslationLanguages(this.host), sourceLanguage: 'auto',
+    })
     const bytes = new TextEncoder().encode(JSON.stringify([languages.sourceLanguage, languages.targetLanguage, rows]))
     const digest = await crypto.subtle.digest('SHA-256', bytes)
     const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -290,9 +292,9 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
   }
 
   async translate(itemID: number, outline: OutlineTitle[]) {
-    if (!outline.length) throw new Error(uiText('当前 PDF 没有可翻译的大纲。', 'This PDF has no outline to translate.'))
+    if (!outline.length) throw new Error(uiText('pdf-outline-translation.this-pdf-has-no-outline-to-translate'))
     const attachment = await this.attachment(itemID)
-    if (!attachment) throw new Error(uiText('当前 PDF 附件不可用。', 'This PDF attachment is unavailable.'))
+    if (!attachment) throw new Error(uiText('pdf-outline-translation.this-pdf-attachment-is-unavailable'))
     const target = await this.target(attachment, outline)
     const active = this.jobs.get(itemID)
     const activeKey = active?.targetKey ?? active?.requested?.key
@@ -301,7 +303,7 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
     let result = await this.start(itemID, target)
     // 已开始请求的后台任务可能来自不同的大纲版本，以当前阅读器为准。
     if (result?.key !== target.key) result = await this.start(itemID, target)
-    if (result?.key !== target.key) throw new Error(uiText('大纲已变化，请重试。', 'The outline changed. Try again.'))
+    if (result?.key !== target.key) throw new Error(uiText('pdf-outline-translation.the-outline-changed-try-again'))
     return result
   }
 
@@ -414,7 +416,7 @@ export class PDFOutlineTranslation implements OutlineTranslationRuntime {
     let titles: string[]
     try {
       titles = await translateOutlineTitles(this.host, target.titles, target.languages, this.fetch(), signal)
-      if (!validTitles(titles, target.titles)) throw Object.assign(new Error(uiText('大纲译文不完整，请重试。', 'The outline translation is incomplete. Try again.')), { code: 'OUTLINE_INCOMPLETE' })
+      if (!validTitles(titles, target.titles)) throw Object.assign(new Error(uiText('pdf-outline-translation.the-outline-translation-is-incomplete-try-again')), { code: 'OUTLINE_INCOMPLETE' })
     } catch (error) {
       const elapsedMs = Date.now() - startedAt
       if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {

@@ -129,7 +129,8 @@ describe("display language", () => {
   })
 
   it("follows the effective host locale, accepts invalid preferences, and contains unavailable persistence", () => {
-    for (const [locale, expected] of [["zh-TW", "zh-CN"], ["fr-FR", "en-US"], [undefined, "en-US"]] as const) {
+    for (const [locale, expected] of [["zh-TW", "zh-TW"], ["zh-Hant-HK", "zh-TW"], ["zh_MO", "zh-TW"],
+      ["zh-Hans-HK", "zh-CN"], ["ja", "ja-JP"], ["ko-KR", "ko-KR"], ["fr-FR", "en-US"], [undefined, "en-US"]] as const) {
       expect(initializeUiLocale({ locale })).toBe(expected)
     }
     const { zotero, values } = host()

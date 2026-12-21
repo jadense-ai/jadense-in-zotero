@@ -86,22 +86,22 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
     ;(doc.head || doc.documentElement).append(link)
   }
   root.classList.add("jdx-translation-reader"); root.setAttribute("data-jadense-reader-theme", ""); root.dataset.mode = "read"
-  root.setAttribute("aria-label", uiText("全文译文", "Full translation")); root.replaceChildren()
+  root.setAttribute("aria-label", uiText('translation-reader.full-translation')); root.replaceChildren()
   const stopTheme = observeTheme(host, root)
   const toolbar = element(doc, "div", "jdx-reading-toolbar"), modes = element(doc, "div", "jdx-reading-modes")
-  modes.setAttribute("role", "group"); modes.setAttribute("aria-label", uiText("阅读模式", "Reading mode"))
+  modes.setAttribute("role", "group"); modes.setAttribute("aria-label", uiText('translation-reader.reading-mode'))
   const body = element(doc, "div", "jdx-reading-body"), footer = element(doc, "footer", "jdx-reading-footer")
   body.tabIndex = 0; body.setAttribute("role", "document")
   let feedbackToast: ToastHandle | undefined, previousStatus: string | undefined
   const feedback = (message: string) => { feedbackToast?.close(); feedbackToast = show({ document: doc, themeRoot: root, type: "success", message }) }
-  const issueAction = action(doc, uiText('检查设置', 'Check settings'), () => { const action = jobs.get(taskID)?.issue?.action; if (action) openDocumentSettings(host, action) }); issueAction.hidden = true
-  const issueCopy = action(doc, uiText('复制诊断编号', 'Copy diagnostic ID'), () => { const id = jobs.get(taskID)?.issue?.id; if (id) void copyTextToClipboard(host, id) }); issueCopy.hidden = true
+  const issueAction = action(doc, uiText('translation-reader.check-settings'), () => { const action = jobs.get(taskID)?.issue?.action; if (action) openDocumentSettings(host, action) }); issueAction.hidden = true
+  const issueCopy = action(doc, uiText('document-notices.copy-diagnostic-id'), () => { const id = jobs.get(taskID)?.issue?.id; if (id) void copyTextToClipboard(host, id) }); issueCopy.hidden = true
   footer.append(issueAction, issueCopy)
   const state = element(doc, "span", "jdx-reading-state"); state.setAttribute("role", "status")
   const speedState = element(doc, 'span', 'jdx-reading-state'); speedState.setAttribute('role', 'status'); footer.append(speedState)
-  const locations = element(doc, "div", "jdx-reading-location"); locations.hidden = true; locations.setAttribute("aria-label", uiText("当前段落原文位置", "Source locations for this paragraph"))
-  const locationSelect = createJdxSelect(locations, { compact: true, portal: true, ariaLabel: uiText("原文位置", "Source location"), popupWidth: 180 })
-  const progress = element(doc, "div", "jdx-reading-progress"); progress.setAttribute("aria-label", uiText("翻译进度", "Translation progress"))
+  const locations = element(doc, "div", "jdx-reading-location"); locations.hidden = true; locations.setAttribute("aria-label", uiText('translation-reader.source-locations-for-this-paragraph'))
+  const locationSelect = createJdxSelect(locations, { compact: true, portal: true, ariaLabel: uiText('translation-reader.source-location'), popupWidth: 180 })
+  const progress = element(doc, "div", "jdx-reading-progress"); progress.setAttribute("aria-label", uiText('pdf-translation-reader.translation-progress'))
   progress.setAttribute('role', 'progressbar'); progress.setAttribute('aria-valuemin', '0'); progress.setAttribute('aria-valuemax', '100')
   const progressFill = element(doc, 'span'); progress.append(progressFill)
   let disposed = false, fetching = false, dirty = false, initialized = false, locating = false, activeID = "", lastNotice = ""
@@ -127,18 +127,18 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
     for (const [id, view] of blocks) view.node.tabIndex = value && id === (activeID || rows.find(row => row.text)?.block.id) ? 0 : -1
     locations.hidden = !value || !activeID
   }
-  const read = action(doc, uiText("阅读", "Read"), () => setMode(false))
-  const locate = action(doc, uiText("定位", "Locate"), () => setMode(true))
+  const read = action(doc, uiText('paper-card.read'), () => setMode(false))
+  const locate = action(doc, uiText('onboarding-reading-examples.locate'), () => setMode(true))
   actionIcon(read, "read"); actionIcon(locate, "locate")
   read.dataset.readingMode = "read"; locate.dataset.readingMode = "locate"; modes.append(read, locate)
-  const outline = menu(uiText("目录", "Contents")); outline.details.hidden = true
-  const appearance = menu("Aa", uiText("正文排版", "Typography")), more = menu("⋯", uiText("更多", "More"))
+  const outline = menu(uiText('translation-reader.contents')); outline.details.hidden = true
+  const appearance = menu("Aa", uiText('translation-reader.typography')), more = menu("⋯", uiText('action-menu.more'))
   const font = element(doc, 'div'), line = element(doc, 'div')
-  const fontSelect = createJdxSelect(font, { compact: true, portal: true, ariaLabel: uiText('字号', 'Font size'), popupWidth: 100 })
-  const lineSelect = createJdxSelect(line, { compact: true, portal: true, ariaLabel: uiText('行距', 'Line height'), popupWidth: 100 })
+  const fontSelect = createJdxSelect(font, { compact: true, portal: true, ariaLabel: uiText('translation-reader.font-size'), popupWidth: 100 })
+  const lineSelect = createJdxSelect(line, { compact: true, portal: true, ariaLabel: uiText('translation-reader.line-height'), popupWidth: 100 })
   fontSelect.setOptions(Array.from({ length: 13 }, (_, index) => ({ value: String(index + 12), label: `${Math.round((index + 12) / 14 * 100)}%` })), '14')
   lineSelect.setOptions([1.4, 1.6, 1.8, 2, 2.2].map(value => ({ value: String(value), label: String(value) })), '1.8')
-  const fontLabel = element(doc, "label", "", uiText("字号", "Font size")), lineLabel = element(doc, "label", "", uiText("行距", "Line height"))
+  const fontLabel = element(doc, "label", "", uiText('translation-reader.font-size')), lineLabel = element(doc, "label", "", uiText('translation-reader.line-height'))
   fontLabel.append(font); lineLabel.append(line); appearance.content.append(fontLabel, lineLabel)
   const capture = (): TranslationReadingPosition | null => {
     if (body.scrollTop < 2) return { blockID: "", offset: 0 }
@@ -163,13 +163,13 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
   const observers: unknown[] = []
   for (const key of [FONT, LINE]) try { const id = settingsPrefs(host)?.registerObserver?.(key, applyAppearance, true); if (id !== undefined) observers.push(id) } catch { /* 当前窗口仍可调整。 */ }
   const notice = (message: string, error = false) => { if (!error) { feedback(message); return }; lastNotice = message; state.textContent = message; state.title = message; state.dataset.error = String(error) }
-  const copyAll = action(doc, uiText("复制全文", "Copy all"), () => {
-    closeMenus(); void jobs.copy(taskID).then(async text => { if (!await copyTextToClipboard(host, text)) throw new Error(uiText("复制失败", "Copy failed")); notice(uiText("已复制", "Copied")) }).catch(error => notice(String(error), true))
+  const copyAll = action(doc, uiText('translation-reader.copy-all'), () => {
+    closeMenus(); void jobs.copy(taskID).then(async text => { if (!await copyTextToClipboard(host, text)) throw new Error(uiText('connection-display.copy-failed')); notice(uiText('connection-display.copied')) }).catch(error => notice(String(error), true))
   })
   more.content.append(copyAll)
-  if (options.onHistory) more.content.append(action(doc, uiText("翻译历史", "Translation history"), () => { closeMenus(); options.onHistory?.() }))
+  if (options.onHistory) more.content.append(action(doc, uiText('translation-reader.translation-history'), () => { closeMenus(); options.onHistory?.() }))
   const diagnostics = element(doc, "p"); diagnostics.style.whiteSpace = "pre-wrap"; more.content.append(diagnostics)
-  const pause = action(doc, uiText("暂停", "Pause"), () => { lastNotice = ""; if (jobs.get(taskID)?.status === "running") jobs.pause(taskID); else jobs.resume(taskID) })
+  const pause = action(doc, uiText('reference-workspace.pause'), () => { lastNotice = ""; if (jobs.get(taskID)?.status === "running") jobs.pause(taskID); else jobs.resume(taskID) })
   pause.dataset.translationPause = ""; footer.append(state, locations, pause)
   toolbar.append(modes, outline.details, appearance.details, more.details, progress); root.append(toolbar, body, footer)
   const jump = async (id: string, locationIndex = 0) => {
@@ -179,7 +179,7 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
     activeID = id
     const range = sourceLocations.length > 1 ? `${sourceLocations[0].pageIndex + 1}–${sourceLocations.at(-1)!.pageIndex + 1}` : ""
     const locationOptions = sourceLocations.map((source, index) => {
-      const label = index === 0 && range ? uiText(`第 ${range} / ${task.totalPages} 页 · 起点`, `Pages ${range} / ${task.totalPages} · start`) : uiText(`第 ${source.pageIndex + 1} / ${task.totalPages} 页`, `Page ${source.pageIndex + 1} / ${task.totalPages}`)
+      const label = index === 0 && range ? uiText('translation-reader.pages-start', { range, totalPages: task.totalPages }) : uiText('translation-reader.page', { value: source.pageIndex + 1, totalPages: task.totalPages })
       return { value: String(index), label }
     })
     locationSelect.setOptions(locationOptions, String(locationIndex)); locations.hidden = false
@@ -248,9 +248,9 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
           }
           view.node.hidden = !row.text
           view.gap.hidden = row.draft ? false : Boolean(row.text) || gap
-          if (row.draft) view.gap.textContent = uiText('未完成译文草稿', 'Incomplete translation draft')
-          if (!row.text && !gap) view.gap.textContent = row.missing ? uiText("此处文字未能可靠提取，请在 PDF 中核对。", "Text could not be reliably extracted here. Check the PDF.")
-            : task.status === "running" ? uiText("正在翻译后续内容…", "Translating the next passage…") : uiText("此处译文尚未完成。继续翻译后会在原位补齐。", "Translation is incomplete here. Resume to fill this passage.")
+          if (row.draft) view.gap.textContent = uiText('translation-reader.incomplete-translation-draft')
+          if (!row.text && !gap) view.gap.textContent = row.missing ? uiText('translation-reader.text-could-not-be-reliably-extracted-here')
+            : task.status === "running" ? uiText('translation-reader.translating-the-next-passage') : uiText('translation-reader.translation-is-incomplete-here-resume-to-fill')
           gap = !row.text
           if (row.text && view.text !== row.text) {
             const visibleText = row.draft ? row.text.replace(/⟦F\d*$/u, '') : row.text
@@ -266,14 +266,14 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
               for (const part of parts) {
                 const source = formulas[part]
                 if (source && /^data:image\/png;base64,[a-z\d+/]+=*$/iu.test(source)) {
-                  const image = element(doc, 'img'); image.src = source; image.alt = uiText('原文公式', 'Source formula'); image.style.maxWidth = '100%'; image.style.verticalAlign = 'middle'; fragment.append(image)
+                  const image = element(doc, 'img'); image.src = source; image.alt = uiText('translation-reader.source-formula'); image.style.maxWidth = '100%'; image.style.verticalAlign = 'middle'; fragment.append(image)
                 } else fragment.append(doc.createTextNode(part))
               }
               node.replaceWith(fragment)
             }
           }
           view.node.dataset.draft = String(Boolean(row.draft))
-          view.node.setAttribute('aria-label', row.draft ? uiText('未完成译文草稿', 'Incomplete translation draft') : uiText('译文', 'Translation'))
+          view.node.setAttribute('aria-label', row.draft ? uiText('translation-reader.incomplete-translation-draft') : uiText('document-ui.translation'))
           if (row.text) for (const [index, heading] of Array.from(view.node.querySelectorAll<HTMLElement>('h1,h2,h3')).entries()) headings.set(`${row.block.id}-heading-${index}`, heading)
         }
         const headingSignature = [...headings].map(([id, node]) => `${id}:${node.textContent}`).join('|')
@@ -282,12 +282,12 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
           outline.content.dataset.headings = headingSignature; outline.details.hidden = !headings.size
         }
         const percent = task.total ? Math.floor(task.completed / task.total * 100) : 0
-        const status = { running: uiText(`已翻译 ${percent}%`, `${percent}% translated`), paused: uiText(`已暂停 · ${percent}%`, `Paused · ${percent}%`), complete: "", partial: uiText(`部分完成 · ${percent}%`, `Partial · ${percent}%`), error: uiText(`翻译中断 · ${percent}%`, `Interrupted · ${percent}%`) }[task.status]
-        if (previousStatus && previousStatus !== "complete" && task.status === "complete") feedback(uiText("翻译完成", "Translation complete"))
+        const status = { running: uiText('translation-reader.translated', { percent }), paused: uiText('translation-reader.paused', { percent }), complete: "", partial: uiText('translation-reader.partial', { percent }), error: uiText('translation-reader.interrupted', { percent }) }[task.status]
+        if (previousStatus && previousStatus !== "complete" && task.status === "complete") feedback(uiText('translation-reader.translation-complete'))
         previousStatus = task.status
         const layoutWarnings = [...new Set(rows.map(row => row.page?.layoutWarning).filter(Boolean))]
-        state.textContent = task.storageWarning ? uiText("译文未完整保存，请及时复制", "Not fully saved; copy your translation") : task.error || lastNotice || (task.status === 'running' ? jobs.translationPhase(taskID) : '') || status + (layoutWarnings.length ? uiText(" · 需核对版式", " · check source layout") : "")
-        issueAction.hidden = !task.issue?.action; issueAction.textContent = task.issue?.action === 'ocr' ? uiText('前往 OCR 配置', 'Open OCR configuration') : uiText('账户 / 连接', 'Account / connection')
+        state.textContent = task.storageWarning ? uiText('translation-reader.not-fully-saved-copy-your-translation') : task.error || lastNotice || (task.status === 'running' ? jobs.translationPhase(taskID) : '') || status + (layoutWarnings.length ? uiText('translation-reader.check-source-layout') : "")
+        issueAction.hidden = !task.issue?.action; issueAction.textContent = task.issue?.action === 'ocr' ? uiText('document-notices.open-ocr-configuration') : uiText('document-notices.account-connection')
         issueCopy.hidden = !task.issue?.id
         state.title = state.textContent; state.dataset.error = String(Boolean(task.error || task.storageWarning))
         if (task.storageWarning && copyAll.parentElement !== footer) footer.append(copyAll)
@@ -295,10 +295,10 @@ export function mountTranslationReader(root: HTMLElement, host: ZoteroLike, task
         diagnostics.textContent = [task.error, ...task.warnings, ...layoutWarnings].filter(Boolean).join("\n"); diagnostics.hidden = !diagnostics.textContent
         progressFill.style.width = `${percent}%`; progress.setAttribute('aria-valuenow', String(percent)); progress.setAttribute('aria-valuetext', `${task.completed} / ${task.total}`); progress.hidden = task.status === 'complete'
         progress.dataset.state = task.status; footer.dataset.state = task.error || task.storageWarning ? 'error' : task.status
-        pause.hidden = task.status === "complete" || task.status === "partial" && task.completed === task.total; pause.textContent = task.status === "running" ? uiText("暂停", "Pause") : uiText("继续", "Continue")
+        pause.hidden = task.status === "complete" || task.status === "partial" && task.completed === task.total; pause.textContent = task.status === "running" ? uiText('reference-workspace.pause') : uiText('translation-reader.continue')
         actionIcon(pause, task.status === "running" ? "pause" : "play")
         locate.disabled = task.status === 'running'
-        locate.title = task.status === 'running' ? uiText('生成期间暂不支持定位', 'Location is unavailable while generating') : uiText('定位', 'Locate')
+        locate.title = task.status === 'running' ? uiText('translation-reader.location-is-unavailable-while-generating') : uiText('onboarding-reading-examples.locate')
         if ((task.extractionVersion ?? 0) < 5) pause.hidden = true
         setMode(locating); restore(anchor); saved = capture(); initialized = true
       } while (dirty && !disposed)

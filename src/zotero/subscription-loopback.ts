@@ -110,8 +110,8 @@ function asciiHtmlText(value: string) {
 }
 
 function renderReceipt() {
-  const title = asciiHtmlText(uiText("已收到订阅授权", "Subscription authorized"))
-  const guidance = asciiHtmlText(uiText("请返回 Zotero，插件正在自动读取可用模型列表。", "Return to Zotero while available models are synced automatically."))
+  const title = asciiHtmlText(uiText('subscription-loopback.subscription-authorized'))
+  const guidance = asciiHtmlText(uiText('subscription-loopback.return-to-zotero-while-available-models-are'))
   return `<!doctype html>
 <html lang="${getUiLocale()}">
   <head>
@@ -166,7 +166,7 @@ export function openSubscriptionCallback(
     if (closed) return
     closed = true
     signal.removeEventListener("abort", close)
-    reject(signal.reason ?? new Error(uiText("订阅授权已取消。", "Subscription sign-in cancelled.")))
+    reject(signal.reason ?? new Error(uiText('subscription-auth.subscription-sign-in-cancelled')))
     if (server) {
       const active = server
       server = null
@@ -207,7 +207,7 @@ export function openSubscriptionCallback(
           consumed = true
           const detail = params.get("error_description")?.trim()
           send(200, "Authorization cancelled. You can return to Zotero.")
-          reject(new Error(detail || uiText("订阅授权未完成。", "Subscription authorization was not completed.")))
+          reject(new Error(detail || uiText('subscription-loopback.subscription-authorization-was-not-completed')))
           return
         }
         const code = params.get("code")?.trim()
@@ -238,7 +238,7 @@ export function openSubscriptionCallback(
     result,
     submitManualCallback(rawUrl: string) {
       if (closed || consumed) {
-        throw new Error(uiText("当前没有等待中的订阅授权会话。", "There is no active subscription sign-in session."))
+        throw new Error(uiText('subscription-loopback.there-is-no-active-subscription-sign-in'))
       }
       const code = parseOAuthCallbackInput(rawUrl, state)
       consumed = true

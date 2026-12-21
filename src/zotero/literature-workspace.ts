@@ -24,28 +24,28 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
   const readings = simpleReadingJobs(host)
   root.classList.add('jdx-literature-workspace')
   const toolbar = element(doc, 'div', 'jdx-result-tools'), search = element(doc, 'input', 'jdx-search'), list = element(doc, 'div', 'jdx-analysis-list'), detail = element(doc, 'article', 'jdx-literature-detail')
-  search.type = 'search'; search.placeholder = uiText('搜索文献与成果', 'Search papers and results'); search.setAttribute('aria-label', search.placeholder)
+  search.type = 'search'; search.placeholder = uiText('literature-workspace.search-papers-and-results'); search.setAttribute('aria-label', search.placeholder)
   const searchField = element(doc, 'div', 'jdx-literature-search'); searchField.append(search); toolbar.append(searchField); root.replaceChildren(toolbar, list, detail); detail.hidden = true
   const title = element(doc, 'h2', 'jdx-literature-heading'), metadata = element(doc, 'p', 'jdx-literature-meta'), attachmentHost = element(doc, 'div', 'jdx-literature-attachment'), nav = element(doc, 'div', 'jdx-result-tools')
   const feedback = element(doc, 'div', 'jdx-literature-feedback')
   feedback.setAttribute('role', 'status')
-  const attachments = createJdxSelect(attachmentHost, { compact: true, portal: true, ariaLabel: uiText('PDF 附件', 'PDF attachment'), popupWidth: 320 })
-  const backButton = action(doc, uiText('← 文献列表', '← Papers'), back)
-  nav.append(backButton, attachmentHost, action(doc, uiText('打开原文', 'Open PDF'), () => {
+  const attachments = createJdxSelect(attachmentHost, { compact: true, portal: true, ariaLabel: uiText('literature-workspace.pdf-attachment'), popupWidth: 320 })
+  const backButton = action(doc, uiText('literature-workspace.papers'), back)
+  nav.append(backButton, attachmentHost, action(doc, uiText('literature-workspace.open-pdf'), () => {
     if (!source) return
     feedback.textContent = ''
-    void options.openSource(source).then(ok => { if (!ok) feedback.textContent = uiText('原 PDF 不可用，已保存的成果仍可阅读。', 'The original PDF is unavailable. Saved results remain readable.') }).catch(error => { feedback.textContent = String(error) })
+    void options.openSource(source).then(ok => { if (!ok) feedback.textContent = uiText('literature-workspace.the-original-pdf-is-unavailable-saved-results') }).catch(error => { feedback.textContent = String(error) })
   }))
   actionIcon(backButton, 'back')
   actionIcon(nav.lastElementChild as HTMLButtonElement, 'open')
-  nav.append(action(doc, uiText('简阅模式', 'Reading mode'), () => {
+  nav.append(action(doc, uiText('literature-workspace.reading-mode'), () => {
     if (!source) return
     feedback.textContent = ''
     void openSavedSimpleReading(host, source).catch(error => { feedback.textContent = String(error) })
   }))
   const tabsHost = element(doc, 'div', 'jdx-tabs'), panels = element(doc, 'div', 'jdx-literature-panels')
-  tabsHost.setAttribute('role', 'tablist'); tabsHost.setAttribute('aria-label', uiText('文献成果', 'Paper results'))
-  const labels = { ...resultLabels(), simple: uiText('简阅译文', 'Reading translations'), files: uiText('对照翻译', 'Bilingual PDF'), summary: uiText('解析总结', 'Summary'), notes: uiText('解析笔记', 'Analysis notes'), references: uiText('参考文献', 'References'), history: uiText('历史', 'History') }, modes: LiteratureTab[] = [ 'files', 'simple', 'translation', 'selection', 'summary', 'notes', 'references', 'history']
+  tabsHost.setAttribute('role', 'tablist'); tabsHost.setAttribute('aria-label', uiText('literature-workspace.paper-results'))
+  const labels = { ...resultLabels(), simple: uiText('literature-workspace.reading-translations'), files: uiText('literature-workspace.bilingual-pdf'), summary: uiText('analysis-workspace.summary'), notes: uiText('analysis-workspace.analysis-notes'), references: uiText('analysis-settings.references'), history: uiText('literature-workspace.history') }, modes: LiteratureTab[] = [ 'files', 'simple', 'translation', 'selection', 'summary', 'notes', 'references', 'history']
   const tabs = modes.map(mode => { const button = action(doc, labels[mode], () => {}); button.setAttribute('role', 'tab'); button.id = `jdx-literature-tab-${mode}`; button.setAttribute('aria-controls', `jdx-literature-panel-${mode}`); tabsHost.append(button); return button })
   const hero = element(doc, 'header', 'jdx-literature-hero'); hero.append(title, metadata)
   detail.append(nav, hero, tabsHost, feedback, panels)
@@ -55,18 +55,18 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
   const recordIDs = new Map<string, string>(), buttons = new Map<string, HTMLButtonElement>()
   const listRows = new Map<string, { root: HTMLElement; state: HTMLElement; date: HTMLElement; meta: HTMLElement }>()
   const empty = element(doc, 'div', 'jdx-result-empty'), emptyText = element(doc, 'p')
-  const clearSearch = action(doc, uiText('清除搜索', 'Clear search'), () => { search.value = ''; refresh(); search.focus() })
+  const clearSearch = action(doc, uiText('literature-workspace.clear-search'), () => { search.value = ''; refresh(); search.focus() })
   empty.append(emptyText, clearSearch); list.append(empty)
   const loadNotices = element(doc, 'div', 'jdx-literature-load-notices')
   toolbar.after(loadNotices)
-  const analyses = historyIndex(options.records, uiText('暂时无法读取解析记录。', 'Analysis records could not be loaded.'))
-  const selections = historyIndex(() => host.Prefs ? readTranslationHistory(host.Prefs).records : [], uiText('暂时无法读取选中翻译。', 'Selection translations could not be loaded.'))
+  const analyses = historyIndex(options.records, uiText('literature-workspace.analysis-records-could-not-be-loaded'))
+  const selections = historyIndex(() => host.Prefs ? readTranslationHistory(host.Prefs).records : [], uiText('literature-workspace.selection-translations-could-not-be-loaded'))
   /** 各来源保留上一次索引快照；暂不可读时只重试对应来源，不影响其余历史。 */
   function historyIndex<T>(read: () => T[], failure: string) {
     let last: T[] = []
     const warning = element(doc, 'div', 'jdx-literature-load-warning', failure)
     warning.setAttribute('role', 'status')
-    warning.append(action(doc, uiText('重试读取', 'Retry loading'), () => { warning.remove(); refresh() }))
+    warning.append(action(doc, uiText('literature-workspace.retry-loading'), () => { warning.remove(); refresh() }))
     return () => {
       if (!warning.parentElement) {
         try { last = read() } catch { loadNotices.append(warning) }
@@ -112,7 +112,7 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
           },
         })
         if (mode === 'source') {
-          const returnToHistory = action(doc, uiText('返回历史', 'Back to history'), () => {
+          const returnToHistory = action(doc, uiText('literature-workspace.back-to-history'), () => {
             show('history')
             const history = mounted.get(`${paperKey(source!)}:history`)
             const origin = Array.from(history?.root.querySelectorAll<HTMLButtonElement>('[data-history-record]') || []).find(button => button.dataset.historyRecord === recordID)
@@ -149,16 +149,16 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
       button.classList.add('jdx-literature-event-title')
       button.dataset.historyRecord = result.id
       const heading = element(doc, 'div', 'jdx-literature-event-heading')
-      const status = result.simple ? uiText(`已译 ${Object.keys(result.simple.outputs).length}/${result.simple.total} 个内容块`, `${Object.keys(result.simple.outputs).length}/${result.simple.total} blocks translated`)
-        : result.pdf ? pdfFileStatus(result.pdf) : result.task ? resultStatus(result.task.status) : uiText('已保存', 'Saved')
+      const status = result.simple ? uiText('literature-workspace.blocks-translated', { length: Object.keys(result.simple.outputs).length, total: result.simple.total })
+        : result.pdf ? pdfFileStatus(result.pdf) : result.task ? resultStatus(result.task.status) : uiText('literature-workspace.saved')
       const state = result.simple?.status || result.pdf?.status || result.task?.status || 'complete'
-      heading.append(button, badge(doc, status, state), element(doc, 'time', '', result.date ? new Date(result.date).toLocaleString() : uiText('时间未知', 'Date unknown')))
+      heading.append(button, badge(doc, status, state), element(doc, 'time', '', result.date ? new Date(result.date).toLocaleString() : uiText('literature-workspace.date-unknown')))
       row.append(heading)
       if ((current?.attachments.length ?? 0) > 1) row.append(element(doc, 'p', 'jdx-literature-meta', `${result.source.title} · ${result.source.itemKey || result.source.itemID}`))
       row.append(element(doc, 'p', 'jdx-literature-event-preview', result.task ? [result.task.error, ...result.task.warnings].filter(Boolean).join(' · ') : (result.selection?.source.text || result.analysis?.summary || '').slice(0, 200)))
       container.append(row)
     }
-    if (!container.childNodes.length) container.append(element(doc, 'p', '', uiText('尚无历史', 'No history yet')))
+    if (!container.childNodes.length) container.append(element(doc, 'p', '', uiText('literature-workspace.no-history-yet')))
   }
   function updateDetail() {
     if (!current || !source) return
@@ -202,15 +202,15 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
       const states = [...new Set(paper.results.map(result => labels[result.mode]))]
       const run = paper.attachments.some(item => runs.get(paperKey(item))?.busy) || paper.results.some(result => result.task?.status === 'running')
       row.meta.textContent = [paper.source.authors.join('、'), paper.source.year, paper.source.publicationTitle].filter(Boolean).join(' · ')
-      row.state.replaceChildren(...states.map(label => badge(doc, label)), ...(run ? [badge(doc, uiText('进行中', 'Running'), 'running')] : []))
+      row.state.replaceChildren(...states.map(label => badge(doc, label)), ...(run ? [badge(doc, uiText('diagnostics-panel.running'), 'running')] : []))
       row.date.textContent = paper.date ? new Date(paper.date).toLocaleString() : ''
       if (row.root !== cursor) list.insertBefore(row.root, cursor)
       cursor = row.root.nextElementSibling
     }
     for (const [key, row] of listRows) if (!visible.has(key)) { row.root.remove(); listRows.delete(key); buttons.delete(key) }
     empty.hidden = visible.size > 0 || (!query && loadNotices.childElementCount > 0)
-    emptyText.textContent = query ? uiText(`没有找到与「${search.value.trim()}」匹配的文献。`, `No papers match “${search.value.trim()}”.`)
-      : uiText('暂无文献成果。翻译或解析文献后，结果将汇集于此。', 'No results yet. Translate or analyze a paper to begin.')
+    emptyText.textContent = query ? uiText('literature-workspace.no-papers-match', { value: search.value.trim() })
+      : uiText('literature-workspace.no-results-yet-translate-or-analyze-a')
     clearSearch.hidden = !query
     section.scrollTop = scroll
   }
@@ -238,7 +238,7 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
   function loadHistory(read: () => Promise<void>, failure: string) {
     const warning = element(doc, 'div', 'jdx-literature-load-warning', failure)
     warning.setAttribute('role', 'status')
-    const retry = action(doc, uiText('重试读取', 'Retry loading'), () => { void run() })
+    const retry = action(doc, uiText('literature-workspace.retry-loading'), () => { void run() })
     warning.append(retry)
     async function run() {
       retry.disabled = true
@@ -248,8 +248,8 @@ export function mountLiteratureWorkspace(root: HTMLElement, host: ZoteroLike, op
     }
     void run()
   }
-  loadHistory(() => readings.load(), uiText('暂时无法读取简阅译文。', 'Reading translations could not be loaded.'))
-  loadHistory(() => pdfs.loadHistory(), uiText('暂时无法读取对照翻译文件。', 'Bilingual PDF files could not be loaded.'))
+  loadHistory(() => readings.load(), uiText('literature-workspace.reading-translations-could-not-be-loaded'))
+  loadHistory(() => pdfs.loadHistory(), uiText('literature-workspace.bilingual-pdf-files-could-not-be-loaded'))
   function setRuns(currentRuns: AnalysisRunView[]) {
     runs.clear()
     for (const run of currentRuns) {

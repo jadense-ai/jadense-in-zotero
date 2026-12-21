@@ -183,7 +183,7 @@ function uploadId(record: SourceRecord) {
 
 function sourceTitle(record: SourceRecord) {
   return record.upload?.name || record.source?.parentItem?.title || record.source?.title
-    || uiText('未命名来源', 'Untitled source')
+    || uiText('literature-tools.untitled-source')
 }
 
 function errorResult(call: AgentToolCall, message: string, code?: string): ExecutedToolResult {
@@ -205,8 +205,7 @@ function safeToolError(error: unknown) {
     return { message: candidate.message, code: candidate.code }
   }
   return {
-    message: uiText('文献读取失败；原文件可能已变化、缺失或无法解析。',
-      'Literature reading failed; the original file may have changed, be missing, or be unreadable.'),
+    message: uiText('literature-agent.literature-reading-failed-the-original-file-may'),
     code: 'PDF_UNAVAILABLE',
   }
 }
@@ -228,7 +227,7 @@ function textPages(text: string, hint?: Pick<TextPage, 'pageIndex' | 'pageLabel'
   const pages: TextPage[] = []
   let current: TextPage = {
     pageIndex: hint?.pageIndex ?? 0,
-    pageLabel: hint?.pageLabel || uiText('文本', 'Text'),
+    pageLabel: hint?.pageLabel || uiText('literature-agent.text'),
     paragraphs: [],
   }
   const append = (value: string) => {
@@ -290,8 +289,7 @@ function toolContent(value: unknown) {
 }
 
 function windowFull(call: AgentToolCall) {
-  return errorResult(call, uiText('本批材料较多，请先利用已返回的内容。',
-    'Use the available results before requesting more material.'), 'EVIDENCE_WINDOW_FULL')
+  return errorResult(call, uiText('literature-agent.use-the-available-results-before-requesting-more'), 'EVIDENCE_WINDOW_FULL')
 }
 
 function evidenceEntry(record: SourceRecord, evidence: LiteratureEvidence): ChatEvidenceEntry {
@@ -421,7 +419,7 @@ class LiteratureExecutor {
       this.input.signal.throwIfAborted()
       if (!fresh || fresh.libraryID !== source.libraryID || fresh.itemKey !== source.itemKey
         || (source.modificationTime !== undefined && fresh.modificationTime !== source.modificationTime)) {
-        throw new AgentPDFError(uiText('附件已变化，请重新关联。', 'The attachment changed. Link it again.'), 'PDF_VERSION_CHANGED')
+        throw new AgentPDFError(uiText('literature-agent.the-attachment-changed-link-it-again'), 'PDF_VERSION_CHANGED')
       }
       this.texts.set(record.manifest.source_id, fresh.text)
       return fresh.text
@@ -469,10 +467,7 @@ class LiteratureExecutor {
         ...(record.manifest.current_page_label ? { current_page_label: record.manifest.current_page_label } : {}),
       })
       if (!content) return windowFull(call)
-      const detail = uiText(
-        `共 ${inspection.pageCount} 页${inspection.outline.length ? ` · ${inspection.outline.length} 条目录` : ''}`,
-        `${inspection.pageCount} pages${inspection.outline.length ? ` · ${inspection.outline.length} outline entries` : ''}`,
-      )
+      const detail = uiText('literature-agent.pages', { pageCount: inspection.pageCount, value: inspection.outline.length ? uiText('literature-agent.outline-entries', { value: inspection.outline.length }) : '' })
       return { callId: call.id, name: 'inspect_source', content, images: [], evidence: [], detail }
     }
     const source = record.source
@@ -487,17 +482,16 @@ class LiteratureExecutor {
       }
       this.input.signal.throwIfAborted()
       if (!fresh) {
-        return errorResult(call, uiText('这条 Zotero 条目已删除或不可用，请重新关联。',
-          'This Zotero item was deleted or is unavailable. Link it again.'), 'SOURCE_UNAVAILABLE')
+        return errorResult(call, uiText('literature-agent.this-zotero-item-was-deleted-or-is'), 'SOURCE_UNAVAILABLE')
       }
       if (fresh.libraryID !== source.libraryID || fresh.itemKey !== source.itemKey) {
-        return errorResult(call, uiText('条目身份已变化，请重新关联。', 'The item identity changed. Link it again.'), 'SOURCE_VERSION_CHANGED')
+        return errorResult(call, uiText('literature-agent.the-item-identity-changed-link-it-again'), 'SOURCE_VERSION_CHANGED')
       }
       const original = fresh.text.replace(/^摘要[:：]\s*/u, '').trim()
       const summary = contextExcerpt(original, Math.min(1600, this.input.budget.remainingEvidenceTokens * 0.4), this.terms)
       const values: LiteratureEvidence[] = []
       if (summary) {
-        const evidence = this.nextEvidence(record, 0, uiText('摘要', 'Abstract'), summary, [], 'item')
+        const evidence = this.nextEvidence(record, 0, uiText('paper-card.abstract'), summary, [], 'item')
         evidence.kind = 'metadata'
         values.push(evidence)
       }
@@ -520,8 +514,8 @@ class LiteratureExecutor {
         return windowFull(call)
       }
       const detail = summary
-        ? uiText('已读取条目元数据与摘要', 'Read item metadata and abstract')
-        : uiText('已读取条目元数据（无摘要）', 'Read item metadata (no abstract)')
+        ? uiText('literature-agent.read-item-metadata-and-abstract')
+        : uiText('literature-agent.read-item-metadata-no-abstract')
       return { callId: call.id, name: 'inspect_source', content, images: [], evidence: values, detail }
     }
     const text = await this.textSource(record)
@@ -549,8 +543,8 @@ class LiteratureExecutor {
       })
       if (!content) return windowFull(call)
       const detail = linkedPdf
-        ? uiText(`仅选中片段（${charCount} 字符，可改读原 PDF ${linkedPdf.manifest.source_id}）`, `Excerpt only (${charCount} chars; full PDF is ${linkedPdf.manifest.source_id})`)
-        : uiText(`仅选中片段（${charCount} 字符，未关联原 PDF）`, `Excerpt only (${charCount} chars; full PDF not linked)`)
+        ? uiText('literature-agent.excerpt-only-chars-full-pdf-is', { charCount, source_id: linkedPdf.manifest.source_id })
+        : uiText('literature-agent.excerpt-only-chars-full-pdf-not-linked', { charCount })
       return { callId: call.id, name: 'inspect_source', content, images: [], evidence: [], detail }
     }
     const labels = pages.slice(0, 240).map(page => page.pageLabel)
@@ -571,7 +565,7 @@ class LiteratureExecutor {
       read_tool: 'read_source',
     })
     if (!content) return windowFull(call)
-    const detail = uiText(`共 ${pages.length} 页 · ${text.trim().length} 字符`, `${pages.length} pages · ${text.trim().length} chars`)
+    const detail = uiText('literature-agent.pages-chars', { length: pages.length, length2: text.trim().length })
     return { callId: call.id, name: 'inspect_source', content, images: [], evidence: [], detail }
   }
 
@@ -579,17 +573,15 @@ class LiteratureExecutor {
     const linkedPdf = this.linkedPdfRecord(record)
     if (record.source?.kind === 'item') {
       return errorResult(call, linkedPdf
-        ? uiText(`该来源仅为条目元数据与摘要；请改在已关联的 PDF（${linkedPdf.manifest.source_id}）中检索，或用 inspect_source 查看摘要。`,
-          `This source contains only item metadata and abstract. Search the linked PDF (${linkedPdf.manifest.source_id}) instead, or use inspect_source for the abstract.`)
-        : uiText('该来源仅为条目元数据与摘要，不支持正文检索；请用 inspect_source 查看摘要，或关联原 PDF。',
-          'This source contains only item metadata and abstract. Use inspect_source for the abstract, or link the PDF file to search full text.'),
+        ? uiText('literature-agent.this-source-contains-only-item-metadata-and', { source_id: linkedPdf.manifest.source_id })
+        : uiText('literature-agent.this-source-contains-only-item-metadata-and-2'),
       'UNSUPPORTED_SOURCE_TYPE')
     }
     const target = pdfTarget(record)
     if (target) {
       const maxPages = this.input.budget.searchAllowance()
       if (!maxPages) {
-        return errorResult(call, uiText('本轮本地检索页数已达上限。', 'The local search page limit for this turn is exhausted.'), 'SEARCH_PAGE_LIMIT')
+        return errorResult(call, uiText('literature-agent.the-local-search-page-limit-for-this'), 'SEARCH_PAGE_LIMIT')
       }
       const current = record.source?.pageIndex
       const result = await searchAgentPDF(this.input.host, target, query, {
@@ -615,16 +607,14 @@ class LiteratureExecutor {
       })
       if (!content) return windowFull(call)
       const detail = result.hits.length
-        ? uiText(`命中 ${result.hits.length} 处（扫描 ${result.totalScanned}/${result.totalPages} 页）`, `${result.hits.length} hits (scanned ${result.totalScanned}/${result.totalPages} pages)`)
-        : uiText(`未命中（扫描 ${result.totalScanned}/${result.totalPages} 页）`, `No hits (scanned ${result.totalScanned}/${result.totalPages} pages)`)
+        ? uiText('literature-agent.hits-scanned-pages', { length: result.hits.length, totalScanned: result.totalScanned, totalPages: result.totalPages })
+        : uiText('literature-agent.no-hits-scanned-pages', { totalScanned: result.totalScanned, totalPages: result.totalPages })
       return { callId: call.id, name: 'search_source', content, images: [], evidence: [], detail }
     }
     const pages = textPages(await this.textSource(record), textPageHint(record))
-    if (!pages.length) return errorResult(call, uiText('这个来源没有可检索文字。',
-      'This source has no searchable text.'), 'NO_SEARCHABLE_TEXT')
+    if (!pages.length) return errorResult(call, uiText('literature-agent.this-source-has-no-searchable-text'), 'NO_SEARCHABLE_TEXT')
     if (!this.input.budget.searchAllowance()) {
-      return errorResult(call, uiText('本轮本地检索页数已达上限。',
-        'The local search page limit for this turn is exhausted.'), 'SEARCH_PAGE_LIMIT')
+      return errorResult(call, uiText('literature-agent.the-local-search-page-limit-for-this'), 'SEARCH_PAGE_LIMIT')
     }
     const { exact, terms } = textSearchTerms(query)
     const strongHits: Array<{ page: number; page_label: string; excerpt: string }> = []
@@ -667,8 +657,8 @@ class LiteratureExecutor {
       }) })
     if (!content) return windowFull(call)
     const detail = hits.length
-      ? uiText(`命中 ${hits.length} 处`, `${hits.length} hits`)
-      : uiText('未命中', 'No hits')
+      ? uiText('literature-agent.hits', { length: hits.length })
+      : uiText('literature-agent.no-hits')
     return { callId: call.id, name: 'search_source', content, images: [], evidence: [], detail }
   }
 
@@ -676,10 +666,8 @@ class LiteratureExecutor {
     const linkedPdf = this.linkedPdfRecord(record)
     if (record.source?.kind === 'item') {
       return errorResult(call, linkedPdf
-        ? uiText(`该来源仅为条目元数据与摘要；请改用 read_source 读取已关联的 PDF（${linkedPdf.manifest.source_id}），或用 inspect_source 查看摘要。`,
-          `This source contains only item metadata and abstract. Use read_source on the linked PDF (${linkedPdf.manifest.source_id}) instead, or inspect_source for the abstract.`)
-        : uiText('该来源仅为条目元数据与摘要；请用 inspect_source 查看摘要，或关联原 PDF 后读取正文。',
-          'This source contains only item metadata and abstract. Use inspect_source for the abstract, or link the PDF file to read full text.'),
+        ? uiText('literature-agent.this-source-contains-only-item-metadata-and-3', { source_id: linkedPdf.manifest.source_id })
+        : uiText('literature-agent.this-source-contains-only-item-metadata-and-4'),
       'UNSUPPORTED_SOURCE_TYPE')
     }
     const target = pdfTarget(record)
@@ -687,8 +675,7 @@ class LiteratureExecutor {
     const budget = this.input.budget
     const requested = Array.from({ length: endPage - page + 1 }, (_, index) => page + index)
     if (!isQuote && !budget.canReadPages(record.manifest, requested.map(number => number - 1))) {
-      return errorResult(call, uiText('本轮已读取 12 页正文，可利用已有内容或查看关键页图。',
-        'Already read 12 pages. Use existing evidence or inspect a key figure.'), 'READ_PAGE_LIMIT')
+      return errorResult(call, uiText('literature-agent.already-read-12-pages-use-existing-evidence'), 'READ_PAGE_LIMIT')
     }
     let pages: AgentPDFPage[]
     let totalPages: number | undefined
@@ -700,8 +687,7 @@ class LiteratureExecutor {
       const available = textPages(await this.textSource(record), textPageHint(record))
       let selected = available.filter(row => requested.includes(row.pageIndex + 1))
       if (!selected.length && isQuote && !cursor && page === 1 && available.length === 1) selected = available
-      if (!selected.length) return errorResult(call, uiText('这个来源没有可读取正文。',
-        'This source has no readable body text.'), 'NO_READABLE_TEXT')
+      if (!selected.length) return errorResult(call, uiText('literature-agent.this-source-has-no-readable-body-text'), 'NO_READABLE_TEXT')
       pages = selected.map(row => ({
         ...row, textAvailable: true, paragraphs: row.paragraphs.map(text => ({ text, rects: [] })),
       }))
@@ -728,8 +714,7 @@ class LiteratureExecutor {
         cursor: literatureCursor(source.source_id, row.pageIndex + 1, index) }))
     })
     const start = cursor ? blocks.findIndex(block => block.cursor === cursor) : 0
-    if (start < 0) return errorResult(call, uiText('续读位置已失效，请从该页重新读取。',
-      'This continuation position is no longer valid. Read the page again.'), 'INVALID_CURSOR')
+    if (start < 0) return errorResult(call, uiText('literature-agent.this-continuation-position-is-no-longer-valid'), 'INVALID_CURSOR')
 
     const navigation = record.upload ? 'upload' : (isQuote || target ? 'page' : 'item')
     const base = {
@@ -772,9 +757,8 @@ class LiteratureExecutor {
     }
 
     const nextCursor = pending[values.length]?.cursor
-    const noText = uiText('本页无可用文字层，可改读页图。', 'No text layer. Try the page image.')
-    const limited = uiText('本批已保留其他原文，可依据已读内容作答或按游标续读。',
-      'Use the available passages or continue from the cursor in a later step.')
+    const noText = uiText('literature-agent.no-text-layer-try-the-page-image')
+    const limited = uiText('literature-agent.use-the-available-passages-or-continue-from')
     const content = toolContent({ ...payload(nextCursor),
       ...(!blocks.length ? { error: noText } : pending.length && !values.length ? { error: limited, code: 'EVIDENCE_WINDOW_FULL' } : {}) })
     if (values.length) {
@@ -790,9 +774,9 @@ class LiteratureExecutor {
       }
     }
     const detail = !blocks.length ? noText : !values.length
-      ? reused && !pending.length ? uiText('已复用本轮原文', 'Reused earlier passages') : limited
-      : isQuote ? uiText(`已读第 ${pages[0].pageLabel} 页选文`, `Read selection on p. ${pages[0].pageLabel}`)
-        : uiText(`返回 ${values.length} 段正文${nextCursor ? '（未完，可续读）' : ''}`, `${values.length} passages${nextCursor ? ' (more available)' : ''}`)
+      ? reused && !pending.length ? uiText('literature-agent.reused-earlier-passages') : limited
+      : isQuote ? uiText('literature-agent.read-selection-on-p', { pageLabel: pages[0].pageLabel })
+        : uiText('literature-agent.passages', { values: values.length, value: nextCursor ? uiText('literature-agent.more-available') : '' })
     return { callId: call.id, name: 'read_source', content, images: [], evidence: values, detail }
   }
 
@@ -808,29 +792,21 @@ class LiteratureExecutor {
     if (!target) {
       const linkedPdf = this.linkedPdfRecord(record)
       if (linkedPdf) {
-        return errorResult(call, uiText(
-          `当前来源不是原 PDF；请改对已关联的 PDF 来源（${linkedPdf.manifest.source_id}）调用 render_pdf_page。`,
-          `This source is not the PDF file; call render_pdf_page on the linked PDF source (${linkedPdf.manifest.source_id}) instead.`,
-        ), 'UNSUPPORTED_SOURCE_TYPE')
+        return errorResult(call, uiText('literature-agent.this-source-is-not-the-pdf-file', { source_id: linkedPdf.manifest.source_id }), 'UNSUPPORTED_SOURCE_TYPE')
       }
       if (record.source?.kind === 'quote' || record.source?.kind === 'item') {
-        return errorResult(call, uiText(
-          '当前对话仅关联了选文或条目元数据，未关联原 PDF 文件，无法读取页图。',
-          'Only the quoted passage or item metadata is linked in this conversation; the PDF file is not linked, so page images cannot be rendered.',
-        ), 'UNSUPPORTED_SOURCE_TYPE')
+        return errorResult(call, uiText('literature-agent.only-the-quoted-passage-or-item-metadata'), 'UNSUPPORTED_SOURCE_TYPE')
       }
       return errorResult(call, record.upload && record.upload.mimeType === 'application/pdf'
-        ? uiText('旧上传记录没有原 PDF；请重新添加原文件后再读取页图。', 'This older upload has no original PDF. Add the original file again to read a page image.')
-        : uiText('只有 PDF 来源可以读取页图。', 'Only PDF sources can be rendered as page images.'),
+        ? uiText('literature-agent.this-older-upload-has-no-original-pdf')
+        : uiText('literature-agent.only-pdf-sources-can-be-rendered-as'),
         record.upload && record.upload.mimeType === 'application/pdf' ? 'ORIGINAL_FILE_REQUIRED' : 'UNSUPPORTED_SOURCE_TYPE')
     }
     if (!this.input.budget.canRender(record.manifest, page - 1)) {
-      return errorResult(call, uiText('本轮发送的不同页图已达 2 张上限。',
-        'This turn has reached the two page image limit.'), 'IMAGE_LIMIT')
+      return errorResult(call, uiText('literature-agent.this-turn-has-reached-the-two-page'), 'IMAGE_LIMIT')
     }
     if (this.input.budget.remainingEvidenceTokens < LITERATURE_IMAGE_TOKEN_ESTIMATE + 256) {
-      return errorResult(call, uiText('当前空间不足以发送页图，可改读该页文字。',
-        'This image does not fit. Try reading the page text.'), 'IMAGE_WINDOW_LIMIT')
+      return errorResult(call, uiText('literature-agent.this-image-does-not-fit-try-reading'), 'IMAGE_WINDOW_LIMIT')
     }
     const image = await renderAgentPDFPage(this.input.host, target, page, String(page), this.input.signal)
     const totalPages = (image as { totalPages?: number }).totalPages
@@ -838,7 +814,7 @@ class LiteratureExecutor {
       this.input.budget.setPageCount(record.manifest, totalPages)
     }
     const evidence = this.nextEvidence(record, page - 1, image.pageLabel,
-      uiText(`第 ${image.pageLabel} 页图像`, `Page ${image.pageLabel} image`), [], record.upload ? 'upload' : 'page')
+      uiText('chat-evidence-ui.page-image', { pageLabel: image.pageLabel }), [], record.upload ? 'upload' : 'page')
     evidence.kind = 'image'
     const payload = toolContent({ ok: true, source_id: record.manifest.source_id, page,
       page_label: image.pageLabel,
@@ -858,10 +834,7 @@ class LiteratureExecutor {
       pageLabel: image.pageLabel,
       evidenceId: evidence.id,
     }
-    const detail = uiText(
-      `已发送第 ${page} 页图像${image.pageLabel !== String(page) ? `（${image.pageLabel}）` : ''}`,
-      `Sent page ${page} image${image.pageLabel !== String(page) ? ` (${image.pageLabel})` : ''}`,
-    )
+    const detail = uiText('literature-agent.sent-page-image', { page, value: image.pageLabel !== String(page) ? uiText('literature-agent.label', { pageLabel: image.pageLabel }) : '' })
     return { callId: call.id, name: 'render_pdf_page', content: payload, images: [value], evidence: [evidence], detail }
   }
 
@@ -882,7 +855,7 @@ class LiteratureExecutor {
             next_cursor: row.next_cursor, selection_only: row.selection_only, full_pdf_source_id: row.full_pdf_source_id,
             evidence_ids: cached.evidence.map(value => value.id), hit_pages: row.hits?.map((hit: { page: number }) => hit.page),
             note: 'Use the previous result. For more text use next_cursor or read another page.' }),
-          detail: uiText('已复用本轮结果', 'Reused this turn’s result'),
+          detail: uiText('literature-agent.reused-this-turn-s-result'),
         }
       }
       const result = parsed.name === 'inspect_source' ? await this.inspect(call, record)
@@ -906,7 +879,7 @@ function toolArgs(value: unknown): Record<string, unknown> | null {
 export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<LiteratureAgentRun> {
   input.signal.throwIfAborted()
   const { manifests, records } = literatureAgentSources(input.sources, input.upload)
-  if (!manifests.length) throw new Error(uiText('本轮没有可供模型读取的来源。', 'This turn has no sources for the model to inspect.'))
+  if (!manifests.length) throw new Error(uiText('literature-agent.this-turn-has-no-sources-for-the'))
   input.budget.registerSources(manifests)
   const executor = new LiteratureExecutor(input, records, new Set(manifests.map(manifest => manifest.source_id)))
   const timeline = new TimelineAccumulator()
@@ -948,9 +921,9 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
     markActivity()
     const current = timeline.activity()
     const text = phase === 'tool' || current.phase === 'tool' ? current.text
-      : phase === 'thinking' || current.phase === 'thinking' ? uiText('正在思考…', 'Thinking…')
-        : phase === 'text' || current.phase === 'text' ? uiText('正在生成回答…', 'Generating answer…')
-          : uiText('正在准备文献请求…', 'Preparing the literature request…')
+      : phase === 'thinking' || current.phase === 'thinking' ? uiText('chat-timeline-ui.thinking')
+        : phase === 'text' || current.phase === 'text' ? uiText('literature-agent.generating-answer')
+          : uiText('literature-agent.preparing-the-literature-request')
     if (lastActivity !== text) { lastActivity = text; input.status(text) }
   }
   const tick = () => {
@@ -970,7 +943,7 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
       let result: ExecutedToolResult
       const callIndex = toolsThisStep++
       if (callIndex >= LITERATURE_MAX_TOOL_CALLS_PER_STEP) {
-        result = errorResult(call, uiText('单个模型步骤最多执行 8 次文献工具调用。', 'At most eight literature tool calls may run in one model step.'), 'TOOL_CALL_LIMIT')
+        result = errorResult(call, uiText('literature-agent.at-most-eight-literature-tool-calls-may'), 'TOOL_CALL_LIMIT')
         input.budget.markExhausted()
       } else {
         result = await abortableTool(executor.execute(call), input.signal)
@@ -1034,7 +1007,7 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
         if (input.model.protocol === 'openai-chat-completions' && pageImages.length) {
           const images = pageImages.splice(0)
           imageMessages.push({ role: 'user', content: [
-            { type: 'text', text: uiText('以下页图由本地文献工具按调用返回，仅用于理解对应页。', 'These page images were returned by the local literature tools for the calls above.') },
+            { type: 'text', text: uiText('literature-agent.these-page-images-were-returned-by-the') },
             ...images.map(image => ({ type: 'file' as const, data: image.dataUrl, mediaType: image.mimeType })),
           ] })
         }
@@ -1088,7 +1061,7 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
       } else if (event.type === 'tool-input-start') {
         rawArgs.set(event.id, '')
         timeline.apply({ type: 'tool-start', id: event.id, toolName: event.toolName,
-          label: `${uiText('正在', 'Running')} ${toolNameLabel(event.toolName, 'zh')}` })
+          label: `${uiText('literature-agent.running')} ${toolNameLabel(event.toolName, 'zh')}` })
       } else if (event.type === 'tool-input-delta') {
         rawArgs.set(event.id, (rawArgs.get(event.id) ?? '') + event.delta)
       } else if (event.type === 'tool-call') {
@@ -1104,7 +1077,7 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
           status: output?.error ? 'error' : 'complete', summary: output?.detail })
       } else if (event.type === 'tool-error') {
         timeline.apply({ type: 'tool-error', toolCallId: event.toolCallId,
-          status: input.signal.aborted ? 'interrupted' : 'error', summary: uiText('工具执行失败', 'Tool execution failed') })
+          status: input.signal.aborted ? 'interrupted' : 'error', summary: uiText('literature-agent.tool-execution-failed') })
       } else if (event.type === 'error') {
         throw event.error
       }
@@ -1121,7 +1094,7 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
     if (interrupted || !completed || finalFinishReason !== 'stop') {
       const parts = timeline.finalize('interrupted')
       const text = visibleMessageText(parts).trim()
-      throw Object.assign(new Error(uiText('模型数据流在完成前中断，已保留收到的内容。', 'The model stream ended before completion. Received content was kept.')), {
+      throw Object.assign(new Error(uiText('chat-sdk.the-model-stream-ended-before-completion-received')), {
         code: 'STREAM_EARLY_EOF', executionState: text ? 'partial' as const : 'failed' as const,
       })
     }
@@ -1131,13 +1104,13 @@ export async function runLiteratureAgent(input: LiteratureAgentInput): Promise<L
     }
     if (!visibleMessageText(timeline.snapshot()).trim()) {
       timeline.finalize('interrupted')
-      throw Object.assign(new Error(uiText('模型未在文献预算内生成回答。', 'The model did not produce an answer within the literature budget.')), { code: 'LITERATURE_AGENT_NO_ANSWER' })
+      throw Object.assign(new Error(uiText('literature-agent.the-model-did-not-produce-an-answer')), { code: 'LITERATURE_AGENT_NO_ANSWER' })
     }
     const parts = timeline.finalize('complete')
     const text = visibleMessageText(parts).trim()
     const final = emit()
     const coverage = input.budget.coverage()
-    if (toolsCompressed) coverage.notice = uiText('本轮已压缩部分查阅结果。', 'Some tool results were compressed.') + ' ' + coverage.notice
+    if (toolsCompressed) coverage.notice = uiText('literature-agent.some-tool-results-were-compressed') + ' ' + coverage.notice
     return { text, parts: final.parts, evidence: final.evidence, coverage }
   } catch (error) {
     stepTrace?.fail(error)

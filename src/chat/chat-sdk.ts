@@ -141,28 +141,28 @@ export function redactChatSdkText(value: string, secret = ''): string {
 
 function providerFailure(provider: ByokProviderLabel, status: number, code: string | null, secret: string, raw: string): string {
   if (provider === 'jadense' && (status === 401 || code === 'API_KEY_INVALID')) {
-    return uiText('攻玉授权已失效，请在「连接攻玉」中重新连接账号。', 'Your Jadense authorization expired. Reconnect in Connect Jadense.')
+    return uiText('byok-chat.your-jadense-authorization-expired-reconnect-in-connect')
   }
   if (provider === 'jadense' && (status === 402 || code === 'POINTS_INSUFFICIENT')) {
-    return uiText('攻玉余额不足。充值后可直接点击「重试」或「继续解析」，无需重新发送已完成内容。', 'Jadense balance is insufficient. Top up and retry or resume analysis without resending completed content.')
+    return uiText('chat-sdk.jadense-balance-is-insufficient-top-up-and')
   }
   if (provider === 'jadense' && (status === 403 || code === 'insufficient_scope' || code === 'AI_MODEL_SELECTION_PLAN_REQUIRED')) {
-    return uiText('当前攻玉账号无权使用所选模型。请在「设置 → 功能配置」更换可用模型，或升级订阅后重试。充值积分不会解除此限制。', 'This Jadense account cannot use the selected model. Choose an available model in Settings, or upgrade and retry. Adding points does not remove this restriction.')
+    return uiText('byok-chat.this-jadense-account-cannot-use-the-selected')
   }
   const fallback = provider === 'jadense'
-    ? uiText(`攻玉请求失败（${status}）。`, `Jadense request failed (${status}).`)
-    : uiText(`BYOK 请求失败（${status}）。`, `BYOK request failed (${status}).`)
+    ? uiText('byok-chat.jadense-request-failed', { status })
+    : uiText('byok-chat.byok-request-failed', { status })
   return redactChatSdkText(raw || fallback, secret)
 }
 
 function codexFailure(status: number, secret: string): string {
   const actionable = status === 401
-    ? uiText('GPT 订阅授权已失效，请在「设置 → 订阅接入」中重新登录。', 'Your GPT subscription authorization expired. Sign in again in Settings → Subscriptions.')
+    ? uiText('chat-sdk.your-gpt-subscription-authorization-expired-sign-in')
     : status === 403
-      ? uiText('当前 GPT 订阅账号无权访问该模型或接口，请检查订阅计划。', 'Your GPT subscription account cannot access this model. Check your subscription plan.')
+      ? uiText('chat-sdk.your-gpt-subscription-account-cannot-access-this')
       : status === 429
-        ? uiText('当前 GPT 订阅已触发频控或额度上限，请稍后再试。', 'Your GPT subscription hit a rate or usage limit. Try again later.')
-        : uiText(`订阅模型请求失败（${status}）。`, `Subscription model request failed (${status}).`)
+        ? uiText('chat-sdk.your-gpt-subscription-hit-a-rate-or')
+        : uiText('chat-sdk.subscription-model-request-failed', { status })
   return redactChatSdkText(actionable, secret)
 }
 
@@ -208,7 +208,7 @@ export function createDiagnosticSdkFetch(options: {
       if (error instanceof ByokResponseError) throw error
       if ((error as { name?: string } | null)?.name === 'AbortError' || init?.signal?.aborted) throw error
       const safe = redactChatSdkText(error instanceof Error ? error.message : '', secret())
-      throw Object.assign(new Error(safe || uiText('模型网络请求失败。', 'The model network request failed.')), requestIssue(error, { code: 'NETWORK_ERROR', stage: 'dispatch' }))
+      throw Object.assign(new Error(safe || uiText('chat-sdk.the-model-network-request-failed')), requestIssue(error, { code: 'NETWORK_ERROR', stage: 'dispatch' }))
     }
   }
 }
@@ -312,19 +312,19 @@ export function normalizeChatSdkError(error: unknown, model: Pick<ChatSdkModel, 
   const value = error as { status?: unknown; statusCode?: unknown } | null
   const status = typeof value?.status === 'number' ? value.status : typeof value?.statusCode === 'number' ? value.statusCode : undefined
   const raw = redactChatSdkText(error instanceof Error ? error.message : '', model.secret())
-  const fallback = uiText('模型生成失败。', 'The model could not generate a response.')
+  const fallback = uiText('chat-sdk.the-model-could-not-generate-a-response')
   const message = status === 401 && model.provider === 'jadense'
-    ? uiText('攻玉授权已失效，请在「连接攻玉」中重新连接账号。', 'Your Jadense authorization expired. Reconnect in Connect Jadense.')
+    ? uiText('byok-chat.your-jadense-authorization-expired-reconnect-in-connect')
     : status === 402 && model.provider === 'jadense'
-      ? uiText('攻玉余额不足，请充值后重试。', 'The Jadense balance is insufficient. Top up and retry.')
+      ? uiText('chat-sdk.the-jadense-balance-is-insufficient-top-up')
       : status === 403 && model.provider === 'jadense'
-        ? uiText('当前攻玉账号无权使用所选模型，请更换可用模型或升级订阅。', 'This Jadense account cannot use the selected model. Choose an available model or upgrade.')
+        ? uiText('chat-sdk.this-jadense-account-cannot-use-the-selected')
         : status === 401 && model.provider === 'subscription'
-          ? uiText('GPT 订阅授权已失效，请重新登录。', 'Your GPT subscription authorization expired. Sign in again.')
+          ? uiText('chat-sdk.your-gpt-subscription-authorization-expired-sign-in-2')
           : status === 403 && model.provider === 'subscription'
-            ? uiText('当前 GPT 订阅账号无权访问该模型，请检查订阅计划。', 'Your GPT subscription account cannot access this model. Check your plan.')
+            ? uiText('chat-sdk.your-gpt-subscription-account-cannot-access-this-2')
             : status === 429 && model.provider === 'subscription'
-              ? uiText('GPT 订阅已触发频控或额度上限，请稍后再试。', 'The GPT subscription hit a rate or usage limit. Try again later.')
+              ? uiText('chat-sdk.the-gpt-subscription-hit-a-rate-or')
               : raw || fallback
   const normalized = Object.assign(new Error(message), requestIssue(error, { code: 'CHAT_SDK_ERROR', stage: 'stream' }), {
     ...(status ? { status } : {}),
@@ -343,10 +343,7 @@ export function isLiteratureToolProtocolRejection(error: unknown) {
 }
 
 export function literatureToolCompatibilityError(route: string) {
-  return Object.assign(new Error(uiText(
-    `当前${route}线路或网关不支持原生文献工具续接；本轮已停止，未自动切换线路或重复发送。请升级服务、切换线路或取消文献关联后继续。`,
-    `The current ${route} route or gateway does not support native literature tool continuation. This turn stopped without switching routes or resending. Upgrade it, switch routes, or unlink sources and continue.`,
-  )), { code: 'LITERATURE_TOOL_PROTOCOL_UNSUPPORTED' })
+  return Object.assign(new Error(uiText('chat-sdk.the-current-route-or-gateway-does-not', { route })), { code: 'LITERATURE_TOOL_PROTOCOL_UNSUPPORTED' })
 }
 
 export function toSdkModelMessages(messages: readonly TextChatMessage[], options: { images?: readonly ChatImageInput[]; sources?: readonly ChatSource[] } = {}): ModelMessage[] {
@@ -364,7 +361,7 @@ export function toSdkModelMessages(messages: readonly TextChatMessage[], options
 }
 
 export function streamIncompleteError(hasText: boolean) {
-  return Object.assign(new Error(uiText('模型输出因长度限制被截断。', 'The model output was truncated by its length limit.')), {
+  return Object.assign(new Error(uiText('chat-sdk.the-model-output-was-truncated-by-its')), {
     code: 'STREAM_INCOMPLETE', executionState: hasText ? 'partial' as const : 'failed' as const,
   })
 }
@@ -435,7 +432,7 @@ async function consumeChatStream(input: {
     const receivedText = visibleMessageText(timeline.snapshot()).trim()
     input.signal.throwIfAborted()
     if (interrupted || !completed) {
-      throw Object.assign(new Error(uiText('模型数据流在完成前中断，已保留收到的内容。', 'The model stream ended before completion. Received content was kept.')), {
+      throw Object.assign(new Error(uiText('chat-sdk.the-model-stream-ended-before-completion-received')), {
         code: 'STREAM_EARLY_EOF', executionState: receivedText ? 'partial' as const : 'failed' as const,
       })
     }
@@ -443,7 +440,7 @@ async function consumeChatStream(input: {
       throw streamIncompleteError(Boolean(receivedText))
     }
     if (!receivedText) {
-      throw Object.assign(new Error(uiText('模型未返回可显示的正文。', 'The model returned no displayable text.')), { code: 'EMPTY_OUTPUT' })
+      throw Object.assign(new Error(uiText('chat-sdk.the-model-returned-no-displayable-text')), { code: 'EMPTY_OUTPUT' })
     }
     const parts = timeline.finalize('complete')
     const text = visibleMessageText(parts).trim()

@@ -28,8 +28,8 @@ type SDTStructure = { content?: unknown; catalog?: { pages?: unknown } }
 /** 按启动语言构建新浮层文案，不在模块加载时提前冻结为默认中文。 */
 function figureActions() {
   return [
-    { conversationTarget: "new", label: uiText("图片解读（开启新对话）", "Interpret image (new chat)") },
-    { conversationTarget: "current", label: uiText("图片解读（追加在当前对话）", "Interpret image (current chat)") },
+    { conversationTarget: "new", label: uiText('reader-figure-tools.interpret-image-new-chat') },
+    { conversationTarget: "current", label: uiText('reader-figure-tools.interpret-image-current-chat') },
   ] as const satisfies ReadonlyArray<{
     conversationTarget: FigureInterpretationAction["conversationTarget"]
     label: string
@@ -525,9 +525,9 @@ class FigureViewController {
     this.exitButton = this.doc.createElement("button")
     this.exitButton.type = "button"
     this.exitButton.setAttribute("data-jadense-action", "exitFigure")
-    this.exitButton.setAttribute("aria-label", uiText("退出图片解读", "Exit image interpretation"))
-    this.exitButton.title = uiText("退出图片解读（Esc）", "Exit image interpretation (Esc)")
-    this.exitButton.textContent = uiText("退出", "Exit")
+    this.exitButton.setAttribute("aria-label", uiText('reader-figure-tools.exit-image-interpretation'))
+    this.exitButton.title = uiText('reader-figure-tools.exit-image-interpretation-esc')
+    this.exitButton.textContent = uiText('reader-figure-tools.exit')
     this.actionBar.append(this.exitButton)
     this.overlay.append(this.actionBar)
     this.doc.body.append(this.captureSurface, this.overlay)
@@ -765,7 +765,7 @@ class FigureViewController {
     if (!box || box.right - box.left < 5 || box.bottom - box.top < 5) {
       this.locked = undefined
       this.overlay.hidden = true
-      this.showNotice(uiText("请在 PDF 页面内拖动框选图片，按 Esc 退出。", "Drag within a PDF page to select an image. Press Esc to exit."))
+      this.showNotice(uiText('reader-figure-tools.drag-within-a-pdf-page-to-select'))
       return
     }
     this.captureArmed = false
@@ -847,7 +847,7 @@ class FigureViewController {
     this.busy = true
     for (const button of this.buttons) {
       button.disabled = true
-      if (button.getAttribute("data-jadense-conversation-target") === conversationTarget) button.textContent = uiText("处理中…", "Processing…")
+      if (button.getAttribute("data-jadense-conversation-target") === conversationTarget) button.textContent = uiText('reader-figure-tools.processing')
     }
     try {
       const [dataUrl, title] = await Promise.all([this.renderCrop(figure), paperTitle(this.zotero, this.reader.itemID)])
@@ -868,7 +868,7 @@ class FigureViewController {
         image,
       })
     } catch {
-      if (!this.disposed && this.locked === figure) this.showNotice(uiText("图片解读未完成，请稍后重试。", "Image interpretation did not complete. Please try again."))
+      if (!this.disposed && this.locked === figure) this.showNotice(uiText('reader-figure-tools.image-interpretation-did-not-complete-please-try'))
     } finally {
       this.busy = false
       this.buttons.forEach((button, index) => {
@@ -910,13 +910,13 @@ class FigureViewController {
     if (this.busy) return true
     this.clearSelection()
     this.doc.defaultView?.focus?.()
-    if (!this.view._pdfRenderer?.renderRegionCrops) { this.showNotice(uiText("当前阅读器暂不支持 PDF 截图。", "This reader does not currently support PDF capture.")); return true }
+    if (!this.view._pdfRenderer?.renderRegionCrops) { this.showNotice(uiText('reader-figure-tools.this-reader-does-not-currently-support-pdf')); return true }
     this.captureArmed = true
     this.captureSurface.dataset.state = "armed"
     this.positionCaptureSurface()
     this.captureSurface.hidden = false
     this.container.setAttribute("data-jadense-capture", "")
-    this.showNotice(uiText("请在 PDF 页面内拖动框选图片，按 Esc 退出。", "Drag within a PDF page to select an image. Press Esc to exit."))
+    this.showNotice(uiText('reader-figure-tools.drag-within-a-pdf-page-to-select'))
     return true
   }
 

@@ -51,6 +51,9 @@ const staticKeys = new Set(
 )
 // Local-only binding. Never import this opt-in from a legacy preference.
 staticKeys.add(SETTINGS_PREFIX + 'webdavBinding')
+// These language preferences were introduced after the migration to SQLite.
+staticKeys.add(SETTINGS_PREFIX + 'aiOutputLanguage')
+staticKeys.add(SETTINGS_PREFIX + 'translationTargetLanguage')
 
 export function isDynamicSettingsKey(key: string) {
   if (key.startsWith(articleSettingsPrefix)) return /^\d+\.[A-Za-z0-9_%!'().~-]+$/.test(key.slice(articleSettingsPrefix.length))

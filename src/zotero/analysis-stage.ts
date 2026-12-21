@@ -5,17 +5,14 @@ export type StageProgressKind = 'activity' | 'output'
 
 export class AnalysisTimeoutError extends Error {
   readonly code = 'ANALYSIS_TIMEOUT'
-  constructor(stage: string) { super(uiText(`${stage}超时，请重试；已有结果会保留。`, `${stage} timed out. Retry; existing results are retained.`)) }
+  constructor(stage: string) { super(uiText('analysis-stage.timed-out-retry-existing-results-are-retained', { stage })) }
 }
 
 export class AnalysisNoTextError extends Error {
   readonly code = 'ANALYSIS_NO_TEXT'
   constructor(stage: string, waitMs: number) {
     const seconds = Math.max(1, Math.round(waitMs / 1000))
-    super(uiText(
-      `${stage}持续 ${seconds} 秒未返回正文，已停止等待；已有结果会保留。`,
-      `${stage} did not return text for ${seconds} seconds. Waiting stopped; existing results are retained.`,
-    ))
+    super(uiText('analysis-stage.did-not-return-text-for-seconds-waiting', { stage, seconds }))
   }
 }
 

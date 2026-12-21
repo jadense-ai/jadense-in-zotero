@@ -19,10 +19,10 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
   }
   const paths = (values: string[][]) => {
     const list = make('div', '', 'jdx-classification-paths')
-    if (!values.length) list.textContent = uiText('无', 'None')
+    if (!values.length) list.textContent = uiText('classification-ui.none')
     for (const parts of values) {
       const line = make('span', '', 'jdx-classification-path')
-      line.setAttribute('aria-label', parts.join(uiText('，子文件夹：', ', subfolder: ')))
+      line.setAttribute('aria-label', parts.join(uiText('classification-ui.subfolder')))
       const icon = make('span', '📁'); icon.setAttribute('aria-hidden', 'true'); line.append(icon)
       parts.forEach((part, index) => {
         if (index) line.append(createChevron(doc, 'jdx-classification-separator', 'right'))
@@ -33,22 +33,22 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
     return list
   }
   const dialog = make('main', '', 'jdx-classification-dialog'); dialog.id = 'jadense-classification-dialog'
-  const heading = make('h2', uiText('文献分类', 'Literature classification')); heading.id = 'jadense-classification-title'; dialog.setAttribute('aria-labelledby', heading.id)
+  const heading = make('h2', uiText('classification.literature-classification')); heading.id = 'jadense-classification-title'; dialog.setAttribute('aria-labelledby', heading.id)
   const subtitle = make('p'), status = make('p', '', 'jdx-manager-inline-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite')
-  const library = make('select'); library.setAttribute('aria-label', uiText('资料库', 'Library'))
+  const library = make('select'); library.setAttribute('aria-label', uiText('classification-ui.library'))
   const choose = make('div', '', 'jdx-classification-choose')
-  const search = make('input'); search.type = 'search'; search.placeholder = uiText('搜索收藏夹', 'Search collections'); search.setAttribute('aria-label', search.placeholder)
+  const search = make('input'); search.type = 'search'; search.placeholder = uiText('classification-ui.search-collections'); search.setAttribute('aria-label', search.placeholder)
   const collectionList = make('div', '', 'jdx-classification-folders')
-  const replace = checkbox(uiText('移除候选范围内的原分类', 'Remove existing memberships within the candidate scope'))
+  const replace = checkbox(uiText('classification-ui.remove-existing-memberships-within-the-candidate-scope'))
   const replaceLabel = make('label', '', 'jdx-classification-replace'); replaceLabel.append(replace, doc.createTextNode(replace.getAttribute('aria-label')!))
   const collectionActions = make('div', '', 'jdx-classification-actions')
-  collectionActions.append(search, button(uiText('全选', 'Select all'), () => { folders.forEach(folder => candidateIDs.add(folder.id)); renderFolders() }), button(uiText('清空选择', 'Clear selection'), () => { candidateIDs.clear(); renderFolders() }))
-  choose.append(make('h3', uiText('选择候选收藏夹', 'Choose candidate collections')), make('p', uiText('分类即 Zotero 收藏夹。父文件夹中的子文件夹；可只选部分目录，模型不会创建新目录。', 'Categories are Zotero collections. Child folders within their parent. Choose any folders; the model will not create new ones.')), collectionActions, collectionList, replaceLabel)
+  collectionActions.append(search, button(uiText('classification-ui.select-all'), () => { folders.forEach(folder => candidateIDs.add(folder.id)); renderFolders() }), button(uiText('classification-ui.clear-selection'), () => { candidateIDs.clear(); renderFolders() }))
+  choose.append(make('h3', uiText('classification-ui.choose-candidate-collections')), make('p', uiText('classification-ui.categories-are-zotero-collections-child-folders-within')), collectionActions, collectionList, replaceLabel)
   const preview = make('div', '', 'jdx-classification-preview'); preview.hidden = true
   const tableScroll = make('div', '', 'jdx-classification-table-scroll'), table = make('table'), thead = make('thead'), tbody = make('tbody'), header = make('tr')
-  for (const label of [uiText('应用', 'Apply'), uiText('文献', 'Paper'), uiText('原分类', 'Current'), uiText('推荐分类', 'Recommended'), uiText('将移除的分类', 'To remove'), uiText('置信度', 'Confidence')]) { const cell = make('th', label); cell.scope = 'col'; header.append(cell) }
+  for (const label of [uiText('classification-ui.apply'), uiText('classification-ui.paper'), uiText('classification-ui.current'), uiText('classification-ui.recommended'), uiText('classification-ui.to-remove'), uiText('classification-ui.confidence')]) { const cell = make('th', label); cell.scope = 'col'; header.append(cell) }
   thead.append(header); table.append(thead, tbody); tableScroll.append(table)
-  preview.append(make('h3', uiText('核对分类预览', 'Review recommendations')), tableScroll)
+  preview.append(make('h3', uiText('classification-ui.review-recommendations')), tableScroll)
   let ids: number[] = [], items: ClassificationItem[] = [], folders: ClassificationFolder[] = [], rows: ClassificationRow[] = []
   const candidateIDs = new Set<number>()
   let controller: AbortController | undefined, busy = false, saving = false, generation = 0, step = 0
@@ -68,15 +68,15 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
     collectionList.replaceChildren()
     const term = search.value.toLocaleLowerCase()
     for (const folder of folders.filter(folder => folder.path.join(' ').toLocaleLowerCase().includes(term))) {
-      const label = make('label'), input = checkbox(folder.path.join(uiText('，子文件夹：', ', subfolder: ')), candidateIDs.has(folder.id))
+      const label = make('label'), input = checkbox(folder.path.join(uiText('classification-ui.subfolder')), candidateIDs.has(folder.id))
       input.addEventListener('change', () => { if (input.checked) candidateIDs.add(folder.id); else candidateIDs.delete(folder.id); updateActions() })
       label.append(input, paths([folder.path])); collectionList.append(label)
     }
-    if (!folders.length) collectionList.append(make('p', uiText('此资料库暂无收藏夹，请先在 Zotero 中创建。', 'No collections in this library. Create some in Zotero first.')))
-    else if (!collectionList.children.length) collectionList.append(make('p', uiText('没有符合搜索的收藏夹。', 'No matching collections.')))
+    if (!folders.length) collectionList.append(make('p', uiText('classification-ui.no-collections-in-this-library-create-some')))
+    else if (!collectionList.children.length) collectionList.append(make('p', uiText('classification-ui.no-matching-collections')))
     updateActions()
   }
-  const folderPaths = (values: number[]) => values.map(id => folders.find(folder => folder.id === id)?.path ?? [uiText('已不可用的收藏夹', 'Unavailable collection')])
+  const folderPaths = (values: number[]) => values.map(id => folders.find(folder => folder.id === id)?.path ?? [uiText('classification-ui.unavailable-collection')])
   const renderRows = () => {
     tbody.replaceChildren()
     for (const row of rows) {
@@ -85,9 +85,9 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
       input.addEventListener('change', () => { row.selected = input.checked; updateActions() })
       selectCell.append(input)
       const paper = make('td', row.item.title); if (row.error) paper.append(make('p', row.error, 'jdx-classification-error'))
-      if (row.applied) paper.append(make('p', uiText('已应用', 'Applied'), 'jdx-classification-applied'))
+      if (row.applied) paper.append(make('p', uiText('classification-ui.applied'), 'jdx-classification-applied'))
       const original = make('td'); original.append(paths(folderPaths(row.item.collections)))
-      const target = make('td'); target.append(row.target ? paths([row.target.path]) : make('span', row.error ? uiText('推荐失败，保持不变', 'Failed, unchanged') : uiText('未匹配，保持不变', 'No match, unchanged')))
+      const target = make('td'); target.append(row.target ? paths([row.target.path]) : make('span', row.error ? uiText('classification-ui.failed-unchanged') : uiText('classification-ui.no-match-unchanged')))
       const removal = make('td'); removal.append(paths(folderPaths(row.remove)))
       tr.append(selectCell, paper, original, target, removal, make('td', row.confidence === null ? '—' : `${Math.round(row.confidence * 100)}%`)); tbody.append(tr)
     }
@@ -100,10 +100,10 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
       if (token !== generation) return
       folders = loaded; folders.forEach(folder => candidateIDs.add(folder.id)); search.value = ''; renderFolders()
       status.textContent = ''
-    } catch { status.textContent = uiText('无法读取收藏夹，请关闭后重试。', 'Could not read collections. Close and retry.') }
+    } catch { status.textContent = uiText('classification-ui.could-not-read-collections-close-and-retry') }
     finally { if (token === generation) { busy = false; updateActions(); if (!dialog.hidden) search.focus() } }
   }
-  const generate = button(uiText('生成推荐预览', 'Generate recommendations'), () => { void (async () => {
+  const generate = button(uiText('classification-ui.generate-recommendations'), () => { void (async () => {
     if (busy) return
     const modelState = featureModelState(host, 'chat')
     if (!modelState.ready) { guideDetail.textContent = modelState.issue; modelGuide.showModal(); return }
@@ -119,7 +119,7 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
       const fresh = await loadClassificationItems(host, selected.map(item => item.id))
       for (const item of fresh) {
         if (controller.signal.aborted) break
-        status.textContent = uiText(`正在推荐 ${rows.length + 1} / ${fresh.length}…`, `Recommending ${rows.length + 1} / ${fresh.length}…`)
+        status.textContent = uiText('classification-ui.recommending', { value: rows.length + 1, length: fresh.length })
         try {
           const result = await recommendClassification(item, candidates, model, controller.signal)
           if (controller.signal.aborted) break
@@ -134,7 +134,7 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
         }
         renderRows()
       }
-      status.textContent = uiText(`已生成 ${rows.length} / ${fresh.length} 篇预览，尚未修改条目。${controller.signal.aborted ? '已停止。' : rows.some(row => row.error) ? '请求失败，已停止后续请求；可重新生成。' : ''}`, `Previewed ${rows.length} / ${fresh.length} papers; no changes saved.${controller.signal.aborted ? ' Stopped.' : rows.some(row => row.error) ? ' Request failed; remaining requests stopped. You can retry.' : ''}`)
+      status.textContent = uiText('classification-ui.previewed-papers-no-changes-saved', { rows: rows.length, fresh: fresh.length, value: controller.signal.aborted ? uiText('classification-ui.stopped') : rows.some(row => row.error) ? uiText('classification-ui.request-failed-remaining-requests-stopped-you') : '' })
       const elapsedMs = Date.now() - startedAt
       if (controller.signal.aborted) {
         recordTelemetryFeature(host, { feature: 'classification', outcome: 'cancelled', mode: telemetryMode, elapsedMs })
@@ -146,37 +146,37 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
         recordTelemetryFeature(host, { feature: 'classification', outcome: 'success', mode: telemetryMode, elapsedMs })
       }
     } catch (error) {
-      status.textContent = uiText('无法读取文献，请重新打开分类。', 'Could not read papers. Reopen classification.')
+      status.textContent = uiText('classification-ui.could-not-read-papers-reopen-classification')
       const elapsedMs = Date.now() - startedAt
       recordTelemetryFeature(host, { feature: 'classification', outcome: 'error', mode: telemetryMode, elapsedMs })
       recordTelemetryError(host, { feature: 'classification', stage: 'load_items', error, elapsedMs })
     }
     finally { busy = false; renderRows() }
   })() })
-  const apply = button(uiText('确认归类', 'Apply classification'), () => { void (async () => {
+  const apply = button(uiText('classification-ui.apply-classification'), () => { void (async () => {
     if (busy) return
     busy = saving = true; renderRows()
     try {
       const result = await applyClassification(host, rows, folders.filter(folder => candidateIDs.has(folder.id)))
-      status.textContent = uiText(`已归类 ${result.applied} 篇，失败 ${result.failed} 篇。`, `Applied ${result.applied}; failed ${result.failed}.`)
-      if (!result.failed) { step = 2; completeCount.textContent = uiText(`已归类 ${rows.filter(row => row.applied).length} 篇文献`, `Classified ${rows.filter(row => row.applied).length} papers`); status.textContent = '' }
+      status.textContent = uiText('classification-ui.applied-failed', { applied: result.applied, failed: result.failed })
+      if (!result.failed) { step = 2; completeCount.textContent = uiText('classification-ui.classified-papers', { length: rows.filter(row => row.applied).length }); status.textContent = '' }
     } catch (error) { status.textContent = (error as Error).message }
     finally { busy = saving = false; renderRows() }
   })() }); apply.className = 'jdx-manager-primary'
-  const back = button(uiText('返回上一步', 'Back'), () => { rows = []; step = 0; status.textContent = ''; updateActions(); search.focus() })
-  const stop = button(uiText('停止', 'Stop'), () => controller?.abort()); stop.hidden = true
+  const back = button(uiText('classification-ui.back'), () => { rows = []; step = 0; status.textContent = ''; updateActions(); search.focus() })
+  const stop = button(uiText('ui.stop'), () => controller?.abort()); stop.hidden = true
   const top = make('div', '', 'jdx-classification-heading'); top.append(heading)
   const stepper = make('ol', '', 'jdx-classification-steps')
-  const steps = [uiText('选择分类', 'Choose collections'), uiText('核对预览', 'Review'), uiText('完成', 'Done')].map((label, index) => {
+  const steps = [uiText('classification-ui.choose-collections'), uiText('classification-ui.review'), uiText('source-picker.done')].map((label, index) => {
     const node = make('li'); node.append(make('span', String(index + 1)), doc.createTextNode(label)); stepper.append(node); return node
   })
   const complete = make('section', '', 'jdx-classification-complete')
   const completeCount = make('h3'); complete.append(make('span', '✓', 'jdx-classification-success'), completeCount)
   const modelGuide = make('dialog', '', 'jdx-classification-model-guide')
-  const guideTitle = make('h3', uiText('先配置对话模型', 'Configure a Chat model')); guideTitle.id = 'classification-model-guide-title'; modelGuide.setAttribute('aria-labelledby', guideTitle.id)
+  const guideTitle = make('h3', uiText('classification-ui.configure-a-chat-model')); guideTitle.id = 'classification-model-guide-title'; modelGuide.setAttribute('aria-labelledby', guideTitle.id)
   const guideDetail = make('p'); guideDetail.id = 'classification-model-guide-detail'; modelGuide.setAttribute('aria-describedby', guideDetail.id)
   const guideActions = make('div', '', 'jdx-classification-actions')
-  guideActions.append(button(uiText('取消', 'Cancel'), () => modelGuide.close()), button(uiText('前往配置', 'Open settings'), () => { modelGuide.close(); openSettings() }))
+  guideActions.append(button(uiText('dialog.cancel'), () => modelGuide.close()), button(uiText('classification-ui.open-settings'), () => { modelGuide.close(); openSettings() }))
   modelGuide.append(guideTitle, guideDetail, guideActions)
   const actions = make('div', '', 'jdx-classification-actions jdx-classification-footer'); actions.append(back, stop, generate, apply)
   generate.className = 'jdx-manager-primary'
@@ -193,19 +193,19 @@ export function mountClassification(doc: Document, host: ZoteroLike, openSetting
       if (busy) { if (dialog.hidden) dialog.hidden = false; return }
       ids = [...selectedIDs]; controller?.abort(); rows = []; candidateIDs.clear(); collectionList.replaceChildren(); step = 0
       if (dialog.hidden) dialog.hidden = false
-      busy = true; updateActions(); status.textContent = uiText('正在读取所选文献…', 'Reading selected papers…')
+      busy = true; updateActions(); status.textContent = uiText('classification-ui.reading-selected-papers')
       try {
         items = await loadClassificationItems(host, ids)
-        subtitle.textContent = uiText(`已选 ${items.length} 篇文献`, `${items.length} papers selected`)
+        subtitle.textContent = uiText('classification-ui.papers-selected', { length: items.length })
         library.replaceChildren()
         for (const id of new Set(items.map(item => item.libraryID))) {
           const name = (host.Libraries as { get?: (id: number) => { name: string } } | undefined)?.get?.(id)?.name
-          const option = make('option', name || uiText(`资料库 ${id}`, `Library ${id}`)); option.value = String(id); library.append(option)
+          const option = make('option', name || uiText('classification-ui.library-2', { id })); option.value = String(id); library.append(option)
         }
         library.hidden = library.options.length <= 1
-        if (!items.length) { status.textContent = uiText('请先在 Zotero 中选择一个或多个文献条目；附件和笔记不参与分类。', 'Select one or more papers in Zotero. Attachments and notes are excluded.'); return }
+        if (!items.length) { status.textContent = uiText('classification-ui.select-one-or-more-papers-in-zotero'); return }
         await loadLibrary()
-      } catch { status.textContent = uiText('无法读取所选文献，请重试。', 'Could not read selected papers. Retry.') }
+      } catch { status.textContent = uiText('classification-ui.could-not-read-selected-papers-retry') }
       finally { busy = false; updateActions() }
     },
     dispose() { generation++; controller?.abort(); dialog.remove() },
@@ -224,13 +224,13 @@ export function mountClassificationSettings(root: HTMLElement | null, openModelS
   const settings = make('section')
   settings.className = 'jdx-feature-model-row jdx-classification-settings'
   settings.dataset.featureGroup = 'classification'
-  const title = make('h3', uiText('文献分类', 'Literature classification'))
-  const note = make('p', uiText('分类使用设置中保存的对话模型。选中文献后可从右键菜单生成分类预览。发送给模型的内容包括标题、摘要、标签和候选收藏夹路径。费用按所选模型服务的规则计算。', 'Classification uses the saved Chat model. Select papers and use their context menu to generate a preview. The model receives titles, abstracts, tags, and candidate collection paths. The selected model provider’s billing rules apply.'))
+  const title = make('h3', uiText('classification.literature-classification'))
+  const note = make('p', uiText('classification-ui.classification-uses-the-saved-chat-model-select'))
   const description = make('div')
   description.append(title, note)
   const actions = make('div')
   actions.className = 'jdx-manager-actions jdx-classification-actions'
-  const configure = make('button', uiText('配置对话模型', 'Configure Chat model'))
+  const configure = make('button', uiText('classification-ui.configure-chat-model'))
   configure.type = 'button'
   configure.addEventListener('click', openModelSettings)
   actions.append(configure)

@@ -1,0 +1,7 @@
+{
+  "zh-CN": { "name": "简体中文", "manifest": "zh" },
+  "en-US": { "name": "English", "manifest": "en" },
+  "zh-TW": { "name": "繁體中文", "manifest": "zh_TW" },
+  "ja-JP": { "name": "日本語", "manifest": "ja" },
+  "ko-KR": { "name": "한국어", "manifest": "ko" }
+}

@@ -11,7 +11,7 @@ import {
 import type { Work } from './model'
 import { OpenAlexError } from './openalex'
 
-const t = (_zh: string, en: string) => en
+import { uiText as t } from '@/i18n/messages'
 
 const sampleWorks: Work[] = [
   { id: 'w1', title: 'Optical Computing Foundations', authors: ['Ada Lovelace'], year: 2016, doi: '10.1000/a', citedBy: 120, topic: 'Optics', itemID: 10, oaURL: 'https://oa.example/1', seed: true },

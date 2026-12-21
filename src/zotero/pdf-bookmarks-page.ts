@@ -1,3 +1,4 @@
+import type { MessageId } from '@/i18n/messages'
 import { localizeManagerStaticContent } from './manager-localization'
 import type { PDFBookmark, PDFBookmarksErrorCode } from './pdf-bookmarks-model'
 import type { PDFBookmarkEditorContext, PDFBookmarkEditorWindow } from './reader-pdf-bookmarks'
@@ -10,23 +11,23 @@ type BookmarkLocation = { row: PDFBookmark; group: PDFBookmark[]; index: number;
 type Confirmation = 'write' | 'restore' | 'reload'
 
 function describeError(error: unknown) {
-  const labels: Record<PDFBookmarksErrorCode, [string, string]> = {
-    unavailable: ['无法读取此 PDF 附件。', 'This PDF attachment could not be opened.'],
-    'not-pdf': ['无法解析此 PDF。', 'This PDF could not be parsed.'],
-    'file-size': ['此 PDF 超过 256 MB，无法处理。', 'This PDF exceeds the 256 MB processing limit.'],
-    encrypted: ['此 PDF 已加密，无法编辑大纲。', 'This PDF is encrypted and its bookmarks cannot be edited.'],
-    signed: ['此 PDF 包含数字签名，只能查看大纲。', 'This PDF is digitally signed. Its bookmarks are read-only.'],
-    'outline-invalid': ['此 PDF 的大纲结构不完整。', 'The bookmarks in this PDF have an invalid structure.'],
-    'draft-invalid': ['请检查书签标题和目标页码。', 'Check the bookmark titles and destination page numbers.'],
-    'stale-file': ['原 PDF 已变更。请重新读取后再试。', 'The source PDF changed. Reload it before trying again.'],
-    'read-only': ['原 PDF 不可写，仍可保存副本。', 'The source PDF is read-only. You can save a copy.'],
-    'reader-open': ['请先关闭正在查看此 PDF 的所有 Zotero 阅读器，再重试。', 'Close all Zotero readers showing this PDF, then try again.'],
-    'destination-exists': ['请选择尚不存在的文件名。', 'Choose a filename that does not already exist.'],
-    'backup-unavailable': ['无法确认备份，原 PDF 未替换。', 'The backup could not be verified. The source PDF was not replaced.'],
-    'write-failed': ['无法写入 PDF 文件。请检查文件权限和可用空间。', 'The PDF file could not be written. Check file permissions and free space.'],
+  const labels: Record<PDFBookmarksErrorCode, MessageId> = {
+    unavailable: 'bookmarks.labels.unavailable',
+    'not-pdf': 'bookmarks.labels.not-pdf',
+    'file-size': 'bookmarks.labels.file-size',
+    encrypted: 'bookmarks.labels.encrypted',
+    signed: 'bookmarks.labels.signed',
+    'outline-invalid': 'bookmarks.labels.outline-invalid',
+    'draft-invalid': 'bookmarks.labels.draft-invalid',
+    'stale-file': 'bookmarks.labels.stale-file',
+    'read-only': 'bookmarks.labels.read-only',
+    'reader-open': 'bookmarks.labels.reader-open',
+    'destination-exists': 'bookmarks.labels.destination-exists',
+    'backup-unavailable': 'bookmarks.labels.backup-unavailable',
+    'write-failed': 'bookmarks.labels.write-failed',
   }
   const code = (error as { code?: PDFBookmarksErrorCode } | undefined)?.code
-  return uiText(...labels[code && Object.hasOwn(labels, code) ? code : 'unavailable'])
+  return uiText(labels[code && Object.hasOwn(labels, code) ? code : 'unavailable'])
 }
 
 function mount(doc: Document, win: Window, files: PDFBookmarkEditorContext['files']) {
@@ -59,7 +60,7 @@ function mount(doc: Document, win: Window, files: PDFBookmarkEditorContext['file
     return entries
   }
   const picked = () => positions().find(entry => entry.row.id === selected)
-  const text = (row: PDFBookmark) => row.title || uiText('未命名书签', 'Untitled bookmark')
+  const text = (row: PDFBookmark) => row.title || uiText('pdf-bookmarks.untitled-bookmark')
 
   function announce(value = '', error = false) {
     status.textContent = value
@@ -121,8 +122,8 @@ function mount(doc: Document, win: Window, files: PDFBookmarkEditorContext['file
       page.max = String(loaded?.pageCount ?? 1)
       page.value = entry.row.destination === 'original' ? '' : String(entry.row.destination)
       page.placeholder = entry.row.originalPage ? String(entry.row.originalPage) : ''
-      destination.textContent = entry.row.id.startsWith('new-') ? uiText('输入 PDF 的实际页码。', 'Enter the physical PDF page number.')
-        : uiText('留空可保留原目标。', 'Leave blank to keep the original destination.')
+      destination.textContent = entry.row.id.startsWith('new-') ? uiText('pdf-bookmarks.enter-the-physical-pdf-page-number')
+        : uiText('pdf-bookmarks.leave-blank-to-keep-the-original-destination')
     }
     renderList(entries)
     updateControls(entry)
@@ -157,7 +158,7 @@ function mount(doc: Document, win: Window, files: PDFBookmarkEditorContext['file
     if (busy) return
     busy = true
     confirmation = undefined
-    announce(uiText('正在处理 PDF…', 'Processing PDF…'))
+    announce(uiText('pdf-bookmarks.processing-pdf'))
     updateControls()
     try {
       const message = await work()
@@ -181,12 +182,12 @@ function mount(doc: Document, win: Window, files: PDFBookmarkEditorContext['file
     confirmation = kind
     confirmOrigin = from
     const copy = {
-      write: [uiText('将写回当前 PDF，并在本机保存原文件的备份。请先关闭正在查看此文件的 Zotero 阅读器。', 'Replace the source PDF and retain a local backup. Close any Zotero reader showing it first.'),
-        uiText('确认写回', 'Replace PDF')],
-      restore: [uiText('将恢复上次写回前的版本。请先关闭正在查看此文件的 Zotero 阅读器。', 'Restore the PDF saved before the previous replacement. Close any Zotero reader showing it first.'),
-        uiText('确认恢复', 'Restore PDF')],
-      reload: [uiText('重新读取会清空此窗口中的大纲草稿。', 'Reloading will discard the draft changes in this window.'),
-        uiText('确认重新读取', 'Reload PDF')],
+      write: [uiText('pdf-bookmarks.replace-the-source-pdf-and-retain-a'),
+        uiText('pdf-bookmarks.replace-pdf')],
+      restore: [uiText('pdf-bookmarks.restore-the-pdf-saved-before-the-previous'),
+        uiText('pdf-bookmarks.restore-pdf')],
+      reload: [uiText('pdf-bookmarks.reloading-will-discard-the-draft-changes-in'),
+        uiText('pdf-bookmarks.reload-pdf')],
     }
     byID('confirm-message').textContent = copy[kind][0]
     confirmAction.textContent = copy[kind][1]
@@ -204,11 +205,11 @@ function mount(doc: Document, win: Window, files: PDFBookmarkEditorContext['file
   byID('cancel').addEventListener('click', cancelConfirm)
   confirmAction.addEventListener('click', () => {
     if (confirmation === 'reload') void read()
-    else if (confirmation === 'write') void perform(async () => install(await files.writeBack(rows)), uiText('已写回 PDF，并保存原文件备份。', 'The PDF was replaced and the original backed up.'))
-    else if (confirmation === 'restore') void perform(async () => install(await files.restoreBackup()), uiText('已恢复原 PDF。', 'The original PDF was restored.'))
+    else if (confirmation === 'write') void perform(async () => install(await files.writeBack(rows)), uiText('pdf-bookmarks.the-pdf-was-replaced-and-the-original'))
+    else if (confirmation === 'restore') void perform(async () => install(await files.restoreBackup()), uiText('pdf-bookmarks.the-original-pdf-was-restored'))
   })
   copy.addEventListener('click', () => void perform(async () => {
-    if (await files.saveCopy(win, rows)) return uiText('已保存 PDF 副本。', 'The PDF copy was saved.')
+    if (await files.saveCopy(win, rows)) return uiText('pdf-bookmarks.the-pdf-copy-was-saved')
   }))
   add.addEventListener('click', () => {
     const row: PDFBookmark = { id: 'new-' + ++sequence, title: '', destination: 1, children: [] }

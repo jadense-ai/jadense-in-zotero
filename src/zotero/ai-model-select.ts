@@ -8,6 +8,8 @@ import type { JdxSelect, JdxSelectOption } from "./custom-select"
 import { show } from "./ui/toast"
 import { getUiLocale, uiText } from "./ui-preferences"
 
+import { formatMessage, type MessageId } from '@/i18n/messages'
+import type { UiLocale } from '@/i18n/locale'
 import modelLogos from "../../model-logos/catalog.json"
 
 export function shouldRefreshModelCatalog(updatedAt: number, now = Date.now()) {
@@ -25,19 +27,22 @@ function jadenseModelOptionKey(option: JadenseChatModelOption) {
   return option.kind === "auto" ? "auto" : `model:${option.modelId}`
 }
 
-function capabilityLabels(capabilities: readonly string[], english: boolean) {
+function capabilityLabels(capabilities: readonly string[], locale: UiLocale) {
   const labels: Record<string, string> = {
-    text: english ? "Text" : "文本",
-    imageInput: english ? "Images" : "图片",
-    videoInput: english ? "Video" : "视频",
+    text: formatMessage(locale, 'literature-agent.text'),
+    imageInput: formatMessage(locale, 'model.images'),
+    videoInput: formatMessage(locale, 'model.video'),
   }
-  return capabilities.flatMap(capability => labels[capability] ?? []).join(english ? ", " : "、")
+  return capabilities.flatMap(capability => labels[capability] ?? []).join(locale === 'en-US' || locale === 'ko-KR' ? ', ' : '、')
 }
 
 /** 同 Webapp 档位术语；服务端新增档位保留原值，不缩减目录能力。 */
-export function modelThinkingLabel(value: string, english = getUiLocale() === "en-US") {
-  const labels: Record<string, [string, string]> = { none: ["关闭", "Off"], minimal: ["最低", "Minimal"], low: ["低", "Low"], medium: ["中", "Medium"], high: ["高", "High"], xhigh: ["极高", "Extra high"], max: ["最高", "Max"], ultra: ["超高", "Ultra"], auto: ["自动", "Auto"] }
-  return labels[value]?.[english ? 1 : 0] ?? value
+export function modelThinkingLabel(value: string, locale = getUiLocale()) {
+  const labels: Partial<Record<string, MessageId>> = {
+    none: 'thinking.off', minimal: 'thinking.minimal', low: 'thinking.low', medium: 'thinking.medium',
+    high: 'thinking.high', xhigh: 'thinking.extra', max: 'thinking.max', ultra: 'thinking.ultra', auto: 'thinking.auto',
+  }
+  return Object.hasOwn(labels, value) ? formatMessage(locale, labels[value]!) : value
 }
 
 /** 为已有选择器接入功能偏好；自动跟随时写对话设置，独立功能互不覆盖。 */
@@ -72,26 +77,26 @@ export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, ca
       : [...new Set([...efforts.filter(value => value !== 'none'), ...(option?.reasoningConfig?.reasoningRequired === false ? ['none'] : []), ...(efforts.length ? ['auto'] : [])])])
     .map(value => ({ value, label: modelThinkingLabel(value) }))
   const notice = staleByokEffort
-    ? uiText('此前选定的思考档位已不在此模型配置中，本次使用提供商默认；请重新选择。', 'The saved thinking effort is no longer configured for this model. Requests use the provider default until you choose another.')
+    ? uiText('ai-model-select.the-saved-thinking-effort-is-no-longer')
     : staleSubEffort
-      ? uiText('此前选定的思考档位已不再受此订阅模型支持，本次使用模型默认；请重新选择。', 'The saved thinking effort is no longer supported by this subscription model. Requests use the model default until you choose another.')
+      ? uiText('ai-model-select.the-saved-thinking-effort-is-no-longer-2')
       : ''
   const label = selection.route === 'byok'
-    ? value === 'auto' ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
+    ? value === 'auto' ? uiText('ai-model-select.provider-default') : modelThinkingLabel(value)
     : selection.route === 'subscription'
       ? !subEfforts.length
-        ? uiText('模型默认', 'Model default')
+        ? uiText('ai-model-select.model-default')
         : value === 'auto'
           ? subModel?.defaultThinkingEffort
-            ? uiText(`默认（${modelThinkingLabel(subModel.defaultThinkingEffort)}）`, `Default (${modelThinkingLabel(subModel.defaultThinkingEffort)})`)
-            : uiText('模型默认', 'Model default')
+            ? uiText('ai-model-select.default', { value: modelThinkingLabel(subModel.defaultThinkingEffort) })
+            : uiText('ai-model-select.model-default')
           : modelThinkingLabel(value)
-      : selected?.kind === 'auto' ? uiText('使用所选模型的默认值', 'Model default') : !efforts.length ? uiText('提供商默认', 'Provider default') : modelThinkingLabel(value)
+      : selected?.kind === 'auto' ? uiText('ai-model-select.model-default-2') : !efforts.length ? uiText('ai-model-select.provider-default') : modelThinkingLabel(value)
   select.setModelControl({ selectionKey: featureModelSelectionKey(selection), levels, value, label, notice,
     ...((selection.route === "byok" && byokModel || selection.route === "subscription" && subModel || selected?.kind === "model" && option && !option.locked) && levels.length ? { onCommit: (thinkingEffort: string) => {
       const refresh = () => configureModelThinking(select, zotero, catalog, read, save)
       const failed = () => {
-        show({ document: select.element.ownerDocument, themeRoot: select.element, type: "error", message: uiText("思考档位保存失败，请重试。", "Could not save thinking effort. Retry.") })
+        show({ document: select.element.ownerDocument, themeRoot: select.element, type: "error", message: uiText('ai-model-select.could-not-save-thinking-effort-retry') })
         refresh()
       }
       try {
@@ -111,23 +116,26 @@ export function configureModelThinking(select: JdxSelect, zotero: ZoteroLike, ca
   })
 }
 
-function capacityDescription(option: { contextWindow?: number; maxOutputTokens?: number }, english: boolean) {
-  return [option.contextWindow ? `${english ? "Context" : "上下文"}: ${option.contextWindow.toLocaleString("en-US")} tokens` : "",
-    option.maxOutputTokens ? `${english ? "Max output" : "最大输出"}: ${option.maxOutputTokens.toLocaleString("en-US")} tokens` : ""].filter(Boolean).join(" · ")
+function capacityDescription(option: { contextWindow?: number; maxOutputTokens?: number }, locale: UiLocale) {
+  return [option.contextWindow ? `${formatMessage(locale, 'model.context')}: ${option.contextWindow.toLocaleString(locale)} tokens` : "",
+    option.maxOutputTokens ? `${formatMessage(locale, 'model.max-output')}: ${option.maxOutputTokens.toLocaleString(locale)} tokens` : ""].filter(Boolean).join(" · ")
 }
 
-function sourcePriceLabel(option: JadenseChatModelOption, english: boolean) {
+function sourcePriceLabel(option: JadenseChatModelOption, locale: UiLocale) {
   const rate = option.kind === "model" ? option.sourceMultiplier : undefined
-  return rate === undefined || !Number.isFinite(rate) || rate < 0 || rate === 1 ? "" : rate === 0 ? (english ? "Free" : "免费") : english ? (rate < 1 ? `${Number(((1 - rate) * 100).toFixed(3))}% off` : `${rate}× source rate`) : rate < 1 ? `${Number((rate * 10).toFixed(3))}折` : `来源倍率 ${rate}×`
+  if (rate === undefined || !Number.isFinite(rate) || rate < 0 || rate === 1) return ''
+  if (rate === 0) return formatMessage(locale, 'pricing.free')
+  if (rate > 1) return formatMessage(locale, 'pricing.multiplier', { rate: rate.toLocaleString(locale) })
+  const percent = locale.startsWith('zh') ? rate * 10 : (1 - rate) * 100
+  return formatMessage(locale, 'pricing.discount', { value: percent.toLocaleString(locale) })
 }
 
-function modelLockReason(option: JadenseChatModelOption, english: boolean) {
+function modelLockReason(option: JadenseChatModelOption, locale: UiLocale) {
   if (option.lockReason?.trim()) return option.lockReason.trim()
   const plan = option.minimumPlanCode?.trim().toUpperCase()
-  if (english) return plan && plan !== "FREE"
-    ? `Upgrade to ${plan} or higher to select this model.`
-    : "Your subscription does not include this model."
-  return plan && plan !== "FREE" ? `当前订阅不支持此模型；升级到 ${plan} 或更高计划后可选择。` : "当前订阅不支持此模型。"
+  return plan && plan !== 'FREE'
+    ? formatMessage(locale, 'model.upgrade', { plan })
+    : formatMessage(locale, 'model.excluded')
 }
 
 /** 禁选反馈绑定在共享选择器，Manager、Reader、偏好和私有功能保持一致。 */
@@ -137,7 +145,7 @@ export function bindModelSelectToast(select: JdxSelect) {
       document: select.element.ownerDocument,
       themeRoot: select.element,
       type: "warning",
-      message: option.disabledReason || uiText("当前模型不可选择。", "This model cannot be selected."),
+      message: option.disabledReason || uiText('ai-model-select.this-model-cannot-be-selected'),
     })
   })
 }
@@ -145,31 +153,31 @@ export function bindModelSelectToast(select: JdxSelect) {
 export function buildJadenseChatModelSelectOptions(
   catalog: JadenseChatModelCatalog,
   selection?: JadenseChatSelection,
-  english = getUiLocale() === "en-US",
+  locale = getUiLocale(),
 ): JdxSelectOption[] {
   const visible = catalog.options.filter(option => option.kind === "model")
   const options: JdxSelectOption[] = visible.map(option => {
-    const features = option.kind === "model" ? capabilityLabels(option.capabilities, english) : ""
+    const features = option.kind === "model" ? capabilityLabels(option.capabilities, locale) : ""
     const plan = option.minimumPlanCode?.trim().toUpperCase()
     const minimumPlan = plan && plan !== "FREE" ? plan : null
     const subscription = option.locked
-      ? modelLockReason(option, english)
-      : minimumPlan ? (english ? `Minimum subscription: ${minimumPlan}` : `最低订阅：${minimumPlan}`) : ""
+      ? modelLockReason(option, locale)
+      : minimumPlan ? (formatMessage(locale, 'model.minimum-subscription', { minimumPlan })) : ""
     const meta = [
-      option.locked ? (minimumPlan ? (english ? `Requires ${minimumPlan}` : `需 ${minimumPlan}`) : (english ? "Upgrade required" : "需升级订阅")) : "",
-      option.kind === "model" && option.consumptionMultiplier !== undefined ? option.consumptionMultiplier === 0 ? english ? "Free" : "免费" : `${option.consumptionMultiplier.toFixed(2)}x` : "",
+      option.locked ? (minimumPlan ? (formatMessage(locale, 'model.requires', { minimumPlan })) : (formatMessage(locale, 'model.upgrade-required'))) : "",
+      option.kind === "model" && option.consumptionMultiplier !== undefined ? option.consumptionMultiplier === 0 ? formatMessage(locale, 'select.free') : `${option.consumptionMultiplier.toFixed(2)}x` : "",
     ].filter(Boolean).join(" · ")
     return {
       value: jadenseModelOptionKey(option),
-      sourcePriceLabel: sourcePriceLabel(option, english) ? `${option.kind === "model" ? option.sourcePricePrefix ?? "" : ""}${sourcePriceLabel(option, english)}` : "",
+      sourcePriceLabel: sourcePriceLabel(option, locale) ? `${option.kind === "model" ? option.sourcePricePrefix ?? "" : ""}${sourcePriceLabel(option, locale)}` : "",
       ...(option.kind === "model" ? { priceDetail: { base: option.baseConsumptionMultiplier, current: option.consumptionMultiplier, discounted: option.sourceMultiplier !== undefined && option.sourceMultiplier >= 0 && option.sourceMultiplier < 1 } } : {}),
       ...modelLogo(option.modelId),
       iconPath: "M6 6h12v12H6zM9 9h6v6H9zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4",
-      label: `${option.displayName}${option.locked ? (english ? " (upgrade required)" : "（需升级）") : ""}`,
-      description: [subscription, option.description, features ? `${english ? "Supports: " : "支持："}${features}` : "", capacityDescription(option, english)]
+      label: `${option.displayName}${option.locked ? (formatMessage(locale, 'model.upgrade-required-2')) : ""}`,
+      description: [subscription, option.description, features ? `${formatMessage(locale, 'model.supports')}${features}` : "", capacityDescription(option, locale)]
         .filter(Boolean)
         .join(" · "),
-      group: english ? "Jadense models" : "攻玉内置模型",
+      group: formatMessage(locale, 'model.jadense-models'),
       ...(meta ? { meta } : {}),
       disabled: option.locked,
       ...(option.locked ? { disabledReason: subscription } : {}),
@@ -182,10 +190,10 @@ export function buildJadenseChatModelSelectOptions(
     options.push({
       value: selectedKey,
       label: selection.kind === "model" ? selection.modelId : "Auto",
-      description: english ? "Saved selection; refresh the catalog to check availability." : "当前选择；加载模型目录后可查看可用状态。",
-      group: english ? "Current selection" : "当前选择",
+      description: formatMessage(locale, 'model.saved-selection-refresh-the-catalog-to'),
+      group: formatMessage(locale, 'model.current-selection'),
       disabled: true,
-      disabledReason: english ? "This saved model is unavailable. Choose another one." : "此前选择的攻玉模型已不可用，请重新选择。",
+      disabledReason: formatMessage(locale, 'model.this-saved-model-is-unavailable-choose'),
     })
   }
   return options
@@ -196,28 +204,28 @@ export function jadenseChatModelSelectionIssue(
   selection: JadenseChatSelection,
 ) {
   const option = catalog.options.find(item => jadenseModelOptionKey(item) === jadenseChatSelectionKey(selection))
-  if (!option) return uiText("此前选择的攻玉模型已不可用，请重新选择。", "The saved Jadense model is unavailable. Select another one.")
+  if (!option) return uiText('ai-model-select.the-saved-jadense-model-is-unavailable-select')
   return option.locked
-    ? `${modelLockReason(option, getUiLocale() === "en-US")} ${uiText("请更换可用模型，或升级订阅后重试。", "Choose an available model, or upgrade your subscription and retry.")}`
+    ? `${modelLockReason(option, getUiLocale())} ${uiText('ai-model-select.choose-an-available-model-or-upgrade-your')}`
     : ""
 }
 
 /** 攻玉内置、已连接订阅与 BYOK 三类来源同时可选；空目录或未登录不隐藏已配置的订阅和 BYOK 模型。 */
-export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: JadenseChatModelCatalog, selection: FeatureModelSelection, english = getUiLocale() === "en-US"): JdxSelectOption[] {
-  const options = buildJadenseChatModelSelectOptions(catalog, selection.route === "jadense" ? normalizeJadenseChatSelection(selection.selection, catalog) : undefined, english)
+export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: JadenseChatModelCatalog, selection: FeatureModelSelection, locale = getUiLocale()): JdxSelectOption[] {
+  const options = buildJadenseChatModelSelectOptions(catalog, selection.route === "jadense" ? normalizeJadenseChatSelection(selection.selection, catalog) : undefined, locale)
   const subscriptions = readSubscriptionStateStore(zotero)
   for (const descriptor of SUBSCRIPTION_PROVIDERS) {
     if (!subscriptionCredentialPointer(zotero, descriptor.id)) continue
     const state = subscriptions.providers[descriptor.id]
     if (!state?.models.length) continue
     const planLabel = formatSubscriptionPlanLabel(state.account?.planType)
-    const providerLabel = english ? "GPT subscription" : "GPT 订阅"
-    const groupLabel = english ? "GPT subscription models" : "GPT 订阅模型"
-    const meta = planLabel || (english ? "Subscription" : "订阅")
+    const providerLabel = formatMessage(locale, 'openai-subscription.gpt-subscription')
+    const groupLabel = formatMessage(locale, 'model.gpt-subscription-models')
+    const meta = planLabel || (formatMessage(locale, 'model.subscription'))
     options.push(...state.models.map((model) => {
-      const features = capabilityLabels(model.capabilities, english)
+      const features = capabilityLabels(model.capabilities, locale)
       const reasoningSummary = model.thinkingEfforts?.length
-        ? english ? `${model.thinkingEfforts.length} thinking levels` : `${model.thinkingEfforts.length} 档思考`
+        ? formatMessage(locale, 'model.thinking-levels', { length: model.thinkingEfforts.length })
         : ""
       return {
         value: `sub:${model.provider}:${model.id}`,
@@ -228,8 +236,8 @@ export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: Jade
           planLabel ? `${providerLabel} (${planLabel})` : providerLabel,
           model.name && model.name !== model.id ? model.id : "",
           model.description || "",
-          features ? `${english ? "Supports: " : "支持："}${features}` : "",
-          capacityDescription(model, english),
+          features ? `${formatMessage(locale, 'model.supports')}${features}` : "",
+          capacityDescription(model, locale),
           reasoningSummary,
         ].filter(Boolean).join(" · "),
         group: groupLabel,
@@ -242,9 +250,9 @@ export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: Jade
     value: `byok:${model.id}`,
     ...modelLogo(model.model),
     iconPath: "M5.5 8h3A2.5 2.5 0 0 1 11 10.5v3A2.5 2.5 0 0 1 8.5 16h-3A2.5 2.5 0 0 1 3 13.5v-3A2.5 2.5 0 0 1 5.5 8M6.4 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M11 12h10M17 12v3.5M20.5 12v2.5",
-    label: model.name || model.model || (english ? "Unnamed model" : "未命名模型"),
-    description: [settings.providers.find(provider => provider.id === model.providerId)?.name || (english ? "Provider" : "提供商"), model.model || (english ? "Model ID is missing" : "尚未填写模型 ID"), capacityDescription(model, english)].filter(Boolean).join(" · "),
-    group: english ? "BYOK models" : "BYOK 自配置模型",
+    label: model.name || model.model || (formatMessage(locale, 'model.unnamed-model')),
+    description: [settings.providers.find(provider => provider.id === model.providerId)?.name || (formatMessage(locale, 'connection-display.provider')), model.model || (formatMessage(locale, 'model.model-id-is-missing')), capacityDescription(model, locale)].filter(Boolean).join(" · "),
+    group: formatMessage(locale, 'model.byok-models'),
   })))
   const key = featureModelSelectionKey(selection)
   if (!key) return options
@@ -254,16 +262,14 @@ export function buildFeatureModelSelectOptions(zotero: ZoteroLike, catalog: Jade
       options.push({
         value: key,
         ...modelLogo(selection.modelId),
-        label: selection.modelId || (english ? "Unavailable subscription model" : "已失效的订阅模型"),
-        description: english
-          ? `${providerLabel} model is unavailable. Reconnect or refresh models in Settings → Subscriptions.`
-          : `${providerLabel}模型当前不可用；请在「设置 → 订阅接入」重新登录或刷新模型列表。`,
-        group: english ? "Current selection" : "当前选择",
+        label: selection.modelId || (formatMessage(locale, 'model.unavailable-subscription-model')),
+        description: formatMessage(locale, 'model.model-is-unavailable-reconnect-or-refresh', { providerLabel }),
+        group: formatMessage(locale, 'model.current-selection'),
         disabled: true,
-        disabledReason: english ? "This subscription model is unavailable." : "此订阅模型当前不可用。",
+        disabledReason: formatMessage(locale, 'model.this-subscription-model-is-unavailable'),
       })
     } else {
-      options.push({ value: key, label: english ? "Unavailable BYOK model" : "已失效的 BYOK 模型", group: english ? "Current selection" : "当前选择", disabled: true, disabledReason: english ? "This BYOK model is unavailable." : "此 BYOK 模型已不可用。" })
+      options.push({ value: key, label: formatMessage(locale, 'model.unavailable-byok-model'), group: formatMessage(locale, 'model.current-selection'), disabled: true, disabledReason: formatMessage(locale, 'model.this-byok-model-is-unavailable') })
     }
   }
   return options

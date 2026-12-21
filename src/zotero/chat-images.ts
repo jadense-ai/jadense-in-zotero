@@ -21,7 +21,7 @@ let cleanup = Promise.resolve()
 
 function imageStorage() {
   const { IOUtils: io, PathUtils: paths } = globalThis as typeof globalThis & ImageHost
-  if (!io || !paths) throw new Error(uiText("本地图片存储不可用", "Local image storage is unavailable"))
+  if (!io || !paths) throw new Error(uiText('chat-images.local-image-storage-is-unavailable'))
   return { io, paths, directory: paths.join(paths.profileDir, "jadense-chat-images") }
 }
 

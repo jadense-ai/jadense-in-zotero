@@ -2,116 +2,119 @@
   <img src="docs/images/jadense-logo.svg" width="128" height="118" alt="Jadense in Zotero Logo">
 </p>
 <h1 align="center">Jadense in Zotero</h1>
-<p align="center">开源的 Zotero 桌面端论文翻译、AI 精读与文献追踪插件</p>
+<p align="center">Translate PDFs, check AI answers against the original text, and track new papers in Zotero Desktop.</p>
 <p align="center">
   <a href="https://www.zotero.org/download/"><img src="https://img.shields.io/badge/Zotero-8%20%7C%209%20%7C%2010-bb2222" alt="Zotero 8 / 9 / 10"></a>
   <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/latest"><img src="https://img.shields.io/github/v/release/jadense-ai/jadense-in-zotero" alt="GitHub release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-16a36a" alt="Apache License 2.0"></a>
-  <a href="docs/usage-guide.md#byok-provider"><img src="https://img.shields.io/badge/BYOK-supported-16a36a" alt="BYOK supported"></a>
+  <a href="docs/usage-guide.en.md#byok-provider"><img src="https://img.shields.io/badge/BYOK-supported-16a36a" alt="BYOK supported"></a>
 </p>
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.2.0/jadense-in-zotero-v1.2.0.xpi"><strong>下载 v1.2.0 插件 (.xpi)</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.2.0/jadense-in-zotero-v1.2.0-windows-x64-offline.zip">Windows x64 完整离线套装 (.zip)</a> ·
-  <a href="docs/quick-start.md">快速入门</a> ·
-  <a href="docs/installation.md">安装指南</a> ·
-  <a href="docs/usage-guide.md">完整图文手册</a> ·
-  <a href="docs/faq.md">常见问题</a>
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0.xpi"><strong>Download v2.0.0 Plugin (.xpi)</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0-windows-x64-offline.zip">Windows x64 Complete Offline ZIP</a> ·
+  <a href="docs/pdf-engine.en.md">PDF Engine Guide</a> ·
+  <a href="docs/usage-guide.en.md">User Guide</a> ·
+  <a href="docs/faq.en.md">FAQ</a>
 </p>
 
-Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内的开源科研阅读插件，提供多模式 PDF 翻译、带原文溯源的 AI 问答、结构化文献解析与原生批注、扫描件 OCR、参考文献核验导入、AI 文献分类及 13 个公开学术源的前沿文献追踪。
+[Install](docs/installation.en.md) · [First steps](docs/quick-start.en.md) · [繁體中文入門](docs/quick-start.zh-TW.md) · [36-second tour](docs/media/zotero-tour.en.mp4) · [Privacy](docs/privacy.en.md) · [Contribute](CONTRIBUTING.en.md)
 
-- **独立可用，不强制注册账号**：内置 6 种免密钥机器翻译，并支持接入任意兼容 OpenAI / Anthropic 协议的自备 API Key（BYOK）。
-- **本地优先**：对话历史、解析笔记、翻译记录与凭据默认保存在本机 Zotero profile 目录。
-- **完整客户端开源**：自有客户端代码与文档采用 Apache-2.0 协议，可在本地独立构建与验证。
+> **New in v2.0.0** · [Choose your languages](docs/quick-start.en.md#choose-your-languages) independently. Keep Zotero in English, ask for answers in Korean, and translate a paper into Japanese. A paper’s saved language pair takes priority.
+
+Jadense in Zotero is an open-source plugin for **Zotero Desktop 8–10**. Read a paper alongside its translation, follow a citation back to the passage that supports an answer, or save highlights and notes to your library.
+
+- **Start without an account.** Open the offline tutorial or choose one of six translation services that work without an API key.
+- **Connect a model.** Use a [provider preset](docs/usage-guide.en.md#byok-provider) for OpenAI, Anthropic, Google Gemini or DeepSeek, or enter a compatible endpoint.
+- **Choose what to share.** History, notes and translations stay in your Zotero profile by default. Online services receive the material needed for a request. [See what each service receives](docs/privacy.en.md).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-feature-overview-dark.svg">
-    <img src="docs/images/readme-feature-overview.svg" alt="Jadense in Zotero 核心功能全景：01 翻译与阅读、02 精读与求证、03 解析与整理、04 发现前沿" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-feature-overview-dark.en.svg">
+    <img src="docs/images/readme-feature-overview.en.svg" alt="Jadense in Zotero Feature Overview: 01 Translate &amp; Read, 02 Ask &amp; Verify, 03 Analyze &amp; Organize, 04 Discover Frontiers" width="100%">
   </picture>
 </p>
 
 ---
 
-## 目录
+## Contents
 
-- [核心功能介绍](#features)
-  - [四大能力模块](#feature-modules)
-  - [翻译与阅读模式选型](#translation-modes)
-- [前置准备（安装与使用前必读）](#prerequisites)
-  - [1. 基础运行环境](#requirements)
-  - [2. 按功能查前置条件（速查表）](#feature-prerequisites)
-  - [3. 接入方式与数据去向](#数据与凭据)
-- [安装指南](#installation)
-  - [1. 选择并下载安装包](#download-channels)
-  - [2. 安装 `.xpi` 并确认入口](#install-xpi)
-  - [3. 按需安装本地引擎（PDF 版面引擎 / 本机 OCR）](#local-engines)
-- [功能使用攻略](#quick-start)
-  - [路线 A：零密钥快速起步](#keyless-start)
-  - [路线 B：配置自己的 AI 模型（BYOK）](#ai-connection)
-  - [分场景使用攻略](#usage-playbook)
-  - [界面语言、主题、字号与快捷键](#显示语言与主题)
-- [最近版本](#recent-releases)
-- [升级、兼容性与常见问题](#常见问题)
-- [社区反馈、开发与支持](#参与和反馈)
-- [许可证](#许可证)
+- [Core features](#features)
+  - [What you can do](#feature-modules)
+  - [Choosing a reading and translation mode](#translation-modes)
+- [Prerequisites (read before installing)](#prerequisites)
+  - [1. Base environment](#requirements)
+  - [2. Feature prerequisite matrix](#feature-prerequisites)
+  - [3. Connection modes and data flow](#data-and-credentials)
+- [Installation](#installation)
+  - [1. Choose a package](#download-channels)
+  - [2. Install the `.xpi` and open the workbench](#install)
+  - [3. Optional local engines (PDF layout engine & local OCR)](#local-engines)
+- [Getting started](#quick-start)
+  - [Path A: Keyless quick start](#keyless-start)
+  - [Path B: Configure your own AI model (BYOK)](#ai-connection)
+  - [Reading and research workflows](#usage-playbook)
+  - [Display language, theme, text size, and shortcuts](#display-language-and-theme)
+- [Recent releases](#recent-releases)
+- [Upgrading, compatibility, and FAQ](#faq)
+- [Feedback, development, and support](#contribute-and-share-feedback)
+- [License](#license)
 
 ---
 
 <a id="features"></a>
 
-## 核心功能介绍
+## Core features
 
 <a id="feature-modules"></a>
 
-### 四大能力模块
+### What you can do
 
-1. **多模式阅读与翻译**
-   - **[划词浮窗翻译](docs/usage-guide.md#selection-translation)**：支持 32 种语言互译，保留公式渲染并解释关键术语，按文献记忆语言方向；可选开启本机选文公式 OCR 增强。
-   - **[PDF 大纲翻译与编辑](docs/usage-guide.md#outline-translation)**：自动或手动翻译 Zotero 原生 PDF 目录大纲，支持手动编辑译文与切回原文；阅读器 Jadense 菜单还可编辑标题、页码、层级和顺序，保存副本或写回原 PDF。
-   - **[简阅模式](docs/usage-guide.md#simple-reading-069)**：左侧保留可批注的原版 PDF，右侧展示提取后的流式正文 HTML，支持按需译文、字号缩放与断点补译。
-   - **[PDF 原版面对照翻译](docs/usage-guide.md#pdf-translation-060)**：保留双栏版式、插图与公式，支持并排/整页/多屏对照、同步滚动、精简或完整模式、断点补译、中文译文局部重新排版，以及导出译文 PDF / 双语对照 PDF。
-   - 内置 **Bing、Google、Microsoft Edge、Google GTX、MyMemory 与本机 LibreTranslate** 共 [6 种免密钥翻译接口](docs/usage-guide.md#update-0618)，也可接入 AI 模型翻译。
+1. **Multi-mode reading and translation**
+   - **[Selection popup translation](docs/usage-guide.en.md#selection-translation)**: Translates across 32 languages with math rendering and terminology notes, remembers language pairs per paper, and supports optional local formula OCR.
+   - **[PDF outline translation and editing](docs/usage-guide.en.md#outline-translation)**: Translates Zotero's native PDF outline automatically on import or on demand, with inline heading editing and a toggle back to original titles. The reader's Jadense menu can also edit titles, destination pages, hierarchy, and order, then save a copy or replace the source PDF.
+   - **[Reading mode](docs/usage-guide.en.md#simple-reading-069)**: Keeps the native, annotatable PDF on the left while displaying extracted reflowable HTML on the right, with on-demand translation, independent text scaling, and resume support.
+   - **[Parallel / bilingual PDF translation](docs/usage-guide.en.md#pdf-translation-060)**: Preserves two-column layouts, figures, and equations; supports side-by-side, full-width, and multi-monitor views, synchronized scrolling, Concise or Full scope, partial resume, local Chinese reflow, and translated / bilingual PDF export.
+   - Includes [6 built-in keyless machine translators](docs/usage-guide.en.md#selection-translation) (**Bing, Google, Microsoft Edge, Google GTX, MyMemory, and local LibreTranslate**) alongside AI models.
 
-2. **AI 精读、原文溯源与图表解读**
-   - **[论文问答](docs/usage-guide.md#paper-chat)**：围绕当前论文提问，可同时关联文库内其他条目或本地 PDF / DOCX / Markdown 等文件。发送时只登记来源，模型按需在本机检索和读取相关页或页图。
-   - **[证据溯源](docs/usage-guide.md#update-0619)**：按需开启后，回复附带行内数字角标，悬停预览原句，点击自动跳页并高亮 PDF 对应段落。
-   - **[图表与公式解读](docs/usage-guide.md#figures)**：点击自动识别插图（需 Zotero 10.0.1+）或按快捷键框选区域，结合论文正文背景提问。
-   - **[快捷指令与本地对话管理](docs/usage-guide.md#update-070)**：工作台与阅读器共享提示词快捷指令（支持自定义、排序、复制与批量删除）；对话存储在本地 SQLite 数据库，支持搜索标题与消息正文、跳转到命中消息、置顶、归档与还原。
+2. **Source-grounded AI Q&A and figure interpretation**
+   - **[Paper chat](docs/usage-guide.en.md#paper-chat)**: Discuss the active paper alongside additional Zotero items or local PDF / DOCX / Markdown files. Sending registers sources only; the model searches and reads relevant pages or page images locally on demand.
+   - **[Evidence tracing](docs/usage-guide.en.md#paper-chat)**: Opt-in inline citation markers preview original passages on hover and jump to highlighted source text in the PDF on click.
+   - **[Figure and equation capture](docs/usage-guide.en.md#figures)**: Click auto-detected figures (Zotero 10.0.1+) or capture any region by shortcut to ask questions with full paper context.
+   - **[Quick commands and local conversation management](docs/usage-guide.en.md#paper-chat)**: Reusable prompt commands shared between workbench and reader (reorder, copy, bulk delete); local SQLite chat history with title/body full-text search, jump-to-message, pinning, archiving, and restore.
 
-3. **文献解析、OCR 与文库整理**
-   - **[文献解析与原生批注](docs/usage-guide.md#paper-analysis)**：生成全文总结、结构化笔记，并将可定位要点写入 Zotero 原生高亮批注（不覆盖手写批注）；默认按模型容量全文分块汇总，也可选「抽样截断」控制用量，批注建议数可配置（默认 30）。
-   - **[参考文献核验与导入](docs/usage-guide.md#references)**：从解析结果提取文末引文，通过 Zotero 与 Crossref 核对 DOI，支持编辑重验与按 DOI 去重导入元数据。
-   - **[扫描件 OCR](docs/local-ocr.md)**：普通可选中文字的 PDF 无需 OCR；扫描件可按需启用本机离线 OCR，或配置第三方云端 OCR（硅基流动、MinerU、智谱 GLM-OCR、阿里百炼、OpenAI 兼容接口）。
-   - **[AI 文献智能分类](docs/usage-guide.md#unreleased-050)**：右键选中文献生成候选目录推荐预览，确认后再应用，支持一键撤销。
-   - **[文献条目检查与整理](docs/usage-guide.md#item-management)**：检查选区和收藏夹的字段问题，查询 DOI 与书目候选，预览后补全字段并按批撤销；还可检查疑重、匹配附件、使用导出转换器、维护引文键和持续导出。
+3. **Paper analysis, OCR, and library organization**
+   - **[Paper analysis and native annotations](docs/usage-guide.en.md#paper-analysis)**: Generates structured summaries, notes, and source-linked native Zotero PDF highlights without overwriting manual highlights. Supports model-aware full-text chunking (default) or sampling truncation, plus configurable annotation count (default 30).
+   - **[Reference verification and import](docs/usage-guide.en.md#references)**: Extracts bibliography entries, verifies DOIs through Zotero lookup and Crossref, supports manual editing and re-verification, and imports deduplicated metadata.
+   - **[Scanned-PDF OCR](docs/local-ocr.en.md)**: Normal digital PDFs need no OCR. For scanned documents, install optional local offline OCR or connect third-party cloud OCR (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible endpoints).
+   - **[AI paper classification](docs/usage-guide.en.md#unreleased-050)**: Previews recommended Zotero collections for selected items before applying, with one-click undo.
+   - **[Literature item checks and organization](docs/usage-guide.en.md#item-management)**: Checks selections and collections for metadata issues, looks up DOI and bibliographic candidates, previews field changes, applies them with batch undo, and adds duplicate checks, attachment matching, export translators, citation-key maintenance, and recurring exports.
 
-4. **发现前沿（13 个公开学术源）**
-   - **[前沿追踪](docs/usage-guide.md#literature-radar)**：按研究关键词和检索模式（并集/交集）手动或每日定时扫描 **arXiv、PubMed、Crossref、OpenAlex、Europe PMC、HAL、DataCite、INSPIRE、NASA NTRS、PLOS、DOAJ、bioRxiv、medRxiv**。
-   - 自动按相关性打分筛选、可选生成结构化 AI 评价，支持将入选论文及可用公开 PDF 一键收藏进指定 Zotero 分类；提供零配置的 **36 篇离线演示**。
+4. **Discover frontiers (13 public scholarly sources)**
+   - **[Frontier Radar](docs/usage-guide.en.md#literature-radar)**: Manually or daily scans **arXiv, PubMed, Crossref, OpenAlex, Europe PMC, HAL, DataCite, INSPIRE, NASA NTRS, PLOS, DOAJ, bioRxiv, and medRxiv** using any-keyword or all-keyword matching.
+   - Screens candidates by relevance score, generates optional structured AI reviews, saves selected items and available public PDFs into Zotero collections, and includes a zero-setup **36-paper offline demo**.
 
 <a id="translation-modes"></a>
 
-### 翻译与阅读模式选型
+### Choosing a reading and translation mode
 
-| 模式 | 适用场景 | 是否需要版面解析引擎 | 是否支持免密钥翻译 | 补充说明 |
+| Mode | Best for | Requires PDF layout engine? | Supports keyless translation? | Notes |
 | --- | --- | --- | --- | --- |
-| **划词翻译** | 精读时快速查看单句/段落译文 | 不需要 | 支持 | 浮窗支持拖动、独立字号（80%–200%）与透明度调节 |
-| **PDF 大纲翻译** | 快速浏览外文论文目录结构 | 不需要 | 支持 | 沿用选文翻译所配置的服务，默认导入新 PDF 时自动触发 |
-| **简阅模式** | 连续流式阅读，不想安装额外引擎 | 不需要 | 支持 | 依赖 Zotero 阅读器正文结构提取；沿用对照翻译的服务配置 |
-| **PDF 对照翻译** | 保留双栏图表原版式阅读、导出双语 PDF | **需要** | 支持 | 支持精简/完整范围、断点补译、中文译文缓存重新排版 |
+| **Selection translation** | Quick sentence or paragraph lookup | No | Yes | Floating panel with drag/resize, independent 80%–200% font size, and opacity controls |
+| **PDF outline translation** | Scanning document structure in your language | No | Yes | Uses the service configured for Selection translation; automatic on new imports by default |
+| **Reading mode** | Continuous reflowable reading without extra engines | No | Yes | Relies on Zotero's built-in structure extraction; shares Bilingual PDF translation settings |
+| **Parallel PDF translation** | Layout-preserved side-by-side reading & bilingual PDF export | **Yes** | Yes | Concise/Full scope, partial resume, local Chinese reflow, non-destructive export |
 
-> 旧版侧栏「全文 Markdown 提取」入口已停用；历史已保存的 Markdown 与旧版侧栏全文译文仍可在阅读器侧栏和工作台只读查看或复制，新任务请使用**对照翻译**或**简阅模式**。
+> Standalone full-text Markdown extraction has been retired; previously saved Markdown and legacy sidebar full translations remain readable and copyable in history. For new papers, use **Parallel translation** or **Reading mode**.
 
-### 界面实机预览
+### Interface preview
 
 <p align="center">
-  <img src="docs/images/readme-showcase-collage.png" alt="Jadense in Zotero 实机界面组图：划词翻译、发现前沿、框选图表解读与深色模式文献分类" width="100%">
+  <img src="docs/images/readme-showcase-collage.en.png" alt="Jadense in Zotero interface collage: selection translation, Frontier Radar, figure capture, and dark-mode classification" width="100%">
 </p>
 
 ---
@@ -119,260 +122,275 @@ Jadense in Zotero 是运行在 **Zotero 电脑桌面版（8.0–10.0.\*）** 内
 <a id="prerequisites"></a>
 <a id="requirements"></a>
 
-## 前置准备（安装与使用前必读）
+## Prerequisites (read before installing)
 
-安装前不需要一次性配齐所有组件。先确认基础环境，再按自己要用到的功能对照下表准备即可。
+You do not need to install every component upfront. Confirm your base environment, then check only the rows for the features you plan to use.
 
-### 1. 基础运行环境
+### 1. Base environment
 
-- **Zotero 版本**：需要电脑桌面端 **[Zotero 8.0 至 10.0.\*](https://www.zotero.org/download/)**（不支持 Zotero 7、网页版或移动端）。PDF 插图自动识别框需要 **Zotero 10.0.1+**，低版本仍可手动框选截图。
-- **Zotero Connector**：**不需要**提前安装。Connector 是浏览器抓文献扩展，与本插件相互独立。
-- **Python / CUDA**：**不需要用户自行安装**。普通文字型 PDF 的翻译、问答、简阅和解析不依赖 Python；仅需本机 OCR 或 PDF 对照翻译时，由插件自动准备独立运行环境或导入官方离线包。
-- **硬盘空间**：仅安装 `.xpi` 仅需数 MB；若在 Windows x64 使用完整离线套装（含 PDF 引擎与本机 OCR 引擎），建议预留约 **6 GiB** 可用空间（单独导入 PDF 引擎约 3 GiB）。
+- **Zotero Desktop**: Requires **[Zotero 8.0 through 10.0.\*](https://www.zotero.org/download/)** on desktop (Zotero 7, web library, and mobile apps are not supported). Automatic figure bounding boxes require **Zotero 10.0.1+**; earlier versions still support manual region capture.
+- **Zotero Connector**: **Not required**. The browser extension is independent of this desktop plugin.
+- **Python / CUDA**: **Not required manually**. Everyday reading on text-selectable PDFs does not use Python. When local OCR or parallel PDF translation is needed, the plugin manages an isolated runtime or imports an official offline bundle.
+- **Disk space**: The `.xpi` itself is a few megabytes. The Windows x64 complete offline suite (including both local engines) needs roughly **6 GiB** of free space (~3 GiB for the PDF layout engine alone).
 
 <a id="feature-prerequisites"></a>
 
-### 2. 按功能查前置条件（速查表）
+### 2. Feature prerequisite matrix
 
-| 你想使用的功能 | 需要准备什么 | 是否需要账号 / 付费 |
+| Feature you want | What you need | Account / cost |
 | --- | --- | --- |
-| **发现前沿（离线演示）** | 仅安装 `.xpi` | 免费，无需任何密钥或网络 |
-| **免密钥翻译**（划词 / 大纲 / 简阅） | 安装 `.xpi`，并在「设置 → 功能配置」将**翻译方式**从默认的 `AI 生成` 切为 **`翻译接口`** | 免费，无需 API Key（本机 LibreTranslate 需先在 `127.0.0.1:5000` 启动） |
-| **AI 论文问答 / 文献解析 / AI 翻译 / 图表解读** | 配置 **BYOK**，或连接 ChatGPT 订阅、攻玉账号 | 模型用量按所选服务的规则计算。图表解读需选择支持图像输入的模型 |
-| **文献条目检查 / 疑重 / 附件匹配 / 引文键** | 无需账号或模型；联网元数据查询需确认 | 本地检查不写入；联网查询只发送已确认的 DOI、题名等信息，写入与撤销由 Zotero 原生字段完成 |
-| **PDF 原版面对照翻译** | 在上述翻译渠道（免密钥接口或 AI 模型）之外，额外准备 **PDF 版面解析引擎** | 引擎本地免费运行；AI 翻译费用按所选模型计费 |
-| **扫描版 PDF 识别（OCR）** | 准备**本机 OCR 引擎**，或在「OCR配置」填入第三方云 OCR（硅基流动 / MinerU / 智谱 GLM-OCR / 阿里百炼等）密钥 | 本机 OCR 免费离线运行；云 OCR 按第三方平台规则计费 |
-| **AI 文献分类** | 在「设置 → 功能配置 → 常规设置」选择 AI 对话的默认文本模型 | 模型用量按所选服务的规则计算 |
-| **发现前沿（实时检索）** | 在「设置 → 功能配置 → 发现前沿」选择文本模型，用于初筛、中文关键词翻译和可选 AI 评价 | 匿名检索学术源免费，模型用量按所选服务的规则计算 |
+| **Discover frontiers (offline demo)** | Install `.xpi` only | Free; no key or network needed |
+| **Keyless translation** (Selection / Outline / Reading mode) | Install `.xpi`, then switch **Translation method** from the default `AI generation` to **`Translation service`** under **Settings → Feature settings** | Free; no API key required (local LibreTranslate requires a keyless instance at `127.0.0.1:5000`) |
+| **AI paper chat / analysis / AI translation / figure Q&A** | Configure **BYOK**, connect a ChatGPT subscription, or authorize a Jadense account | Usage follows the rules of the selected service. Figure Q&A requires a vision-capable model |
+| **Item checks / duplicates / attachment matching / citation keys** | No account or model required; confirm online metadata lookup | Local checks do not write to Zotero. Online lookup sends only confirmed DOI and bibliographic details. Writes, recurring exports, and undo use native Zotero features |
+| **Layout-preserved parallel PDF translation** | One of the translation services above **plus** the **PDF layout engine** | Local engine is free; AI translation costs depend on your model |
+| **Scanned-PDF OCR** | Install the **Local OCR engine**, or configure a third-party cloud OCR endpoint (SiliconFlow, MinerU, Zhipu GLM-OCR, Alibaba Bailian, or OpenAI-compatible) | Local OCR runs offline for free; cloud OCR is billed by its provider |
+| **AI paper classification** | Choose a default text model for AI Chat under **Settings → Feature settings → General settings** | Usage follows the rules of the selected service |
+| **Discover frontiers (live scans)** | Choose a text model under **Settings → Feature settings → Discover frontiers** for screening, keyword translation, and optional AI reviews | Scholarly searches are free and anonymous. Model usage follows the rules of the selected service |
 
-<a id="数据与凭据"></a>
+<a id="data-and-credentials"></a>
 
-### 3. 接入方式与数据去向
+### 3. Connection modes and data flow
 
-所有设置、聊天记录、截图附件、翻译历史和解析笔记均保存在本机 Zotero profile 目录中。设置写入 `jadense-settings.sqlite`，API Key 与令牌由 Zotero 密码管理器保存。**切勿将整个 Zotero profile 文件夹打包分享给他人。**
+Settings, chat history, screenshots, translations, analysis notes, API keys, and tokens are stored locally in your Zotero profile directory. Settings use `jadense-settings.sqlite`; API keys and tokens use Zotero's password manager. **Never share your raw Zotero profile folder publicly.**
 
-| 场景 / 模式 | 数据发送目标 | 说明 |
+Fully quit Zotero before backing up the whole profile. Older plugin builds read the preferences retained before migration. Keep the database if you plan to upgrade again. [Profile backup and migration guide](docs/quick-start.en.md#backup)
+
+| Action / mode | Where data goes | Notes |
 | --- | --- | --- |
-| **本机存储与本地引擎** | 本机 Zotero profile | SQLite 对话库、解析笔记、本机 OCR 与 PDF 排版保存在本地。 |
-| **[WebDAV 云同步](docs/usage-guide.md#webdav-sync)（试用，默认关闭）** | 你授权的 HTTPS 网盘 | 同步已完成的对话、文献定位和可选的自定义快捷指令。网盘服务商及有目录读取权限的人可查看正文。旧会话需手动选择。PDF、图片、上传文件和模型配置不随对话同步。 |
-| **产品改进计划（默认关闭）** | 攻玉匿名遥测接口 | 仅在主动开启后上报匿名安装 ID、功能使用次数与结果、量化耗时、版本与平台环境、引擎就绪与接入类别，以及脱敏错误码、阶段和 HTTP 状态码。不发送论文内容、提问、译文、批注、参考文献、密钥、模型名称、自定义地址、本机路径或账号身份；设置页可预览完整样本。 |
-| **免密钥翻译接口** | 所选在线翻译服务（Bing / Google / Edge / GTX / MyMemory）或本机 `127.0.0.1:5000` | 仅发送待译文本。 |
-| **BYOK（自带密钥，推荐）** | **直接发送给你配置的服务商** | 仅发送当前请求所需的文本片段、关联文献内容或图片，不经第三方中转。 |
-| **ChatGPT 订阅（可选）** | OpenAI | 在浏览器授权后，所选模型的请求直接发往 OpenAI。 |
-| **文献分类 / 发现前沿** | 各功能所用的文本模型服务商。检索词通过匿名 HTTPS 发往所选学术源 | 分类发送标题、摘要、标签和候选目录层级。发现前沿发送检索兴趣及候选文献的标题和摘要。 |
-| **参考文献核验** | 本地 Zotero 检索与公开 Crossref 接口 | 仅在手动开启「AI 参与参考文献识别」时，未识别引文才会发给解析模型。 |
-| **第三方云 OCR** | 所选云 OCR 服务商 | 仅在你主动选择云 OCR 并确认上传提示后发送页面图片或 PDF。 |
-| **可选攻玉账号（默认关闭）** | 攻玉服务端 | 默认关闭，不开启不影响全部本地与 BYOK 功能。开启后，文本模型经浏览器授权投影为 `${站点}/v1` 的标准请求，与 BYOK 同一无状态路径；账号、积分、收藏夹、攻玉 OCR 和文献同步仍走各自的扩展接口。余额不足只停止当前轮次，已完成内容保留，充值后直接继续。 |
+| **Local storage & local engines** | Your Zotero profile | The SQLite chat database, notes, OCR and PDF typesetting stay on-device. |
+| **WebDAV sync (preview, off by default)** | Your authorized HTTPS WebDAV folder | Completed conversations, reference keys and optional custom prompts. The provider and anyone with folder read access can read the contents. You choose which older chats to include. PDFs, uploads, images and model settings stay local to the plugin. |
+| **Product Improvement Program (off by default)** | Jadense anonymous telemetry endpoint | Only after you opt in: anonymous install ID, feature counts and outcomes, coarse duration buckets, version/platform environment, engine readiness and connection types, plus sanitized error codes, stages, and HTTP statuses. It never sends paper content, prompts, translations, annotations, references, credentials, model names, custom endpoints, local paths, or account identities. Settings shows a complete local sample. |
+| **Keyless machine translation** | Selected service (Bing / Google / Edge / GTX / MyMemory) or local `127.0.0.1:5000` | Sends only the text being translated. |
+| **BYOK (recommended)** | **Directly to your configured AI provider** | Sends only the text passages, linked content, or image needed for that request with no middleman server. |
+| **ChatGPT subscription (optional)** | OpenAI | Once you authorize in your browser, requests to selected subscription models go directly to OpenAI. |
+| **Classification / Frontier Radar** | The text model provider for each feature. Anonymous HTTPS search queries go to the selected scholarly sources | Classification sends titles, abstracts, tags, and candidate collection paths. Frontier Radar sends research interests and candidate titles and abstracts. |
+| **Reference verification** | Local Zotero lookup and public Crossref API | Unresolved citations are sent to your analysis AI model only if you explicitly enable AI reference assistance. |
+| **Third-party cloud OCR** | Selected cloud OCR provider | Sends page images or PDFs only after you pick a cloud OCR engine and confirm the upload notice. |
+| **Optional Jadense account (off by default)** | Jadense server | Disabled by default; leaving it disconnected does not affect local or BYOK features. Enables browser-authorized Jadense models, Jadense mode, and optional one-way sync. |
 
-> 注意：「历史保存在本地」不代表在线 AI 模型可以断网运行。密钥安全与漏洞报告流程见 [SECURITY.md](SECURITY.md)。
+> Note: Local storage does not make online AI models run offline. See [Security](SECURITY.en.md) for credential safety and vulnerability reporting.
+
+### Continue a conversation on another desktop
+
+Back up your profile and sign in to the same personal Zotero account on both computers. On each computer, open **Settings → Feature settings → General settings → WebDAV sync** and enable sync for the same private folder. Jadense uses Zotero’s verified HTTPS WebDAV connection by default. Each computer can use a different app password. For manual setup, enter the base URL above Zotero’s automatic `zotero/` folder. Jadense finds your account’s space in a separate `jadense/` folder.
+
+For CSTCloud Data Capsule, Jadense detects `https://data.cstcloud.cn/dav` and uses Zotero’s native HTTP client. New spaces use ZIP files in `jadense/v3/`. Install a ZIP-compatible build on each computer. Existing spaces keep their original format.
+
+New conversations sync automatically after setup. Older chats and custom prompts require separate opt-in. Group sources, unfinished replies and quoted source files stay local. HTTPS protects transfers. New spaces store readable records on the server. Existing encrypted preview spaces remain separate and cannot be rejoined after disconnecting in this version. Back up your chats first.
+
+Concurrent replies create separate branches. Deletion archives other devices’ copies. Pausing queues local changes. Disconnecting removes saved access on this device. Erasing the space permanently disables it for all devices and removes its records, subject to the provider’s retention policies. [Setup and troubleshooting guide](docs/usage-guide.en.md#webdav-sync)
 
 ---
 
 <a id="installation"></a>
 
-## 安装指南
+## Installation
 
-详细图文排查与系统核对见 [安装指南（docs/installation.md）](docs/installation.md)。如果你刚接触 Zotero，可先阅读 [Zotero 入门指南](docs/zotero-guide.md)。
+Follow the [installation guide](docs/installation.en.md) and [try your first paper](docs/quick-start.en.md).
 
 <a id="download-channels"></a>
 
-### 1. 选择并下载安装包
+### 1. Choose a package
 
-| 获取方式 | 适用人群 | 说明 |
+| Channel | Best for | Details |
 | --- | --- | --- |
-| **普通插件包 `.xpi`** | 所有平台（Windows / macOS / Linux），先用基础翻译与 AI 功能 | 下载 [v1.2.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.2.0/jadense-in-zotero-v1.2.0.xpi)；需要 OCR 或 PDF 引擎时再按需准备 |
-| **Windows x64 完整离线套装 `.zip`** | Windows 64 位（Intel/AMD），需要 PDF 对照翻译 / 本机 OCR，或访问 GitHub 较慢 | 下载 [v1.2.0 完整离线 `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v1.2.0/jadense-in-zotero-v1.2.0-windows-x64-offline.zip)，内含同版 `.xpi`、PDF 引擎包、本机 OCR 引擎包及 [PDF 离线安装详细教程](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
-| **国内网盘 / 内置更新** | 国内网络或已安装旧版的用户 | 已安装用户可在工作台「帮助 → 检查更新」直达百度网盘、夸克网盘与 GitHub 入口（支持一键复制提取码）；所有发行包校验值见 [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.2.0) |
-| **从源码自行构建** | 开发者或需自行审计构建的用户 | Node 24 + pnpm 10.19.0 下执行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，产物位于 `release/zotero/v1.2.0/`，详见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证) |
+| **Standard plugin `.xpi`** | All platforms (Windows / macOS / Linux) starting with translation & AI Q&A | Download [v2.0.0 `.xpi`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0.xpi); add OCR or PDF layout engine later if needed |
+| **Windows x64 complete offline `.zip`** | Windows 64-bit (Intel/AMD) users needing parallel PDF / local OCR, or on restricted networks | Download [v2.0.0 offline `.zip`](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0-windows-x64-offline.zip): bundles matching `.xpi`, PDF engine ZIP, local OCR ZIP, and an illustrated [PDF guide (Chinese)](<docs/jadense-in-zotero 离线安装详细流程.pdf>) |
+| **Built-in update check & mirrors** | Existing users or regions where GitHub is slow | Open **Help → Check for updates** inside the workbench for GitHub, Baidu Netdisk, and Quark Drive links; checksums live on [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v2.0.0) |
+| **Build from source** | Developers or independent build verification | With Node 24 and pnpm 10.19.0, run `pnpm install --frozen-lockfile` and `pnpm run build` (outputs to `release/zotero/v2.0.0/`); see [Contributing](CONTRIBUTING.en.md#verification) |
 
-> **下载注意**：Zotero 插件文件后缀必须为 **`.xpi`**。请勿将 GitHub 发布页底部的 `Source code (zip)` 或最外层离线 `.zip` 直接拖入 Zotero 安装。使用离线套装时，**只解压最外层套装**，里面的两个引擎 `.zip` 保持压缩状态供设置页导入。
+> **Packaging note**: Zotero plugins always end in **`.xpi`**. Do not try to install GitHub's `Source code (zip)` or the outer offline `.zip` directly in Zotero. When using the offline suite, **extract only the outer `.zip`** and leave the two inner engine `.zip` files compressed for import inside Settings.
 
-<a id="install-xpi"></a>
+<a id="install"></a>
 
-### 2. 安装 `.xpi` 并确认入口
+### 2. Install the `.xpi` and open the workbench
 
-1. 打开 Zotero 桌面端，点击顶部菜单 **工具 → 插件**（Tools → Plugins）。
-2. 点击右上角齿轮图标 → **从文件安装插件…**（Install Add-on From File…），选中 `jadense-in-zotero-v1.2.0.xpi` 并按提示重启 Zotero。
-3. 点击 **工具 → Jadense → 打开攻玉工作台**，或点击 PDF 阅读器工具栏中的插件图标。首次打开工作台时会显示入门教学。也可从 **帮助 → 入门教学** 重新打开。
+1. In Zotero Desktop, open **Tools → Plugins**.
+2. Click the top-right gear icon → **Install Plugin From File…**, choose `jadense-in-zotero-v2.0.0.xpi`, and restart Zotero if prompted.
+3. Open **Tools → Jadense → Open Jadense Workspace** or click the plugin icon in the PDF reader toolbar. The interactive tutorial appears the first time you open the workbench. Reopen it anytime via **Help → Interactive tutorial**.
 
 <a id="local-engines"></a>
 <a id="ocr-installation"></a>
 <a id="pdf-engine-installation"></a>
 
-### 3. 按需安装本地引擎（仅特定功能需要）
+### 3. Optional local engines (PDF layout engine & local OCR)
 
-**PDF 版面解析引擎**与**本机 OCR 引擎**相互独立，均在工作台 **设置 → 外置依赖配置** 中管理，无需预装 Python 或管理员权限：
+The **PDF layout engine** and **Local OCR engine** are independent and managed under **Settings → External dependencies**—no manual Python setup or administrator privileges required:
 
-| 引擎 | 用途 | 在线自动准备（海外网络顺畅时） | 离线包导入（Windows x64 / 国内网络推荐） | 详细文档 |
+| Engine | Used for | Automatic online setup | Offline ZIP import (Windows x64 / restricted networks) | Detailed guide |
 | --- | --- | --- | --- | --- |
-| **版面解析引擎**（BabelDOC 0.6.4） | 仅用于 **PDF 原版面对照翻译** | **设置 → 外置依赖配置 → 版面解析引擎 → 准备 PDF 翻译引擎** | 下载同版本完整离线套装并解压外层，点击 **导入离线包** 选择 `jadense-pdf-engine-*.zip`，等待显示「已就绪」 | [PDF 引擎指南](docs/pdf-engine.md) |
-| **本机 OCR 引擎**（Docling + RapidOCR） | 仅用于**扫描版 PDF / 选文公式 OCR**（也可改用第三方云 OCR 免装本地环境） | **设置 → 外置依赖配置 → OCR配置**，按需切换模型下载源（默认 Hugging Face，国内可选魔搭 ModelScope / HF-Mirror），点击 **启用本机 OCR**（中断可点 **继续准备**） | 在 **OCR配置 → 本机 OCR** 点击 **导入离线包** 选择 `jadense-ocr-engine-*.zip`，等待校验通过显示「已就绪」 | [本机 OCR 指南](docs/local-ocr.md) |
+| **Layout parsing engine** (BabelDOC 0.6.4) | **Parallel / bilingual PDF translation** only | **Settings → External dependencies → Layout parsing engine → Prepare PDF translation engine** | Extract the matching offline suite, click **Import offline package**, select `jadense-pdf-engine-*.zip`, and wait for **Ready** | [PDF engine guide](docs/pdf-engine.en.md) |
+| **Local OCR engine** (Docling + RapidOCR) | **Scanned PDFs & selection formula OCR** (or use cloud OCR with zero local install) | **Settings → External dependencies → OCR configuration**, optionally pick a model mirror (Hugging Face / ModelScope / HF-Mirror), and click **Enable local OCR** (use **Continue setup** to resume) | Under **OCR configuration → Local OCR**, click **Import offline package**, select `jadense-ocr-engine-*.zip`, and wait for **Ready** | [Local OCR guide](docs/local-ocr.en.md) |
 
-**受限网络与单位电脑要点：**
-- **浏览器能开网页但在线安装失败**：浏览器代理扩展不会覆盖后台 PowerShell 进程。Windows x64 请直接改用同版本离线包导入；确需命令行走本机 HTTP 代理时，参见 [PDF 引擎代理配置](docs/pdf-engine.md#network-environment)（修改环境变量后需彻底重启 Zotero）。
-- **报错 `install.ps1:41 Invoke-WebRequest` 连接失败**：属于在线拉取 `uv` 安装工具受阻，与翻译模型配置无关，改用离线包导入即可。
-- **单位受管控电脑**：插件在当前用户目录内运行，无需管理员权限。若被组策略、AppLocker 或受控文件夹访问拦截，请检查 Windows 安全中心保护历史记录或联系 IT 管理员为 Zotero profile 目录放行，详见 [离线安装环境排查](docs/usage-guide.md#windows-x64-zip-离线安装)。完整离线套装目前仅提供 **Windows x64** 版本，macOS、Linux 与 Windows ARM64 请按对应文档在线或手动准备。
+**Restricted networks and managed computers:**
+- **Browser works but automatic setup fails**: Browser-only proxy extensions do not route background PowerShell downloads. On Windows x64, use the offline ZIP import above; for manual proxy setup, see [network and proxy instructions](docs/pdf-engine.en.md#network-environment) and restart Zotero after changing environment variables.
+- **`install.ps1:41 Invoke-WebRequest` connection error**: Indicates the installer could not fetch `uv` over the network, not a bad translation model setting. Import the offline bundle instead.
+- **Managed work/university computers**: Installers run inside your user folder without administrator privileges. If Group Policy, AppLocker, or Controlled folder access blocks PowerShell or profile writes, check Windows Security protection history or ask IT to allow your Zotero profile directory ([troubleshooting](docs/usage-guide.en.md#windows-x64-zip-offline-installation)). Offline suites currently target **Windows x64** only; macOS, Linux, and Windows ARM64 use the online or manual setup guides.
 
 ---
 
 <a id="quick-start"></a>
 <a id="usage"></a>
 
-## 功能使用攻略
+## Getting started
 
-建议先选定一条起步路线跑通基础流程，再按需深入各功能场景。每一步的完整截图见 [完整图文手册](docs/usage-guide.md) 与 [快速入门](docs/quick-start.md)。
+Pick Path A or Path B to verify your setup, then jump straight to the workflow you need. The [illustrated walkthrough](docs/quick-start.en.md) shows how to choose languages and check an answer against its source.
 
 <a id="keyless-start"></a>
 
-### 路线 A：零密钥快速起步（无需 API Key / 无需账号）
+### Path A: Keyless quick start (no API key or account)
 
-1. **开启免密钥翻译**：打开工作台 **设置 → 功能配置 → 选文翻译**，将 **翻译方式** 从默认的 `AI 生成` 改为 **`翻译接口`**，再在 **翻译服务** 中选择 `Bing`、`Google`、`Microsoft Edge`、`Google GTX`、`MyMemory` 或本机 `LibreTranslate`。（如需简阅/对照翻译也用免密钥接口，在 **对照翻译** 分类下做同样切换。）
-2. **首次翻译测试**：在 Zotero 打开一篇能选中文字的英文 PDF，划选一两句话，点击弹出条 **智能翻译**（或按 `Ctrl+Alt+T` / `⌘+Alt+T`）即可查看译文；打开 PDF 左侧原生大纲即可体验大纲翻译。
-3. **体验发现前沿离线演示**：在工作台左侧打开 **发现前沿 → 更多 → 运行离线演示**，无需联网或密钥即可回放 36 篇真实 arXiv 书目的筛选与评价流程。
+1. **Enable a keyless translator**: Open **Settings → Feature settings → Selection translation**, change **Translation method** from the default `AI generation` to **`Translation service`**, and pick `Bing`, `Google`, `Microsoft Edge`, `Google GTX`, `MyMemory`, or local `LibreTranslate`. (Repeat under **Bilingual PDF translation** if you also want keyless translation for Reading mode or parallel PDFs.)
+2. **Run your first translation**: Open any PDF with selectable text, highlight a sentence, and click **AI translation** (or press `Ctrl+Alt+T` / `⌘+Alt+T`). Open Zotero's native PDF outline pane to try outline translation.
+3. **Preview Frontier Radar offline**: In the workbench sidebar, open **Discover frontiers → More → Run offline demo** to replay screening and reviews across 36 real arXiv records with no credentials or network calls.
 
 <a id="ai-connection"></a>
-<a id="使用-byok"></a>
+<a id="use-byok"></a>
 
-### 路线 B：配置自己的 AI 模型（BYOK，推荐）
+### Path B: Configure your own AI model (BYOK, recommended)
 
-要使用 AI 论文问答、文献解析、图表解读或大模型翻译，在任意兼容服务商（如 DeepSeek、OpenAI、Anthropic、OpenRouter、硅基流动、阿里百炼、智谱等）后台取得 API 凭据后，按以下 3 步完成配置：
+For AI Q&A, paper analysis, figure explanation, or LLM translation, obtain API credentials from any compatible provider (OpenAI, Anthropic, DeepSeek, OpenRouter, SiliconFlow, Alibaba Bailian, Zhipu, etc.) and follow three steps:
 
-1. **保存提供商**：打开工作台 **设置 → BYOK**，点击提供商旁的新增按钮，按服务商文档填写：
-   - **协议**：常用 `OpenAI Chat Completion`，另支持 `OpenAI Responses` 与 `Anthropic Messages`。
-   - **API base url**：服务商 API 基础地址（保留 `/v1` 等版本前缀；**不要**填写网页聊天地址，也不要重复拼接 `chat/completions`、`responses` 或 `messages`，插件会自动追加并在下方预览实际请求地址）。
-   - **API key**：该平台的 API 密钥（不是网页端登录密码）。填写后点击 **保存提供商**。
-2. **添加并测试模型**：在下方模型目录点击 **添加模型**，填入服务商文档中的**精确模型 ID**（可选填上下文窗口、最大输出量与思考档位），保存后点击测试按钮验证连通性（测试会发送一次真实请求）。
-3. **分配功能模型**：打开 **设置 → 功能配置 → 常规设置**：
-   - 分别选择 **AI 对话** 模型（**图片解读始终沿用此对话模型**，如需看图请选择支持视觉输入的模型）与 **翻译模型**（独立于对话模型，供选文、简阅、对照翻译和大纲 AI 翻译共用）。
-   - 默认勾选 **文献解析跟随对话模型**；如需给文献解析单独指定模型，取消勾选后到 **功能配置 → 文献解析** 中选择。
+1. Open **Settings → BYOK** and choose **Add from preset** or **Add**. A new connection starts with an empty key. Check the following fields before saving.
+   - **Protocol**: `OpenAI Chat Completion` (most common), `OpenAI Responses`, or `Anthropic Messages`.
+   - **API base url**: The provider's API root URL including version prefix (such as `/v1`). **Do not** paste a web chat URL or append `chat/completions`, `responses`, or `messages`—the plugin appends the endpoint automatically and previews the final Request URL.
+   - **API key**: Your API key (not a web login password). Click **Save provider**.
+2. **Add and test a model**: Click **Add model**, enter the provider's **exact model ID** (plus optional context window, max output tokens, and thinking levels), save, and run the connection test (sends one live request).
+3. **Assign models to features**: Open **Settings → Feature settings → General settings**:
+   - Select your **AI Chat** model (**figure interpretation always uses the Chat model**, so pick a vision-capable model if you inspect charts/equations) and your independent **Translation model** (shared by selection, Reading mode, parallel PDF, and outline AI translation).
+   - **Analysis follows the Chat model** is checked by default; uncheck it to pick a separate model under **Feature settings → Literature analysis**.
 
-![在 BYOK 中配置提供商、协议、API 基础地址与密钥](docs/images/guide-byok-provider.png)
+![BYOK provider form: protocol, API base URL, and key](docs/images/byok-provider.en.png)
 
-*上图为界面位置示例，请替换为实际服务商地址与密钥；添加模型与分配功能的详细截图见 [BYOK 图文配置](docs/usage-guide.md#byok-model)。*
+*Choose a preset for OpenAI, Anthropic, Google Gemini or DeepSeek, or enter a custom endpoint. To change providers, create a new connection. Editing an existing URL can reuse the saved key. [Add a model and assign features](docs/usage-guide.en.md#byok-model).*
 
-<a id="连接攻玉"></a>
+<a id="connect-jadense"></a>
 
-> 如需使用攻玉内置模型、攻玉 OCR 或文献单向同步，可在 **设置 → 连接攻玉** 点击 **连接攻玉账号**，通过系统浏览器完成授权。[连接攻玉说明](docs/usage-guide.md#connect)
+> To use built-in Jadense models, Jadense OCR, or one-way Zotero-to-Jadense upload, open **Settings → Connect Jadense** and click **Connect Jadense account** to authorize in your browser. [Connection guide](docs/usage-guide.en.md#connect)
 
-如需使用 ChatGPT 订阅，在 **设置 → 订阅接入** 点击 **登录 GPT 订阅**，在浏览器授权，再在功能配置中选择模型。[订阅接入说明](docs/usage-guide.md#chatgpt-subscription)
+To use a ChatGPT subscription, go to **Settings → Subscriptions → Sign in to GPT subscription**, authorize in your browser, and select a model in Feature settings. In **Subscriptions**, select **Refresh usage** to check your Codex allowance or **Refresh models** to update the locally saved model catalog.
 
 <a id="usage-playbook"></a>
 
-### 分场景使用攻略
+### Reading and research workflows
 
-#### 1. 划词翻译与 PDF 大纲翻译
-- **划词翻译**：选中正文后点 **智能翻译** 或按 `Ctrl+Alt+T`（macOS：`⌘+Alt+T`）。浮窗顶部可切换 32 种语言方向（按论文自动记忆）；左下角 **外观** 可调译文字号（80%–200%）、毛玻璃与透明度；**设置 → 功能配置 → 选文翻译** 可改为划词自动翻译或开启选文 OCR 公式增强。
-- **PDF 大纲翻译**：在 Zotero PDF 阅读器左侧打开原生大纲，工具栏提供一键翻译、手动编辑译文与切回原文按钮。默认导入新 PDF 时自动静默翻译，可在 **设置 → 功能配置 → 常规设置 → 大纲翻译** 改为手动；大纲使用选文翻译所配置的服务。
+#### 1. Selection translation & PDF outline translation
+- **Selection translation**: Highlight text and click **AI translation** or press `Ctrl+Alt+T` (`⌘+Alt+T` on macOS). Switch among 32 languages in the popup header (remembered per paper); adjust translation font size (80%–200%), blur, and opacity via **Appearance**; enable auto-translate on select or local formula OCR under **Settings → Feature settings → Selection translation**.
+- **PDF outline translation**: Open Zotero's native PDF outline pane to translate headings, edit translations inline, or toggle back to originals. New PDFs auto-translate by default; switch to manual under **Settings → Feature settings → General settings → Outline translation**. Uses your Selection translation service.
 
-#### 2. 简阅模式与 PDF 原版面对照翻译
-- **简阅模式（免装引擎）**：点击 PDF 工具栏 **简阅模式**（窄窗在 **•••** 菜单中），左侧保留原生 PDF 批注，右侧展示结构化流式正文 HTML（支持 80%–200% 字号与单栏/多屏切换）。点击 **翻译** 仅翻译右侧内容，中断后支持 **仅补译**。
-- **PDF 对照翻译（需版面引擎）**：点击工具栏 **对照翻译**，在保留双栏、图表与公式布局的前提下逐页呈现译文。支持并排对照、整页译文、外接显示器多屏对照、同步滚动与 25%–500% 缩放；读完可导出 **纯译文 PDF** 或 **双语对照 PDF**（不修改原附件）。
-  - **省额度技巧**：默认 **精简** 模式只翻译正文、图表说明与脚注，跳过出版抬头与参考文献；需要全翻时切为 **完整** 模式。中途断网或限流后，已完成页面可直接阅读和导出，点击 **补译未完成部分** 只翻译缺失段落。
-  - **中文译文重新排版**：已完成的中文译文可在 **更多 → 保存 → 重新排版** 中基于本地缓存按段重新排版，不重新调用翻译接口。
+#### 2. Reading mode & layout-preserved parallel PDF translation
+- **Reading mode (no engine required)**: Click **Reading mode** in the PDF toolbar (or inside **•••** in narrow windows). Native PDF stays annotatable on the left while reflowable HTML opens on the right (80%–200% text scaling, single-pane or separate-window view). Click **Translate** to translate only the right pane, with partial resume support.
+- **Parallel PDF translation (requires layout engine)**: Click **Parallel translation** to preserve two-column layout, figures, and formulas. Switch between side-by-side, full-width, and multi-monitor views with synchronized scrolling and 25%–500% zoom, then export a **translated PDF** or **bilingual PDF** without altering your original attachment.
+  - **Cost control & recovery**: **Concise** mode (default) translates body text, captions, and footnotes while skipping headers and references; switch to **Full** to translate everything. Completed pages stay readable and exportable after interruptions; click **Translate remaining passages** to finish only missing segments.
+  - **Chinese reflow**: For completed Chinese PDFs, choose **More → Save → Reflow translation** to rebuild layouts locally from cached passages without extra API calls.
 
-#### 3. AI 论文精读、证据溯源、图表解读与对话管理
-- **论文提问与多文档关联**：点阅读器顶栏 **提问** 打开侧栏，或拖选段落点 **引用选文**；可在输入框关联文库内其他论文或本地 PDF / DOCX / Markdown 文件（单文件上限 20 MB）。发送时首包只提供来源清单；普通问候不发送正文或页图，需要原文时模型再检索并读取相关页，回答下方会显示实际覆盖范围。历史 PDF 上传若只保存了提取文字，仍可搜索和读取，页图需重新添加原文件。
-- **证据溯源**：在输入框下方打开 **证据溯源** 开关（默认关闭）再提问，回答中的关键依据将带行内数字角标——悬停预览原句，点击自动跳至 PDF 对应页并高亮原段。
-- **图表与公式解读**：点击自动识别插图（Zotero 10.0.1+）或按 `Ctrl+Alt+S`（macOS：`⌘+Alt+S`）手动框选区域，选择「开启新对话」或「追加到当前对话」；也可直接粘贴或拖入 PNG / JPEG 图片（每条消息最多新附 1 张）。
-- **快捷指令与对话历史管理**：点击输入框中的 **快捷指令** 可选用内置示例或自定义提示词，在 **设置 → 功能配置 → 快捷指令** 可排序、复制或批量删除。点击工作台对话列表旁的 **管理**（或阅读器 **管理对话**），可搜索全部历史对话的标题与正文、直接跳到命中消息，并执行置顶、归档、批量归档或还原。
-- **[在另一台电脑续聊](docs/usage-guide.md#webdav-sync)**（v1.2.0 试用）。先备份个人资料。在各台电脑登录同一 Zotero 个人账号，打开 **设置 → 功能配置 → 常规设置 → WebDAV 云同步**，确认使用同一网盘目录并开启。默认使用 Zotero 已验证的 WebDAV 配置，各台电脑可使用不同的应用密码。插件自动识别中国科技云数据胶囊，新空间使用 ZIP 格式，各端均需安装支持该格式的版本。
+#### 3. AI paper chat, evidence tracing, figure capture & chat management
+- **Paper chat & multi-file context**: Click **Ask** in the reader toolbar or highlight text and choose **Quote selection**. Attach additional Zotero items or local PDF / DOCX / Markdown files (up to 20 MB per upload). The first request contains only a source list. Ordinary greetings send no page text or images; when source text is needed, the model searches and reads relevant pages locally, and the answer shows its actual coverage. Text-only records from older PDF uploads remain searchable, while page images require adding the original file again.
+- **Evidence tracing**: Enable **Evidence tracing** below the composer (off by default) before asking. Replies show inline citation numbers—hover to preview the cited sentence, click to jump to and highlight the passage in the PDF.
+- **Figure & equation capture**: Click an auto-detected figure (Zotero 10.0.1+) or press `Ctrl+Alt+S` (`⌘+Alt+S` on macOS) to frame any plot or equation, then start a new chat or append to the active one—or paste/drop PNG/JPEG images (one new image per message).
+- **Quick commands & conversation history**: Click **Quick commands** in the composer to insert built-in or saved prompts, and manage order/copy/bulk delete under **Settings → Feature settings → Quick commands**. Open **Manage** next to the workbench chat list (or **Manage conversations** in the reader) to search titles and message bodies, jump directly to matched messages, pin, archive, bulk archive, or restore chats.
 
-#### 4. 文献解析、原生批注与参考文献导入
-- **文献解析**：点击阅读器 **解析**，在工作台 **文献解析** 查看「解析总结」「解析笔记」与同步写入 PDF 的 Zotero 原生高亮批注（不覆盖手写批注）。可在 **设置 → 功能配置 → 文献解析** 切换 **全文分块汇总**（默认）或 **抽样截断**，并调整批注建议数（默认 30，留空由模型决定）。未完成任务支持 **继续解析** 或 **重新解析**。
-- **参考文献核验导入**：在 **文献解析 → 论文详情 → 参考文献** 中查看提取的引文及 Zotero / Crossref 核验状态。标有「已选首条」的记录未找到精确匹配，导入前请重点核对；支持手工编辑引文后点击 **重新核验**，确认后按 DOI 自动去重导入元数据与链接（不自动批量下载 PDF）。
+#### 4. Paper analysis, native annotations & reference import
+- **Paper analysis**: Click **Analyze** in the reader toolbar, then review the summary, notes, and source-linked native Zotero highlights under **Literature analysis** (manual annotations are untouched). Under **Settings → Feature settings → Literature analysis**, choose **Full-text chunking** (default) or **Sampling truncation**, and adjust the suggested annotation count (default 30; leave blank to let the model decide). Unfinished runs offer **Continue analysis** or **Reanalyze**.
+- **Reference verification & import**: Open **Literature analysis → Paper details → References** to inspect Zotero/Crossref verification. Review entries marked **First result selected** carefully before importing, edit raw citations and click **Re-verify** when needed, then import deduplicated metadata by DOI (does not bulk-download PDFs).
 
-#### 5. AI 文献分类与发现前沿
-- **AI 文献分类**使用 AI 对话的默认文本模型。在 Zotero 文献列表选中条目，右键点击 **文献分类…**，挑选候选目录并生成预览，核对后应用。支持一键撤销。
-- **发现前沿**：打开工作台侧栏 **发现前沿 → 编辑兴趣档案**，添加关键词或短语、选择检索模式（并集 / 交集）与 13 个公开学术源，保存后点击 **开始发现** 或启用每日定时追踪（需 Zotero 保持运行）。结果卡片可展开摘要与可选 AI 评价，一键收藏条目或连同公开 PDF 入库。
+#### 5. AI classification & Discover frontiers
+- **AI paper classification** uses the default AI Chat text model. Right-click selected Zotero items, choose **Paper classification…**, pick candidate collections, and review the preview before applying it. One-click undo is available.
+- **Discover frontiers**: Open **Discover frontiers → Edit interests**, add keywords or phrases, choose **Any-keyword** or **All-keyword** matching and select from the 13 public databases, then run manually or enable daily scheduled tracking (requires Zotero to stay running). Expand abstracts or optional AI reviews on result cards and save items—optionally with public PDFs—into Zotero.
 
-> **工具栏折叠提示**：阅读器窗口较窄时，顶栏保留 **对照翻译** 图标，将 **简阅模式、提问、解析、引用** 收进 **•••** 菜单；收起 Zotero 原生右侧栏会同步收起插件侧栏，再次点击任意阅读按钮即可重新展开。
+#### 6. Citation lineage
 
-<a id="显示语言与主题"></a>
+Explore citation links from Zotero items, collections, and the PDF reader. Switch between the star map, timeline and accessible list, or try the offline demo from **Tools → Jadense**. OpenAlex lookups require your consent. [Explore citation lineage](docs/usage-guide.en.md#lineage)
 
-### 界面语言、主题、字号与快捷键
+> **Compact toolbar note**: In narrow reader panes, **Parallel translation** stays on the toolbar while **Reading mode, Ask, Analyze, and Quote** collapse into the **•••** menu. Collapsing Zotero's native right pane hides the plugin sidebar; click any reading action to reopen it.
 
-打开工作台 **设置 → 常规**（与 Zotero 原生插件设置互通）：
-- **显示语言**：支持跟随 Zotero（默认）、简体中文、English；修改保存后**重启一次 Zotero 生效**，不影响翻译目标语言或历史数据。
-- **主题**：支持跟随 Zotero、浅色、深色，切换后即时应用于所有已打开窗口（侧栏底部也提供快捷切换按钮），不中断正在生成的任务。
-- **界面字号**：提供 **80%–200%** 缩放滑块即时生效；划词浮窗与简阅模式另提供各自独立的 80%–200% 阅读字号设置。
-- **快捷键**：在 **设置 → 快捷键设置** 自定义选文翻译（默认 `Ctrl+Alt+T` / `⌘+Alt+T`）与框选截图（默认 `Ctrl+Alt+S` / `⌘+Alt+S`）组合键。
+<a id="display-language-and-theme"></a>
+
+### Display language, theme, text size, and shortcuts
+
+Open **Settings → General**. Changes also appear in Zotero’s plugin preferences.
+
+- **Display language** follows Zotero by default. You can also pick English, Simplified Chinese, Traditional Chinese, Japanese or Korean. Restart Zotero to apply the change.
+- **AI response language** can match the interface, follow a question or use a fixed language. For tasks without a question, such as scheduled literature reviews, the question setting uses the interface language.
+- **Default translation language** follows Zotero or a target you choose. A saved pair for a paper takes priority. Existing answers, notes and translations keep their original text. [Language settings](docs/quick-start.en.md#choose-your-languages)
+- **Theme**: Follow Zotero, Light, or Dark—applies immediately across open panels (also via the quick sidebar toggle) without interrupting active tasks.
+- **Font scale**: Global UI slider from **80% to 200%** applies immediately; selection popups and Reading mode maintain independent 80%–200% text controls.
+- **Shortcuts**: Customize selection translation (`Ctrl+Alt+T` / `⌘+Alt+T`) and figure capture (`Ctrl+Alt+S` / `⌘+Alt+S`) under **Settings → Keyboard shortcuts**.
 
 ---
 
 <a id="recent-releases"></a>
 
-## 最近版本
+## Recent releases
 
 <!-- release-summary:start -->
-- [v1.2.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.2.0) — 新增默认关闭的 WebDAV 云同步试用功能，可跨电脑同步已完成的对话与自定义快捷指令，保留个人库文献定位和冲突分支，支持中国科技云数据胶囊。
-- [v1.1.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.1) — 长对话可在本机自动压缩，保留完整历史。连续追问可复用已读原文，文献解析减少进度刷新，加快批注校验，并改善中断后的恢复。
-- [v1.1.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.0) — 新增默认关闭、可预览上报样本的匿名产品改进计划；文献解析可整理 Markdown、纯文本和 LaTeX 输出，并在有效完成后忽略尾随流事件，改善解析与续作稳定性。
-- [v1.0.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.1) — 划词工具条可选原生或单行样式，修正批注与 OCR 坐标，改善对照翻译和简阅的缩放、联动及中文文字层对齐。
-- [v1.0.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.0) — 新增沿波讨源引用脉络、有序 AI 思考与文献步骤时间轴、全界面统一中性浅深主题，并同步 PDF 翻译与阅读器主题；文献解析默认跟随对话模型，升级时恢复一次。
-[完整版本历史](CHANGELOG.md)
+- [v2.0.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v2.0.0) — Added Traditional Chinese, Japanese and Korean interfaces, separate language choices for AI and translation, and four provider presets.
+- [v1.2.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.2.0) — Optional WebDAV sync (preview) for completed chats and custom quick commands across desktops, with personal-library source links, conflict branches, and CSTCloud Data Capsule support.
+- [v1.1.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.1) — Long chats use local excerpts while keeping full history. Follow-up questions reuse passages within a turn. Paper analysis reduces redraws, checks annotations faster, and recovers more reliably after interruptions.
+- [v1.1.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.0) — Adds an off-by-default anonymous Product Improvement Program with a local payload preview, plus paper analysis support for Markdown, plain text, and LaTeX output and more resilient stream completion handling.
+- [v1.0.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.1) — Choose native or single-row selection tools, correct annotation and OCR coordinates, and improve zoom, linked scrolling, and Chinese text-layer alignment in parallel PDF translation and Simple Reading.
+
+[Full version history](CHANGELOG.md)
 <!-- release-summary:end -->
 
 ---
 
-<a id="常见问题"></a>
+<a id="faq"></a>
 
-## 升级、兼容性与常见问题
+## Upgrading, compatibility, and FAQ
 
-更多关于 API 报错码（401 / 403 / 404 / 429）、扫描件处理、费用与商用条款的说明，请参阅 [完整 FAQ（docs/faq.md）](docs/faq.md)。
+For detailed troubleshooting on HTTP error codes (401 / 403 / 404 / 429), scanned PDFs, and commercial licensing, see [the FAQ](docs/faq.en.md).
 
 <a id="upgrade"></a>
 
-### 如何从旧版本升级？
+### Upgrading from an older version
 
-- 使用插件 ID `jadense-in-zotero@jadense.cn` 的用户可在原 Zotero 配置中安装 `v1.2.0` 的 `.xpi` 并重启。已有设置、BYOK 密钥、本地引擎、笔记与翻译历史会自动迁移并保留。从早于 v0.7.0 的版本升级时会导入仍保留的对话。[对话整理与备份](docs/quick-start.md#15-结果在哪里)
-- **极早期版本（如 `0.3.2`，插件 ID `jadense-in-zotero@jadense.com`）**：新旧插件 ID 不同，Zotero 不会自动覆盖。**先在插件管理器禁用或移除旧版，再安装新版 `.xpi`**，切勿同时启用两者，也不要删除 Zotero profile 目录。
+- If your plugin ID is `jadense-in-zotero@jadense.cn`, install the `v2.0.0` `.xpi` in the same Zotero profile and restart. Existing settings, BYOK keys, local engines, notes, and translations are migrated and retained. Upgrading from a version before v0.7.0 imports remaining chats into the local SQLite database. [Migration and backup details](docs/quick-start.en.md#backup)
+- **Very early `.com` releases (such as `0.3.2`, ID `jadense-in-zotero@jadense.com`)**: Zotero will not overwrite a different plugin ID automatically. **Disable or remove the old plugin first, then install the new `.xpi`**—never enable both at once, and do not delete your Zotero profile folder.
 
-### 支持范围与客观限制
+### Compatibility and practical limits
 
-- 声明兼容桌面端 **Zotero 8.0–10.0.\***。[v1.2.0 发布说明](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.2.0)
-- **使用限制**：扫描版 PDF 需启用 OCR 后才可用于解析、翻译或参考文献提取；PDF 对照翻译中的扫描页保留原文。AI 输出受原文提取质量与模型能力限制，关键数据、公式与结论请对照原 PDF 核实后再引用。单条聊天消息每次最多新附 1 张图片。打开历史记录查看旧对话或旧译文不会重发计费请求。
+- The declared compatibility range is **Zotero Desktop 8.0–10.0.\***. [v2.0.0 release notes](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v2.0.0)
+- **Practical limits**: Scanned PDFs require OCR before analysis, translation, or reference extraction can read text; scanned pages in parallel PDF translation remain in their original form. Always verify critical numbers, formulas, and claims against the source PDF before citing them. Each chat message supports one newly attached image. Viewing saved chat or translation history never resends billable requests.
 
-### 高频问答速览
+### Quick FAQ
 
-- **必须注册账号或付费吗？** 不需要。插件开源免费，内置 6 种免密钥翻译接口与发现前沿离线演示零费用；使用 BYOK 时由所选服务商按实际调用计费。
-- **安装好了为什么点翻译报错？** 默认翻译方式为 `AI 生成`。若想用免费翻译，请先到 **设置 → 功能配置 → 选文翻译 / 对照翻译** 将翻译方式改为 **翻译接口**；若用 AI 翻译，请先完成 BYOK 配置并在 **常规设置** 指定翻译模型。
-- **怎样使用 ChatGPT 订阅？** 通过 **设置 → 订阅接入** 授权。BYOK 的 API Key 仍由服务商的开发者控制台发放。[订阅接入说明](docs/usage-guide.md#chatgpt-subscription)
+- **Do I need an account or payment?** No. The plugin is free and open source; the 6 keyless translators and Frontier Radar offline demo require no credentials. BYOK usage is billed directly by your chosen provider.
+- **Why does translation fail right after installation?** The default translation method is `AI generation`. For free keyless translation, switch **Translation method** to **Translation service** under **Settings → Feature settings → Selection translation / Bilingual PDF translation**. For AI translation, configure BYOK and pick a Translation model in **General settings**.
+- **How do I use a ChatGPT subscription?** Authorize it in **Settings → Subscriptions**. BYOK API keys still come from your provider's developer console.
 
 ---
 
-<a id="参与和反馈"></a>
+<a id="contribute-and-share-feedback"></a>
 
-## 社区反馈、开发与支持
+## Feedback, development, and support
 
-- **问题反馈**：请先检索 [GitHub Issues](https://github.com/jadense-ai/jadense-in-zotero/issues)，提交时附上插件版本、Zotero 版本、操作系统及复现步骤。可在工作台 **帮助 → 错误诊断** 复制脱敏日志（发布前请再次检查并删去密钥与未公开论文内容）。
-- **用户交流群**：QQ 群 `455214858`（插件内入门教学同款公开交流群）。
-- **独立开发与贡献**：本仓库可直接独立运行测试与打包，无需私有后端或 `.env`。环境搭建、测试命令与发行包校验见 [CONTRIBUTING.md](CONTRIBUTING.md#开发与本机验证)，界面规范见 [DESIGN.md](DESIGN.md)。
+- **Issues & bug reports**: Search [GitHub Issues](https://github.com/jadense-ai/jadense-in-zotero/issues) first, then include your plugin version, Zotero version, OS, and reproduction steps. You can copy redacted diagnostic entries from **Help → Error diagnostics** (double-check that no API keys or private manuscripts remain before posting).
+- **Community group**: QQ group `455214858` (also shown in the built-in onboarding guide).
+- **Independent development**: The client builds, tests, and packages standalone without any proprietary backend or `.env`. See [Contributing](CONTRIBUTING.en.md#verification) for build/verification commands and [DESIGN.md](DESIGN.md) for UI guidelines.
 
 <a id="support"></a>
 
-### 支持与赞赏
+### Support the project
 
-如果项目对你的研究有帮助，欢迎在仓库右上角点 **Star** 或推荐给同行。如需自愿赞赏以支持持续维护，可前往 **[微信 / 支付宝赞赏页](support/README.md)**（纯属自愿，不构成使用门槛，也不兑换任何额度或付费服务；备注中注明「同意公开」的昵称与寄语才可能用于后续鸣谢，其余默认匿名）。
+If you find this plugin useful, starring the repository or sharing it with colleagues helps a lot. Optional donations are welcome via the **[WeChat / Alipay support page](support/README.md)** *(purely voluntary; does not unlock features, API credits, or paid support; notes remain anonymous unless explicitly marked for publication)*.
 
-### Star 增长趋势
+### Star History
 
 <a href="https://www.star-history.com/#jadense-ai/jadense-in-zotero&Date">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=jadense-ai/jadense-in-zotero&amp;type=Date&amp;theme=dark">
-    <img alt="Jadense in Zotero Star 增长趋势图" src="https://api.star-history.com/svg?repos=jadense-ai/jadense-in-zotero&amp;type=Date">
+    <img alt="Jadense in Zotero Star History Chart" src="https://api.star-history.com/svg?repos=jadense-ai/jadense-in-zotero&amp;type=Date">
   </picture>
 </a>
 
 ---
 
-<a id="许可证"></a>
+<a id="license"></a>
 
-## 许可证
+## License
 
-自 `v0.6.22` 起，本项目自有客户端代码与文档采用 [Apache-2.0](LICENSE) 协议，允许免费个人、学术及商业使用、修改与再分发（须按协议保留版权与声明）；品牌商标与可选外部在线服务独立管理。
+Starting with `v0.6.22`, project-authored client code and documentation are released under the [Apache License 2.0](LICENSE), permitting personal, academic, and commercial use, modification, and redistribution subject to its notice requirements. Trademarks and optional external online services are managed separately.
 
-`content/pdf-translation/` 下的 Python 排版适配脚本沿用上游 `AGPL-3.0-or-later` 协议；其余第三方依赖、模型与图标素材遵循各自原许可。历史许可记录详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
-## 沿波讨源
-
-从 Zotero 条目、分类、PDF 阅读操作或「工具 → Jadense」打开引用脉络；支持星图、时间河、列表和无需联网的离线演示。[功能指南](docs/citation-lineage.md)。
+The Python layout-translation adapters under `content/pdf-translation/` retain their upstream `AGPL-3.0-or-later` license, while bundled libraries, models, and assets follow their respective licenses. Historical licensing is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,5 +1,7 @@
 # 贡献与维护
 
+[English](CONTRIBUTING.en.md)
+
 本仓库是 Jadense in Zotero 客户端的开发主仓库。代码、测试、构建配置和用户文档都在这里维护。完整客户端可独立构建，无需 Jadense 服务端、数据库或 `.env`。
 
 ## 日常修改
@@ -94,6 +96,8 @@ node scripts/smoke-research.mjs <Zotero可执行文件> --item-management-metada
 
 ## 当前 GitHub 自动化
 
+拉取请求和手动运行额外执行 Windows 与 [macOS arm64](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 的类型检查与客户端测试。macOS 还检查两个引擎的安装脚本语法和 PDF 通信协议。Linux 保持单次打包。CI 不代表已在各系统实际启动 Zotero 或装好引擎。
+
 涉及代码、依赖或 CI 配置的改动会执行测试、lint 与构建。仅修改 Markdown 或 `docs/images/` 配图时跳过完整构建。标签与手动运行会执行完整构建。
 
 标签和手动运行将已验证的完整 XPI 与其清单固定的 Windows x64 引擎组装为离线套装。CI 制品供核验，正式发布由维护者单独操作。工作分支名称不限；正式标签及 Release 标题沿用 `vX.Y.Z`，标签仍校验包版本和 main 来源。
@@ -140,4 +144,4 @@ node scripts/smoke-research.mjs <Zotero可执行文件> --item-management-metada
 实测环境、附件和 SHA-256。
 ```
 
-发布前运行 `pnpm run release:notes:check -- <正文.md>`。README 正式版摘要保留最近五版，完整历史放 CHANGELOG；未发布功能明确注明。只更新本版实际变化，不把现有功能重新写成新增。
+发布前运行 `pnpm run release:notes:check -- <正文.md>`。英文首页 [README.md](README.md) 和[中文](README.zh-CN.md)、[日文](README.ja.md)、[韩文](README.ko.md)版的正式版摘要保留最近五版，完整历史放 CHANGELOG；未发布功能明确注明。只更新本版实际变化，不把现有功能重新写成新增。

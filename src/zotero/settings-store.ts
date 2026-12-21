@@ -155,6 +155,11 @@ class SettingsStore {
     }
   }
 
+  /** Snapshot the queue so a newly opened window sees the preceding window's writes. */
+  pendingWrites() {
+    return this.tail
+  }
+
   private enqueue<T>(run: () => Promise<T>): Promise<T> {
     const result = this.tail.then(run)
     this.tail = result.then(() => undefined, () => undefined)
@@ -387,6 +392,10 @@ export function initializeSettingsStore(host: SettingsHost, options: SettingsSto
   const bound = host as BoundHost
   const store = bound.__jadenseSettingsStore ??= new SettingsStore(host, options)
   return store.start()
+}
+
+export function waitForSettingsWrites(host?: SettingsHost | null) {
+  return getStore(host)?.pendingWrites() ?? Promise.resolve()
 }
 
 export function settingsStorageStatus(host?: SettingsHost | null): SettingsStorageStatus {

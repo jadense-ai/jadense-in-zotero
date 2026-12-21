@@ -178,9 +178,9 @@ function alertUser(message: string) {
 async function runCommand(operation: () => Promise<unknown>) {
   try {
     const result = await operation()
-    alertUser(uiText(`上传完成。\n${formatJadenseSyncResult(result)}`, `Upload completed.\n${formatJadenseSyncResult(result)}`))
+    alertUser(uiText('bootstrap.upload-completed', { value: formatJadenseSyncResult(result) }))
   } catch (error) {
-    alertUser(error instanceof Error ? error.message : uiText("上传失败。", "Upload failed."))
+    alertUser(error instanceof Error ? error.message : uiText('bootstrap.upload-failed'))
   }
 }
 
@@ -189,26 +189,26 @@ async function runCollectionUploadFlow(win: Window & typeof globalThis) {
     const preview = await previewSelectedCollectionUpload(Zotero)
     if (preview.totalCount === 0) {
       const skippedText = preview.skippedCount > 0
-        ? uiText(` 其中 ${preview.skippedCount} 个条目因缺少标题等必要元数据，上传前已被跳过。`, ` ${preview.skippedCount} items were skipped because required metadata was missing.`)
+        ? uiText('bootstrap.items-were-skipped-because-required-metadata-was', { skippedCount: preview.skippedCount })
         : ""
-      alertUser(uiText(`“${preview.collectionName}”及其子分类中没有可上传的 Zotero 条目。${skippedText}`, `“${preview.collectionName}” and its subcollections contain no uploadable Zotero items.${skippedText}`))
+      alertUser(uiText('bootstrap.and-its-subcollections-contain-no-uploadable-zotero', { collectionName: preview.collectionName, skippedText }))
       return
     }
     const shouldContinue = win.confirm(
       [
-        uiText(`将“${preview.collectionName}”及其子分类中的 ${preview.totalCount} 个 Zotero 条目元数据上传到攻玉？`, `Upload metadata for ${preview.totalCount} Zotero items in “${preview.collectionName}” and its subcollections to Jadense?`),
-        preview.skippedCount > 0 ? uiText(`${preview.skippedCount} 个条目因缺少必要元数据将被跳过。`, `${preview.skippedCount} items with missing required metadata will be skipped.`) : null,
+        uiText('bootstrap.upload-metadata-for-zotero-items-in-and', { collectionName: preview.collectionName, totalCount: preview.totalCount }),
+        preview.skippedCount > 0 ? uiText('bootstrap.items-with-missing-required-metadata-will-be', { skippedCount: preview.skippedCount }) : null,
       ].filter(Boolean).join("\n"),
     )
     if (!shouldContinue) return
     const pdfDefault = readCollectionUploadIncludePdfDefault(Zotero)
     const includePdf = win.confirm(
-      uiText(`同时上传可读取的本地 PDF 附件？\n当前默认：${pdfDefault ? "元数据 + PDF" : "仅元数据"}\n确定：元数据 + PDF\n取消：仅元数据`, `Also upload readable local PDF attachments?\nCurrent default: ${pdfDefault ? "Metadata + PDF" : "Metadata only"}\nOK: Metadata + PDF\nCancel: Metadata only`),
+      uiText('bootstrap.also-upload-readable-local-pdf-attachments', { value: pdfDefault ? uiText('bootstrap.metadata-pdf') : uiText('bootstrap.metadata-only') }),
     )
     await saveCollectionUploadIncludePdfDefault(Zotero, includePdf)
     await runCommand(() => pushSelectedCollectionToJadense(Zotero, { includePdf }))
   } catch (error) {
-    alertUser(error instanceof Error ? error.message : uiText("收藏夹上传失败。", "Collection upload failed."))
+    alertUser(error instanceof Error ? error.message : uiText('bootstrap.collection-upload-failed'))
   }
 }
 
@@ -249,7 +249,7 @@ function configureConnection() {
   if (openManager("settings-connection")) return
   if (openPreferencesPane(Zotero, win)) return
   void authorizeJadenseAccount(Zotero).then(warmFavoriteFoldersCache).catch(error =>
-    alertUser(error instanceof Error ? error.message : uiText("授权未完成。", "Authorization did not finish.")))
+    alertUser(error instanceof Error ? error.message : uiText('bootstrap.authorization-did-not-finish')))
 }
 
 function registerMenus() {
@@ -299,7 +299,7 @@ function registerMenus() {
       },
       disconnect: () => {
         void disconnectWithStatus(Zotero).then(alertUser).catch(error =>
-          alertUser(error instanceof Error ? error.message : uiText("断开失败。", "Disconnect failed.")))
+          alertUser(error instanceof Error ? error.message : uiText('bootstrap.disconnect-failed')))
       },
     })
     if (registeredMenuIDs.length === 0) {
@@ -335,7 +335,7 @@ async function exportDiagnostics() {
     await store.ready
     await saveDiagnosticExport(win, store.export())
   } catch {
-    win.alert(uiText('无法导出诊断，请使用 Zotero 帮助菜单中的调试输出日志。', 'Could not export diagnostics. Use Debug Output Logging in Zotero Help.'))
+    win.alert(uiText('bootstrap.could-not-export-diagnostics-use-debug-output'))
   }
 }
 
@@ -434,7 +434,7 @@ async function startup(data: BootstrapData = {}) {
     unregisterReaderTools = registerReaderTools(Zotero, pluginContext.pluginID, (action, hooks) => {
       if (action.kind === "translate") {
         const win = mainWindow()
-        if (!win) throw new Error(uiText("当前 Zotero 窗口不可用，无法翻译。", "The Zotero window is unavailable for translation."))
+        if (!win) throw new Error(uiText('bootstrap.the-zotero-window-is-unavailable-for-translation'))
         return translateReaderSelection({
           zotero: Zotero,
           action,
@@ -445,12 +445,12 @@ async function startup(data: BootstrapData = {}) {
       }
       openManager(action.kind === "analyze" || action.kind === "references" ? "analysis" : action.kind === "fullTranslate" ? "translations" : "chat", action)
     }, (section) => {
-      if (!openManager(section)) throw new Error(uiText("无法打开攻玉工作台。", "Could not open Jadense Workspace."))
+      if (!openManager(section)) throw new Error(uiText('bootstrap.could-not-open-jadense-workspace'))
     })
   })
   await step('reader_figures', () => {
     unregisterReaderFigureTools = registerReaderFigureTools(Zotero, pluginContext.pluginID, action => {
-      if (!openManager('chat', action)) throw new Error(uiText('当前 Zotero 窗口不可用，无法解读图片。', 'The Zotero window is unavailable for image interpretation.'))
+      if (!openManager('chat', action)) throw new Error(uiText('bootstrap.the-zotero-window-is-unavailable-for-image'))
     })
   })
   await step('reader_outline_translation', () => {

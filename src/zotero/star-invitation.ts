@@ -90,9 +90,9 @@ export function showStarInvitation(document: Document, host: ZoteroLike) {
       #jadense-star-invitation button:focus-visible { outline: 2px solid light-dark(#0e7a55,#2fd198); outline-offset: 2px; }
       #jadense-star-invitation button:first-child { background: light-dark(#0e7a55,#2fd198); border-color: transparent; color: light-dark(#ffffff,#062318); font-weight: 500; }
     `)
-    const title = element('h2', uiText('喜欢攻玉的话，送我们一颗 Star 吧', 'Enjoying Jadense? Give us a Star'))
+    const title = element('h2', uiText('star-invitation.enjoying-jadense-give-us-a-star'))
     title.id = 'jadense-star-title'
-    const description = element('p', uiText('攻玉已经陪你完成了几次工作，希望帮你省下了一些时间。如果用着顺手，愿意去 GitHub 点一颗 Star 吗？这份小小的支持，会给我们继续打磨插件很大的动力。谢谢你！', 'We hope Jadense has saved you some time. If it has been helpful, would you give us a Star on GitHub? Your support means a lot and encourages us to keep improving. Thank you!'))
+    const description = element('p', uiText('star-invitation.we-hope-jadense-has-saved-you-some'))
     description.id = 'jadense-star-description'
     const status = element('p')
     status.setAttribute('role', 'status')
@@ -102,16 +102,16 @@ export function showStarInvitation(document: Document, host: ZoteroLike) {
       if (current) save(host, { ...current, outcome })
       dialog?.close()
     }
-    const visit = element('button', uiText('去 GitHub 点 Star', 'Star on GitHub'))
+    const visit = element('button', uiText('manager-quick-start.star-on-github'))
     visit.addEventListener('click', () => {
       try {
         openStarRepository(host)
         dialog?.close()
-      } catch { status.textContent = uiText('暂时无法打开浏览器，请稍后再试。', 'Could not open your browser. Please try again later.') }
+      } catch { status.textContent = uiText('star-invitation.could-not-open-your-browser-please-try') }
     })
-    const confirmed = element('button', uiText('已经 Star 啦', 'Already starred'))
+    const confirmed = element('button', uiText('star-invitation.already-starred'))
     confirmed.addEventListener('click', () => finish('confirmed'))
-    const later = element('button', uiText('稍后再说', 'Maybe later'))
+    const later = element('button', uiText('star-invitation.maybe-later'))
     later.autofocus = true
     later.addEventListener('click', () => finish('later'))
     actions.append(visit, confirmed, later)

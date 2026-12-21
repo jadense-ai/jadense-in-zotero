@@ -25,15 +25,15 @@ export function createPaperCard(doc: Document, id: string, actions: { original()
   root.dataset.paperId = id
   const source=el(doc,'div','lt-item-source'),sourceText=el(doc,'span'),titleButton=button(doc,'',openDetails)
   title.append(titleButton);score.append(value);line.append(title);source.append(sourceText,score)
-  const detail = collapsible(doc, 'detail', t('文献详情', 'Paper details'), false), abstract = collapsible(doc, 'abstract', t('摘要', 'Abstract'), false), review = collapsible(doc, 'review', t('AI 评价', 'AI review'), false)
+  const detail = collapsible(doc, 'detail', t('paper-card.paper-details'), false), abstract = collapsible(doc, 'abstract', t('paper-card.abstract'), false), review = collapsible(doc, 'review', t('dialog.ai-review-2'), false)
   detail.root.id=`lt-paper-detail-${id}`;detail.root.hidden=true
   const reviewView = createReviewView(doc); review.body.append(reviewView.root)
   const controls = el(doc, 'div', 'lt-actions')
-  const read=actionIcon(button(doc,t('阅读','Read'),openDetails),'read')
-  const save=actionIcon(button(doc,t('收藏','Save'),()=>actions.save(false)),'bookmark',t('收藏到 Zotero','Save to Zotero'))
+  const read=actionIcon(button(doc,t('paper-card.read'),openDetails),'read')
+  const save=actionIcon(button(doc,t('favorite-dialog.save'),()=>actions.save(false)),'bookmark',t('paper-card.save-to-zotero'))
   save.classList.add('lt-paper-save')
-  const pdf=actionIcon(button(doc,t('保存 PDF','Save PDF'),()=>actions.save(true)),'import')
-  const original=actionIcon(button(doc,t('查看原文','View original'),actions.original),'open')
+  const pdf=actionIcon(button(doc,t('paper-card.save-pdf'),()=>actions.save(true)),'import')
+  const original=actionIcon(button(doc,t('current-paper.view-original'),actions.original),'open')
   const menu=createActionMenu(doc,[original,pdf])
   controls.append(read,save,menu.root)
   for(const trigger of [read,titleButton]){trigger.setAttribute('aria-controls',detail.root.id);trigger.setAttribute('aria-expanded','false')}
@@ -59,23 +59,23 @@ export function createPaperCard(doc: Document, id: string, actions: { original()
       excerpt.textContent = row.reviewData?.relevance[0]?.reason || row.text?.match(/兴趣相关性[：:]([^\n]+)/)?.[1] || row.reviewData?.overview || row.text || ''; excerpt.hidden = !run.profile.review || !excerpt.textContent
       const date=paperDate(row.paper)
       sourceText.textContent=`${sourceLabel(row.paper)} · ${date.label} ${date.value}`
-      menu.setLabel(t(`${row.paper.title}的更多操作`,`More actions for ${row.paper.title}`))
-      meta.textContent = `${row.paper.authors.join(' · ')||t('作者未提供','Authors unavailable')}${row.paper.journal?` · ${row.paper.journal}`:''}`
+      menu.setLabel(t('paper-card.more-actions-for', { title: row.paper.title }))
+      meta.textContent = `${row.paper.authors.join(' · ')||t('current-paper.authors-unavailable')}${row.paper.journal?` · ${row.paper.journal}`:''}`
       const state=row.paper.oa??(row.paper.origins?'unknown':'open'),links=fullTexts(row.paper)
-      oa.textContent=state==='open'?t('开放获取','Open access'):state==='closed'?t('非开放获取','Not open access'):t('OA 状态未知','OA status unknown')
-      file.textContent=links.some(f=>f.kind==='pdf')?t('免费 PDF 链接','Free PDF link'):links.some(f=>f.kind==='html')?t('免费全文 · 未确认 PDF','Free full text · PDF unconfirmed'):t('尚未找到 PDF','PDF not found yet')
+      oa.textContent=state==='open'?t('paper-card.open-access'):state==='closed'?t('paper-card.not-open-access'):t('paper-card.oa-status-unknown')
+      file.textContent=links.some(f=>f.kind==='pdf')?t('paper-card.free-pdf-link'):links.some(f=>f.kind==='html')?t('paper-card.free-full-text-pdf-unconfirmed'):t('paper-card.pdf-not-found-yet')
       pdf.disabled=importing||!links.some(link=>link.kind==='pdf')
       const rating = visibleScore(row, run.profile.review)
       value.textContent = rating ? `${rating.value}/10` : '';score.hidden=!rating
       const screening = rating?.source === 'jev' || rating?.source === 'ai-screening'
-      score.title = rating ? screening ? t('研究兴趣相关性 · 初筛', 'Research relevance · Screening') : t('研究兴趣相关性 · AI 评价', 'Research relevance · AI review') : ''
+      score.title = rating ? screening ? t('paper-card.research-relevance-screening') : t('paper-card.research-relevance-ai-review') : ''
       score.setAttribute('aria-label', rating ? `${rating.value}/10 · ${score.title}` : value.textContent)
       score.dataset.value = rating ? String(rating.value) : ''
       abstract.root.hidden = !row.paper.abstract; abstract.body.textContent = row.paper.abstract
       review.root.hidden = !run.profile.review || row.review === 'off'
-      review.title.textContent = t('AI 评价', 'AI review')
+      review.title.textContent = t('dialog.ai-review-2')
       reviewView.update(row, run)
-      receipts.replaceChildren(...row.imports.filter(receipt => receipt.error || receipt.itemID).map(receipt => el(doc, 'p', 'lt-muted', receipt.error || t(`已导入文库 ${receipt.libraryID}${receipt.pdf ? ' · PDF 已保存' : ''}`, `Imported to library ${receipt.libraryID}${receipt.pdf ? ' · PDF saved' : ''}`))))
+      receipts.replaceChildren(...row.imports.filter(receipt => receipt.error || receipt.itemID).map(receipt => el(doc, 'p', 'lt-muted', receipt.error || t('paper-card.imported-to-library', { libraryID: receipt.libraryID, value: receipt.pdf ? t('paper-card.pdf-saved') : '' }))))
     },
   }
 }

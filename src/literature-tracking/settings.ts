@@ -85,9 +85,9 @@ export function radarModelFromKey(value: string): RadarModelSelection {
 }
 
 export function radarModelIssue(host: ZoteroLike, selection: RadarModelSelection) {
-  if (selection.route === 'byok') return readByokConfigForModel(host, selection.modelId) ? '' : t('雷达所选 BYOK 模型未配置完整，请在功能配置或 BYOK 中修复。', 'The radar BYOK model is incomplete. Repair it in Feature settings or BYOK.')
+  if (selection.route === 'byok') return readByokConfigForModel(host, selection.modelId) ? '' : t('settings.the-radar-byok-model-is-incomplete-repair')
   if (selection.route === 'subscription') return readSubscriptionConfigForSelection(host, selection).issue
-  return readConnection(host).token ? '' : t('请先连接攻玉、登录订阅，或选择 BYOK 模型。', 'Connect Jadense, sign in to a subscription, or choose a BYOK model.')
+  return readConnection(host).token ? '' : t('settings.connect-jadense-sign-in-to-a-subscription')
 }
 
 export function radarSetupIssue(host: ZoteroLike, legacy?: JadenseChatSelection) {
@@ -99,15 +99,15 @@ export function mountRadarSettings(doc: Document, host: ZoteroLike, legacy: Jade
   if (!panel) return () => {}
   const section = el(doc, 'section', 'jdx-settings-task lt-settings')
   section.dataset.settingsTask = 'literature-radar'
-  const title = el(doc, 'h3', '', t('发现前沿', 'Discover frontiers'))
+  const title = el(doc, 'h3', '', t('settings.discover-frontiers'))
   const row = el(doc, 'div', 'jdx-feature-model-row'), modelInfo = el(doc, 'div'), modelHost = el(doc, 'div')
-  const modelTitle = el(doc, 'h3', '', t('文本模型', 'Text model'))
+  const modelTitle = el(doc, 'h3', '', t('settings.text-model'))
   modelTitle.id = 'jadense-radar-model-label'
-  modelInfo.append(modelTitle, el(doc, 'p', '', t('单独选择用于相关性初筛、中文关键词翻译和可选 AI 评价的模型。实时追踪会使用所选模型的额度。', 'Choose the model for relevance screening, Chinese keyword translation, and optional AI review. Live tracking uses the selected model’s credits.')))
+  modelInfo.append(modelTitle, el(doc, 'p', '', t('settings.choose-the-model-for-relevance-screening-chinese')))
   const selectHost = el(doc, 'div');selectHost.id = 'jadense-radar-model';selectHost.setAttribute('aria-labelledby', modelTitle.id)
   const modelStatus = el(doc, 'p', 'jdx-manager-inline-status');modelStatus.setAttribute('role', 'status')
   modelHost.append(selectHost, modelStatus);row.append(modelInfo, modelHost)
-  const configureByok = button(doc, t('配置 BYOK', 'Configure BYOK'), () => {
+  const configureByok = button(doc, t('settings.configure-byok'), () => {
     doc.getElementById('jadense-manager-nav-settings')?.click()
     doc.getElementById('jadense-settings-tab-ai')?.click()
     doc.querySelector<HTMLElement>('[data-settings-section="byok"]')?.scrollIntoView({ block: 'center' })
@@ -117,14 +117,14 @@ export function mountRadarSettings(doc: Document, host: ZoteroLike, legacy: Jade
   modelHost.append(actions)
   section.append(title,row)
   const before = panel.querySelector('[data-settings-task="organization"]');panel.insertBefore(section,before)
-  const select = createModelSelect(selectHost, { ariaLabel: t('发现前沿 AI 模型', 'Discover frontiers AI model') })
+  const select = createModelSelect(selectHost, { ariaLabel: t('settings.discover-frontiers-ai-model') })
   bindModelSelectToast(select)
   let catalog: JadenseChatModelCatalog = { options: [], defaultSelection: null }, disposed = false, catalogRevision = 0, catalogUpdatedAt = 0, catalogIdentity = '', catalogLoading = false
   const render = () => {
     if (disposed) return
     const selection = readRadarModel(host, legacy)
     const options = buildFeatureModelSelectOptions(host,catalog,selection as FeatureModelSelection)
-    options.unshift({value:'default',label:t('攻玉默认模型','Jadense default model'),group:t('攻玉模型','Jadense models')})
+    options.unshift({value:'default',label:t('settings.jadense-default-model'),group:t('settings.jadense-models')})
     select.setOptions(options,radarModelKey(selection))
     configureModelThinking(select, host, catalog, () => readRadarModel(host, legacy), async value => {
       await saveRadarModel(host, value.route === 'jadense' ? { route: 'jadense', selection: value.selection ?? { kind: 'default' } } : value)
@@ -132,7 +132,7 @@ export function mountRadarSettings(doc: Document, host: ZoteroLike, legacy: Jade
     })
     modelStatus.textContent = radarModelIssue(host,selection) || (selection.route === 'jadense' && selection.selection.kind !== 'default' && catalogUpdatedAt ? jadenseChatModelSelectionIssue(catalog, selection.selection) : '')
   }
-  select.onChange(async value => { try { await saveRadarModel(host,radarModelFromKey(value));render() } catch { modelStatus.textContent=t('模型选择保存失败。','Could not save the model choice.') } })
+  select.onChange(async value => { try { await saveRadarModel(host,radarModelFromKey(value));render() } catch { modelStatus.textContent=t('settings.could-not-save-the-model-choice') } })
   const loadCatalog=()=>{
     const connection=readConnection(host), identity=`${connection.baseUrl}\n${connection.token}`
     if ((catalogLoading && identity===catalogIdentity) || (identity===catalogIdentity && !shouldRefreshModelCatalog(catalogUpdatedAt))) return

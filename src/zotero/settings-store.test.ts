@@ -7,7 +7,7 @@ import type { Bindings, HistoryConnection } from '@/chat/chat-history-database'
 import { deleteChatQuickCommand, readChatQuickCommands, saveChatQuickCommand } from './chat-quick-commands'
 import { readCollectionSyncLinks, upsertCollectionSyncLink } from './sync-links'
 import {
-  initializeSettingsStore, retrySettingsStore, settingsPrefs, settingsStorageStatus, stopSettingsStore,
+  initializeSettingsStore, retrySettingsStore, settingsPrefs, settingsStorageStatus, stopSettingsStore, waitForSettingsWrites,
   type SettingsMigration,
 } from './settings-store'
 import { SETTINGS_PREFIX as prefix, ZOTERO_PREF_BRANCH as relative } from './settings-store-keys'
@@ -102,6 +102,18 @@ it('migrates both preference branches once, preserves missing and falsy values, 
   host.Prefs.set(key('theme'), 'old version set a new value', true)
   expect(await initializeSettingsStore(host, { open })).toBe('ready')
   expect(settingsPrefs(host)?.get(key('theme'), true)).toBeUndefined()
+})
+
+it('reads the final onboarding stage when a new window opens during queued writes', async () => {
+  const { host, open } = await fixture()
+  await initializeSettingsStore(host, { open })
+  const prefs = settingsPrefs(host)!
+  const progress = key('onboardingProgress')
+  const first = prefs.set(progress, JSON.stringify({ stage: 'choose' }), true)
+  const last = prefs.set(progress, JSON.stringify({ stage: 'community-skipped' }), true)
+  await waitForSettingsWrites(host)
+  expect(JSON.parse(String(settingsPrefs(host)?.get(progress, true))).stage).toBe('community-skipped')
+  await Promise.all([first, last])
 })
 
 it('retries an interrupted legacy group without reimporting the group that committed', async () => {

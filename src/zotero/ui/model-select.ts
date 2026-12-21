@@ -10,6 +10,6 @@ export function createModelSelect(host: HTMLElement, input: { ariaLabel: string;
     showSelectedIcon: true,
     compact: true,
     popupWidth: 304,
-    searchPlaceholder: uiText('搜索路由、模型或能力', 'Search routes, models, or capabilities'),
+    searchPlaceholder: uiText('model-select.search-routes-models-or-capabilities'),
   })
 }

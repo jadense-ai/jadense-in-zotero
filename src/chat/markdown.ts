@@ -53,16 +53,14 @@ markdown.inline.ruler.after('link', 'legacy_evidence_page', (state, silent) => {
 markdown.renderer.rules.evidence = (tokens, index, _options, env) => {
   const entry = env && evidenceEntry(env, tokens[index].content)
   const escape = markdown.utils.escapeHtml
-  if (!entry) return `<span class="jdx-evidence-unavailable" title="${escape(uiText('没有可核验的本地原文位置', 'No verifiable local passage is available'))}">${escape(uiText('来源不可用', 'Source unavailable'))}</span>`
+  if (!entry) return `<span class="jdx-evidence-unavailable" title="${escape(uiText('markdown.no-verifiable-local-passage-is-available'))}">${escape(uiText('markdown.source-unavailable'))}</span>`
   const numbers = env!.evidenceNumbers as Map<string, number>
   if (!numbers.has(entry.id)) numbers.set(entry.id, numbers.size + 1)
   const number = numbers.get(entry.id)!
-  const kind = entry.kind === 'image' ? uiText('页图', 'page image') : entry.kind === 'metadata' ? uiText('条目摘要', 'item abstract') : ''
+  const kind = entry.kind === 'image' ? uiText('markdown.page-image') : entry.kind === 'metadata' ? uiText('markdown.item-abstract') : ''
   const label = entry.kind === 'metadata'
-    ? uiText(`引用 ${number}：${entry.source.title}，条目摘要，定位 Zotero 条目`,
-        `Citation ${number}: ${entry.source.title}, item abstract, locate Zotero item`)
-    : uiText(`引用 ${number}：${entry.source.title}，第 ${entry.pageLabel} 页${kind ? `，${kind}` : ''}，${entry.rects.length ? '定位原文段落' : '仅定位到页'}`,
-        `Citation ${number}: ${entry.source.title}, page ${entry.pageLabel}${kind ? `, ${kind}` : ''}, ${entry.rects.length ? 'open original passage' : 'page location only'}`)
+    ? uiText('markdown.citation-item-abstract-locate-zotero-item', { number, title: entry.source.title })
+    : uiText('markdown.citation-page', { number, title: entry.source.title, pageLabel: entry.pageLabel, value: kind ? uiText('markdown.label', { kind }) : '', value2: entry.rects.length ? uiText('markdown.open-original-passage') : uiText('markdown.page-location-only') })
   const tag = env?.evidencePlaceholder ? "span" : "button"
   const buttonType = tag === "button" ? ' type="button"' : ""
   return `<${tag}${buttonType} class="jdx-evidence-link" data-evidence-id="${escape(entry.id)}" data-evidence-number="${number}" aria-label="${escape(label)}">${number}</${tag}>`

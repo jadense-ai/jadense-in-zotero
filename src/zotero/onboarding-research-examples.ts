@@ -5,10 +5,7 @@ const resultsEn = [
   "At 13:00, mean pavement temperature was 31.2\u00A0°C in shade and 35.4\u00A0°C in sun—a difference of 4.2\u00A0°C.",
   "At 13:00, mean pavement temperature was 31.2\u00A0°C in shade and 35.4\u00A0°C in sun—a difference of 4.2\u00A0°C.",
 ] as const
-const methodsText = [
-  "6 条街道配对 18 个测点，连续 3 个晴天于 12:00、13:00、14:00 同步测量。",
-  "18 matched sites on 6 streets, measured simultaneously at 12:00, 13:00, and 14:00 over 3 clear days.",
-] as const
+const methodsText = 'onboarding-research-examples.18-matched-sites-on-6-streets-measured' as const
 
 const chart = {
   title: ["Fig. 1. Mean pavement temperature (°C)", "Fig. 1. Mean pavement temperature (°C)"],
@@ -21,36 +18,36 @@ const chart = {
   ],
   selected: true,
   peakCallout: ["+4.2\u00A0°C", "+4.2\u00A0°C"],
-  actionLabel: ["图片解读", "Explain figure"],
+  actionLabel: 'onboarding-research-examples.explain-figure',
 } as const
 
 export const researchExamples = {
   "paper-chat": {
     stages: [
       {
-        label: ["围绕论文提问", "Ask about the paper"],
+        label: 'onboarding-research-examples.ask-about-the-paper',
         surface: "workspace",
         blocks: [
           {
             kind: "chat",
-            question: ["树荫比日照凉多少？怎么对比的？", "How much cooler was the shade, and how was it measured?"],
+            question: 'onboarding-research-examples.how-much-cooler-was-the-shade-and',
             answer: [
-              ["13:00 的平均温差最大，达到 4.2\u00A0°C", "The mean gap peaked at 4.2\u00A0°C at 13:00"],
+              'onboarding-research-examples.the-mean-gap-peaked-at-4-2',
               { cite: "1" },
-              ["。研究者在 3 个晴天的同一时段，对树荫和日照测点做了成对测量", ". The study measured matched shaded and sunlit sites at the exact same times over three clear days"],
+              'onboarding-research-examples.the-study-measured-matched-shaded-and-sunlit',
               { cite: "2" },
               ["。", "."],
             ],
             citation: {
               cite: "1",
-              location: ["PDF 第 4 页 · 3.1 Pavement temperature", "PDF p. 4 · 3.1 Pavement temperature"],
+              location: 'onboarding-research-examples.pdf-p-4-3-1-pavement-temperature',
               quote: resultsEn,
             },
           },
         ],
       },
       {
-        label: ["点引用跳回原文", "Jump straight to the page"],
+        label: 'onboarding-research-examples.jump-straight-to-the-page',
         surface: "result",
         blocks: [
           {
@@ -81,35 +78,32 @@ export const researchExamples = {
   "figure-explanation": {
     stages: [
       {
-        label: ["在 PDF 里框住图表", "Capture a figure in PDF"],
+        label: 'onboarding-research-examples.capture-a-figure-in-pdf',
         surface: "reader",
         blocks: [
           { kind: "chart", chart },
           {
             kind: "text",
-            label: ["自动附带第 2 页实验方法", "Auto-linked · p. 2 Methods"],
+            label: 'onboarding-research-examples.auto-linked-p-2-methods',
             text: methodsText,
           },
         ],
       },
       {
-        label: ["结合全文讲明白", "Explained with paper context"],
+        label: 'onboarding-research-examples.explained-with-paper-context',
         surface: "result",
         blocks: [
           {
             kind: "chat",
-            attachments: [["图 1 · 第 4 页", "Fig. 1 · p. 4"], ["已关联全文", "Paper linked"]],
-            question: ["温差何时最大？这组数据怎么测的？", "When is the gap widest, and how was it sampled?"],
+            attachments: ['onboarding-research-examples.fig-1-p-4', 'onboarding-research-examples.paper-linked'],
+            question: 'onboarding-research-examples.when-is-the-gap-widest-and-how',
             answer: [
-              [
-                "三个时段里 13:00 降温最明显（4.2\u00A0°C）。结合第 2 页方法可知，数据来自 6 条街道 18 组配对测点的同步采样。",
-                "Cooling peaked at 13:00 (4.2\u00A0°C). From page 2, 18 pavement-matched pairs across 6 streets were measured simultaneously.",
-              ],
+              'onboarding-research-examples.cooling-peaked-at-13-00-4-2',
             ],
           },
           {
             kind: "table",
-            columns: [["时段", "Time"], ["树荫", "Shade"], ["日照", "Sun"], ["温差", "Gap"]],
+            columns: ['onboarding-research-examples.time', 'onboarding-features.shade', 'onboarding-features.sun', 'onboarding-research-examples.gap'],
             rows: [
               [["12:00", "12:00"], ["30.9\u00A0°C", "30.9\u00A0°C"], ["34.3\u00A0°C", "34.3\u00A0°C"], ["3.4\u00A0°C", "3.4\u00A0°C"]],
               [["13:00", "13:00"], ["31.2\u00A0°C", "31.2\u00A0°C"], ["35.4\u00A0°C", "35.4\u00A0°C"], ["4.2\u00A0°C", "4.2\u00A0°C"]],
@@ -124,12 +118,12 @@ export const researchExamples = {
   "paper-analysis": {
     stages: [
       {
-        label: ["解析详情", "Analysis details"],
+        label: 'onboarding-research-examples.analysis-details',
         chrome: {
           kind: "tabs",
           tabs: [
-            { label: ["解析总结", "Summary"] },
-            { label: ["解析笔记", "Notes"], active: true },
+            { label: 'analysis-workspace.summary' },
+            { label: 'onboarding-research-examples.notes', active: true },
           ],
         },
         surface: "workspace",
@@ -138,29 +132,29 @@ export const researchExamples = {
             kind: "notes",
             items: [
               {
-                category: ["研究方法", "Methods"],
+                category: 'onboarding-research-examples.methods',
                 tone: "method",
-                page: ["第 2 页", "p. 2"],
-                text: ["6 条街道 18 组配对测点，连测 3 个晴天。", "18 matched pairs across 6 streets over 3 clear days."],
+                page: 'onboarding-research-examples.p-2',
+                text: 'onboarding-research-examples.18-matched-pairs-across-6-streets-over',
               },
               {
-                category: ["关键证据", "Evidence"],
+                category: 'onboarding-research-examples.evidence',
                 tone: "evidence",
-                page: ["第 4 页", "p. 4"],
-                text: ["13:00 树荫均温 31.2\u00A0°C，日照 35.4\u00A0°C，温差 4.2\u00A0°C。", "At 13:00, shade averaged 31.2\u00A0°C vs. 35.4\u00A0°C in sun."],
+                page: 'onboarding-research-examples.p-4',
+                text: 'onboarding-research-examples.at-13-00-shade-averaged-31-2',
               },
               {
-                category: ["研究结论", "Finding"],
+                category: 'onboarding-research-examples.finding',
                 tone: "result",
-                page: ["第 6 页", "p. 6"],
-                text: ["遮蔽直射是主要原因，蒸散可能进一步助益降温。", "Blocking direct sun drives cooling; evapotranspiration may add to it."],
+                page: 'onboarding-research-examples.p-6',
+                text: 'onboarding-research-examples.blocking-direct-sun-drives-cooling-evapotranspiration-may',
               },
             ],
           },
         ],
       },
       {
-        label: ["写入 Zotero 原页高亮", "Saved as native highlights"],
+        label: 'onboarding-research-examples.saved-as-native-highlights',
         surface: "result",
         blocks: [
           {
@@ -184,9 +178,9 @@ export const researchExamples = {
               },
             ],
             noteCallout: {
-              category: ["关键证据", "Evidence"],
+              category: 'onboarding-research-examples.evidence',
               tone: "evidence",
-              text: ["13:00 实测降温 4.2\u00A0°C，为全天最显著配对温差。", "4.2\u00A0°C cooling at 13:00 is the strongest paired difference."],
+              text: 'onboarding-research-examples.4-2-c-cooling-at-13-00',
             },
           },
         ],
@@ -196,7 +190,7 @@ export const researchExamples = {
   "scanned-ocr": {
     stages: [
       {
-        label: ["无文字层的扫描页", "Scanned image page"],
+        label: 'onboarding-research-examples.scanned-image-page',
         surface: "reader",
         blocks: [
           {
@@ -219,22 +213,22 @@ export const researchExamples = {
         ],
       },
       {
-        label: ["识别成正文与表格", "Extracted text & table"],
+        label: 'onboarding-research-examples.extracted-text-table',
         surface: "result",
         blocks: [
           {
             kind: "excerpt",
-            label: ["识别正文", "Recognized text"],
+            label: 'onboarding-research-examples.recognized-text',
             text: ["Clear-sky paired sites, mean shade and sun readings (°C).", "Clear-sky paired sites, mean shade and sun readings (°C)."],
           },
           {
             kind: "table",
-            columns: [["时段", "Time"], ["树荫 (°C)", "Shade (°C)"], ["日照 (°C)", "Sun (°C)"]],
+            columns: ['onboarding-research-examples.time', 'onboarding-research-examples.shade-c', 'onboarding-research-examples.sun-c'],
             rows: chart.points.map(point => [point.label, [point.shade.toFixed(1), point.shade.toFixed(1)], [point.sun.toFixed(1), point.sun.toFixed(1)]]),
           },
           {
             kind: "text",
-            text: ["已生成可复制文字与结构化表格，可直接衔接解析与引文提取。", "Clean text and tables ready for paper analysis and citation extraction."],
+            text: 'onboarding-research-examples.clean-text-and-tables-ready-for-paper',
           },
         ],
       },
@@ -243,7 +237,7 @@ export const researchExamples = {
   "reference-verification": {
     stages: [
       {
-        label: ["PDF 文末引文", "Citations in PDF"],
+        label: 'onboarding-research-examples.citations-in-pdf',
         surface: "reader",
         blocks: [
           {
@@ -259,7 +253,7 @@ export const researchExamples = {
         ],
       },
       {
-        label: ["核对并去重导入", "Verify & import cleanly"],
+        label: 'onboarding-research-examples.verify-import-cleanly',
         surface: "result",
         blocks: [
           {
@@ -267,31 +261,31 @@ export const researchExamples = {
             items: [
               {
                 title: ["[1] Lin & Zhou (2024)", "[1] Lin & Zhou (2024)"],
-                detail: ["街道树冠与城市道路热环境", "Street tree canopies & road thermal env."],
+                detail: 'onboarding-research-examples.street-tree-canopies-road-thermal-env',
                 doi: "DOI 10.0000/ufug.2024.001",
                 checkbox: true,
                 checked: true,
-                status: ["精确匹配", "Exact match"],
+                status: 'onboarding-research-examples.exact-match',
                 tone: "success",
               },
               {
                 title: ["[2] Zhang (2023)", "[2] Zhang (2023)"],
-                detail: ["晴天路面配对测温方法", "Matched road temperature measurements"],
+                detail: 'onboarding-research-examples.matched-road-temperature-measurements',
                 skipped: true,
-                status: ["文库已有 · 自动跳过", "In library · Skipped"],
+                status: 'onboarding-research-examples.in-library-skipped',
                 tone: "muted",
               },
               {
                 title: ["[3] Wu (2022)", "[3] Wu (2022)"],
-                detail: ["已有候选记录，可编辑引文后重查", "Candidate found—edit or verify again"],
+                detail: 'onboarding-research-examples.candidate-found-edit-or-verify-again',
                 checkbox: true,
                 checked: false,
-                status: ["待核对", "Needs review"],
+                status: 'onboarding-research-examples.needs-review',
                 tone: "pending",
               },
             ],
-            footer: ["已勾 1 条 · 按 DOI 去重", "1 selected · DOI deduplication"],
-            footerAction: ["导入「城市微气候」", "Import to “Microclimate”"],
+            footer: 'onboarding-research-examples.1-selected-doi-deduplication',
+            footerAction: 'onboarding-research-examples.import-to-microclimate',
           },
         ],
       },

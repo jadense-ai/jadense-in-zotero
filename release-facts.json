@@ -3,7 +3,7 @@
     "manifest_version": 2,
     "name": "Jadense in Zotero",
     "description": "__MSG_extensionDescription__",
-    "default_locale": "zh",
+    "default_locale": "en",
     "homepage_url": "https://jadense.cn",
     "icons": {
       "48": "content/icons/logo-padded.png"

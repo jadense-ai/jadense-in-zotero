@@ -3,6 +3,15 @@ import { getUiLocale, uiText, type UiLocale } from "./ui-preferences"
 import { channelOpenedMessage, createDownloadChannelsPanel, UPDATE_CHANNELS_STYLES } from "./update-channels"
 
 export const REPOSITORY_URL = "https://github.com/jadense-ai/jadense-in-zotero"
+export function documentationURL(topic: 'usage-guide' | 'local-ocr' | 'pdf-engine' | 'privacy', locale = getUiLocale()) {
+  const base = `${REPOSITORY_URL}/blob/main/docs`
+  if (topic === 'usage-guide') {
+    const guide = { 'zh-CN': 'usage-guide', 'en-US': 'usage-guide.en', 'zh-TW': 'quick-start.zh-TW', 'ja-JP': 'quick-start.ja', 'ko-KR': 'quick-start.ko' }
+    return `${base}/${guide[locale]}.md`
+  }
+  return `${base}/${topic}${locale.startsWith('zh') ? '' : '.en'}.md`
+}
+
 export const RELEASES_URL = `${REPOSITORY_URL}/releases`
 export const LATEST_RELEASE_API = "https://api.github.com/repos/jadense-ai/jadense-in-zotero/releases/latest"
 
@@ -45,7 +54,7 @@ export function releaseNotes(body: unknown): ReleaseNotes {
 
 /** 缺少译文时仍显示发布者写下的原文，并由调用方标明语言。 */
 export function visibleReleaseNotes(notes: ReleaseNotes = EMPTY_NOTES, locale: UiLocale = getUiLocale()) {
-  return locale === "en-US" && notes.enUS.length ? { items: notes.enUS, language: "en-US" as const }
+  return !locale.startsWith("zh") && notes.enUS.length ? { items: notes.enUS, language: "en-US" as const }
     : { items: notes.zhCN.length ? notes.zhCN : notes.enUS, language: notes.zhCN.length ? "zh-CN" as const : "en-US" as const }
 }
 
@@ -178,12 +187,12 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
   })
   const open = (url: string) => {
     try { openHelpLink(host, url) }
-    catch { status.textContent = uiText("无法打开默认浏览器，请重试。", "Unable to open the default browser. Please retry."); if (!dialog.open) show(false) }
+    catch { status.textContent = uiText('manager-help.unable-to-open-the-default-browser-please'); if (!dialog.open) show(false) }
   }
   const loadVersion = () => installedPluginVersion(pluginID, win as unknown as GeckoModules)
   const show = (update: boolean) => {
     closeMenu()
-    title.textContent = update ? uiText("检查更新", "Check for updates") : uiText("关于 Jadense in Zotero", "About Jadense in Zotero")
+    title.textContent = update ? uiText('manager-help.check-for-updates') : uiText('manager-help.about-jadense-in-zotero')
     description.hidden = update
     retry.hidden = !update
     releaseButton.hidden = !update
@@ -193,7 +202,7 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
     notes.replaceChildren()
     clearChannels()
     if (!dialog.open) dialog.showModal()
-    if (!update) void loadVersion().then(value => { version.textContent = uiText(`安装版本：${value}`, `Installed version: ${value}`) }).catch(() => { version.textContent = uiText("安装版本暂不可用", "Installed version unavailable") })
+    if (!update) void loadVersion().then(value => { version.textContent = uiText('manager-help.installed-version', { value }) }).catch(() => { version.textContent = uiText('manager-help.installed-version-unavailable') })
   }
   const showChannels = (options: { version?: string; githubUrl: string }) => {
     clearChannels()
@@ -205,13 +214,13 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
           openHelpLink(host, channel.url)
           status.textContent = channelOpenedMessage(channel)
         } catch {
-          status.textContent = uiText("无法打开默认浏览器，请重试。", "Unable to open the default browser. Please retry.")
+          status.textContent = uiText('manager-help.unable-to-open-the-default-browser-please')
         }
       },
       onCopyPasscode: (channel, copied) => {
         status.textContent = copied
-          ? uiText(`已复制${channel.name}提取码：${channel.passcode}`, `Copied ${channel.name} code: ${channel.passcode}`)
-          : uiText(`未能写入剪贴板，请手动输入提取码：${channel.passcode}`, `Could not copy automatically. Code: ${channel.passcode}`)
+          ? uiText('manager-help.copied-code', { name: channel.name, passcode: channel.passcode })
+          : uiText('manager-help.could-not-copy-automatically-code', { passcode: channel.passcode })
       },
     })
     cleanupChannels = panel.cleanup
@@ -224,21 +233,21 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
     const operation = new AbortController(); pending = operation
     show(true); releaseURL = RELEASES_URL
     releaseButton.hidden = true
-    status.textContent = uiText("检查中…", "Checking…")
+    status.textContent = uiText('manager-help.checking')
     retry.disabled = true
     try {
       const current = await loadVersion()
       if (operation.signal.aborted) return
-      version.textContent = uiText(`当前版本：${current}`, `Current version: ${current}`)
+      version.textContent = uiText('manager-help.current-version', { current })
       const result = await checkLatestRelease(current, (a, b) => compareGeckoVersions(a, b, win as unknown as GeckoModules), win.fetch.bind(win), operation.signal)
       if (operation.signal.aborted) return
       releaseURL = result.url
-      version.textContent = uiText(`当前版本：${current} · 最新正式版：${result.latest}`, `Current: ${current} · Latest stable: ${result.latest}`)
-      status.textContent = result.state === "available" ? uiText("发现新版本", "New version available") : result.state === "ahead" ? uiText("本地版本高于最新正式版，无需降级。", "Your local version is newer than the latest stable release. No downgrade needed.") : uiText("已是最新版本", "You are up to date")
+      version.textContent = uiText('manager-help.current-latest-stable', { current, latest: result.latest })
+      status.textContent = result.state === "available" ? uiText('manager-help.new-version-available') : result.state === "ahead" ? uiText('manager-help.your-local-version-is-newer-than-the') : uiText('manager-help.you-are-up-to-date')
       const visible = visibleReleaseNotes(result.notes)
       if (visible.items.length) {
         const heading = document.createElementNS("http://www.w3.org/1999/xhtml", "h3")
-        heading.textContent = uiText("最新版本更新内容", "What's new in the latest release") + (getUiLocale() === "en-US" && visible.language === "zh-CN" ? " (中文)" : "")
+        heading.textContent = uiText('manager-help.what-s-new-in-the-latest-release') + (!getUiLocale().startsWith("zh") && visible.language === "zh-CN" ? " (中文)" : "")
         const list = document.createElementNS("http://www.w3.org/1999/xhtml", "ul")
         for (const item of visible.items) {
           const li = document.createElementNS("http://www.w3.org/1999/xhtml", "li")
@@ -256,7 +265,7 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
       }
     } catch {
       if (!operation.signal.aborted) {
-        status.textContent = uiText("检查失败：网络超时、请求受限或暂无可读取的正式版本。可重试，或直接通过下方网盘／发布页下载。", "Check failed: the network timed out, requests are limited, or no readable stable release is available. Retry or download directly below.")
+        status.textContent = uiText('manager-help.check-failed-the-network-timed-out-requests')
         showChannels({ githubUrl: RELEASES_URL })
       }
     } finally { if (pending === operation) retry.disabled = false }
@@ -265,7 +274,10 @@ export function wireManagerHelp(document: Document, host: { launchURL?: (url: st
   get("help-update").addEventListener("click", () => { void check() })
   retry.addEventListener("click", () => { void check() })
   releaseButton.addEventListener("click", () => open(releaseURL))
-  website.addEventListener("click", () => open("https://jadense.cn"))
+  get('help-online-guide').addEventListener('click', () => open(documentationURL('usage-guide')))
+  get('help-privacy').addEventListener('click', () => open(documentationURL('privacy')))
+  get('help-issues').addEventListener('click', () => open(REPOSITORY_URL + '/issues'))
+  website.addEventListener("click", () => open(getUiLocale().startsWith('zh') ? "https://jadense.cn/plugin/zotero" : "https://jadense.cn/plugin/zotero/en"))
   get("help-repository").addEventListener("click", () => open(REPOSITORY_URL))
   get("github").addEventListener("click", () => open(REPOSITORY_URL))
   get("help-close").addEventListener("click", () => dialog.close())

@@ -20,70 +20,70 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     node.textContent = text
     return node
   }
-  const headingPage = make('h3', uiText('外置依赖配置', 'External dependencies'))
+  const headingPage = make('h3', uiText('ocr-settings.external-dependencies'))
   const body = make('div'); body.className = 'jdx-ocr-settings jdx-settings-task'; body.dataset.externalDependency = 'ocr'
   const layout = make('section'); layout.className = 'jdx-settings-task'; layout.dataset.externalDependency = 'layout'
   root.append(headingPage, layout)
   const stopEngine = wirePDFEngineSettings(host, layout)
   rollback(stopEngine)
-  const title = make('h3', uiText('OCR配置', 'OCR configuration'))
-  const note = make('p', uiText('将 PDF 中的文字、表格和版面转为可用内容，供全文 Markdown、文献解析和参考文献提取使用。可选择本机或云端服务。', 'Extract text, tables and layout for Markdown, literature analysis and references using a local or cloud engine.'))
+  const title = make('h3', uiText('ocr-settings.ocr-configuration'))
+  const note = make('p', uiText('ocr-settings.extract-text-tables-and-layout-for-markdown'))
   const storageRoot = make('div')
   const overview = make('section'); overview.className = 'jdx-ocr-section'
-  const heading = make('h4', uiText('本机 OCR', 'Local OCR'))
+  const heading = make('h4', uiText('cloud-ocr-settings.local-ocr'))
   const panel = make('div'); panel.className = 'jdx-runtime-status'
   const announcement = make('div'); announcement.setAttribute('role', 'status'); announcement.setAttribute('aria-live', 'polite'); announcement.setAttribute('aria-atomic', 'true')
   const state = make('p'); state.className = 'jdx-runtime-status-title'; state.dataset.ocrState = 'loading'
   const status = make('p'); status.className = 'jdx-runtime-status-description'
-  const progressBar = make('progress'); progressBar.hidden = true; progressBar.setAttribute('aria-label', uiText('本机 OCR 准备进度', 'Local OCR setup progress'))
+  const progressBar = make('progress'); progressBar.hidden = true; progressBar.setAttribute('aria-label', uiText('ocr-settings.local-ocr-setup-progress'))
   const stage = make('p'); stage.className = 'jdx-ocr-stage'; stage.hidden = true
   const metrics = make('dl'); metrics.className = 'jdx-ocr-metrics'; metrics.hidden = true
   const elapsed = make('p'); elapsed.className = 'jdx-ocr-elapsed'; elapsed.hidden = true
   const actions = make('div'); actions.className = 'jdx-actions'
-  const install = make('button', uiText('启用本机 OCR', 'Enable local OCR')); install.type = 'button'
+  const install = make('button', uiText('ocr-settings.enable-local-ocr')); install.type = 'button'
   install.className = 'jdx-button jdx-button-primary'; install.dataset.ocrAction = 'install'
-  const check = make('button', uiText('重新检查', 'Check again')); check.type = 'button'; check.className = 'jdx-button'; check.dataset.ocrAction = 'check'
-  const repair = make('button', uiText('修复识别组件', 'Repair recognition components')); repair.type = 'button'; repair.className = 'jdx-button'; repair.dataset.ocrAction = 'repair'
-  const offline = make('button', uiText('导入离线包', 'Import offline package')); offline.type = 'button'; offline.className = 'jdx-button'; offline.dataset.ocrAction = 'import'
-  const stop = make('button', uiText('停止', 'Stop')); stop.type = 'button'; stop.className = 'jdx-button'; stop.dataset.ocrAction = 'stop'; stop.hidden = true
-  repair.title = uiText('重新同步依赖并验证模型，保留已下载模型。', 'Synchronize dependencies and verify models, retaining downloaded models.')
+  const check = make('button', uiText('ocr-settings.check-again')); check.type = 'button'; check.className = 'jdx-button'; check.dataset.ocrAction = 'check'
+  const repair = make('button', uiText('ocr-settings.repair-recognition-components')); repair.type = 'button'; repair.className = 'jdx-button'; repair.dataset.ocrAction = 'repair'
+  const offline = make('button', uiText('ocr-settings.import-offline-package')); offline.type = 'button'; offline.className = 'jdx-button'; offline.dataset.ocrAction = 'import'
+  const stop = make('button', uiText('ui.stop')); stop.type = 'button'; stop.className = 'jdx-button'; stop.dataset.ocrAction = 'stop'; stop.hidden = true
+  repair.title = uiText('ocr-settings.synchronize-dependencies-and-verify-models-retaining-downloaded')
   announcement.append(state, status, stage); actions.append(install, check, repair, offline, stop); panel.append(announcement, progressBar, metrics, elapsed, actions); overview.append(heading, panel)
   const offlineHelp = appendOnboardingEngineHelp(doc, host, overview); offlineHelp.element.hidden = true
   rollback(offlineHelp.dispose)
 
   const source = make('section'); source.className = 'jdx-ocr-section'
-  const sourceTitle = make('h4', uiText('模型下载源', 'Model download source'))
+  const sourceTitle = make('h4', uiText('ocr-settings.model-download-source'))
   const sourceRoot = make('div'); sourceRoot.dataset.ocrSetting = 'model-source'
   const sourceSelect = createJdxSelect(sourceRoot, { ariaLabel: sourceTitle.textContent || '', popupWidth: 300 })
   rollback(() => sourceSelect.destroy())
-  const sourceHelp = make('p', uiText('模型是本机识别所需的文件。默认使用 Hugging Face；连接困难时可改用魔搭或 HF-Mirror。已有模型继续复用，更换下载源不会重新安装。文字识别模型使用 RapidOCR 官方魔搭源。', 'Models are files required for local recognition. Use ModelScope or HF-Mirror if Hugging Face is unavailable. Changing the source reuses existing models without reinstalling. Text recognition models use RapidOCR’s official ModelScope source.'))
+  const sourceHelp = make('p', uiText('ocr-settings.models-are-files-required-for-local-recognition'))
   const sourceStatus = make('p'); sourceStatus.className = 'jdx-manager-inline-status jdx-pref-status'; sourceStatus.setAttribute('role', 'status'); sourceStatus.setAttribute('aria-atomic', 'true')
   source.append(sourceTitle, sourceRoot, sourceHelp, sourceStatus)
   const tip = make('section'); tip.className = 'jdx-ocr-tip'
-  const tipTitle = make('h4', uiText('💡 使用提示', '💡 Good to know'))
-  tip.append(tipTitle, make('p', uiText('可联网准备，也可导入匹配版本的完整离线包，无需预装 Python。完成后无需反复检查，重开设置会自动显示状态。选文公式增强在首次使用时另行下载，不影响全文 OCR。PDF 不会发送到模型下载站点；全文翻译仍会将提取的内容发送给你选择的翻译服务。', 'Set up online or import a matching complete offline package; Python need not be preinstalled. Once ready, settings refresh automatically. Selection formula enhancement downloads separately on first use. PDFs are never sent to model download sites; full translation still sends extracted content to your chosen translation service.')))
+  const tipTitle = make('h4', uiText('ocr-settings.good-to-know'))
+  tip.append(tipTitle, make('p', uiText('ocr-settings.set-up-online-or-import-a-matching')))
 
   const details = make('details'); details.className = 'jdx-ocr-section'
-  details.append(make('summary', uiText('环境与故障排查', 'Environment and troubleshooting')))
-  const environment = make('p', uiText('正在读取组件信息…', 'Reading component information…'))
+  details.append(make('summary', uiText('ocr-settings.environment-and-troubleshooting')))
+  const environment = make('p', uiText('ocr-settings.reading-component-information'))
   const path = make('p'); path.className = 'jdx-ocr-path'
   const errorDetails = make('p'); errorDetails.className = 'jdx-ocr-path'; errorDetails.hidden = true
-  const params = make('p', uiText('Python 与 uv 由插件管理；依赖、模型及缓存位于上方显示的 OCR 存储目录。默认下载源可沿用系统 HF_ENDPOINT；镜像选项只对 OCR 子进程生效。', 'Python and uv are managed by the plugin. Components, models and caches use the OCR storage folder shown above. The default source honors system HF_ENDPOINT; mirror settings affect OCR subprocesses only.'))
-  details.append(make('h4', uiText('安装工具 · uv', 'Installation tool · uv')), environment, make('h4', uiText('运行环境与参数', 'Runtime and parameters')), params, make('h4', uiText('本机日志', 'Local logs')), path, make('p', uiText('仅在组件损坏或持续无法启动时使用修复。将重新同步依赖并自动验证，保留已下载模型。下载失败时，先更换上方下载源，再点击“继续准备”。', 'Repair only if components are damaged or cannot start. Dependencies will be synchronized and verified while retaining models. For download failures, change the source above and choose Continue setup.')))
+  const params = make('p', uiText('ocr-settings.python-and-uv-are-managed-by-the'))
+  details.append(make('h4', uiText('ocr-settings.installation-tool-uv')), environment, make('h4', uiText('ocr-settings.runtime-and-parameters')), params, make('h4', uiText('ocr-settings.local-logs')), path, make('p', uiText('ocr-settings.repair-only-if-components-are-damaged-or')))
   details.append(errorDetails)
   const removal = make('section'); removal.className = 'jdx-ocr-removal'
-  const remove = make('button', uiText('删除依赖…', 'Remove dependencies…')); remove.type = 'button'; remove.className = 'jdx-button jdx-ocr-danger'; remove.dataset.ocrAction = 'remove'
-  removal.append(make('h4', uiText('删除与重装', 'Remove and reinstall')), make('p', uiText('修复后仍无法使用时，可删除插件专用依赖，再重新安装。PDF、已保存的解析与翻译结果、日志，以及你自行安装的 Python / uv 均会保留。', 'If repair does not help, remove the plugin’s dependencies and reinstall. PDFs, saved extraction and translation results, logs, and your own Python / uv installations are retained.')), remove)
+  const remove = make('button', uiText('ocr-settings.remove-dependencies')); remove.type = 'button'; remove.className = 'jdx-button jdx-ocr-danger'; remove.dataset.ocrAction = 'remove'
+  removal.append(make('h4', uiText('ocr-settings.remove-and-reinstall')), make('p', uiText('ocr-settings.if-repair-does-not-help-remove-the')), remove)
   const confirmation = make('div'); confirmation.className = 'jdx-ocr-remove-confirmation'; confirmation.hidden = true; confirmation.setAttribute('role', 'group'); confirmation.setAttribute('aria-labelledby', 'jdx-ocr-remove-title')
-  const removalTitle = make('h4', uiText('确认删除 OCR 依赖？', 'Remove OCR dependencies?')); removalTitle.id = 'jdx-ocr-remove-title'
-  const scope = make('p', uiText('将删除插件专用 Python、识别依赖及安装工具。删除后，新的 OCR 任务需重新安装才能使用；阅读历史成果不受影响。', 'Removes the plugin’s Python, recognition dependencies and installation tools. New OCR tasks require reinstallation afterward; saved results remain readable.'))
+  const removalTitle = make('h4', uiText('ocr-settings.remove-ocr-dependencies')); removalTitle.id = 'jdx-ocr-remove-title'
+  const scope = make('p', uiText('ocr-settings.removes-the-plugin-s-python-recognition-dependencies'))
   const modelOption = make('label'); modelOption.className = 'jdx-ocr-remove-models'
   const removeModels = make('input'); removeModels.type = 'checkbox'
-  modelOption.append(removeModels, make('span', uiText('同时删除已下载模型', 'Also remove downloaded models')))
-  const modelHelp = make('p', uiText('默认保留模型缓存，减少重装下载量；少量随依赖安装的模型仍需重新下载。怀疑模型损坏时勾选，重装将重新下载模型，可能耗时较长。', 'Keep the model cache by default to reduce downloads; models bundled with dependencies may still download again. Select this if models may be damaged. Reinstallation will download them again and may take longer.')); modelHelp.className = 'jdx-ocr-removal-help'
+  modelOption.append(removeModels, make('span', uiText('ocr-settings.also-remove-downloaded-models')))
+  const modelHelp = make('p', uiText('ocr-settings.keep-the-model-cache-by-default-to')); modelHelp.className = 'jdx-ocr-removal-help'
   const confirmActions = make('div'); confirmActions.className = 'jdx-actions'
-  const cancelRemove = make('button', uiText('取消', 'Cancel')); cancelRemove.type = 'button'; cancelRemove.className = 'jdx-button'
-  const confirmRemove = make('button', uiText('确认删除依赖', 'Remove dependencies')); confirmRemove.type = 'button'; confirmRemove.className = 'jdx-button jdx-ocr-danger'
+  const cancelRemove = make('button', uiText('dialog.cancel')); cancelRemove.type = 'button'; cancelRemove.className = 'jdx-button'
+  const confirmRemove = make('button', uiText('ocr-settings.remove-dependencies-2')); confirmRemove.type = 'button'; confirmRemove.className = 'jdx-button jdx-ocr-danger'
   confirmActions.append(cancelRemove, confirmRemove)
   confirmation.append(removalTitle, scope, modelOption, modelHelp, confirmActions); removal.append(confirmation); details.append(removal)
   const cloudRoot = make('div')
@@ -92,7 +92,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   let disposed = false, busy = false, retryRead = false
   let migrationReady: OCREnvironment | undefined
   const stopStorage = wireEngineStorageSettings(host, storageRoot, 'ocr', {
-    busy: () => { migrationReady = undefined; return busy ? uiText('OCR 设置正在检查或准备，请完成后再迁移。', 'OCR settings are checking or preparing. Retry the move when finished.') : ocrStorageBusyReason(host) },
+    busy: () => { migrationReady = undefined; return busy ? uiText('ocr-settings.ocr-settings-are-checking-or-preparing-retry') : ocrStorageBusyReason(host) },
     stopIdle: () => stopIdleOCRForStorage(host),
     validate: async (target, signal) => { if (await movedOCRNeedsHealthCheck(host)) migrationReady = await validateMovedOCREngine(host, target, signal) },
     committed: () => rebindOCRReady(host, migrationReady),
@@ -106,56 +106,56 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     progressBar.removeAttribute('value'); stage.hidden = true; metrics.hidden = true; elapsed.hidden = progressBar.hidden
   }
   const stages: Record<string, string> = {
-    resources: uiText('读取插件内置安装资源', 'Reading bundled setup resources'),
-    service_start: uiText('启动本机 OCR 服务', 'Starting local OCR service'),
-    environment: uiText('1 / 5 · 检查安装工具与运行环境', '1 / 5 · Checking tools and runtime'),
-    uv: uiText('1 / 5 · 下载并校验安装工具 uv', '1 / 5 · Downloading and checking uv'),
-    dependencies: uiText('2 / 5 · 安装 Python 与识别依赖', '2 / 5 · Installing Python and dependencies'),
-    msvc: uiText('需要安装 Microsoft C++ 运行库', 'Microsoft C++ runtime installation required'),
-    msvc_authorization: uiText('请在 Windows 授权窗口确认安装运行库', 'Approve the runtime installation in Windows'),
-    restart_pending: uiText('Windows 要求稍后重启，正在重新检测', 'Windows requests a restart; rechecking the runtime'),
-    imports: uiText('2 / 5 · 检查识别组件能否加载', '2 / 5 · Checking component imports'),
-    cache: uiText('3 / 5 · 读取已下载模型的就绪凭据', '3 / 5 · Reading cached model readiness'),
-    offline: uiText('3 / 5 · 离线验证已有模型', '3 / 5 · Verifying cached models offline'),
-    models: uiText('4 / 5 · 加载模型并下载缺失文件', '4 / 5 · Loading models and downloading missing files'),
-    download: uiText('下载引擎或模型', 'Downloading engine or models'),
-    extract: uiText('解压完整引擎包', 'Extracting engine package'),
-    retry: uiText('下载中断，正在续传', 'Download interrupted; resuming'),
-    checksum: uiText('4 / 5 · 校验模型文件完整性', '4 / 5 · Checking model file integrity'),
-    verify: uiText('5 / 5 · 使用合成样例验证识别', '5 / 5 · Verifying recognition with a synthetic sample'),
+    resources: uiText('ocr-settings.reading-bundled-setup-resources'),
+    service_start: uiText('ocr-settings.starting-local-ocr-service'),
+    environment: uiText('ocr-settings.1-5-checking-tools-and-runtime'),
+    uv: uiText('ocr-settings.1-5-downloading-and-checking-uv'),
+    dependencies: uiText('ocr-settings.2-5-installing-python-and-dependencies'),
+    msvc: uiText('ocr-settings.microsoft-c-runtime-installation-required'),
+    msvc_authorization: uiText('ocr-settings.approve-the-runtime-installation-in-windows'),
+    restart_pending: uiText('ocr-settings.windows-requests-a-restart-rechecking-the-runtime'),
+    imports: uiText('ocr-settings.2-5-checking-component-imports'),
+    cache: uiText('ocr-settings.3-5-reading-cached-model-readiness'),
+    offline: uiText('ocr-settings.3-5-verifying-cached-models-offline'),
+    models: uiText('ocr-settings.4-5-loading-models-and-downloading-missing'),
+    download: uiText('ocr-settings.downloading-engine-or-models'),
+    extract: uiText('ocr-settings.extracting-engine-package'),
+    retry: uiText('ocr-settings.download-interrupted-resuming'),
+    checksum: uiText('ocr-settings.4-5-checking-model-file-integrity'),
+    verify: uiText('ocr-settings.5-5-verifying-recognition-with-a-synthetic'),
   }
   const bytes = (value: number) => value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : `${(value / 1024 ** 2).toFixed(1)} MB`
   const showProgress = (value: OCRProgress) => {
     if (disposed || !busy) return
-    stage.textContent = stages[value.stage] ?? uiText('正在准备…', 'Preparing…'); stage.hidden = false
+    stage.textContent = stages[value.stage] ?? uiText('ocr-settings.preparing'); stage.hidden = false
     progressBar.removeAttribute('value'); metrics.replaceChildren(); metrics.hidden = true
     const metric = (label: string, text: string) => { const entry = make('div'); entry.append(make('dt', label), make('dd', text)); metrics.append(entry); metrics.hidden = false }
-    if (value.file) metric(uiText('当前文件 / 下载批次', 'Current file / batch'), value.file)
+    if (value.file) metric(uiText('ocr-settings.current-file-batch'), value.file)
     if (value.unit === 'files' && value.total && value.completed !== undefined) {
       progressBar.max = value.total; progressBar.value = value.completed
-      metric(uiText('已解压文件', 'Extracted files'), `${value.completed} / ${value.total}`)
+      metric(uiText('ocr-settings.extracted-files'), `${value.completed} / ${value.total}`)
     }
     if (value.stage === 'download' && value.unit === 'B' && Number.isFinite(value.completed)) {
       const completed = Math.max(0, value.completed!)
       const total = Number.isFinite(value.total) && value.total! > 0 ? value.total! : undefined
       if (total) { progressBar.max = total; progressBar.value = Math.min(completed, total) }
-      metric(uiText('已下载', 'Downloaded'), total ? `${bytes(completed)} / ${bytes(total)} (${Math.min(100, completed / total * 100).toFixed(0)}%)` : `${bytes(completed)} · ${uiText('总大小未知', 'Total unknown')}`)
-      metric(uiText('平均速度', 'Average speed'), Number.isFinite(value.speed) ? `${bytes(Math.max(0, value.speed!))}/s` : '—')
+      metric(uiText('ocr-settings.downloaded'), total ? `${bytes(completed)} / ${bytes(total)} (${Math.min(100, completed / total * 100).toFixed(0)}%)` : `${bytes(completed)} · ${uiText('ocr-settings.total-unknown')}`)
+      metric(uiText('ocr-settings.average-speed'), Number.isFinite(value.speed) ? `${bytes(Math.max(0, value.speed!))}/s` : '—')
     }
   }
   let unobserve = () => {}
   let detachCheck = () => {}
   const syncSource = () => sourceSelect.setOptions([
-    { value: 'default', label: uiText('默认（Hugging Face / 系统配置）', 'Default (Hugging Face / system setting)') },
-    { value: 'hf-mirror', label: uiText('HF-Mirror（第三方镜像）', 'HF-Mirror (third-party mirror)') },
-    { value: 'modelscope', label: uiText('魔搭 ModelScope（中国国内）', 'ModelScope (China)') },
+    { value: 'default', label: uiText('ocr-settings.default-hugging-face-system-setting') },
+    { value: 'hf-mirror', label: uiText('ocr-settings.hf-mirror-third-party-mirror') },
+    { value: 'modelscope', label: uiText('ocr-settings.modelscope-china') },
   ], readOCRModelSource(host))
   sourceSelect.onChange(async value => {
     try {
       await settingsPrefs(host)?.set(OCR_MODEL_SOURCE_PREF, value === 'hf-mirror' || value === 'modelscope' ? value : 'default', true)
-      sourceStatus.textContent = uiText('下载源已保存，将用于接下来缺失文件的下载；已就绪模型可继续使用。', 'Source saved for future missing files; ready models remain usable.')
+      sourceStatus.textContent = uiText('ocr-settings.source-saved-for-future-missing-files-ready')
       sourceStatus.dataset.kind = 'success'
-    } catch { sourceStatus.textContent = uiText('下载源保存失败，请重试。', 'Could not save download source. Please retry.'); sourceStatus.dataset.kind = 'error' }
+    } catch { sourceStatus.textContent = uiText('ocr-settings.could-not-save-download-source-please-retry'); sourceStatus.dataset.kind = 'error' }
     syncSource()
   })
   syncSource()
@@ -166,20 +166,20 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   const render = (value: OCREnvironment) => {
     const ready = value.ready && value.modelsReady
     if (ready) offlineHelp.element.hidden = true
-    showState(ready ? 'ready' : 'missing', ready ? uiText('已就绪 · 可以开始全文任务', 'Ready · You can start full-document tasks') : value.ready ? uiText('识别组件已安装 · 还需准备模型', 'Components installed · Models need preparation') : uiText('尚未启用', 'Not enabled'),
-      ready ? uiText('可直接使用全文 Markdown、全文翻译和参考文献解析。', 'Full Markdown, full translation and reference extraction are available.') : value.ready ? uiText('继续下载并验证模型，已下载内容会复用。', 'Continue downloading and verifying models. Existing downloads will be reused.') : uiText('首次启用将自动安装识别组件、下载并验证模型，可能需要数分钟。', 'First setup installs components, downloads and verifies models. This may take several minutes.'))
+    showState(ready ? 'ready' : 'missing', ready ? uiText('ocr-settings.ready-you-can-start-full-document-tasks') : value.ready ? uiText('ocr-settings.components-installed-models-need-preparation') : uiText('ocr-settings.not-enabled'),
+      ready ? uiText('ocr-settings.full-markdown-full-translation-and-reference-extraction') : value.ready ? uiText('ocr-settings.continue-downloading-and-verifying-models-existing-downloads') : uiText('ocr-settings.first-setup-installs-components-downloads-and-verifies'))
     if (!ready && value.issue) {
-      showState('error', uiText('本机验证未通过', 'Local verification failed'), value.issue)
+      showState('error', uiText('ocr-settings.local-verification-failed'), value.issue)
     }
     install.hidden = !!ready
     check.hidden = false
-    install.textContent = value.ready ? uiText('继续准备', 'Continue setup') : uiText('启用本机 OCR', 'Enable local OCR')
+    install.textContent = value.ready ? uiText('ocr-settings.continue-setup') : uiText('ocr-settings.enable-local-ocr')
     if (value.removed) {
-      showState('missing', uiText('依赖已删除 · 需要重新安装', 'Dependencies removed · Reinstall to use OCR'), uiText('已保存的文献成果仍可阅读。点击“重新安装 OCR”恢复识别功能。', 'Saved results remain readable. Choose Reinstall OCR to restore recognition.'))
-      install.textContent = uiText('重新安装 OCR', 'Reinstall OCR')
+      showState('missing', uiText('ocr-settings.dependencies-removed-reinstall-to-use-ocr'), uiText('ocr-settings.saved-results-remain-readable-choose-reinstall-ocr'))
+      install.textContent = uiText('ocr-settings.reinstall-ocr')
     }
-    environment.textContent = value.uvPath ? `${value.uvVersion} · ${value.uvSource === 'user' ? uiText('复用已有安装', 'Using existing installation') : uiText('由插件管理', 'Managed by the plugin')}\n${value.uvPath}` : value.ready ? uiText('复用已确认的运行环境；“重新检查”可更新工具详情。', 'Using the confirmed runtime. Check again to refresh tool details.') : uiText('尚未找到兼容的 uv，启用时会自动下载，无需自行安装。', 'Compatible uv not found. Setup will download it automatically.')
-    path.textContent = `${uiText('安装日志：', 'Installation log: ')}${value.logPath}\n${uiText('模型准备日志：', 'Model setup log: ')}${value.logPath.replace(/install\.log$/u, 'models-prepare.log')}`
+    environment.textContent = value.uvPath ? `${value.uvVersion} · ${value.uvSource === 'user' ? uiText('ocr-settings.using-existing-installation') : uiText('ocr-settings.managed-by-the-plugin')}\n${value.uvPath}` : value.ready ? uiText('ocr-settings.using-the-confirmed-runtime-check-again-to') : uiText('ocr-settings.compatible-uv-not-found-setup-will-download')
+    path.textContent = `${uiText('ocr-settings.installation-log')}${value.logPath}\n${uiText('ocr-settings.model-setup-log')}${value.logPath.replace(/install\.log$/u, 'models-prepare.log')}`
   }
   const run = async (setup = false, repairing = false, force = false, archive?: string) => {
     if (busy || disposed) return
@@ -193,10 +193,10 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     remove.disabled = true; confirmRemove.disabled = true; cancelRemove.disabled = true; removeModels.disabled = true; confirmation.hidden = true; remove.hidden = false
     const preparing = setup || isLocalOCRPreparing(host)
     errorDetails.hidden = true; errorDetails.textContent = ''
-    showState(preparing ? 'working' : 'loading', preparing ? uiText('正在准备本机 OCR', 'Setting up local OCR') : uiText('正在读取本机状态…', 'Reading local status…'), preparing ? uiText('可离开此页面，准备会继续。', 'You can leave this page while setup continues.') : uiText('正在读取已保存的状态；尚未确认的环境才需要检查。', 'Reading saved status; only unconfirmed environments need checking.'))
+    showState(preparing ? 'working' : 'loading', preparing ? uiText('ocr-settings.setting-up-local-ocr') : uiText('ocr-settings.reading-local-status'), preparing ? uiText('ocr-settings.you-can-leave-this-page-while-setup') : uiText('ocr-settings.reading-saved-status-only-unconfirmed-environments-need'))
     unobserve = observeOCRProgress(host, value => { if (value.stage === 'restart_pending') restartPending = true; if (currentStage !== value.stage) { currentStage = value.stage; trace.event(currentStage) }; showProgress(value) })
     const started = Date.now()
-    const tick = () => { if (!disposed) elapsed.textContent = `${uiText('本次等待', 'Waiting')} ${Math.floor((Date.now() - started) / 60000)}:${String(Math.floor((Date.now() - started) / 1000) % 60).padStart(2, '0')} · ${preparing ? uiText('组件安装、模型准备各最多 30 分钟', 'Components and models: up to 30 minutes each') : uiText('环境检查最多 2 分钟，模型检查最多 5 分钟', 'Environment: up to 2 minutes; models: up to 5 minutes')}` }
+    const tick = () => { if (!disposed) elapsed.textContent = `${uiText('ocr-settings.waiting')} ${Math.floor((Date.now() - started) / 60000)}:${String(Math.floor((Date.now() - started) / 1000) % 60).padStart(2, '0')} · ${preparing ? uiText('ocr-settings.components-and-models-up-to-30-minutes') : uiText('ocr-settings.environment-up-to-2-minutes-models-up')}` }
     tick(); const timer = setInterval(tick, 1000)
     try {
       // 阶段由结构化订阅更新；说明行稳定保留后台运行提示。
@@ -208,7 +208,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
       if (controller.signal.aborted) throw new DOMException('OCR stopped', 'AbortError')
       if (!disposed) {
         render(value)
-        if (restartPending) status.textContent += uiText(' Windows 要求稍后重启。', ' Restart Windows when convenient.')
+        if (restartPending) status.textContent += uiText('ocr-settings.restart-windows-when-convenient')
       }
     } catch (error) {
       const cancelled = controller.signal.aborted || (error as Error)?.name === 'AbortError'
@@ -216,19 +216,19 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
       if (!disposed) {
         retryRead = !setup
         if (cancelled) {
-          showState('missing', uiText('已停止 OCR 准备', 'OCR setup stopped'), uiText('已下载内容会保留；需要时可继续准备。', 'Downloaded content is retained. You can continue setup when needed.'))
-          install.hidden = false; install.textContent = setup ? uiText('继续准备', 'Continue setup') : uiText('重新读取状态', 'Read status again')
+          showState('missing', uiText('ocr-settings.ocr-setup-stopped'), uiText('ocr-settings.downloaded-content-is-retained-you-can-continue'))
+          install.hidden = false; install.textContent = setup ? uiText('ocr-settings.continue-setup') : uiText('ocr-settings.read-status-again')
           check.hidden = retryRead
           if (doc.activeElement === stop) install.focus()
           return
         }
         const modelStage = currentStage === 'models'
         offlineHelp.element.hidden = false
-        const guidance = modelStage ? uiText('模型准备失败：检查模型下载源后继续准备，或重新验证已有模型。', 'Model setup failed: check the model source and continue, or verify existing models.') : uiText('组件准备失败：请查看当前阶段的错误详情并修复识别组件。模型下载源不影响 uv、Python 或依赖安装。', 'Component setup failed: inspect this stage and repair components. The model source does not affect uv, Python or dependency installation.')
-        showState('error', setup ? uiText('准备未完成 · 已下载内容会保留', 'Setup incomplete · Downloads are retained') : uiText('暂时无法读取状态', 'Status temporarily unavailable'), setup ? guidance : uiText('请重新读取状态；此操作不会安装或下载。错误详情见“环境与故障排查”。', 'Read the status again; this will not install or download files. See Environment and troubleshooting for error details.'))
-        errorDetails.textContent = `${uiText('最近错误：', 'Latest error: ')}${error instanceof Error ? error.message : String(error)}`; errorDetails.hidden = false
+        const guidance = modelStage ? uiText('ocr-settings.model-setup-failed-check-the-model-source') : uiText('ocr-settings.component-setup-failed-inspect-this-stage-and')
+        showState('error', setup ? uiText('ocr-settings.setup-incomplete-downloads-are-retained') : uiText('ocr-settings.status-temporarily-unavailable'), setup ? guidance : uiText('ocr-settings.read-the-status-again-this-will-not'))
+        errorDetails.textContent = `${uiText('ocr-settings.latest-error')}${error instanceof Error ? error.message : String(error)}`; errorDetails.hidden = false
         check.hidden = retryRead
-        install.hidden = false; install.textContent = setup ? uiText('继续准备', 'Continue setup') : uiText('重新读取状态', 'Read status again')
+        install.hidden = false; install.textContent = setup ? uiText('ocr-settings.continue-setup') : uiText('ocr-settings.read-status-again')
       }
     } finally {
       trace.end(outcome)
@@ -246,7 +246,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
   stop.addEventListener('click', () => {
     if (!busy || disposed) return
     stop.disabled = true
-    status.textContent = uiText('正在停止 OCR 准备，请稍候…', 'Stopping OCR setup…')
+    status.textContent = uiText('ocr-settings.stopping-ocr-setup')
     cancelOCRSettingsOperations(host)
   })
   check.addEventListener('click', () => { void run(false, false, true) })
@@ -257,10 +257,10 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
       const pickerHost = globalThis as unknown as { ChromeUtils: { importESModule(url: string): { FilePicker: new () => { init(win: Window, title: string, mode: number): void; modeOpen: number; returnCancel: number; appendFilter(label: string, pattern: string): void; show(): Promise<number>; file: string } } } }
       const { FilePicker } = pickerHost.ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs')
       const picker = new FilePicker()
-      picker.init(host.getMainWindow?.() ?? doc.defaultView!, uiText('选择 OCR 离线引擎包', 'Choose OCR offline engine package'), picker.modeOpen)
+      picker.init(host.getMainWindow?.() ?? doc.defaultView!, uiText('ocr-settings.choose-ocr-offline-engine-package'), picker.modeOpen)
       picker.appendFilter('ZIP', '*.zip')
       if (await picker.show() !== picker.returnCancel && picker.file) await run(true, false, true, picker.file)
-    } catch (error) { if (!disposed) { showState('error', uiText('离线导入失败', 'Offline import failed'), error instanceof Error ? error.message : String(error)); offlineHelp.element.hidden = false } }
+    } catch (error) { if (!disposed) { showState('error', uiText('ocr-settings.offline-import-failed'), error instanceof Error ? error.message : String(error)); offlineHelp.element.hidden = false } }
   })
   remove.addEventListener('click', () => { confirmation.hidden = false; remove.hidden = true; removeModels.checked = false; cancelRemove.focus() })
   cancelRemove.addEventListener('click', () => { confirmation.hidden = true; remove.hidden = false; remove.focus() })
@@ -270,7 +270,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
     for (const button of [install, check, repair, offline, remove, confirmRemove, cancelRemove]) button.disabled = true
     removeModels.disabled = true; sourceSelect.setDisabled(true)
     errorDetails.hidden = true
-    showState('working', uiText('正在删除 OCR 依赖', 'Removing OCR dependencies'), uiText('正在停止本机服务并清理所选组件，请稍候。', 'Stopping the local service and removing selected components. Please wait.'))
+    showState('working', uiText('ocr-settings.removing-ocr-dependencies'), uiText('ocr-settings.stopping-the-local-service-and-removing-selected'))
     elapsed.hidden = true
     try {
       await removeLocalOCR(host, removeModels.checked)
@@ -280,7 +280,7 @@ export function wireOCRSettings(host: ZoteroLike | null, root: HTMLElement | nul
       }
     } catch (error) {
       if (!disposed) {
-        showState('error', uiText('依赖未能完全删除', 'Dependencies could not be fully removed'), uiText('请查看下方原因。若文件被占用，请停止 OCR 任务或重启 Zotero 后重试。', 'See the reason below. If files are in use, stop OCR tasks or restart Zotero and retry.'))
+        showState('error', uiText('ocr-settings.dependencies-could-not-be-fully-removed'), uiText('ocr-settings.see-the-reason-below-if-files-are'))
         errorDetails.textContent = error instanceof Error ? error.message : String(error); errorDetails.hidden = false; details.open = true
       }
     } finally {

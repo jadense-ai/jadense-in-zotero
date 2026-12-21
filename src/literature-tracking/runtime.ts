@@ -1,3 +1,6 @@
+import { matchUiLocale } from '@/i18n/locale'
+import { outputLanguage } from '@/zotero/language-settings'
+import type { TargetLanguage } from '@/chat/translation-languages'
 import { settingsPrefs } from "../zotero/settings-store"
 /** 宿主级追踪执行器：窗口仅订阅；单任务、冻结配置、稳定请求身份和本机日调度。 */
 import { makeDemo, playDemo } from './demo'
@@ -16,7 +19,7 @@ import { responseFormatInstructions, type ChatResponseFormat } from '@/chat/resp
 import { TrackingStore } from './store'
 import { localRecords } from '@/zotero/local-records'
 import { due, localDay, normalizeProfile, normalizeScore, profileSources, range, type Profile, type Run, type Paper, type Judgment, type PaperReview } from './model'
-import { parseScreening, screeningInstructions, screeningResponseFormat, parseReview, reviewInstructions, reviewResponseFormat } from './evaluation'
+import { parseScreening, screeningInstructions, screeningResponseFormat, parseReview, reviewPrompt, reviewResponseFormat } from './evaluation'
 import { searchRelease } from './release-search'
 import { paperIdentity } from './papers'
 import { sourceInfo } from './sources'
@@ -26,20 +29,20 @@ import type { TelemetryMode } from '@/telemetry/schema'
 import { initializeRadarModel, radarModelIssue, radarSetupIssue, readRadarModel, RADAR_MODEL_PREF } from './settings'
 
 class InvalidScreeningError extends Error {
-  constructor() { super(t('模型未返回有效的相关性判断。', 'The model returned no valid relevance decision.')) }
+  constructor() { super(t('runtime.the-model-returned-no-valid-relevance-decision')) }
 }
 export const isAdmissionError = (error: unknown) => [401,402,403,429].includes(requestIssue(error).status ?? 0)
 const errorText = (error: unknown) => {
   const issue = requestIssue(error)
-  if (issue.status) return t(`模型请求未完成（${issue.status}）`, `Model request incomplete (${issue.status})`)
+  if (issue.status) return t('runtime.model-request-incomplete', { status: issue.status })
   if (error instanceof InvalidScreeningError || error instanceof Error && /^(arXiv|请选择|请先|没有可用|已停止|雷达)/.test(error.message)) return error.message
-  return t('请求未完成，可稍后检查结果。', 'Request incomplete. Check its result later.')
+  return t('runtime.request-incomplete-check-its-result-later')
 }
 export type Session = { account: string; judge(paper: Paper, profile: Profile, signal: AbortSignal): Promise<Judgment>; translate(word: string, signal: AbortSignal): Promise<string>; review(paper: Paper, signal: AbortSignal, needScore: boolean): Promise<PaperReview> }
-export type Dependencies = { prepare(profile: Profile, signal: AbortSignal): Promise<Session>; search: typeof searchRelease; now(): Date }
+export type Dependencies = { prepare(profile: Profile, signal: AbortSignal, language: TargetLanguage): Promise<Session>; search: typeof searchRelease; now(): Date }
 
 /** 整轮使用同一文本模型快照；各阶段独立保存符合契约的结果。 */
-export async function prepareSession(host: ZoteroLike, store: TrackingStore, profile: Profile, signal: AbortSignal): Promise<Session> {
+export async function prepareSession(host: ZoteroLike, store: TrackingStore, profile: Profile, signal: AbortSignal, language = outputLanguage(host)): Promise<Session> {
   const connection = readConnection(host), win = host.getMainWindow?.()
   const fetcher = win?.fetch.bind(win) ?? globalThis.fetch.bind(globalThis)
   const selected = readRadarModel(host, profile.model)
@@ -76,7 +79,7 @@ export async function prepareSession(host: ZoteroLike, store: TrackingStore, pro
       ...content,
       abstract: fitTextContext(content.abstract, Math.max(0, promptBudget - textTokenCost(JSON.stringify({ ...content, abstract: '' }))), content.interests.join(' ')).text,
     })
-    if (textTokenCost(material) > promptBudget) throw new Error(t('雷达输入超出所选模型的上下文容量。', 'Radar input exceeds the selected model’s context window.'))
+    if (textTokenCost(material) > promptBudget) throw new Error(t('runtime.radar-input-exceeds-the-selected-model-s'))
     const key = await requestHash(JSON.stringify(['tracking-text-v1', kind, account, selected.route === 'jadense' ? model : selected, identity, instructions, material, responseFormat, capacity.output]))
     signal.throwIfAborted()
     const saved = store.state.cache[key]
@@ -106,15 +109,15 @@ export async function prepareSession(host: ZoteroLike, store: TrackingStore, pro
       }, screeningResponseFormat, [paperIdentity(paper), paper.version])
     },
     async translate(word, signal) {
-      return generate('keyword', word, 'Translate this Chinese research keyword into one precise English search phrase. Return only the phrase, without explanation or quotation marks.', signal, output => {
+      return generate('keyword', word, 'Translate this research keyword into one precise English search phrase. Return only the phrase, without explanation or quotation marks.', signal, output => {
         const value = output.trim().replace(/^["'`]+|["'`]+$/g,'')
-        if (/\p{Script=Han}/u.test(value) || !/[a-z]/i.test(value)) throw new Error('Invalid translation')
+        if (/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value) || !/[a-z]/i.test(value)) throw new Error('Invalid translation')
         return value
       })
     },
     async review(paper, signal, needScore) {
-      return generate('review', { title: paper.title, abstract: paper.abstract, interests: profile.keywords, needScore }, reviewInstructions, signal, output => {
-        const parsed = parseReview(output)
+      return generate('review', { title: paper.title, abstract: paper.abstract, interests: profile.keywords, needScore }, reviewPrompt(language), signal, output => {
+        const parsed = parseReview(output, matchUiLocale(language))
         if (!parsed.text.trim()) throw new Error('Empty review')
         if (!needScore) delete parsed.score
         return parsed
@@ -135,7 +138,7 @@ export class TrackingRuntime {
   private connection = ''
   private dependencies: Dependencies
   constructor(readonly host: ZoteroLike, readonly store = new TrackingStore(undefined, undefined, localRecords(host)), dependencies?: Partial<Dependencies>) {
-    this.dependencies = { prepare: (profile, signal) => prepareSession(host, store, profile, signal), search: searchRelease, now: () => new Date(), ...dependencies }
+    this.dependencies = { prepare: (profile, signal, language) => prepareSession(host, store, profile, signal, language), search: searchRelease, now: () => new Date(), ...dependencies }
     this.ready = store.load(modeEnabled(host) ? 'jadense' : 'generic').then(() => { initializeRadarModel(host, store.state.profile.model); this.emit() })
   }
   emit() { for (const callback of this.listeners) callback() }
@@ -177,7 +180,7 @@ export class TrackingRuntime {
     let run: Run | undefined
     try {
       await this.ready
-      if (this.stopped) throw new Error(t('已停止追踪', 'Tracking stopped'))
+      if (this.stopped) throw new Error(t('runtime.tracking-stopped'))
       // 演示复用本地历史与停止操作，演示数据不进入模型、来源检索和每日调度。
       if (source === 'demo') {
         telemetryMode = 'offline_demo'
@@ -196,30 +199,31 @@ export class TrackingRuntime {
       const mode: Run['mode'] = radarSelection.route === 'byok' ? 'generic' : 'jadense'
       telemetryMode = telemetryAiMode(radarSelection.route) ?? 'online'
       profile.sources = profileSources(profile)
-      if (!profile.keywords.length) throw new Error(t('请先填写兴趣关键词', 'Add research interests first'))
-      if (!profile.sources.length) throw new Error(t('请选择文献源', 'Choose a literature source'))
+      if (!profile.keywords.length) throw new Error(t('runtime.add-research-interests-first'))
+      if (!profile.sources.length) throw new Error(t('runtime.choose-a-literature-source'))
       const setupIssue = radarSetupIssue(this.host, profile.model)
       if (setupIssue) throw new Error(setupIssue)
       this.controller = new AbortController(); const signal = this.controller.signal; this.connection = this.connectionKey()
-      run = { id: crypto.randomUUID(), mode, started: now.toISOString(), profile, account: '', source, status: 'running', stage: t('准备连接', 'Connecting'), keywords: [], ...dates, total: 0, candidates: [], warnings: [] }
+      const language = outputLanguage(this.host)
+      run = { id: crypto.randomUUID(), outputLanguage: language, mode, started: now.toISOString(), profile, account: '', source, status: 'running', stage: t('runtime.connecting'), keywords: [], ...dates, total: 0, candidates: [], warnings: [] }
       this.running = run; this.store.state.runs.unshift(run)
       if (source === 'automatic') this.store.state.schedule.day = localDay(now)
       if (!await this.store.save() && source === 'automatic') throw new Error('Automatic execution storage unavailable')
       this.emit(); this.check(signal)
       // 可选视图通知不能影响真实执行；只有发起窗口订阅本次创建。
       try { onCreated?.(run.id) } catch { /* 页面卸载不取消任务。 */ }
-      const session = await this.dependencies.prepare(profile, signal)
+      const session = await this.dependencies.prepare(profile, signal, language)
       this.check(signal); run.account = session.account
       for (const word of profile.keywords) {
-        this.check(signal); run.stage = t('准备检索词', 'Preparing keywords'); this.emit()
+        this.check(signal); run.stage = t('demo.preparing-keywords'); this.emit()
         try {
-          const keyword = /\p{Script=Han}/u.test(word) ? await session.translate(word, signal) : word
+          const keyword = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word) ? await session.translate(word, signal) : word
           this.check(signal); run.keywords.push(keyword)
         }
-        catch (error) { this.check(signal); if (isAdmissionError(error)) throw error; if (profile.searchMode === 'all') { run.keywords.push(word); run.warnings.push(`${word}: ${t('翻译未完成，保留原关键词以维持全部匹配', 'Translation incomplete; original keyword retained for all-keyword matching')}`) } else run.warnings.push(`${word}: ${t('翻译未完成，本轮未检索此关键词', 'Translation incomplete; keyword omitted')}`) }
+        catch (error) { this.check(signal); if (isAdmissionError(error)) throw error; if (profile.searchMode === 'all') { run.keywords.push(word); run.warnings.push(`${word}: ${t('runtime.translation-incomplete-original-keyword-retained-for-all')}`) } else run.warnings.push(`${word}: ${t('runtime.translation-incomplete-keyword-omitted')}`) }
       }
-      if (!run.keywords.length) throw new Error(t('没有可用的英文检索词', 'No searchable keywords'))
-      this.check(signal); run.stage = t('检索文献源', 'Searching literature sources'); this.emit()
+      if (!run.keywords.length) throw new Error(t('runtime.no-searchable-keywords'))
+      this.check(signal); run.stage = t('runtime.searching-literature-sources'); this.emit()
       const win = this.host.getMainWindow?.() as (Window & typeof globalThis) | undefined
       await this.dependencies.search({ deadline: Date.now() + 120000, sources: profile.sources, searchMode: profile.searchMode, onStatus: status => { run!.sourceStatus=status; this.emit() }, keywords: run.keywords, ...dates, limit: profile.limit, signal, fetcher: win?.fetch.bind(win) ?? globalThis.fetch.bind(globalThis), parser: new (win?.DOMParser ?? DOMParser)(), onPage: async (papers, total, removedIDs) => {
         this.check(signal); run!.total = total
@@ -229,11 +233,11 @@ export class TrackingRuntime {
       } })
       for (const status of run.sourceStatus ?? []) {
         const name=sourceInfo(status.id)?.name??status.id
-        if(status.error) run.warnings.push(`${name}: ${t('检索未完成', 'Search incomplete')} (${status.error})`)
-        else if(status.truncated) run.warnings.push(`${name}: ${t('已达到本轮处理上限，部分结果未处理', 'Run limit reached; some results were not processed')}`)
+        if(status.error) run.warnings.push(`${name}: ${t('runtime.search-incomplete')} (${status.error})`)
+        else if(status.truncated) run.warnings.push(`${name}: ${t('runtime.run-limit-reached-some-results-were-not')}`)
       }
       for (const row of run.candidates) {
-        this.check(signal); run.current = row.paper.id; run.stage = t('AI 相关性初筛', 'AI relevance screening'); this.emit()
+        this.check(signal); run.current = row.paper.id; run.stage = t('demo.ai-relevance-screening'); this.emit()
         try {
           const judgment = await session.judge(row.paper, profile, signal)
           this.check(signal)
@@ -243,7 +247,7 @@ export class TrackingRuntime {
         catch (error) { this.check(signal); row.decision = 'failed'; row.error = errorText(error); if (isAdmissionError(error)) throw error }
         this.emit(); await this.store.save()
         if (row.decision === 'accepted' && profile.review && row.review !== 'unavailable') {
-          this.check(signal); run.stage = t('AI 摘要预评', 'AI abstract review'); this.emit()
+          this.check(signal); run.stage = t('demo.ai-abstract-review'); this.emit()
           try {
             const result = await session.review(row.paper, signal, !row.score)
             this.check(signal)

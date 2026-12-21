@@ -91,41 +91,29 @@ export function defaultChatQuickCommands(): ChatQuickCommand[] {
   return [
     {
       id: "preset-core-contributions",
-      name: uiText("总结核心贡献", "Core contributions"),
-      content: uiText(
-        "请简明总结这篇论文的研究问题、核心方法、主要实验发现与核心贡献。",
-        "Summarize this paper's research problem, core methodology, key empirical findings, and main contributions concisely.",
-      ),
+      name: uiText('chat-quick-commands.core-contributions'),
+      content: uiText('chat-quick-commands.summarize-this-paper-s-research-problem-core'),
       createdAt: DEFAULT_TIMESTAMP,
       updatedAt: DEFAULT_TIMESTAMP,
     },
     {
       id: "preset-method-limitations",
-      name: uiText("方法与局限", "Methods & limitations"),
-      content: uiText(
-        "请梳理这篇论文的实验设计与评估指标，并指出其主要假设、边界条件和局限性。",
-        "Outline this paper's experimental design and evaluation metrics, and identify its key assumptions, boundaries, and limitations.",
-      ),
+      name: uiText('chat-quick-commands.methods-limitations'),
+      content: uiText('chat-quick-commands.outline-this-paper-s-experimental-design-and'),
       createdAt: DEFAULT_TIMESTAMP,
       updatedAt: DEFAULT_TIMESTAMP,
     },
     {
       id: "preset-explain-plain",
-      name: uiText("通俗解释", "Explain simply"),
-      content: uiText(
-        "请用通俗易懂的语言解释这篇文献的核心思想和关键概念，尽量结合具体例子说明。",
-        "Explain the central ideas and key concepts of this paper in plain language, using concrete examples where helpful.",
-      ),
+      name: uiText('chat-quick-commands.explain-simply'),
+      content: uiText('chat-quick-commands.explain-the-central-ideas-and-key-concepts'),
       createdAt: DEFAULT_TIMESTAMP,
       updatedAt: DEFAULT_TIMESTAMP,
     },
     {
       id: "preset-critique-ideas",
-      name: uiText("批判与延伸", "Critique & next steps"),
-      content: uiText(
-        "请从审稿人视角评估这篇论文的创新性与论证严密性，并提出 3 个可行的后续研究思路。",
-        "Evaluate this paper's novelty and rigor from a reviewer's perspective, and suggest 3 promising follow-up research directions.",
-      ),
+      name: uiText('chat-quick-commands.critique-next-steps'),
+      content: uiText('chat-quick-commands.evaluate-this-paper-s-novelty-and-rigor'),
       createdAt: DEFAULT_TIMESTAMP,
       updatedAt: DEFAULT_TIMESTAMP,
     },
@@ -216,10 +204,10 @@ export function saveChatQuickCommand(
   const name = normalizeText(draft.name, MAX_QUICK_COMMAND_NAME_LENGTH)
   const content = normalizeText(draft.content, MAX_QUICK_COMMAND_CONTENT_LENGTH)
   if (!name) {
-    return { ok: false, commands: readChatQuickCommands(host), error: uiText("请填写快捷指令名称。", "Enter a name for the quick command.") }
+    return { ok: false, commands: readChatQuickCommands(host), error: uiText('chat-quick-commands.enter-a-name-for-the-quick-command') }
   }
   if (!content) {
-    return { ok: false, commands: readChatQuickCommands(host), error: uiText("请填写快捷指令内容。", "Enter the prompt content for the quick command.") }
+    return { ok: false, commands: readChatQuickCommands(host), error: uiText('chat-quick-commands.enter-the-prompt-content-for-the-quick') }
   }
 
   const targetId = draft.id?.trim() || ""
@@ -232,17 +220,17 @@ export function saveChatQuickCommand(
       commands[existingIndex] = command
       return { ok: true, commands, command }
     }
-    if (targetId) return { ok: false, commands: current, error: uiText("要编辑的快捷指令已被删除。", "The quick command you were editing was deleted.") }
+    if (targetId) return { ok: false, commands: current, error: uiText('chat-quick-commands.the-quick-command-you-were-editing-was') }
     if (current.length >= MAX_QUICK_COMMANDS) {
       return {
         ok: false,
         commands: current,
-        error: uiText(`最多可保存 ${MAX_QUICK_COMMANDS} 条快捷指令。`, `You can save up to ${MAX_QUICK_COMMANDS} quick commands.`),
+        error: uiText('chat-quick-commands.you-can-save-up-to-quick-commands', { MAX_QUICK_COMMANDS }),
       }
     }
     const command = { id: freshId, name, content, createdAt: now, updatedAt: now }
     return { ok: true, commands: [...current, command], command }
-  }, uiText("暂时无法保存快捷指令，请重试。", "Could not save quick commands. Please try again."))
+  }, uiText('chat-quick-commands.could-not-save-quick-commands-please-try'))
 }
 
 export function moveChatQuickCommand(
@@ -258,7 +246,7 @@ export function moveChatQuickCommand(
       return {
         ok: false,
         commands: current,
-        error: uiText("快捷指令列表已更新，请重新排序。", "The quick command list changed. Try moving the command again."),
+        error: uiText('chat-quick-commands.the-quick-command-list-changed-try-moving'),
       }
     }
     const command = current[sourceIndex]
@@ -269,7 +257,7 @@ export function moveChatQuickCommand(
     commands.splice(sourceIndex, 1)
     commands.splice(insertionIndex, 0, command)
     return { ok: true, commands, command }
-  }, uiText("暂时无法保存指令顺序，请重试。", "Could not save the command order. Please try again."))
+  }, uiText('chat-quick-commands.could-not-save-the-command-order-please'))
 }
 
 /** 删除单条快捷指令；即使删空也保留空集合，避免重载后恢复示例。 */
@@ -277,7 +265,7 @@ export function deleteChatQuickCommand(
   host: ZoteroLike | null | undefined,
   id: string,
 ) {
-  return deleteCommands(host, [id], uiText("暂时无法删除快捷指令，请重试。", "Could not delete the quick command. Please try again."))
+  return deleteCommands(host, [id], uiText('chat-quick-commands.could-not-delete-the-quick-command-please'))
 }
 
 /** 一次写入删除所选指令，保留其余指令的顺序。 */
@@ -285,7 +273,7 @@ export function deleteChatQuickCommands(
   host: ZoteroLike | null | undefined,
   ids: Iterable<string>,
 ) {
-  return deleteCommands(host, ids, uiText("暂时无法删除所选快捷指令，请重试。", "Could not delete the selected commands. Please try again."))
+  return deleteCommands(host, ids, uiText('chat-quick-commands.could-not-delete-the-selected-commands-please'))
 }
 
 function deleteCommands(
@@ -303,7 +291,7 @@ function deleteCommands(
 /** 恢复内置示例指令并写入偏好，同步到所有已打开的对话界面。 */
 export function restoreDefaultChatQuickCommands(host: ZoteroLike | null | undefined) {
   return changeCommands(host, () => ({ ok: true, commands: defaultChatQuickCommands() }),
-    uiText("暂时无法恢复示例指令，请重试。", "Could not restore example commands. Please try again."))
+    uiText('chat-quick-commands.could-not-restore-example-commands-please-try'))
 }
 
 export function readChatQuickCommandsExpanded(

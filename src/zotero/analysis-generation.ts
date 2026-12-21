@@ -35,8 +35,8 @@ export async function generateAnalysis(options: {
   try {
     for (let attempt = 0; ; attempt++) {
       options.signal.throwIfAborted()
-      if (noTextBudget()) throw new AnalysisNoTextError(uiText('AI 生成', 'AI generation'), ANALYSIS_NO_TEXT_TIMEOUT_MS)
-      if (Date.now() >= deadlineAt) throw new AnalysisTimeoutError(uiText('AI 生成', 'AI generation'))
+      if (noTextBudget()) throw new AnalysisNoTextError(uiText('analysis-generation.ai-generation'), ANALYSIS_NO_TEXT_TIMEOUT_MS)
+      if (Date.now() >= deadlineAt) throw new AnalysisTimeoutError(uiText('analysis-generation.ai-generation'))
       const reportActivity = (state?: RequestProgress, attemptNumber = attempt + 1) => {
         receivedCharacters = Math.max(receivedCharacters, state?.receivedCharacters ?? 0)
         try {
@@ -56,7 +56,7 @@ export async function generateAnalysis(options: {
       }
       reportActivity({ stage: 'sent' })
       try {
-        return await analysisStage(options.signal, uiText('AI 生成', 'AI generation'), ANALYSIS_IDLE_TIMEOUT_MS,
+        return await analysisStage(options.signal, uiText('analysis-generation.ai-generation'), ANALYSIS_IDLE_TIMEOUT_MS,
           (signal, progress) => options.send(signal, (kind = 'activity', state) => {
             if (kind === 'output') {
               receivedOutput = true
@@ -84,9 +84,9 @@ export async function generateAnalysis(options: {
         if (issue.status === 429) await options.onThrottleRetry?.()
         options.onRetry?.(true)
         reportActivity({ stage: 'sent' }, attempt + 2)
-        options.onProgress?.(uiText(`AI 暂未完成，${Math.ceil(delay / 1000)} 秒后自动重试（${attempt + 1}/${MAX_ATTEMPTS - 1}）…`, `AI incomplete. Automatic retry in ${Math.ceil(delay / 1000)}s (${attempt + 1}/${MAX_ATTEMPTS - 1})…`))
+        options.onProgress?.(uiText('analysis-generation.ai-incomplete-automatic-retry-in-s', { value: Math.ceil(delay / 1000), value2: attempt + 1, value3: MAX_ATTEMPTS - 1 }))
         try {
-          await analysisStage(options.signal, uiText('重试等待', 'Retry wait'), delay + 1000,
+          await analysisStage(options.signal, uiText('analysis-generation.retry-wait'), delay + 1000,
             signal => new Promise<void>((resolve, reject) => {
               const abort = () => { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')) }
               const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve() }, delay)
@@ -95,10 +95,10 @@ export async function generateAnalysis(options: {
             remaining(budgetDeadline),
             receivedOutput ? undefined : remaining(noTextDeadlineAt))
         } catch (waitError) {
-          if (noTextBudget()) throw new AnalysisNoTextError(uiText('AI 生成', 'AI generation'), ANALYSIS_NO_TEXT_TIMEOUT_MS)
+          if (noTextBudget()) throw new AnalysisNoTextError(uiText('analysis-generation.ai-generation'), ANALYSIS_NO_TEXT_TIMEOUT_MS)
           throw waitError
         }
-        options.onProgress?.(uiText(`正在自动重试 AI 生成（${attempt + 1}/${MAX_ATTEMPTS - 1}）…`, `Automatically retrying AI generation (${attempt + 1}/${MAX_ATTEMPTS - 1})…`))
+        options.onProgress?.(uiText('analysis-generation.automatically-retrying-ai-generation', { value: attempt + 1, value2: MAX_ATTEMPTS - 1 }))
       }
     }
   } finally {

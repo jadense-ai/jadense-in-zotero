@@ -1,3 +1,4 @@
+import { targetLanguage, type TargetLanguage } from './translation-languages'
 import { readLiteratureIdentity, type LiteratureIdentity } from "@/zotero/document-identity"
 import { uiText } from "@/zotero/ui-preferences"
 import { splitAnalysisWarnings } from "./paper-analysis-warnings"
@@ -28,6 +29,7 @@ export type PaperAnalysisSource = {
 }
 
 export type PaperAnalysisRecord = {
+  outputLanguage?: TargetLanguage
   id: string
   createdAt: string
   source: PaperAnalysisSource
@@ -121,6 +123,7 @@ function normalizeRecord(value: unknown): PaperAnalysisRecord | null {
   return {
     id,
     createdAt,
+    ...(targetLanguage(row?.outputLanguage) ? { outputLanguage: targetLanguage(row?.outputLanguage) } : {}),
     source: {
       ...(readLiteratureIdentity(source?.literature) ? { literature: readLiteratureIdentity(source?.literature) } : {}),
       itemID,
@@ -214,7 +217,7 @@ export function appendPaperAnalysisRecord(
   input: PaperAnalysisRecord,
 ): PaperAnalysisRecord {
   const record = normalizeRecord(input)
-  if (!record) throw new Error(uiText("解析记录缺少有效的附件身份、标题或总结。", "The analysis record is missing a valid attachment identity, title, or summary."))
+  if (!record) throw new Error(uiText('paper-analysis-history.the-analysis-record-is-missing-a-valid'))
   const next = fitPaperAnalysisHistory([record, ...readPaperAnalysisHistory(preferences).records])
   preferences.set(PAPER_ANALYSIS_HISTORY_PREF_KEY, JSON.stringify(next))
   return record

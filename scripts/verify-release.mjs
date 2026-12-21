@@ -5,6 +5,7 @@ import path from "node:path"
 import { isDeepStrictEqual } from "node:util"
 
 import JSZip from "jszip"
+import languages from '../locale/languages.json' with { type: 'json' }
 import { loadBrandMaster, renderBrandAssets } from './brand-assets.mjs'
 
 import {
@@ -85,6 +86,7 @@ for (const name of ['install-environment.ps1', 'install-stage.ps1', 'native-prob
 for (const id of ['arxiv', 'crossref', 'openalex', 'pubmed', 'europepmc', 'hal', 'datacite', 'inspire', 'nasa', 'plos', 'doaj', 'biorxiv', 'medrxiv']) {
   check(bundledFiles.includes(`content/source-icons/${id}.svg`), `Missing radar source icon: ${id}`)
 }
+check(bundledFiles.includes("content/ui-catalogs.js"), "XPI is missing shared localization data.")
 check(bundledFiles.includes("bootstrap.js"), "XPI is missing root bootstrap.js.")
 check(bundledFiles.includes("content/preferences.xhtml"), "XPI is missing Preferences pane XHTML.")
 check(bundledFiles.includes("content/preferences.css"), "XPI is missing Preferences pane CSS.")
@@ -97,9 +99,9 @@ check(bundledFiles.includes("content/manager.js"), "XPI is missing Jadense Manag
 for (const name of ["chat-history.xhtml", "chat-history.css", "chat-history.js"]) {
   check(bundledFiles.includes("content/" + name), "XPI is missing the conversation manager resource " + name)
 }
-check(bundledFiles.includes("locale/en-US/jadense-in-zotero.ftl"), "XPI is missing en-US Fluent strings.")
-check(bundledFiles.includes("locale/zh-CN/jadense-in-zotero.ftl"), "XPI is missing zh-CN Fluent strings.")
-for (const locale of ['en-US', 'zh-CN']) {
+for (const [locale, { manifest }] of Object.entries(languages)) {
+  check(bundledFiles.includes(`locale/${locale}/jadense-in-zotero.ftl`), `XPI is missing ${locale} Fluent strings.`)
+  check(bundledFiles.includes(`_locales/${manifest}/messages.json`), `XPI is missing ${locale} manifest strings.`)
   const menuResource = zip.file(`locale/${locale}/jadense-item-management.ftl`)
   check(Boolean(menuResource) && (await menuResource.async('string')).includes('jadense-in-zotero-menu-inspect-items ='),
     `XPI is missing the ${locale} item management menu label.`)
@@ -107,8 +109,6 @@ for (const locale of ['en-US', 'zh-CN']) {
   check(Boolean(toolsResource) && (await toolsResource.async('string')).includes('jadense-in-zotero-menu-inspect-collections ='),
     `XPI is missing the ${locale} collection item management label.`)
 }
-check(bundledFiles.includes("_locales/en/messages.json"), "XPI is missing English manifest strings.")
-check(bundledFiles.includes("_locales/zh/messages.json"), "XPI is missing Chinese manifest strings.")
 check(bundledFiles.includes("icons/jadense-16.svg"), "XPI is missing item pane header icon.")
 check(bundledFiles.includes("icons/jadense-20.svg"), "XPI is missing item pane sidenav icon.")
 check(bundledFiles.includes("content/icons/logo-padded.png"), "XPI is missing Jadense brand logo.")

@@ -1,6 +1,9 @@
 /** 文献解析列表与单篇详情：只管理阅读状态，执行/持久化由 Manager 和独立任务层负责。 */
 import { updateChatMarkdown } from "@/chat/markdown"
-import { parseResearchPresentation } from "@/chat/research-presentation"
+import { translationLanguageDisplayLabel } from '@/chat/translation-languages'
+import { UI_LANGUAGES } from '@/i18n/locale'
+import { formatMessage } from '@/i18n/messages'
+import { analysisHeading, parseResearchPresentation } from "@/chat/research-presentation"
 import type { PaperAnalysisRecord, PaperAnalysisSource } from "@/chat/paper-analysis-history"
 import { analysisWarningsForDisplay } from "@/chat/paper-analysis-warnings"
 import { requestActivityPresentation, type RequestProgress } from "@/chat/request-feedback"
@@ -18,20 +21,18 @@ import { readAnalysisNoteOrigins } from './analysis-note-origins'
 export type AnalysisDetailTab = "summary" | "notes" | "references"
 export type AnalysisRunView = { source: PaperAnalysisSource; message: string; busy: boolean; resumable?: boolean; error?: boolean; retrying?: boolean; references?: ReferencePreparation; referenceTaskID?: string; activity?: RequestProgress; createdAt: string }
 const timeText = (value: string) => new Date(value).toLocaleString(getUiLocale(), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-const metadataText = (source: PaperAnalysisSource) => [source.authors.join("、"), source.date || source.year, source.publicationTitle].filter(Boolean).join(" · ")
-/** 翻译固定展示标题，不改写已保存的模型正文或笔记备份。 */
-function noteLabel(text: string) {
-  const labels: Record<string, string> = { 总体概述: "Overview", 研究问题: "Research question", 核心论点: "Central claim", 创新点: "Novelty", 研究方法: "Methods", 关键证据: "Key evidence", 研究结论: "Conclusions", 局限性: "Limitations", 未来工作: "Future work", 补充要点: "Additional findings" }
-  const count = /^关键句与批注（(\d+) 条）$/.exec(text)
-  return uiText(text, count ? `Source passages and notes (${count[1]})` : labels[text] || text)
-}
+const metadataText = (source: PaperAnalysisSource) => [source.authors.join(uiText('common.separator')), source.date || source.year, source.publicationTitle].filter(Boolean).join(" · ")
 
 let workspaceSequence = 0
 const retainedHeading = /^保留笔记（(\d+) 条，未写入 PDF 批注）$/u
 
 /** 历史只保存文本。仅识别插件生成的完整通知，未知警告继续逐字显示。 */
 function skippedAnnotations(warning: string) {
-  return /^(?:有 (\d+) 条内容未作为 PDF 批注采用；可恢复的笔记已保留供阅读。|(\d+) entries were not used as PDF annotations\. Recoverable notes were retained for review\.)$/u.exec(warning)?.slice(1).find(Boolean)
+  const skipped = warning.match(/\d+/u)?.[0]
+  if (!skipped) return undefined
+  return UI_LANGUAGES.some(({ value }) =>
+    warning === formatMessage(value, 'paper-analysis-runner.entries-were-not-used-as-pdf-annotations', { skipped }))
+    ? skipped : undefined
 }
 
 export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, options: {
@@ -50,7 +51,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   const workbench = Boolean(root.closest('.jdx-literature-detail'))
   root.classList.add('jdx-analysis-workspace')
   const list = element(doc, "div", "jdx-analysis-list"), empty = element(doc, "div", "jdx-result-empty")
-  empty.append(element(doc, "span", "jdx-empty-mark", "≡"), element(doc, "h3", "", uiText("从一篇文献开始", "Start with a paper")), element(doc, "p", "", uiText("在 PDF 阅读器中点击「解析」，即可在这里查看总结和解析笔记。", "Click Analyze in the PDF reader to see the summary and analysis notes here.")))
+  empty.append(element(doc, "span", "jdx-empty-mark", "≡"), element(doc, "h3", "", uiText('analysis-workspace.start-with-a-paper')), element(doc, "p", "", uiText('analysis-workspace.click-analyze-in-the-pdf-reader-to')))
   root.replaceChildren(list, empty)
   const runs = new Map<string, AnalysisRunView>(), papers = new Map<string, AnalysisPaper>()
   const openedSources = new Map<string, PaperAnalysisSource>()
@@ -58,7 +59,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   type Detail = { root: HTMLElement; title: HTMLElement; meta: HTMLElement; date: HTMLElement; warning: HTMLElement; status: HTMLElement; statusTitle: HTMLElement; statusDescription: HTMLElement; statusTiming: HTMLElement; actions: HTMLElement; stop: HTMLButtonElement; resume: HTMLButtonElement; restart: HTMLButtonElement; readingTools: HTMLElement; retained: HTMLElement; retainedText: HTMLElement; summary: HTMLElement; notes: HTMLElement; loadNotes?(): void; tabs: HTMLButtonElement[]; panels: HTMLElement[]; active: AnalysisDetailTab; scrolls: number[]; signature: string; reference: ReturnType<typeof mountReferenceDetails>; cleanup(): void }
   const details = new Map<string, Detail>()
   let selected: string | undefined, savedScroll = 0, disposed = false, detailSequence = 0
-  const labels: Record<AnalysisDetailTab, string> = { summary: uiText("解析总结", "Summary"), notes: uiText("解析笔记", "Analysis notes"), references: uiText("参考文献", "References") }
+  const labels: Record<AnalysisDetailTab, string> = { summary: uiText('analysis-workspace.summary'), notes: uiText('analysis-workspace.analysis-notes'), references: uiText('analysis-settings.references') }
   const tabNames = Object.keys(labels) as AnalysisDetailTab[]
   const message = notice(doc)
   const activityStatus = (run: AnalysisRunView | undefined, referencesRunning: boolean) => {
@@ -66,15 +67,15 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     return {
       text: presentation?.text || run?.message
         || (referencesRunning
-          ? uiText('已有解析结果可继续阅读，参考文献正在后台整理。', 'You can read the saved analysis while references are prepared in the background.')
-          : uiText('已有内容会保留，可继续阅读。', 'Existing content is retained and remains readable.')),
+          ? uiText('analysis-workspace.you-can-read-the-saved-analysis-while')
+          : uiText('analysis-workspace.existing-content-is-retained-and-remains-readable')),
       timing: presentation?.timing ?? '',
     }
   }
   root.append(message)
   async function openSource(source: PaperAnalysisSource, target = message) {
-    try { target.textContent = await options.openSource(source) ? "" : uiText("原 PDF 不可用；已保存的解析仍可阅读。", "The original PDF is unavailable. Saved analysis remains readable.") }
-    catch { target.textContent = uiText("无法打开原 PDF，请确认附件仍在文库中。", "Cannot open the original PDF. Check the attachment in your library.") }
+    try { target.textContent = await options.openSource(source) ? "" : uiText('analysis-workspace.the-original-pdf-is-unavailable-saved-analysis') }
+    catch { target.textContent = uiText('analysis-workspace.cannot-open-the-original-pdf-check-the') }
     target.dataset.kind = "error"
   }
   function back() {
@@ -97,23 +98,23 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     target.replaceChildren()
     if (!record?.notes) {
       if (record?.hasNotes) {
-        target.append(element(doc, "p", "jdx-result-empty", uiText("正在加载解析笔记…", "Loading analysis notes…")))
+        target.append(element(doc, "p", "jdx-result-empty", uiText('analysis-workspace.loading-analysis-notes')))
         void analysisHistoryStore(host).ensureNotes(record.id)
         return
       }
-      target.append(element(doc, "p", "jdx-result-empty", uiText("这条记录没有解析笔记。", "This record has no analysis notes."))); return
+      target.append(element(doc, "p", "jdx-result-empty", uiText('analysis-workspace.this-record-has-no-analysis-notes'))); return
     }
     const anchors: { note: { pageLabel: string; category: string; quote: string }; meta: HTMLElement }[] = []
     for (const block of parseResearchPresentation(record.notes)) {
-      if (block.type === "heading") { if (block.level !== 1) target.append(element(doc, "h3", "jdx-note-heading", noteLabel(block.text))); continue }
+      if (block.type === "heading") { if (block.level !== 1) target.append(element(doc, "h3", "jdx-note-heading", analysisHeading(block.text))); continue }
       const retained = block.type === 'paragraph' && retainedHeading.exec(block.text)
       if (retained) {
-        const heading = element(doc, 'h3', 'jdx-note-heading', uiText(block.text, `Retained notes (${retained[1]} not written to PDF)`))
+        const heading = element(doc, 'h3', 'jdx-note-heading', uiText('analysis.retained', { count: retained[1] }))
         heading.dataset.jdxRetainedNotes = retained[1]; heading.tabIndex = -1; target.append(heading); continue
       }
       if (block.type === "annotation") {
         const note = element(doc, "article", "jdx-note-entry"), meta = element(doc, "div", "jdx-note-meta")
-        meta.append(badge(doc, noteLabel(block.category)), element(doc, "span", "", uiText(`第 ${block.pageLabel} 页`, `Page ${block.pageLabel}`)))
+        meta.append(badge(doc, analysisHeading(block.category)), element(doc, "span", "", uiText('analysis-workspace.page', { pageLabel: block.pageLabel })))
         anchors.push({ note: block, meta })
         const comment = element(doc, "div", "jdx-markdown"); updateChatMarkdown(comment, block.comment)
         note.append(meta, element(doc, "blockquote", "", block.quote), comment); target.append(note)
@@ -124,11 +125,11 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
       for (const { note, meta } of anchors) {
         const open = resolve(note)
         if (!open || !target.contains(meta)) continue
-        const link = action(doc, uiText('查看原文', 'View source'), () => {
+        const link = action(doc, uiText('analysis-workspace.view-source'), () => {
           void open().catch(() => false).then(opened => {
             if (!opened) {
               const status = notice(doc)
-              status.textContent = uiText('原文位置已不可用，请按页码核对。', 'The source location is unavailable. Check the displayed page.')
+              status.textContent = uiText('analysis-workspace.the-source-location-is-unavailable-check-the')
               link.replaceWith(status)
             }
           })
@@ -141,37 +142,34 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
   function createDetail(paper: AnalysisPaper): Detail {
     const key = paper.key, prefix = `jdx-analysis-detail-${workspaceID}-${++detailSequence}`
     const container = element(doc, "article", "jdx-analysis-detail"), nav = element(doc, "div", "jdx-detail-navigation")
-    const feedback = notice(doc), backButton = action(doc, uiText("← 解析历史", "← Analysis history"), back)
-    nav.append(backButton, action(doc, uiText("打开原文 ↗", "Open PDF ↗"), () => { void openSource(papers.get(key)!.source, feedback) }))
-    const hero = element(doc, "header", "jdx-analysis-hero"), eyebrow = element(doc, "div", "jdx-analysis-eyebrow", uiText("文献解析", "LITERATURE ANALYSIS"))
+    const feedback = notice(doc), backButton = action(doc, uiText('analysis-workspace.analysis-history'), back)
+    nav.append(backButton, action(doc, uiText('analysis-workspace.open-pdf'), () => { void openSource(papers.get(key)!.source, feedback) }))
+    const hero = element(doc, "header", "jdx-analysis-hero"), eyebrow = element(doc, "div", "jdx-analysis-eyebrow", uiText('analysis-workspace.literature-analysis'))
     const title = element(doc, "h2"), meta = element(doc, "p", "jdx-detail-metadata"), date = element(doc, "p", "jdx-detail-date")
     hero.append(eyebrow, title, meta, date)
-    const run = element(doc, "div", "jdx-detail-run"), status = notice(doc), stop = action(doc, uiText("停止本次解析", "Stop analysis"), () => { reference.pause(); options.stop(papers.get(key)!.source) })
+    const run = element(doc, "div", "jdx-detail-run"), status = notice(doc), stop = action(doc, uiText('analysis-workspace.stop-analysis'), () => { reference.pause(); options.stop(papers.get(key)!.source) })
     const statusTitle = element(doc, 'strong', 'jdx-analysis-status-title')
     const statusDescription = element(doc, 'span', 'jdx-analysis-status-description')
     const statusTiming = element(doc, 'span', 'jdx-analysis-status-timing')
     statusTiming.setAttribute('aria-hidden', 'true')
     status.setAttribute('aria-atomic', 'true'); status.append(statusTitle, statusDescription, statusTiming)
     actionIcon(backButton, "back"); actionIcon(nav.lastElementChild as HTMLButtonElement, "open"); actionIcon(stop, "stop")
-    const resume = action(doc, uiText('继续解析', 'Continue analysis'), () => { void analysisRuntime(host).start(papers.get(key)!.source.itemID) })
+    const resume = action(doc, uiText('analysis-workspace.continue-analysis'), () => { void analysisRuntime(host).start(papers.get(key)!.source.itemID) })
     actionIcon(resume, 'play'); resume.classList.add('jdx-button-primary')
-    const restart = action(doc, uiText('重新解析', 'Reanalyze'), () => {
+    const restart = action(doc, uiText('analysis-workspace.reanalyze'), () => {
       const runtime = analysisRuntime(host), source = papers.get(key)!.source
       if (runtime.get(source.itemID)?.busy) return
-      const confirmed = doc.defaultView?.confirm(uiText(
-        '重新解析将放弃继续旧任务，使用当前模型重新生成，可能再次消耗积分。已有解析笔记和批注会保留；原请求的执行与计费状态不会因此重置。是否重新解析？',
-        'Reanalyze with the current model instead of continuing the old task? This may incur new charges. Saved notes and annotations are retained; the original request’s execution and billing status are unchanged.',
-      ))
+      const confirmed = doc.defaultView?.confirm(uiText('analysis-workspace.reanalyze-with-the-current-model-instead-of'))
       if (confirmed) { reference.pause(); void runtime.restart(source.itemID) }
     })
     actionIcon(restart, 'refresh')
     const actions = element(doc, 'div', 'jdx-analysis-run-actions')
-    actions.setAttribute('role', 'group'); actions.setAttribute('aria-label', uiText('解析操作', 'Analysis actions'))
+    actions.setAttribute('role', 'group'); actions.setAttribute('aria-label', uiText('analysis-workspace.analysis-actions'))
     actions.append(resume, restart, stop); run.append(status, actions)
     const readingTools = element(doc, 'div', 'jdx-analysis-reading-tools')
     const retained = element(doc, 'div', 'jdx-analysis-retained'), retainedText = element(doc, 'span')
     retainedText.setAttribute('role', 'status')
-    const openNotes = action(doc, uiText('查看笔记', 'View notes'), () => {
+    const openNotes = action(doc, uiText('analysis-workspace.view-notes'), () => {
       if (options.onOpenNotes) { options.onOpenNotes(); return }
       selectTab(detail, 'notes')
       const target = detail.notes.querySelector<HTMLElement>('[data-jdx-retained-notes]') ?? detail.notes
@@ -181,7 +179,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     retained.append(retainedText, openNotes); readingTools.append(retained); readingTools.hidden = true
     const warning = notice(doc), tablist = element(doc, "div", "jdx-tabs jdx-detail-tabs")
     warning.classList.add('jdx-analysis-warning')
-    tablist.setAttribute("role", "tablist"); tablist.setAttribute("aria-label", uiText("解析结果", "Analysis results"))
+    tablist.setAttribute("role", "tablist"); tablist.setAttribute("aria-label", uiText('analysis-workspace.analysis-results'))
     const panels = tabNames.map(name => { const panel = element(doc, "section", "jdx-detail-panel"); panel.id = `${prefix}-${name}`; panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", `${prefix}-tab-${name}`); return panel })
     const tabs = tabNames.map((name, i) => { const button = action(doc, labels[name], () => {}); button.id = `${prefix}-tab-${name}`; button.setAttribute("role", "tab"); button.setAttribute("aria-controls", panels[i].id); tablist.append(button); return button })
     const summary = element(doc, "div", "jdx-markdown jdx-analysis-summary jdx-reading-body"), notes = element(doc, "div", "jdx-analysis-notes-text jdx-reading-body")
@@ -201,14 +199,15 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     const run = runs.get(paper.key), record = paper.record
     detail.title.textContent = paper.source.title; detail.meta.textContent = [metadataText(paper.source), paper.source.doi ? `DOI ${paper.source.doi}` : ""].filter(Boolean).join(" · ")
     detail.meta.hidden = !detail.meta.textContent
-    detail.date.textContent = [record ? uiText(`解析于 ${timeText(record.createdAt)}`, `Analyzed ${timeText(record.createdAt)}`) : uiText("尚未生成解析总结", "No analysis summary yet"), uiText("本地保存", "Stored locally")].join(" · ")
-    if (!record) detail.date.textContent = run?.busy ? uiText('正在解析 · 可继续阅读', 'Analyzing · Keep reading') : ''
+    detail.date.textContent = [record ? uiText('analysis-workspace.analyzed', { value: timeText(record.createdAt) }) : uiText('analysis-workspace.no-analysis-summary-yet'),
+      record?.outputLanguage && translationLanguageDisplayLabel(record.outputLanguage), uiText('analysis-workspace.stored-locally')].filter(Boolean).join(" · ")
+    if (!record) detail.date.textContent = run?.busy ? uiText('analysis-workspace.analyzing-keep-reading') : ''
     const referencesRunning = Boolean(run?.references?.running || paper.references?.status === 'running')
     const working = Boolean(run?.busy || run?.retrying || referencesRunning)
     const showStatus = working || Boolean(run?.error || run?.resumable)
-    detail.statusTitle.textContent = run?.busy ? uiText('正在解析', 'Analysis in progress')
-      : run?.retrying ? uiText('等待自动重试', 'Waiting to retry')
-      : referencesRunning ? uiText('正在整理参考文献', 'Preparing references') : run?.error ? uiText('解析未完成', 'Analysis incomplete') : run?.resumable ? uiText('解析已暂停', 'Analysis paused') : ''
+    detail.statusTitle.textContent = run?.busy ? uiText('analysis-workspace.analysis-in-progress')
+      : run?.retrying ? uiText('analysis-workspace.waiting-to-retry')
+      : referencesRunning ? uiText('analysis-workspace.preparing-references') : run?.error ? uiText('analysis-workspace.analysis-incomplete') : run?.resumable ? uiText('analysis-workspace.analysis-paused') : ''
     const status = activityStatus(run, referencesRunning)
     detail.statusDescription.textContent = showStatus ? status.text : ''
     detail.statusTiming.textContent = showStatus ? status.timing : ''
@@ -226,7 +225,7 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
     const warnings = analysisWarningsForDisplay(record).filter(text => text !== detail.statusDescription.textContent)
     const retainedWarning = workbench && (record?.hasNotes || record?.notes?.trim()) ? warnings.find(text => skippedAnnotations(text)) : undefined
     const unsaved = record && options.unsaved(record.id)
-    detail.warning.textContent = [unsaved ? uiText("最新结果尚未完整保存，关闭窗口前请选中需要保留的内容并复制。", "The latest result is not fully saved. Select and copy anything you need before closing.") : "", ...warnings.filter(text => text !== retainedWarning)].filter(Boolean).join("\n")
+    detail.warning.textContent = [unsaved ? uiText('analysis-workspace.the-latest-result-is-not-fully-saved') : "", ...warnings.filter(text => text !== retainedWarning)].filter(Boolean).join("\n")
     detail.warning.dataset.kind = unsaved ? "error" : "neutral"
     detail.retained.hidden = !retainedWarning
     detail.readingTools.hidden = !quietRestart && !retainedWarning
@@ -234,20 +233,20 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
       const skipped = skippedAnnotations(retainedWarning)!
       const saved = /(?:^|\n)保留笔记（(\d+) 条，未写入 PDF 批注）(?:\n|$)/u.exec(record?.notes ?? '')?.[1]
       const text = saved === skipped
-        ? uiText(`${saved} 条笔记已保留，未写入 PDF 批注`, `${saved} retained in notes, not written to the PDF`)
-        : uiText(`${skipped} 条内容未写入 PDF 批注`, `${skipped} entries not written to the PDF`)
+        ? uiText('analysis-workspace.retained-in-notes-not-written-to-the', { saved })
+        : uiText('analysis-workspace.entries-not-written-to-the-pdf', { skipped })
       if (detail.retainedText.textContent !== text) detail.retainedText.textContent = text
     }
     const signature = JSON.stringify(record ? [record.id, record.summary, record.hasNotes, record.notes] : [null, Boolean(run?.busy), Boolean(run?.error)])
     if (signature !== detail.signature) {
       detail.signature = signature
       detail.loadNotes = undefined
-      updateChatMarkdown(detail.summary, record?.summary || uiText("尚无解析总结。请在 PDF 阅读器中点击「解析」。", "No analysis summary yet. Click Analyze in the PDF reader."))
+      updateChatMarkdown(detail.summary, record?.summary || uiText('analysis-workspace.no-analysis-summary-yet-click-analyze-in'))
       if (!record && run?.busy) {
-        updateChatMarkdown(detail.summary, uiText('正在解析这篇文献，可继续阅读 PDF。结果准备好后会显示在这里。', 'Analysis is running. Keep reading your PDF; results will appear here when ready.'))
-        detail.notes.replaceChildren(element(doc, 'p', 'jdx-result-empty', uiText('解析笔记将在生成完成后呈现。', 'Analysis notes will appear when ready.')))
+        updateChatMarkdown(detail.summary, uiText('analysis-workspace.analysis-is-running-keep-reading-your-pdf'))
+        detail.notes.replaceChildren(element(doc, 'p', 'jdx-result-empty', uiText('analysis-workspace.analysis-notes-will-appear-when-ready')))
       } else if (!record && run?.error) {
-        updateChatMarkdown(detail.summary, uiText('本次解析未生成可展示的总结，可从阅读器工具条重试。', 'No summary is available from this run. Retry from the reader toolbar.'))
+        updateChatMarkdown(detail.summary, uiText('analysis-workspace.no-summary-is-available-from-this-run'))
         detail.notes.replaceChildren()
       } else if (detail.active === 'notes') renderNotes(detail, record)
       else {
@@ -288,16 +287,16 @@ export function mountAnalysisWorkspace(root: HTMLElement, host: ZoteroLike, opti
         const meta = element(doc, "p", "jdx-analysis-meta"), preview = element(doc, "div", "jdx-markdown jdx-analysis-preview")
         const state = badge(doc, ""), date = element(doc, "time", "jdx-analysis-date")
         top.append(state, date); body.append(top, title, meta, preview)
-        const go = action(doc, "↗", () => { void openSource(papers.get(paper.key)!.source) }); go.title = uiText("打开原文", "Open original"); go.setAttribute("aria-label", go.title)
+        const go = action(doc, "↗", () => { void openSource(papers.get(paper.key)!.source) }); go.title = uiText('analysis-workspace.open-original'); go.setAttribute("aria-label", go.title)
         container.append(body, go); container.dataset.paperKey = paper.key
         row = { root: container, title, meta, preview, state, date }; rows.set(paper.key, row)
       }
       const run = runs.get(paper.key), running = run?.busy || run?.references?.running || paper.references?.status === "running"
       row.title.textContent = paper.source.title; row.meta.textContent = metadataText(paper.source); row.meta.hidden = !row.meta.textContent
       row.date.textContent = timeText(paper.date)
-      updateChatMarkdown(row.preview, paper.record?.summary || (running ? uiText("正在整理解析结果…", "Preparing analysis results…") : paper.references ? uiText("可进入详情查看参考文献。", "Open the details to view references.") : uiText("尚未生成解析结果。", "No analysis results yet.")))
+      updateChatMarkdown(row.preview, paper.record?.summary || (running ? uiText('analysis-workspace.preparing-analysis-results') : paper.references ? uiText('analysis-workspace.open-the-details-to-view-references') : uiText('analysis-workspace.no-analysis-results-yet')))
       const warnings = analysisWarningsForDisplay(paper.record)
-      row.state.textContent = running ? uiText("解析中", "In progress") : run?.error ? uiText("解析未完成", "Incomplete") : warnings.length || (paper.record && options.unsaved(paper.record.id)) ? uiText("结果待核对", "Review needed") : paper.record ? uiText("已解析", "Analyzed") : uiText("参考文献", "References")
+      row.state.textContent = running ? uiText('analysis-workspace.in-progress') : run?.error ? uiText('analysis-workspace.incomplete') : warnings.length || (paper.record && options.unsaved(paper.record.id)) ? uiText('analysis-workspace.review-needed') : paper.record ? uiText('analysis-workspace.analyzed-2') : uiText('analysis-settings.references')
       row.state.dataset.state = running ? "busy" : paper.record && !warnings.length ? "success" : "neutral"
       if (details.has(paper.key)) updateDetail(paper, details.get(paper.key)!)
     }

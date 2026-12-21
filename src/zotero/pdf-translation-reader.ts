@@ -44,7 +44,7 @@ export async function openSavedPDFTranslation(host: ZoteroLike, id: string) {
   const jobs = pdfTranslationJobs(host), task = jobs.get(id)
   await jobs.bytes(id)
   const reader = await (host as ZoteroLike & { Reader?: { open(id: number): Promise<Reader | undefined> } }).Reader?.open(task!.source.itemID)
-  if (!reader) throw new Error(uiText('无法打开 PDF 阅读器。', 'Could not open the PDF reader.'))
+  if (!reader) throw new Error(uiText('pdf-translation-reader.could-not-open-the-pdf-reader'))
   await reader._initPromise
   await reader._internalReader?._primaryView?.initializedPromise
   await openPDFTranslation(host, reader, 'compare', id)
@@ -62,7 +62,7 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
   const nativeWindow = reader._internalReader?._primaryView?._iframeWindow
   const native = nativeWindow?.PDFViewerApplication?.pdfViewer
   const original = nativeWindow?.frameElement as HTMLElement | null, parent = original?.parentElement
-  if (!native || !original || !parent) throw new Error(uiText('PDF 阅读器尚未就绪，请稍后重试。', 'PDF reader is not ready. Try again.'))
+  if (!native || !original || !parent) throw new Error(uiText('pdf-translation-reader.pdf-reader-is-not-ready-try-again'))
   let readerTheme = readPDFReaderTheme(nativeWindow)
   const automaticScaleValue = () => /^(?:auto|page-width|page-fit|page-height)$/u.test(native.currentScaleValue) ? native.currentScaleValue : undefined
   let automaticPDFScale = automaticScaleValue()
@@ -72,8 +72,8 @@ async function mountPDFTranslation(host: ZoteroLike, reader: Reader, mode: 'comp
   let frame = embeddedFrame
   panel.className = 'jdx-pdf-translation'; toolbar.className = 'jdx-pdf-translation-toolbar'; status.className = 'jdx-pdf-translation-popover jdx-pdf-translation-status-panel'
   panel.setAttribute('data-jadense-reader-theme', '')
-  panel.setAttribute('aria-label', uiText('PDF 译文', 'Translated PDF'))
-  status.hidden = true; status.setAttribute('role', 'dialog'); status.setAttribute('aria-label', uiText('翻译状态', 'Translation status'))
+  panel.setAttribute('aria-label', uiText('pdf-translation-reader.translated-pdf'))
+  status.hidden = true; status.setAttribute('role', 'dialog'); status.setAttribute('aria-label', uiText('pdf-translation-reader.translation-status'))
   style.textContent = `@import url("${chromeContentUrl('theme.css')}");
 ${READER_UI_THEME_CSS}
 .jdx-pdf-translation{position:absolute;inset:0;z-index:3;pointer-events:none;color:var(--jdx-reader-text,#222);display:flex;align-items:flex-end;flex-direction:column;font:calc(13px * var(--jdx-font-scale,1)) system-ui;min-width:0;container-type:inline-size;--jdx-text:var(--jdx-reader-text);--jdx-muted:var(--jdx-reader-muted);--jdx-line:var(--jdx-reader-line);--jdx-line-strong:var(--jdx-reader-border);--jdx-surface:var(--jdx-reader-background);--jdx-subtle:var(--jdx-reader-surface);--jdx-active-bg:var(--jdx-reader-active);--jdx-green-deep:var(--jdx-green)}
@@ -180,12 +180,12 @@ ${READER_UI_THEME_CSS}
   cleanups.push(trackIntent(nativeWindow!, 'native'))
   const control = <T extends HTMLElement>(node: T, id: string) => { node.dataset.pdfControl = id; return node }
   const primary = element('div'), overflow = element('div'), searchPanel = element('div')
-  primary.className = 'jdx-pdf-translation-group jdx-pdf-translation-primary'; primary.setAttribute('role', 'group'); primary.setAttribute('aria-label', uiText('对照翻译主要操作', 'PDF translation primary actions'))
-  overflow.className = 'jdx-pdf-translation-popover'; overflow.hidden = true; overflow.setAttribute('role', 'dialog'); overflow.setAttribute('aria-label', uiText('对照翻译操作', 'PDF translation actions'))
-  searchPanel.className = 'jdx-pdf-translation-popover jdx-pdf-translation-search'; searchPanel.hidden = true; searchPanel.setAttribute('role', 'search'); searchPanel.setAttribute('aria-label', uiText('译文搜索', 'Translation search'))
+  primary.className = 'jdx-pdf-translation-group jdx-pdf-translation-primary'; primary.setAttribute('role', 'group'); primary.setAttribute('aria-label', uiText('pdf-translation-reader.pdf-translation-primary-actions'))
+  overflow.className = 'jdx-pdf-translation-popover'; overflow.hidden = true; overflow.setAttribute('role', 'dialog'); overflow.setAttribute('aria-label', uiText('pdf-translation-reader.pdf-translation-actions'))
+  searchPanel.className = 'jdx-pdf-translation-popover jdx-pdf-translation-search'; searchPanel.hidden = true; searchPanel.setAttribute('role', 'search'); searchPanel.setAttribute('aria-label', uiText('pdf-translation-reader.translation-search'))
   toolbar.append(primary)
   const group = (label: string, parent = overflow) => { const node = element('div'); node.className = 'jdx-pdf-translation-group'; node.setAttribute('role', 'group'); node.setAttribute('aria-label', label); parent.append(node); return node }
-  const navigation = group(uiText('阅读与视图', 'Reading and view')), saveGroup = group(uiText('保存', 'Save')), configGroup = group(uiText('翻译设置', 'Translation settings'))
+  const navigation = group(uiText('pdf-translation-reader.reading-and-view')), saveGroup = group(uiText('chat-history-ui.save')), configGroup = group(uiText('manager-quick-start.translation-settings'))
   navigation.dataset.pdfSection = 'reading'
   let buttonGroup = navigation
   const button = (label: string, callback: () => void, id: string) => { const node = control(element('button'), id); node.type = 'button'; node.textContent = label; node.addEventListener('click', callback); buttonGroup.append(node); return node }
@@ -254,8 +254,8 @@ ${READER_UI_THEME_CSS}
     link.hidden = currentMode !== 'compare' || showingOriginal; link.disabled = !api
     viewSelect.setValue(detached ? 'multi' : showingOriginal ? 'source' : currentMode === 'inplace' ? 'translation' : 'compare')
     multiScreen.disabled = !api || openingWindow
-    multiScreen.textContent = detached ? uiText('返回对照阅读', 'Return to comparison') : uiText('多屏模式', 'Multi-screen')
-    multiScreen.title = detached ? uiText('关闭独立译文窗口，返回双栏对照阅读。', 'Close the separate translation window and return to comparison.') : uiText('在独立窗口阅读译文，可拖到另一块屏幕。', 'Read the translated PDF in a separate window that can be moved to another screen.')
+    multiScreen.textContent = detached ? uiText('pdf-translation-reader.return-to-comparison') : uiText('pdf-translation-reader.multi-screen')
+    multiScreen.title = detached ? uiText('pdf-translation-reader.close-the-separate-translation-window-and-return') : uiText('pdf-translation-reader.read-the-translated-pdf-in-a-separate')
     alignHeader()
     // 独立滚动时，重挂载或进入多屏仍保留原文自己的缩放比例。
     const automatic = !manualZoom ? automaticScaleValue() : undefined
@@ -272,12 +272,12 @@ ${READER_UI_THEME_CSS}
     notifyNativeResize()
   }
   const viewHost = control(element('div'), 'view'); viewHost.className = 'jdx-pdf-scope jdx-pdf-view'; primary.append(viewHost)
-  const viewSelect = createJdxSelect(viewHost, { ariaLabel: uiText('阅读视图', 'Reading view') })
+  const viewSelect = createJdxSelect(viewHost, { ariaLabel: uiText('pdf-translation-reader.reading-view') })
   viewSelect.setOptions([
-    { value: 'source', label: uiText('原 PDF', 'Original PDF') },
-    { value: 'compare', label: uiText('双视图', 'Split view') },
-    { value: 'translation', label: uiText('仅显示译文', 'Translation only') },
-    { value: 'multi', label: uiText('多屏模式', 'Multi-screen') },
+    { value: 'source', label: uiText('onboarding-reading-examples.original-pdf') },
+    { value: 'compare', label: uiText('pdf-translation-reader.split-view') },
+    { value: 'translation', label: uiText('pdf-translation-reader.translation-only') },
+    { value: 'multi', label: uiText('pdf-translation-reader.multi-screen') },
   ], 'compare')
   viewSelect.onChange(value => {
     if (value === 'multi') { if (api) multiScreen.click(); else viewSelect.setValue(showingOriginal ? 'source' : 'compare'); return }
@@ -286,26 +286,26 @@ ${READER_UI_THEME_CSS}
     showingOriginal = value === 'source'; currentMode = value === 'translation' ? 'inplace' : 'compare'; applyMode(anchor)
   })
   cleanups.push(() => viewSelect.destroy())
-  const multiScreen = button(uiText('多屏模式', 'Multi-screen'), () => { if (detached) restorePanel(); else void detachPanel().catch(error) }, 'multi-screen')
+  const multiScreen = button(uiText('pdf-translation-reader.multi-screen'), () => { if (detached) restorePanel(); else void detachPanel().catch(error) }, 'multi-screen')
   multiScreen.hidden = true
-  multiScreen.title = uiText('在独立窗口阅读译文，可拖到另一块屏幕。', 'Read the translated PDF in a separate window that can be moved to another screen.')
-  const link = button(uiText('同步滚动', 'Sync scroll'), () => {
+  multiScreen.title = uiText('pdf-translation-reader.read-the-translated-pdf-in-a-separate')
+  const link = button(uiText('onboarding-reading-examples.sync-scroll'), () => {
     linked = !linked; link.setAttribute('aria-pressed', String(linked))
     try { void Promise.resolve(settingsPrefs(host)?.set('extensions.jadenseInZotero.pdfLinkedScroll', linked, true)).catch(() => {}) } catch { /* 当前窗口仍可调整阅读。 */ }
     if (linked && api) { if (activeSide === 'translation') setNative(api.state()); else api.set(nativeState()) }
   }, 'sync')
-  link.setAttribute('aria-pressed', String(linked)); link.title = uiText('开启后，两侧按页码和页内高度同步；关闭后可独立阅读。', 'Link page and relative vertical position, or scroll each PDF independently.')
+  link.setAttribute('aria-pressed', String(linked)); link.title = uiText('pdf-translation-reader.link-page-and-relative-vertical-position-or')
   const zoomGroup = element('div'), zoomLabel = element('div'), zoomControls = element('div'), zoomHelp = element('div')
   zoomGroup.className = 'jdx-pdf-zoom'; zoomControls.className = 'jdx-pdf-zoom-controls'; zoomHelp.className = 'jdx-pdf-zoom-help'
-  zoomLabel.textContent = uiText('译文缩放', 'Translation zoom')
+  zoomLabel.textContent = uiText('pdf-translation-reader.translation-zoom')
   const zoom = control(element('input'), 'zoom'); zoom.type = 'number'; zoom.min = '25'; zoom.max = '500'; zoom.step = '10'
-  zoom.setAttribute('aria-label', uiText('译文缩放百分比', 'Translation zoom percent'))
+  zoom.setAttribute('aria-label', uiText('pdf-translation-reader.translation-zoom-percent'))
   const zoomOut = button('−', () => changeZoom((api?.state().scale ?? 1) * 100 - 10), 'zoom-out')
   const zoomIn = button('+', () => changeZoom((api?.state().scale ?? 1) * 100 + 10), 'zoom-in')
   const zoomReset = button('100%', () => changeZoom(100), 'zoom-reset')
-  for (const [node, label] of [[zoomOut, uiText('缩小译文', 'Zoom out translation')], [zoomIn, uiText('放大译文', 'Zoom in translation')], [zoomReset, uiText('恢复 100% 缩放', 'Reset zoom to 100%')]] as const) { node.title = label; node.setAttribute('aria-label', label) }
+  for (const [node, label] of [[zoomOut, uiText('pdf-translation-reader.zoom-out-translation')], [zoomIn, uiText('pdf-translation-reader.zoom-in-translation')], [zoomReset, uiText('pdf-translation-reader.reset-zoom-to-100')]] as const) { node.title = label; node.setAttribute('aria-label', label) }
   zoomLabel.append(zoomControls); zoomControls.append(zoomOut, zoom, '%', zoomIn, zoomReset)
-  zoomHelp.textContent = uiText('同步滚动开启时，两侧一起缩放。', 'With Sync scroll enabled, both PDFs zoom together.')
+  zoomHelp.textContent = uiText('pdf-translation-reader.with-sync-scroll-enabled-both-pdfs-zoom')
   zoomGroup.append(zoomLabel, zoomHelp); navigation.prepend(zoomGroup)
   /** 缩放只写阅读状态；保留页内锚点，未关联时不改动原文，也不触发翻译。 */
   function changeZoom(percent: number) {
@@ -326,42 +326,42 @@ ${READER_UI_THEME_CSS}
   zoom.addEventListener('change', () => { if (zoom.value.trim()) changeZoom(Number(zoom.value)); zoom.value = String(Math.round((lastReadingState?.scale ?? native.currentScale) * 100)); syncDetached() })
   zoom.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); zoom.dispatchEvent(new win.Event('change')) } })
   zoom.addEventListener('blur', () => { zoom.value = String(Math.round((lastReadingState?.scale ?? native.currentScale) * 100)); syncDetached() })
-  const find = control(element('input'), 'find'); find.type = 'search'; find.placeholder = uiText('搜索译文', 'Find'); find.setAttribute('aria-label', find.placeholder); searchPanel.append(find)
+  const find = control(element('input'), 'find'); find.type = 'search'; find.placeholder = uiText('pdf-translation-reader.find'); find.setAttribute('aria-label', find.placeholder); searchPanel.append(find)
   find.addEventListener('input', () => { activeSide = 'translation'; api?.find(find.value) }); find.addEventListener('keydown', event => { if (event.key === 'Enter') api?.find(find.value, true) })
   buttonGroup = saveGroup
-  const mono = button(uiText('保存译文', 'Save PDF'), () => { if (task) void jobs.export(task.id, 'mono', win).catch(error) }, 'save-pdf')
-  const dual = button(uiText('保存对照', 'Save bilingual'), () => { if (task) void jobs.export(task.id, 'dual', win).catch(error) }, 'save-bilingual')
-  const reflow = button(uiText('重新排版', 'Reflow translation'), () => { if (task) void jobs.reflow(task.id).catch(error) }, 'reflow')
-  reflow.title = uiText('使用已保存的译文重新生成 PDF', 'Generate a new PDF from saved passages')
+  const mono = button(uiText('pdf-translation-reader.save-pdf'), () => { if (task) void jobs.export(task.id, 'mono', win).catch(error) }, 'save-pdf')
+  const dual = button(uiText('pdf-translation-reader.save-bilingual'), () => { if (task) void jobs.export(task.id, 'dual', win).catch(error) }, 'save-bilingual')
+  const reflow = button(uiText('pdf-translation-reader.reflow-translation'), () => { if (task) void jobs.reflow(task.id).catch(error) }, 'reflow')
+  reflow.title = uiText('pdf-translation-reader.generate-a-new-pdf-from-saved-passages')
   reflow.hidden = true
   mono.className = dual.className = 'jdx-pdf-save'
   buttonGroup = configGroup
   let translationMode: PDFTranslationMode = savedTaskID ? jobs.get(savedTaskID)?.mode ?? 'full' : readPDFTranslationMode(host)
   const scopeHost = control(element('div'), 'scope'); scopeHost.className = 'jdx-pdf-scope'; configGroup.append(scopeHost)
   const scopeOptions = (['concise', 'full'] as const).map(value => ({ value, label: pdfModeLabel(value) }))
-  const scope = createJdxSelect(scopeHost, { ariaLabel: uiText('翻译范围', 'Translation scope') })
+  const scope = createJdxSelect(scopeHost, { ariaLabel: uiText('pdf-translation-reader.translation-scope') })
   let detachedScope: JdxSelect | undefined
   scope.setOptions(scopeOptions, translationMode)
   scope.onChange(value => { translationMode = value as PDFTranslationMode; detachedScope?.setValue(value) })
   const retranslate = () => { savedTaskID = undefined; void start(true) }
-  const regenerate = button(uiText('按当前设置重新翻译', 'Translate again with current settings'), retranslate, 'regenerate')
+  const regenerate = button(uiText('pdf-translation-reader.translate-again-with-current-settings'), retranslate, 'regenerate')
   cleanups.push(wireReadingBudgetSettings(host, configGroup, ['pdf']))
-  const retry = button(uiText('重试', 'Retry'), () => { if (task?.status === 'complete') void render(); else if (pdfTranslationNeedsRetranslation(task)) retranslate(); else if (task) jobs.retry(task.id); else void start() }, 'retry')
-  const cancel = button(uiText('取消', 'Cancel'), () => { if (task) jobs.cancel(task.id); preparation.abort() }, 'cancel')
-  const closeMenu = button(uiText('退出对照翻译', 'Exit PDF translation'), () => remove(), 'exit'); closeMenu.hidden = true
+  const retry = button(uiText('connection-display.retry'), () => { if (task?.status === 'complete') void render(); else if (pdfTranslationNeedsRetranslation(task)) retranslate(); else if (task) jobs.retry(task.id); else void start() }, 'retry')
+  const cancel = button(uiText('dialog.cancel'), () => { if (task) jobs.cancel(task.id); preparation.abort() }, 'cancel')
+  const closeMenu = button(uiText('pdf-translation-reader.exit-pdf-translation'), () => remove(), 'exit'); closeMenu.hidden = true
   const statusContent = element('div'); statusContent.className = 'jdx-pdf-status-content'; statusContent.setAttribute('role', 'status'); statusContent.tabIndex = 0
   const statusActions = element('div'); statusActions.className = 'jdx-pdf-status-actions'; status.append(statusContent, statusActions)
-  const copyStatus = control(element('button'), 'copy-status'); copyStatus.type = 'button'; copyStatus.textContent = uiText('复制提示', 'Copy details')
+  const copyStatus = control(element('button'), 'copy-status'); copyStatus.type = 'button'; copyStatus.textContent = uiText('pdf-translation-reader.copy-details')
   copyStatus.addEventListener('click', () => {
     void copyTextToClipboard(host, statusContent.textContent ?? '').then(copied => {
-      copyStatus.textContent = copied ? uiText('已复制提示', 'Details copied') : uiText('复制失败，请选择提示文字复制', 'Copy failed; select the details to copy')
+      copyStatus.textContent = copied ? uiText('pdf-translation-reader.details-copied') : uiText('pdf-translation-reader.copy-failed-select-the-details-to-copy')
     })
   })
-  const repair = control(element('button'), 'repair'); repair.type = 'button'; repair.textContent = uiText('修复引擎', 'Repair engine')
+  const repair = control(element('button'), 'repair'); repair.type = 'button'; repair.textContent = uiText('pdf-translation-reader.repair-engine')
   repair.addEventListener('click', () => {
-    if (task?.status === 'running' || task?.status === 'queued' || task?.status === 'waiting') { notice = { text: uiText('请先取消当前任务，再修复引擎。', 'Cancel the current task before repairing the engine.'), tone: 'info' }; void render(); return }
+    if (task?.status === 'running' || task?.status === 'queued' || task?.status === 'waiting') { notice = { text: uiText('pdf-translation-reader.cancel-the-current-task-before-repairing-the'), tone: 'info' }; void render(); return }
     preparation = new AbortController()
-    void jobs.prepare(preparation.signal, stage => { notice = { text: stage === 'assets' ? uiText('准备模型和字体…', 'Preparing models and fonts…') : uiText('安装引擎…', 'Installing engine…'), tone: 'info' }; void render() }, true).then(() => { notice = { text: uiText('引擎已准备，请点击重试。', 'Engine ready. Click Retry.'), tone: 'info' }; void render() }).catch(error)
+    void jobs.prepare(preparation.signal, stage => { notice = { text: stage === 'assets' ? uiText('pdf-translation-reader.preparing-models-and-fonts') : uiText('pdf-translation-reader.installing-engine'), tone: 'info' }; void render() }, true).then(() => { notice = { text: uiText('pdf-translation-reader.engine-ready-click-retry'), tone: 'info' }; void render() }).catch(error)
   })
   statusActions.append(copyStatus, repair)
   const statusToggle = control(element('button'), 'status-toggle'); statusToggle.type = 'button'; statusToggle.className = 'jdx-pdf-status-chip'; statusToggle.hidden = true
@@ -369,10 +369,10 @@ ${READER_UI_THEME_CSS}
   const statusLabel = element('span'); statusLabel.className = 'jdx-pdf-status-label'
   statusToggle.append(statusDot, statusLabel, createChevron(doc, 'jdx-pdf-status-chevron', 'down', 14))
   primary.prepend(statusToggle)
-  const searchToggle = control(element('button'), 'search-toggle'); searchToggle.type = 'button'; searchToggle.textContent = uiText('搜索译文', 'Find translation'); actionIcon(searchToggle, 'search', searchToggle.textContent); primary.append(searchToggle)
+  const searchToggle = control(element('button'), 'search-toggle'); searchToggle.type = 'button'; searchToggle.textContent = uiText('pdf-translation-reader.find-translation'); actionIcon(searchToggle, 'search', searchToggle.textContent); primary.append(searchToggle)
   const taskAction = control(element('button'), 'task-action'); taskAction.type = 'button'; taskAction.className = 'jdx-pdf-task'; taskAction.addEventListener('click', () => { if (!cancel.hidden) cancel.click(); else if (task && task.status !== 'complete') retry.click(); else mono.click() }); primary.append(taskAction)
-  const moreToggle = control(element('button'), 'more-toggle'); moreToggle.type = 'button'; moreToggle.textContent = uiText('更多操作', 'More actions'); actionIcon(moreToggle, 'more', moreToggle.textContent); primary.append(moreToggle)
-  const closeMain = control(element('button'), 'close-main'); closeMain.type = 'button'; closeMain.textContent = uiText('关闭', 'Close'); actionIcon(closeMain, 'close', closeMain.textContent); closeMain.addEventListener('click', () => remove()); primary.append(closeMain)
+  const moreToggle = control(element('button'), 'more-toggle'); moreToggle.type = 'button'; moreToggle.textContent = uiText('pdf-translation-reader.more-actions'); actionIcon(moreToggle, 'more', moreToggle.textContent); primary.append(moreToggle)
+  const closeMain = control(element('button'), 'close-main'); closeMain.type = 'button'; closeMain.textContent = uiText('dialog.close'); actionIcon(closeMain, 'close', closeMain.textContent); closeMain.addEventListener('click', () => remove()); primary.append(closeMain)
   const bindPopovers = (root: HTMLElement, select: JdxSelect) => {
     const more = root.querySelector<HTMLButtonElement>('[data-pdf-control="more-toggle"]')!
     const search = root.querySelector<HTMLButtonElement>('[data-pdf-control="search-toggle"]')!
@@ -459,13 +459,13 @@ ${READER_UI_THEME_CSS}
   const detachPanel = async () => {
     if (openingWindow || removed) return
     const main = host.getMainWindow?.() as ZoteroManagerWindow | undefined
-    if (!main?.openDialog) throw new Error(uiText('无法打开独立窗口。', 'Unable to open a separate window.'))
+    if (!main?.openDialog) throw new Error(uiText('pdf-translation-reader.unable-to-open-a-separate-window'))
     openingWindow = true; windowError = ''; applyMode()
     let opened: Window | undefined
     try {
       opened = main.openDialog(chromeContentUrl('pdf-translation-window.xhtml'), '', 'chrome,dialog=no,titlebar,resizable,centerscreen,width=960,height=760') as Window | undefined
       pendingWindow = opened
-      if (!opened) throw new Error(uiText('无法打开独立窗口。', 'Unable to open a separate window.'))
+      if (!opened) throw new Error(uiText('pdf-translation-reader.unable-to-open-a-separate-window'))
       const deadline = Date.now() + 10_000
       let body: HTMLElement | null | undefined
       while (!body && !opened.closed && !removed && Date.now() < deadline) {
@@ -475,8 +475,8 @@ ${READER_UI_THEME_CSS}
         if (!body) await new Promise(resolve => win.setTimeout(resolve, 30))
       }
       if (removed || opened.closed) { if (!opened.closed) opened.close(); return }
-      if (!body) throw new Error(uiText('独立阅读器未就绪，请重试。', 'Separate reader is not ready. Try again.'))
-      opened.document.title = uiText('PDF 译文', 'Translated PDF')
+      if (!body) throw new Error(uiText('pdf-translation-reader.separate-reader-is-not-ready-try-again'))
+      opened.document.title = uiText('pdf-translation-reader.translated-pdf')
       detached = opened; currentMode = 'compare'; showingOriginal = false
       opened.addEventListener('unload', onDetachedClose)
        detachedPanel = body.ownerDocument.importNode(panel, true)
@@ -484,7 +484,7 @@ ${READER_UI_THEME_CSS}
        detachedPanel.querySelector<HTMLElement>('[data-pdf-control="view"]')!.hidden = true
        const detachedReturn = detachedPanel.querySelector<HTMLButtonElement>('[data-pdf-control="multi-screen"]')!
        detachedPrimary.insertBefore(detachedReturn, detachedPrimary.firstChild)
-       actionIcon(detachedReturn, 'back', uiText('返回对照阅读', 'Return to comparison'))
+       actionIcon(detachedReturn, 'back', uiText('pdf-translation-reader.return-to-comparison'))
        detachedReturn.classList.add('jdx-pdf-return')
       const detachedFrame = detachedPanel.querySelector('iframe')!
       detachedFrame.removeAttribute('srcdoc'); detachedFrame.hidden = true
@@ -502,7 +502,7 @@ ${READER_UI_THEME_CSS}
        })
        const detachedScopeHost = detachedPanel.querySelector<HTMLElement>('[data-pdf-control="scope"]')!
        detachedScopeHost.replaceChildren()
-       detachedScope = createJdxSelect(detachedScopeHost, { ariaLabel: uiText('翻译范围', 'Translation scope') })
+       detachedScope = createJdxSelect(detachedScopeHost, { ariaLabel: uiText('pdf-translation-reader.translation-scope') })
        detachedScope.setOptions(scopeOptions, scope.getValue())
        detachedScope.onChange(value => { scope.setValue(value); translationMode = value as PDFTranslationMode })
        const unbindDetachedPopovers = bindPopovers(detachedPanel, detachedScope)
@@ -529,18 +529,18 @@ ${READER_UI_THEME_CSS}
     statusToggle.dataset.state = view.led
     statusToggle.classList.toggle('is-working', view.working)
     statusLabel.textContent = view.label
-    statusToggle.setAttribute('aria-label', view.label ? uiText(`翻译状态：${view.label}`, `Translation status: ${view.label}`) : uiText('翻译状态', 'Translation status'))
+    statusToggle.setAttribute('aria-label', view.label ? uiText('pdf-translation-reader.translation-status-2', { label: view.label }) : uiText('pdf-translation-reader.translation-status'))
     if (!view.visible) for (const close of statusPopoverClosers) close()
     const statusMeter = view.progress ? element('progress') : undefined
     if (statusMeter) {
-      statusMeter.setAttribute('aria-label', uiText('翻译进度', 'Translation progress'))
+      statusMeter.setAttribute('aria-label', uiText('pdf-translation-reader.translation-progress'))
       if (view.progress && view.progress !== 'indeterminate') { statusMeter.max = view.progress.max; statusMeter.value = view.progress.value }
     }
     const statusBody = element('div'); statusBody.textContent = view.lines.join('\n')
     statusContent.replaceChildren(...(statusMeter ? [statusMeter] : []), statusBody)
     if (view.details) {
       const details = element('details'), summary = element('summary'), detailBody = element('div')
-      details.open = Boolean(detailsOpen); summary.textContent = uiText('详细信息', 'Details'); detailBody.textContent = view.details; details.append(summary, detailBody); statusContent.append(details)
+      details.open = Boolean(detailsOpen); summary.textContent = uiText('pdf-translation-reader.details'); detailBody.textContent = view.details; details.append(summary, detailBody); statusContent.append(details)
     }
     if (!task) return
     const busy = task.status === 'queued' || task.status === 'running' || task.status === 'waiting'
@@ -548,14 +548,14 @@ ${READER_UI_THEME_CSS}
     scope.setDisabled(busy); regenerate.disabled = busy; repair.hidden = hasOutput; cancel.hidden = !busy; retry.hidden = !resumeNeeded || hasOutput && !needsRetranslation; retry.disabled = jobs.isActive(task.id); mono.disabled = dual.disabled = !hasOutput
     reflow.hidden = !hasOutput || task.status !== 'complete' || !/^zh(?:[-_]|$)/iu.test(task.languages?.targetLanguage ?? 'zh-CN')
     reflow.disabled = jobs.isActive(task.id)
-    reflow.textContent = reflow.disabled && !reflow.hidden ? uiText('正在重新排版…', 'Reflowing…') : uiText('重新排版', 'Reflow translation')
+    reflow.textContent = reflow.disabled && !reflow.hidden ? uiText('pdf-translation-reader.reflowing') : uiText('pdf-translation-reader.reflow-translation')
     retry.textContent = needsRetranslation
       ? regenerate.textContent
-      : task.blockedReason === 'configuration' ? uiText('补译', 'Resume') : uiText('重试', 'Retry')
+      : task.blockedReason === 'configuration' ? uiText('pdf-translation-reader.resume') : uiText('connection-display.retry')
     if (task.stage === 'finishing' && busy) cancel.disabled = true; else cancel.disabled = false
     taskAction.hidden = !busy && !resumeNeeded && mono.disabled
-    taskAction.textContent = busy ? uiText('取消', 'Cancel') : resumeNeeded ? needsRetranslation ? retry.textContent : hasOutput ? uiText('补译', 'Resume') : uiText('重试', 'Retry') : uiText('保存译文', 'Save PDF')
-    taskAction.title = busy ? uiText('取消翻译', 'Cancel translation') : resumeNeeded ? needsRetranslation ? retry.textContent || '' : hasOutput ? uiText('补译未完成部分', 'Translate remaining passages') : retry.textContent || '' : uiText('保存译文', 'Save PDF')
+    taskAction.textContent = busy ? uiText('dialog.cancel') : resumeNeeded ? needsRetranslation ? retry.textContent : hasOutput ? uiText('pdf-translation-reader.resume') : uiText('connection-display.retry') : uiText('pdf-translation-reader.save-pdf')
+    taskAction.title = busy ? uiText('pdf-translation-reader.cancel-translation') : resumeNeeded ? needsRetranslation ? retry.textContent || '' : hasOutput ? uiText('pdf-translation-files.translate-remaining-passages') : retry.textContent || '' : uiText('pdf-translation-reader.save-pdf')
     taskAction.setAttribute('aria-label', taskAction.title)
     taskAction.disabled = busy ? cancel.disabled : resumeNeeded ? retry.disabled : mono.disabled
     alignHeader()
@@ -627,11 +627,11 @@ ${READER_UI_THEME_CSS}
   const start = async (fresh = false) => {
     if (starting) return
     starting = true; regenerate.disabled = true
-    notice = { text: uiText('准备 PDF 翻译…', 'Preparing PDF translation…'), tone: 'info' }; void render()
+    notice = { text: uiText('pdf-translation-reader.preparing-pdf-translation'), tone: 'info' }; void render()
     try {
       const next = fresh ? await jobs.start(reader.itemID, translationMode, true)
         : savedTaskID ? jobs.get(savedTaskID) : await jobs.openOrStart(reader.itemID, translationMode)
-      if (!next || (savedTaskID && next.source.itemID !== reader.itemID)) throw new Error(uiText('翻译记录不可用。', 'Translation record unavailable.'))
+      if (!next || (savedTaskID && next.source.itemID !== reader.itemID)) throw new Error(uiText('pdf-translation-reader.translation-record-unavailable'))
       if (removed) return
       if (fresh) windowError = ''
       if (task && task.id !== next.id) { renderEpoch++; void api?.destroy(); api = undefined; loadedID = loadingID = ''; frame.hidden = true }
@@ -653,7 +653,7 @@ ${READER_UI_THEME_CSS}
     try { if (!manualZoom && automaticPDFScale && native.currentScaleValue === automaticPDFScale) native.currentScaleValue = automaticPDFScale } catch { /* 已关闭窗口无需重算缩放。 */ }
     dispatchNativeResizeNow()
   }
-  frame.title = uiText('PDF 译文', 'Translated PDF'); frame.hidden = true
+  frame.title = uiText('pdf-translation-reader.translated-pdf'); frame.hidden = true
   panel.append(style, toolbar, overflow, searchPanel, status, frame); parent.append(panel)
   cleanups.push(bindPopovers(panel, scope), () => scope.destroy())
   let fitFrame = 0, lastWidth = 0

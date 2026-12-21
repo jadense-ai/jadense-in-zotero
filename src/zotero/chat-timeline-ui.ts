@@ -73,9 +73,9 @@ function reasoningDuration(body: HTMLElement, part: ChatReasoningPart) {
 
 function reasoningLabel(body: HTMLElement, part: ChatReasoningPart) {
   const duration = seconds(reasoningDuration(body, part))
-  if (part.status === 'streaming') return uiText(`思考中 · ${duration}s`, `Thinking · ${duration}s`)
-  if (part.status === 'interrupted') return uiText(`思考已中断 · ${duration}s`, `Thinking interrupted · ${duration}s`)
-  return uiText(`已思考 ${duration} 秒`, `Thought for ${duration}s`)
+  if (part.status === 'streaming') return uiText('chat-timeline-ui.thinking-s', { duration })
+  if (part.status === 'interrupted') return uiText('chat-timeline-ui.thinking-interrupted-s', { duration })
+  return uiText('chat-timeline-ui.thought-for-s', { duration })
 }
 
 function processSummary(body: HTMLElement, segment: ChatProcessSegment, streaming: boolean) {
@@ -85,15 +85,14 @@ function processSummary(body: HTMLElement, segment: ChatProcessSegment, streamin
   const tools = segment.toolCount
   if (streaming && segment.running) {
     return tools
-      ? uiText(`正在执行 ${tools} 个文献步骤`, `Running ${tools} literature ${tools === 1 ? 'step' : 'steps'}`)
-      : uiText('正在思考…', 'Thinking…')
+      ? uiText(tools === 1 ? 'chat-timeline-ui.running-literature-step' : 'chat-timeline-ui.running-literature-steps', { tools })
+      : uiText('chat-timeline-ui.thinking')
   }
   if (hasReasoning && tools) {
-    return uiText(`已思考 ${seconds(reasoningMs)} 秒 · 执行 ${tools} 个文献步骤`,
-      `Thought for ${seconds(reasoningMs)}s · ${tools} literature ${tools === 1 ? 'step' : 'steps'}`)
+    return uiText(tools === 1 ? 'chat-timeline-ui.thought-for-s-literature-step' : 'chat-timeline-ui.thought-for-s-literature-steps', { seconds: seconds(reasoningMs), tools })
   }
-  if (hasReasoning) return uiText(`已思考 ${seconds(reasoningMs)} 秒`, `Thought for ${seconds(reasoningMs)}s`)
-  return uiText(`已查阅 ${tools} 个文献步骤`, `${tools} literature ${tools === 1 ? 'step' : 'steps'}`)
+  if (hasReasoning) return uiText('chat-timeline-ui.thought-for-s-2', { value: seconds(reasoningMs) })
+  return uiText(tools === 1 ? 'chat-timeline-ui.literature-step' : 'chat-timeline-ui.literature-steps', { tools })
 }
 
 function setExpanded(button: HTMLButtonElement, panel: HTMLElement, expanded: boolean) {
@@ -103,8 +102,8 @@ function setExpanded(button: HTMLButtonElement, panel: HTMLElement, expanded: bo
 
 function setToggleLabel(button: HTMLButtonElement, expanded: boolean, reasoning = false) {
   button.setAttribute('aria-label', reasoning
-    ? uiText(`${expanded ? '收起' : '展开'}思考过程`, `${expanded ? 'Collapse' : 'Expand'} reasoning`)
-    : uiText(`${expanded ? '收起' : '展开'}文献步骤详情`, `${expanded ? 'Collapse' : 'Expand'} literature step details`))
+    ? uiText('chat-timeline-ui.reasoning', { value: expanded ? uiText('chat-timeline-ui.collapse') : uiText('chat-timeline-ui.expand') })
+    : uiText('chat-timeline-ui.literature-step-details', { value: expanded ? uiText('chat-timeline-ui.collapse') : uiText('chat-timeline-ui.expand') }))
 }
 
 function renderTextSegment(body: HTMLElement, segment: ChatTimelineSegment, evidence: ChatEvidence | undefined, evidenceKey: string, numbers: Map<string, number>) {
@@ -180,12 +179,12 @@ function updateReasoning(body: HTMLElement, item: HTMLElement, segment: ChatProc
 
 function toolDetail(part: ChatToolPart) {
   const rows: Array<[string, string]> = []
-  if (part.detail?.query) rows.push([uiText('检索词', 'Query'), part.detail.query])
-  if (part.detail?.pages?.length) rows.push([uiText('页码', 'Pages'), part.detail.pages.join(', ')])
-  if (part.detail?.hitCount !== undefined) rows.push([uiText('命中', 'Hits'), String(part.detail.hitCount)])
-  if (part.detail?.evidenceCount !== undefined) rows.push([uiText('证据', 'Evidence'), String(part.detail.evidenceCount)])
-  if (part.detail?.pageCount !== undefined) rows.push([uiText('总页数', 'Pages total'), String(part.detail.pageCount)])
-  if (part.detail?.errorCode) rows.push([uiText('错误代码', 'Error code'), part.detail.errorCode])
+  if (part.detail?.query) rows.push([uiText('chat-timeline-ui.query'), part.detail.query])
+  if (part.detail?.pages?.length) rows.push([uiText('chat-timeline-ui.pages'), part.detail.pages.join(', ')])
+  if (part.detail?.hitCount !== undefined) rows.push([uiText('chat-timeline-ui.hits'), String(part.detail.hitCount)])
+  if (part.detail?.evidenceCount !== undefined) rows.push([uiText('chat-timeline-ui.evidence'), String(part.detail.evidenceCount)])
+  if (part.detail?.pageCount !== undefined) rows.push([uiText('chat-timeline-ui.pages-total'), String(part.detail.pageCount)])
+  if (part.detail?.errorCode) rows.push([uiText('chat-timeline-ui.error-code'), part.detail.errorCode])
   return rows
 }
 
@@ -270,7 +269,7 @@ function updateTool(body: HTMLElement, item: HTMLElement, part: ChatToolPart) {
       duration.setAttribute('aria-hidden', 'true')
       main.append(duration)
     }
-    duration.textContent = uiText(`${seconds(part.durationMs)} 秒`, `${seconds(part.durationMs)}s`)
+    duration.textContent = uiText('chat-timeline-ui.s', { value: seconds(part.durationMs) })
   } else duration?.remove()
 }
 

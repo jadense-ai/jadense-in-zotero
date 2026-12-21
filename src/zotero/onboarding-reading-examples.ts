@@ -1,11 +1,11 @@
 import type { OnboardingExample } from "./onboarding-demo-types"
 
 const sourceTitle = ["Urban Street Tree Shade and Pavement Temperature", "城市街道树荫与路面温度"] as const
-const translatedTitle = ["城市街道树荫与路面温度", "Urban Street Tree Shade and Pavement Temperature"] as const
+const translatedTitle = 'onboarding-reading-examples.urban-street-tree-shade-and-pavement-temperature' as const
 const journalSourceP3 = ["Urban Forestry & Urban Greening · p. 3", "城市林业与城市绿化 · 第 3 页"] as const
-const journalTranslatedP3 = ["城市林业与城市绿化 · 第 3 页", "Urban Forestry & Urban Greening · p. 3"] as const
+const journalTranslatedP3 = 'onboarding-reading-examples.urban-forestry-urban-greening-p-3' as const
 const journalSourceP6 = ["Urban Forestry & Urban Greening · p. 6", "城市林业与城市绿化 · 第 6 页"] as const
-const journalTranslatedP6 = ["城市林业与城市绿化 · 第 6 页", "Urban Forestry & Urban Greening · p. 6"] as const
+const journalTranslatedP6 = 'onboarding-reading-examples.urban-forestry-urban-greening-p-6' as const
 
 const enLegend = [["Shade", "Shade"], ["Sun", "Sun"]] as const
 const zhLegend = [["树荫", "树荫"], ["日照", "日照"]] as const
@@ -48,17 +48,17 @@ const sourceMethodsForTranslation = [
 
 const translatedMethods = [
   {
-    heading: ["2. 实地测量", "2. Field measurements"],
-    text: ["在 6 条街道上按路面材料配对 18 个树荫与日照测点，在 3 个晴天进行成对测量。", "Across six streets, we paired 18 shaded and sunlit sites by pavement material over three clear days."],
+    heading: 'onboarding-reading-examples.2-field-measurements',
+    text: 'onboarding-reading-examples.across-six-streets-we-paired-18-shaded',
   },
   {
-    heading: ["2.1 测量时间与条件", "2.1 Timing & controls"],
-    text: ["在 12:00 至 14:00 之间，每组树荫测点与日照测点同步读数。", "Between 12:00 and 14:00, each shaded site and its sunlit partner were measured simultaneously."],
+    heading: 'onboarding-reading-examples.2-1-timing-controls',
+    text: 'onboarding-reading-examples.between-12-00-and-14-00-each',
   },
   {
-    heading: ["2.2 传感器记录指标", "2.2 Surface sensor"],
-    text: ["红外测温仪专门记录路面表面温度，环境气温则另行记录。", "The infrared thermometer measured pavement surface temperature. Air temperature was recorded separately."],
-    highlight: ["红外测温仪专门记录路面表面温度", "measured pavement surface temperature"],
+    heading: 'onboarding-reading-examples.2-2-surface-sensor',
+    text: 'onboarding-reading-examples.the-infrared-thermometer-measured-pavement-surface-temperature',
+    highlight: 'onboarding-reading-examples.measured-pavement-surface-temperature',
     highlightTone: "jade" as const,
   },
 ] as const
@@ -76,12 +76,12 @@ const sourceResults = [
 
 const translatedResults = [
   {
-    heading: ["3. 测量结果", "3. Results"],
-    text: ["13:00 时树荫均温 31.2\u00A0°C，日照处 35.4\u00A0°C，配对温差全天最大。", "At 13:00, pavement averaged 31.2\u00A0°C in shade and 35.4\u00A0°C in sun—the widest paired gap."],
+    heading: 'onboarding-reading-examples.3-results',
+    text: 'onboarding-reading-examples.at-13-00-pavement-averaged-31-2',
   },
   {
-    heading: ["3.1 午后时段对比", "3.1 Afternoon profile"],
-    text: ["三个时段树荫下均更凉爽，图\u00A01 用同一标尺对比了六组均值。", "Shade stayed cooler across all three times; Figure\u00A01 compares the six group means."],
+    heading: 'onboarding-reading-examples.3-1-afternoon-profile',
+    text: 'onboarding-reading-examples.shade-stayed-cooler-across-all-three-times',
   },
 ] as const
 
@@ -101,14 +101,14 @@ const selectionSource = [
   "At 13:00, mean pavement temperature was 31.2\u00A0°C in shade and 35.4\u00A0°C in direct sun. Canopy cover limits direct radiation, while evapotranspiration may also contribute to cooling.",
   "13:00 时，树荫下的平均路面温度为 31.2\u00A0°C，日照处为 35.4\u00A0°C。树冠覆盖能减少太阳直射，蒸散也可能带来降温。",
 ] as const
-const selectionTranslation = [selectionSource[1], selectionSource[0]] as const
+const selectionTranslation = 'onboarding.pavement' as const
 
 export const readingExamples = {
   "selection-translation": {
     stages: [
       {
-        label: ["免密钥直译", "Keyless translation"],
-        chrome: { kind: "badge", label: ["Bing · EN → 中文", "Bing · ZH → EN"] },
+        label: 'onboarding-reading-examples.keyless-translation',
+        chrome: { kind: "badge", label: 'onboarding-reading-examples.bing-zh-en' },
         surface: "reader",
         blocks: [
           {
@@ -126,8 +126,8 @@ export const readingExamples = {
         ],
       },
       {
-        label: ["AI 语境精译", "AI translation"],
-        chrome: { kind: "badge", label: ["附术语说明", "Term notes"], active: true },
+        label: 'onboarding-reading-examples.ai-translation',
+        chrome: { kind: "badge", label: 'onboarding-reading-examples.term-notes', active: true },
         surface: "result",
         blocks: [
           {
@@ -135,18 +135,18 @@ export const readingExamples = {
             aiMode: true,
             flat: true,
             translation: selectionTranslation,
-            emphasis: ["蒸散", "evapotranspiration"],
+            emphasis: 'onboarding-reading-examples.evapotranspiration',
             terms: [
               {
-                term: ["蒸散 · evapotranspiration", "Evapotranspiration"],
-                explain: ["植物蒸腾与地表水分蒸发的合称，都会吸收热量并促进降温。", "Combined moisture release from plants and surfaces that draws away heat."],
+                term: 'onboarding-reading-examples.evapotranspiration-2',
+                explain: 'onboarding-reading-examples.combined-moisture-release-from-plants-and-surfaces',
               },
               {
-                term: ["太阳直射 · direct radiation", "Direct radiation"],
-                explain: ["指未被树冠遮挡、直接照射到路面的太阳辐射。", "Sunlight reaching the pavement directly without canopy obstruction."],
+                term: 'onboarding-reading-examples.direct-radiation',
+                explain: 'onboarding-reading-examples.sunlight-reaching-the-pavement-directly-without-canopy',
               },
             ],
-            note: ["原文用 may 限定蒸散的贡献，译文如实保留了这一措辞。", "Preserves the authors’ cautious “may” instead of overstating causation."],
+            note: 'onboarding-reading-examples.preserves-the-authors-cautious-may-instead-of',
           },
         ],
       },
@@ -155,16 +155,16 @@ export const readingExamples = {
   reading: {
     stages: [
       {
-        label: ["原 PDF", "Original PDF"],
-        chrome: { kind: "reader", pills: [{ label: ["双栏原页", "Two-column"] }] },
+        label: 'onboarding-reading-examples.original-pdf',
+        chrome: { kind: "reader", pills: [{ label: 'onboarding-reading-examples.two-column' }] },
         surface: "reader",
         blocks: [
           { kind: "paper", title: [sourceTitle[0], sourceTitle[0]], page: [journalSourceP3[0], journalSourceP3[0]], columns: true, sections: methodsEnglish },
         ],
       },
       {
-        label: ["简阅正文", "Reading mode"],
-        chrome: { kind: "reader", pills: [{ label: ["阅读", "Read"], active: true }, { label: ["Aa", "Aa"], control: true }] },
+        label: 'onboarding-reading-examples.reading-mode',
+        chrome: { kind: "reader", pills: [{ label: 'paper-card.read', active: true }, { label: ["Aa", "Aa"], control: true }] },
         surface: "result",
         blocks: [
           {
@@ -181,22 +181,22 @@ export const readingExamples = {
   "reading-translation": {
     stages: [
       {
-        label: ["原 PDF", "Original PDF"],
-        chrome: { kind: "reader", pills: [{ label: ["原页可批注", "Annotations active"] }] },
+        label: 'onboarding-reading-examples.original-pdf',
+        chrome: { kind: "reader", pills: [{ label: 'onboarding-reading-examples.annotations-active' }] },
         surface: "reader",
         blocks: [
           { kind: "paper", title: sourceTitle, page: journalSourceP3, columns: true, sections: sourceMethodsForTranslation },
         ],
       },
       {
-        label: ["简阅译文", "Translated view"],
-        chrome: { kind: "reader", pills: [{ label: ["阅读", "Read"] }, { label: ["定位", "Locate"], active: true }] },
+        label: 'onboarding-reading-examples.translated-view',
+        chrome: { kind: "reader", pills: [{ label: 'paper-card.read' }, { label: 'onboarding-reading-examples.locate', active: true }] },
         surface: "result",
         blocks: [
           { kind: "paper", title: translatedTitle, page: journalTranslatedP3, reflowed: true, sections: translatedMethods },
           {
             kind: "text",
-            text: ["第 3 / 8 页 · 点击段落即可定位左栏原页，中途暂停也能接着补译。", "Page 3 / 8 · Click any paragraph to locate the source page; pauses resume cleanly."],
+            text: 'onboarding-reading-examples.page-3-8-click-any-paragraph-to',
           },
         ],
       },
@@ -205,8 +205,8 @@ export const readingExamples = {
   "outline-translation": {
     stages: [
       {
-        label: ["原目录", "Original outline"],
-        chrome: { kind: "outline", title: ["PDF 大纲", "PDF outline"], translated: false },
+        label: 'onboarding-reading-examples.original-outline',
+        chrome: { kind: "outline", title: 'onboarding-reading-examples.pdf-outline', translated: false },
         surface: "reader",
         blocks: [
           {
@@ -224,20 +224,20 @@ export const readingExamples = {
         ],
       },
       {
-        label: ["译文目录", "Translated outline"],
-        chrome: { kind: "outline", title: ["PDF 大纲", "PDF outline"], translated: true },
+        label: 'onboarding-reading-examples.translated-outline',
+        chrome: { kind: "outline", title: 'onboarding-reading-examples.pdf-outline', translated: true },
         surface: "result",
         blocks: [
           {
             kind: "outline",
             translated: true,
             items: [
-              { text: ["1 引言", "1 Introduction"], page: "1", level: 0 },
-              { text: ["2 实地测量", "2 Field measurements"], page: "3", level: 0, expanded: true },
-              { text: ["2.1 测量时间与条件", "2.1 Timing and controls"], page: "3", level: 1 },
-              { text: ["2.2 路面温度读数", "2.2 Pavement temperature readings"], page: "4", level: 1, edited: true },
-              { text: ["3 测量结果", "3 Results"], page: "6", level: 0, expanded: true },
-              { text: ["3.1 午后时段对比", "3.1 Across the afternoon"], page: "6", level: 1 },
+              { text: 'onboarding-reading-examples.1-introduction', page: "1", level: 0 },
+              { text: 'onboarding-reading-examples.2-field-measurements-2', page: "3", level: 0, expanded: true },
+              { text: 'onboarding-reading-examples.2-1-timing-and-controls', page: "3", level: 1 },
+              { text: 'onboarding-reading-examples.2-2-pavement-temperature-readings', page: "4", level: 1, edited: true },
+              { text: 'onboarding-reading-examples.3-results-2', page: "6", level: 0, expanded: true },
+              { text: 'onboarding-reading-examples.3-1-across-the-afternoon', page: "6", level: 1 },
             ],
           },
         ],
@@ -246,13 +246,13 @@ export const readingExamples = {
   },
   "bilingual-pdf": {
     topBar: [
-      { label: ["对照阅读", "Side by side"], active: true },
-      { label: ["同步滚动", "Sync scroll"], pill: true },
-      { label: ["第 6 / 8 页", "Page 6 / 8"] },
+      { label: 'onboarding-reading-examples.side-by-side', active: true },
+      { label: 'onboarding-reading-examples.sync-scroll', pill: true },
+      { label: 'onboarding-reading-examples.page-6-8' },
     ],
     stages: [
       {
-        label: ["原 PDF", "Original PDF"],
+        label: 'onboarding-reading-examples.original-pdf',
         surface: "document",
         blocks: [
           {
@@ -275,7 +275,7 @@ export const readingExamples = {
         ],
       },
       {
-        label: ["译文 PDF", "Translated PDF"],
+        label: 'onboarding-reading-examples.translated-pdf',
         surface: "result",
         blocks: [
           {
@@ -286,10 +286,10 @@ export const readingExamples = {
             columns: true,
             formula: formulaParts,
             chart: {
-              title: ["图 1. 路面温度对比 (°C)", "Fig. 1. Pavement temp. (°C)"],
+              title: 'onboarding-reading-examples.fig-1-pavement-temp-c',
               legend: [
-                [translatedLegend[0][0], sourceLegend[0][0]],
-                [translatedLegend[1][0], sourceLegend[1][0]],
+                'onboarding-features.shade',
+                'onboarding-features.sun',
               ],
               unit: "°C",
               points: temperaturePoints,

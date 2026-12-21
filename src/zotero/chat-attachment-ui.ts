@@ -21,14 +21,14 @@ export function renderUploadDraft(container: HTMLElement, upload: ChatUploadInpu
   container.replaceChildren(); container.hidden = !upload
   if (!upload) return
   let card: HTMLElement
-  if (isChatFile(upload)) card = fileCard(doc, upload, uiText('待发送', 'Ready'))
+  if (isChatFile(upload)) card = fileCard(doc, upload, uiText('chat-attachment-ui.ready'))
   else {
     card = element(doc, 'div', 'jdx-chat-file-card')
-    const img = element(doc, 'img'); img.src = upload.dataUrl; img.alt = upload.name || uiText('图片', 'Image')
-    card.append(img, element(doc, 'strong', 'jdx-chat-file-name', upload.name || uiText('图片', 'Image')))
+    const img = element(doc, 'img'); img.src = upload.dataUrl; img.alt = upload.name || uiText('chat-attachment-ui.image')
+    card.append(img, element(doc, 'strong', 'jdx-chat-file-name', upload.name || uiText('chat-attachment-ui.image')))
   }
   const button = element(doc, 'button', 'jdx-chat-file-remove', '×'); button.type = 'button'
-  button.title = uiText('移除附件', 'Remove attachment'); button.setAttribute('aria-label', `${button.title}: ${upload.name || ''}`)
+  button.title = uiText('chat-attachment-ui.remove-attachment'); button.setAttribute('aria-label', `${button.title}: ${upload.name || ''}`)
   button.onclick = remove
   card.append(button); container.append(card)
 }
@@ -38,9 +38,9 @@ export function renderFileMessage(container: HTMLElement, attachment: LocalChatF
   const pdf = attachment.mimeType === 'application/pdf'
   const details = element(doc, 'details', 'jdx-chat-file-message')
   const summary = element(doc, 'summary'); summary.append(fileCard(doc, attachment, pdf
-    ? uiText('按需读取原文', 'Read on demand')
-    : uiText('查看文字', 'View text')))
-  const preview = element(doc, 'pre', 'jdx-chat-file-text', uiText('正在读取附件…', 'Loading attachment…'))
+    ? uiText('chat-attachment-ui.read-on-demand')
+    : uiText('chat-attachment-ui.view-text')))
+  const preview = element(doc, 'pre', 'jdx-chat-file-text', uiText('chat-attachment-ui.loading-attachment'))
   details.append(summary, preview); container.append(details)
   let loaded = false
   details.addEventListener('toggle', () => {
@@ -48,8 +48,8 @@ export function renderFileMessage(container: HTMLElement, attachment: LocalChatF
     loaded = true
     void readChatFile(attachment).then(file => {
       preview.textContent = file
-        ? file.text || (pdf ? uiText('PDF 原文保存在本机；提问时按需读取相关页面。', 'The PDF is stored locally; relevant pages are read on demand when you ask.') : uiText('无可提取文字。', 'No extractable text.'))
-        : uiText('本地附件不可用，请重新上传。', 'Local attachment unavailable. Upload it again.')
+        ? file.text || (pdf ? uiText('chat-attachment-ui.the-pdf-is-stored-locally-relevant-pages') : uiText('chat-attachment-ui.no-extractable-text'))
+        : uiText('chat-attachment-ui.local-attachment-unavailable-upload-it-again')
     })
   })
 }

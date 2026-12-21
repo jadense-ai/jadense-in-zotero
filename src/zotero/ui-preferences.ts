@@ -2,10 +2,14 @@ import { settingsPrefs } from "./settings-store"
 import { afterSettingsWrite, trySettingsWrite } from "./settings-save"
 import { createJdxSelect } from "./custom-select"
 import { SELECTION_PREF, readSelectionToolbarStyle, saveSelectionToolbarStyle } from "./selection-preferences"
+import { getUiLocale, isUiLocale, matchUiLocale, useStartupLocale, type DisplayLanguage, type UiLocale } from "@/i18n/locale"
+import { uiText } from "@/i18n/messages"
+import { TRANSLATION_LANGUAGES, translationLanguageDisplayLabel } from "@/chat/translation-languages"
+import { AI_LANGUAGE_PREF, readAiLanguage, readTranslationTarget, TRANSLATION_TARGET_PREF } from "./language-settings"
+
+export { getUiLocale, uiText, type DisplayLanguage, type UiLocale }
 
 /** 插件展示偏好的唯一入口：跨 bundle 共享启动语言，主题只作用于调用方拥有的 UI 容器。 */
-export type UiLocale = "zh-CN" | "en-US"
-export type DisplayLanguage = "system" | "zh-CN" | "en-US"
 export type UiTheme = "system" | "light" | "dark"
 export type UiPreferenceHost = {
   locale?: string
@@ -56,7 +60,6 @@ export function readTranslationOpacity(zotero: UiPreferenceHost | null): number 
 export function saveTranslationOpacity(zotero: UiPreferenceHost | null, value: unknown) { return save(zotero, TRANSLATION_OPACITY_PREF, String(normalizeTranslationOpacity(value))) }
 const LEGACY_THEME_PREF = "extensions.jadenseInZotero.managerThemeDark"
 const HOST_THEME_PREF = "browser.theme.toolbar-theme"
-let activeLocale: UiLocale = "zh-CN"
 
 function preference(zotero: UiPreferenceHost | null, key: string, global = true) {
   try { return settingsPrefs(zotero)?.get(key, global) } catch { return undefined }
@@ -65,24 +68,20 @@ function preference(zotero: UiPreferenceHost | null, key: string, global = true)
 /** 无效展示偏好回退默认，不阻断连接、模型选择或任务执行。 */
 export function readDisplayLanguage(zotero: UiPreferenceHost | null): DisplayLanguage {
   const value = preference(zotero, DISPLAY_LANGUAGE_PREF)
-  return value === "zh-CN" || value === "en-US" ? value : "system"
+  return isUiLocale(value) ? value : "system"
 }
 
 /** 启动快照保存在 Zotero 单例；重开窗口、插件热重载均不会提前应用待重启语言。 */
 export function initializeUiLocale(zotero: UiPreferenceHost | null): UiLocale {
-  if (!zotero) return activeLocale
-  if (zotero.__jadenseInZoteroUiLocale !== "zh-CN" && zotero.__jadenseInZoteroUiLocale !== "en-US") {
+  if (!zotero) return getUiLocale()
+  if (!isUiLocale(zotero.__jadenseInZoteroUiLocale)) {
     const selected = readDisplayLanguage(zotero)
     zotero.__jadenseInZoteroUiLocale = selected === "system"
-      ? zotero.locale?.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US"
+      ? matchUiLocale(zotero.locale)
       : selected
   }
-  activeLocale = zotero.__jadenseInZoteroUiLocale
-  return activeLocale
+  return useStartupLocale(zotero.__jadenseInZoteroUiLocale)
 }
-
-export function getUiLocale(): UiLocale { return activeLocale }
-export function uiText(zh: string, en: string): string { return activeLocale === "zh-CN" ? zh : en }
 
 function save(zotero: UiPreferenceHost | null, key: string, value: string) {
   const prefs = settingsPrefs(zotero)
@@ -91,7 +90,7 @@ function save(zotero: UiPreferenceHost | null, key: string, value: string) {
 
 /** 仅保存下次启动语言，不更新当前会话快照。 */
 export function saveDisplayLanguage(zotero: UiPreferenceHost | null, value: unknown) {
-  return save(zotero, DISPLAY_LANGUAGE_PREF, value === "zh-CN" || value === "en-US" ? value : "system")
+  return save(zotero, DISPLAY_LANGUAGE_PREF, isUiLocale(value) ? value : "system")
 }
 
 /** 设置窗口同步待重启的选项值；当前语言快照保持不变。 */
@@ -128,6 +127,7 @@ export function saveTheme(zotero: UiPreferenceHost | null, value: unknown) {
 
 /** 在自有容器即时应用主题，监听宿主/插件偏好并返回幂等清理函数。 */
 export function observeTheme(zotero: UiPreferenceHost | null, root: HTMLElement, onChange?: (dark: boolean) => void): () => void {
+  if (root === root.ownerDocument?.documentElement) root.lang = getUiLocale()
   let media: MediaQueryList | undefined
   try {
     const win = zotero?.getMainWindow?.() ?? root.ownerDocument.defaultView
@@ -184,54 +184,76 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
   const status = element("p")
   status.className = "jdx-reading-preferences-status"
   status.setAttribute("role", "status")
-  const savedStatus = (saved: boolean) => { status.textContent = saved ? "" : uiText("设置未能保存，请重试。", "Could not save settings. Please try again.") }
+  const savedStatus = (saved: boolean) => { status.textContent = saved ? "" : uiText('telemetry-settings-ui.could-not-save-settings-please-try-again') }
+  const choices = TRANSLATION_LANGUAGES.map(({ value }) => ({ value, label: translationLanguageDisplayLabel(value) }))
+  const languageControl = (key: string, title: string, note: string, modes: { value: string; label: string }[], initial: string) => {
+    const field = element('div')
+    field.dataset.languagePreference = key
+    const control = createJdxSelect(field, { ariaLabel: title })
+    control.setOptions([...modes, ...choices], initial)
+    control.onChange(value => afterSettingsWrite(save(host, key, value), saved => {
+      savedStatus(saved)
+      sync()
+    }))
+    row(title, note, field)
+    return control
+  }
+  const aiLanguage = languageControl(AI_LANGUAGE_PREF, uiText('settings.ai-language'), uiText('settings.ai-language-help'), [
+    { value: 'interface', label: uiText('settings.follow-ui') },
+    { value: 'question', label: uiText('settings.follow-question') },
+  ], readAiLanguage(host))
+  const translationTarget = languageControl(TRANSLATION_TARGET_PREF, uiText('settings.translation-target'), uiText('settings.translation-target-help'), [
+    { value: 'system', label: uiText('connection-display.follow-zotero') },
+  ], readTranslationTarget(host))
   const fontControls = element("div"), slider = element("div"), fontOutput = element("output")
   fontControls.className = "jdx-reading-font-controls"; slider.className = "jdx-reading-opacity-controls jdx-reading-font-slider"
   const size = element("input")
   size.type = "range"; size.min = "80"; size.max = "200"; size.step = "1"; size.value = String(readFontScale(host))
   size.setAttribute("data-jdx-font-size", "")
-  size.setAttribute("aria-label", uiText("界面字号", "Interface font size"))
+  size.setAttribute("aria-label", uiText('ui-preferences.interface-font-size'))
   const update = (value: unknown) => afterSettingsWrite(saveFontScale(host, value), saved => { savedStatus(saved); sync() })
   size.id = "jdx-reading-font-scale"
   fontOutput.setAttribute("for", size.id)
   const reset = element("button")
-  reset.type = "button"; reset.textContent = uiText("恢复默认", "Reset")
+  reset.type = "button"; reset.textContent = uiText('selection-translation-appearance.reset')
   reset.addEventListener("click", () => update(100))
   slider.append(size, fontOutput); fontControls.append(slider, reset)
   size.addEventListener("input", () => update(size.value))
   size.addEventListener("change", () => update(size.value))
-  row(uiText("界面字号", "Interface font size"), uiText("100% 为默认大小，按比例调整界面与 Markdown 内容，立即生效。", "100% is the default. Scale the interface and Markdown content proportionally. Changes apply immediately."), fontControls)
+  row(uiText('ui-preferences.interface-font-size'), uiText('ui-preferences.100-is-the-default-scale-the-interface'), fontControls)
   const styleHost = element("div")
   styleHost.id = "jdx-reading-translation-style"; styleHost.setAttribute("data-jdx-translation-style", "")
-  const select = createJdxSelect(styleHost, { ariaLabel: uiText("翻译浮窗样式", "Translation window style") })
-  select.setOptions([{ value: "default", label: uiText("默认", "Default") }, { value: "glass", label: uiText("毛玻璃", "Frosted glass") }], readTranslationStyle(host))
+  const select = createJdxSelect(styleHost, { ariaLabel: uiText('ui-preferences.translation-window-style') })
+  select.setOptions([{ value: "default", label: uiText('ui-preferences.default') }, { value: "glass", label: uiText('ui-preferences.frosted-glass') }], readTranslationStyle(host))
   select.onChange(value => afterSettingsWrite(saveTranslationStyle(host, value), saved => { savedStatus(saved); sync() }))
-  row(uiText("翻译浮窗样式", "Translation window style"), uiText("选文与全文翻译共用；毛玻璃可模糊背后的页面。", "Shared by selection and full-text translation. Frosted glass blurs the page behind it."), styleHost)
+  row(uiText('ui-preferences.translation-window-style'), uiText('ui-preferences.shared-by-selection-and-full-text-translation'), styleHost)
   const opacityControls = element("div"), opacityOutput = element("output")
   opacityControls.className = "jdx-reading-opacity-controls"
   const opacity = translationOpacityControl(host, doc, savedStatus)
   opacity.id = "jdx-reading-translation-opacity"
   opacityOutput.setAttribute("for", opacity.id); opacityOutput.setAttribute("data-jdx-translation-opacity-value", "")
   opacityControls.append(opacity, opacityOutput)
-  row(uiText("浮窗背景透明度", "Window background transparency"), uiText("数值越高越通透，文字保持清晰。", "Higher values reveal more of the page. Text stays fully visible."), opacityControls)
+  row(uiText('ui-preferences.window-background-transparency'), uiText('ui-preferences.higher-values-reveal-more-of-the-page'), opacityControls)
   const toolbarStyleHost = element("div")
   toolbarStyleHost.id = "jdx-reading-selection-toolbar-style"
   toolbarStyleHost.setAttribute("data-jdx-selection-toolbar-style", "")
-  const toolbarStyleSelect = createJdxSelect(toolbarStyleHost, { ariaLabel: uiText("划词工具条样式", "Selection toolbar style") })
+  const toolbarStyleSelect = createJdxSelect(toolbarStyleHost, { ariaLabel: uiText('ui-preferences.selection-toolbar-style') })
   toolbarStyleSelect.setOptions([
-    { value: "native", label: uiText("原生样式", "Native style") },
-    { value: "single-row", label: uiText("单行工具条", "Single-row toolbar") },
+    { value: "native", label: uiText('ui-preferences.native-style') },
+    { value: "single-row", label: uiText('ui-preferences.single-row-toolbar') },
   ], readSelectionToolbarStyle(host))
   toolbarStyleSelect.onChange(value => afterSettingsWrite(saveSelectionToolbarStyle(host, value), saved => { savedStatus(saved); sync() }))
   row(
-    uiText("划词工具条样式", "Selection toolbar style"),
-    uiText("默认保留 Zotero 原生划词工具条并在下方追加翻译与引用；切换为单行工具条后显示紧凑浮条与划重点样式面板。", "Keeps Zotero’s native selection popup by default with Translate and Quote appended below. Switch to Single-row toolbar for a compact single-line bar with an annotation style picker."),
+    uiText('ui-preferences.selection-toolbar-style'),
+    uiText('ui-preferences.keeps-zotero-s-native-selection-popup-by'),
     toolbarStyleHost,
   )
   root.append(status)
   const target = container.querySelector<HTMLElement>(".jdx-manager-settings-card") ?? container
   target.insertBefore(root, target.querySelector<HTMLElement>("[role=status]"))
   function sync() {
+    aiLanguage.setValue(readAiLanguage(host))
+    translationTarget.setValue(readTranslationTarget(host))
     const value = readFontScale(host)
     size.value = String(value); fontOutput.textContent = `${value}%`; size.setAttribute("aria-valuetext", `${value}%`); reset.disabled = value === 100
     select.setValue(readTranslationStyle(host)); syncTranslationOpacityControl(host, opacity)
@@ -239,7 +261,7 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
   }
   sync()
   const observers: unknown[] = []
-  for (const key of [FONT_SIZE_PREF, FONT_SCALE_PREF, TRANSLATION_STYLE_PREF, TRANSLATION_OPACITY_PREF, SELECTION_PREF]) {
+  for (const key of [AI_LANGUAGE_PREF, TRANSLATION_TARGET_PREF, FONT_SIZE_PREF, FONT_SCALE_PREF, TRANSLATION_STYLE_PREF, TRANSLATION_OPACITY_PREF, SELECTION_PREF]) {
     try { observers.push(settingsPrefs(host)?.registerObserver?.(key, sync, true)) } catch { /* 首次渲染仍有效。 */ }
   }
   let stopped = false
@@ -250,6 +272,8 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
       try { settingsPrefs(host)?.unregisterObserver?.(id) } catch { /* 窗口卸载后无需保留可选展示监听。 */ }
     }
     select.destroy()
+    aiLanguage.destroy()
+    translationTarget.destroy()
     toolbarStyleSelect.destroy()
     root.remove()
   }
@@ -257,7 +281,7 @@ export function wireReadingPreferences(host: UiPreferenceHost | null, container:
 
 function syncTranslationOpacityControl(host: UiPreferenceHost | null, range: HTMLInputElement) {
   range.value = String(100 - readTranslationOpacity(host))
-  range.setAttribute("aria-valuetext", `${range.value}% ${uiText("透明", "transparent")}`)
+  range.setAttribute("aria-valuetext", `${range.value}% ${uiText('ui-preferences.transparent')}`)
   const output = range.parentElement?.querySelector<HTMLElement>("[data-jdx-translation-opacity-value]")
   if (output) output.textContent = `${range.value}%`
 }
@@ -267,7 +291,7 @@ export function translationOpacityControl(host: UiPreferenceHost | null, doc: Do
   const range = doc.createElementNS("http://www.w3.org/1999/xhtml", "input") as HTMLInputElement
   range.type = "range"; range.min = "0"; range.max = "100"; range.step = "1"
   range.setAttribute("data-jdx-translation-opacity", "")
-  range.setAttribute("aria-label", uiText("浮窗背景透明度", "Window background transparency"))
+  range.setAttribute("aria-label", uiText('ui-preferences.window-background-transparency'))
   syncTranslationOpacityControl(host, range)
   range.addEventListener("input", () => {
     afterSettingsWrite(saveTranslationOpacity(host, 100 - Number(range.value)), saved => {
@@ -281,8 +305,8 @@ export function translationOpacityControl(host: UiPreferenceHost | null, doc: Do
 export function translationStyleControl(host: UiPreferenceHost | null, doc: Document) {
   const select = doc.createElementNS("http://www.w3.org/1999/xhtml", "select") as HTMLSelectElement
   select.setAttribute("data-jdx-translation-style", "")
-  select.setAttribute("aria-label", uiText("翻译浮窗样式", "Translation window style"))
-  for (const [value, text] of [["default", uiText("默认", "Default")], ["glass", uiText("毛玻璃", "Frosted glass")]]) {
+  select.setAttribute("aria-label", uiText('ui-preferences.translation-window-style'))
+  for (const [value, text] of [["default", uiText('ui-preferences.default')], ["glass", uiText('ui-preferences.frosted-glass')]]) {
     const option = doc.createElementNS("http://www.w3.org/1999/xhtml", "option") as HTMLOptionElement
     option.value = value; option.textContent = text; select.append(option)
   }

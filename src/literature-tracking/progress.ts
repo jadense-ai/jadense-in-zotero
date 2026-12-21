@@ -6,7 +6,7 @@ import { createWelcome } from './visuals'
 
 export function createProgress(doc: Document) {
   const root = el(doc, 'section', 'lt-grid lt-discovery-progress')
-  root.setAttribute('aria-label', t('发现进度', 'Discovery progress'))
+  root.setAttribute('aria-label', t('progress.discovery-progress'))
   const orb = createWelcome(doc)
   orb.setAttribute('class', 'lt-progress-orb')
   const caption = el(doc, 'div', 'lt-progress-caption'), label = el(doc, 'h2'), description = el(doc, 'p')
@@ -22,8 +22,8 @@ export function createProgress(doc: Document) {
     const accepted = rows.filter(row => row.decision === 'accepted'), reviewing = done === rows.length && accepted.some(row => row.review === 'pending')
     const total = !searching && rows.length ? (reviewing ? accepted.length : rows.length) : undefined
     const completed = reviewing ? accepted.filter(row => row.review !== 'pending').length : done
-    label.textContent = searching ? t('正在寻找近期文献', 'Finding recent papers') : !rows.length ? t('正在准备这次发现', 'Preparing your discovery') : reviewing ? t('正在整理阅读提示', 'Preparing reading notes') : t('正在筛选与你相关的研究', 'Finding research relevant to you')
-    description.textContent = total ? t(`本阶段已完成 ${completed} / ${total} 篇`, `${completed} / ${total} papers in this stage`) : t('小玉正在为你寻找值得读的新研究', 'Xiaoyu is looking for research worth reading')
+    label.textContent = searching ? t('progress.finding-recent-papers') : !rows.length ? t('progress.preparing-your-discovery') : reviewing ? t('progress.preparing-reading-notes') : t('progress.finding-research-relevant-to-you')
+    description.textContent = total ? t('progress.papers-in-this-stage', { completed, total }) : t('progress.xiaoyu-is-looking-for-research-worth-reading')
     track.setAttribute('aria-label', label.textContent); track.dataset.indeterminate = String(!total)
     if (total) { track.setAttribute('aria-valuemax', String(total)); track.setAttribute('aria-valuenow', String(completed)) }
     else { track.removeAttribute('aria-valuemax'); track.removeAttribute('aria-valuenow') }

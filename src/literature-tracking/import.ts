@@ -25,8 +25,8 @@ export async function importPaper(host: ZoteroLike, paper: Paper, receipt: Recei
 }
 async function writePaper(host: ImportHost, paper: Paper, receipt: Receipt, collectionID: number | undefined, persist: () => Promise<boolean>, downloadPDF: boolean) {
   const allowed = () => {
-    if (!host.Libraries?.get(receipt.libraryID)?.editable) throw new Error(t('目标文库不可写', 'Library is read-only'))
-    if (collectionID !== undefined && host.Collections?.get(collectionID)?.libraryID !== receipt.libraryID) throw new Error(t('分类不属于目标文库', 'Collection belongs to another library'))
+    if (!host.Libraries?.get(receipt.libraryID)?.editable) throw new Error(t('import.library-is-read-only'))
+    if (collectionID !== undefined && host.Collections?.get(collectionID)?.libraryID !== receipt.libraryID) throw new Error(t('import.collection-belongs-to-another-library'))
   }
   allowed(); delete receipt.error
   const search = new host.Search(); search.libraryID = receipt.libraryID
@@ -46,7 +46,7 @@ async function writePaper(host: ImportHost, paper: Paper, receipt: Receipt, coll
     if(arxiv&&(existingArxiv===arxiv||extra.includes(`arXiv: ${arxiv}`))||keys.some(k=>extra.includes(`Jadense source: ${k}`))||paper.doi&&normalizeDOI(String(existing.getField('DOI')||''))===normalizeDOI(paper.doi)||paper.url&&existing.getField('url')===paper.url){item=existing;break}
   }
   if (!item) {
-    if (receipt.uncertain) throw new Error(t('上次写入未确认，请先检查 Zotero 文库', 'Previous write unconfirmed; check Zotero'))
+    if (receipt.uncertain) throw new Error(t('import.previous-write-unconfirmed-check-zotero'))
     item = new host.Item(paper.itemType??'preprint'); item.libraryID = receipt.libraryID
     const set = (field: string, value: string) => { assertZoteroField(field, value); item!.setField(field, value) }
     set('title',paper.title);set('abstractNote',paper.abstract);set('url',paper.url);set('date',paper.published.slice(0,10))
@@ -61,7 +61,7 @@ async function writePaper(host: ImportHost, paper: Paper, receipt: Receipt, coll
     item.setCreators(creators)
     if (collectionID !== undefined) item.setCollections([collectionID])
     receipt.uncertain = true
-    if (!await persist()) { receipt.uncertain = false; throw new Error(t('无法记录导入操作，未写入文库', 'Cannot record import; library unchanged')) }
+    if (!await persist()) { receipt.uncertain = false; throw new Error(t('import.cannot-record-import-library-unchanged')) }
     allowed(); await item.saveTx()
   } else if (collectionID !== undefined && !item.getCollections().includes(collectionID)) {
     // 复用条目只追加目标分类，不覆盖已有分类、元数据或附件。
@@ -75,7 +75,7 @@ async function writePaper(host: ImportHost, paper: Paper, receipt: Receipt, coll
     allowed()
     if (host.Libraries.get(receipt.libraryID)?.filesEditable === false) throw new Error('文件不可写')
     receipt.pdf = await downloadPaperPDF(host as unknown as ZoteroLike,paper,item.id,()=>{allowed();if(host.Libraries.get(receipt.libraryID)?.filesEditable===false)throw new Error('文件不可写')})
-    if(!receipt.pdf)receipt.error=t('文献已收藏，未找到可下载 PDF', 'Paper saved; no downloadable PDF found')
-  } catch { receipt.pdf = false; receipt.error = t('文献已导入，PDF 下载未完成，可重试', 'Paper imported; PDF download incomplete, retry available') }
+    if(!receipt.pdf)receipt.error=t('import.paper-saved-no-downloadable-pdf-found')
+  } catch { receipt.pdf = false; receipt.error = t('import.paper-imported-pdf-download-incomplete-retry-available') }
   await persist()
 }

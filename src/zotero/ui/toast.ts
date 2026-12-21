@@ -129,7 +129,7 @@ export function show(input: ToastInput): ToastHandle {
   closeButton.type = "button"
   closeButton.className = "jdx-toast-close"
   closeButton.textContent = "×"
-  closeButton.setAttribute("aria-label", uiText("关闭通知", "Dismiss notification"))
+  closeButton.setAttribute("aria-label", uiText('toast.dismiss-notification'))
   card.append(message, closeButton)
 
   let timer: ReturnType<typeof setTimeout> | undefined

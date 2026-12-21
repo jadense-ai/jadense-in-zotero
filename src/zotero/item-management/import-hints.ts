@@ -30,11 +30,8 @@ export function startItemImportHints(zotero: ZoteroLike, items: Pick<ItemManagem
     if (!main || main.closed || !host.ProgressWindow) return
     notice?.close()
     notice = new host.ProgressWindow({ window: main, closeOnClick: true })
-    notice.changeHeadline(uiText('文献条目检查', 'Literature item checks'))
-    notice.addDescription(uiText(
-      `${count} 条新文献有字段需要检查。选中文献后，从「工具 → Jadense → 检查文献条目」查看。`,
-      `${count} newly added ${count === 1 ? 'item has' : 'items have'} fields to review. Select the items and use Tools → Jadense → Check literature items.`,
-    ))
+    notice.changeHeadline(uiText('import-hints.literature-item-checks'))
+    notice.addDescription(uiText(count === 1 ? 'import-hints.newly-added-item-has-fields-to' : 'import-hints.newly-added-items-have-fields-to', { count }))
     notice.show()
     notice.startCloseTimer(8000)
   }

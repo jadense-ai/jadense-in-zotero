@@ -1,4 +1,7 @@
-export type DemoText = readonly [zh: string, en: string]
+import type { MessageId } from '@/i18n/messages'
+
+/** Paired originals represent the source paper in a translation demo. */
+export type DemoText = MessageId | readonly [zh: string, en: string]
 export type DemoState = "success" | "pending" | "neutral" | "skipped"
 
 export type DemoChart = {

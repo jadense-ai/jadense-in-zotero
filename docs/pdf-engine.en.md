@@ -1,6 +1,6 @@
 # PDF Layout and Translation Engine Setup
 
-[README](../README.en.md) · [中文完整指南](pdf-engine.md)
+[README](../README.md) · [中文完整指南](pdf-engine.md)
 
 The BabelDOC 0.6.4 engine parses PDF layouts and typesets translated PDFs. It is separate from OCR. Everyday paper chat, selection/outline translation, and Reading mode do not require it. Configure a translation service or model separately under Feature settings; AI requests may incur charges. Scanned pages remain in their original form.
 
@@ -14,15 +14,15 @@ The settings display the installation directory—`jadense-pdf-translation/` ins
 
 ## Manual download and offline import (Windows x64)
 
-On a connected computer, open the [v0.8.4 release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4) and download `jadense-in-zotero-v0.8.4-windows-x64-offline.zip`. Transfer it to the Windows x64 computer and **extract only the outer ZIP**.
+On a connected computer, open the [latest release](https://github.com/jadense-ai/jadense-in-zotero/releases/latest) and download `jadense-in-zotero-v<version>-windows-x64-offline.zip`. Transfer it to the Windows x64 computer and **extract only the outer ZIP**.
 
-1. Install `jadense-in-zotero-v0.8.4.xpi` from the extracted folder, then restart Zotero.
+1. Install `jadense-in-zotero-v<version>.xpi` from the extracted folder, then restart Zotero.
 2. Open **Settings → External dependencies → Layout parsing engine → Import offline package** and select `jadense-pdf-engine-*.zip` from that folder. Leave this engine ZIP compressed.
 3. Wait for **PDF translation engine ready**. Original PDFs and saved `tasks/` results are preserved.
 
 The suite includes Python, dependencies, models, and fonts; administrator access, preinstalled Python, and uv are not required. Do not install a Windows x64 bundle on another platform.
 
-If the check reports a missing VC++ runtime or a DLL load error under a deeply nested custom Zotero profile, use the [offline ZIP troubleshooting steps](usage-guide.md#windows-x64-zip-offline-installation) to verify the official x64 runtime and profile path. For `Unexpected UTF-8 BOM` on older installs, upgrade to the current plugin release (0.6.6+) and import the original engine ZIP again.
+If the check reports a missing VC++ runtime or a DLL load error under a deeply nested custom Zotero profile, use the [offline ZIP troubleshooting steps](usage-guide.en.md#windows-x64-zip-offline-installation) to verify the official x64 runtime and profile path. For `Unexpected UTF-8 BOM` on older installs, upgrade to the current plugin release (0.6.6+) and import the original engine ZIP again.
 
 ## Repository fallback and manual setup
 
@@ -75,7 +75,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Model setup failed. Check download errors or i
 
 These settings apply only to this window and child processes; closing the window ends them without changing system configuration. Older PowerShell uv downloads do not necessarily read `HTTPS_PROXY`, so the example also sets the .NET proxy and invokes the script with `&` in the same process. Use an HTTP endpoint, not a SOCKS endpoint. This example assumes a local proxy without authentication; ask your administrator about authenticated proxies and never post passwords in logs. If script execution is blocked, prefer offline import or contact your administrator rather than permanently relaxing machine-wide policy.
 
-The plugin starts its installer with `-ExecutionPolicy Bypass` in a separate PowerShell process, so the Windows default `Restricted` policy normally needs no change. If a process or profile write is blocked, follow the [specific Windows troubleshooting steps](usage-guide.md#windows-x64-zip-offline-installation): inspect `Get-ExecutionPolicy -List`, Windows Security protection history and the named blocked program, then retry. For certificate errors, check system time and trusted certificates. A connection error alone does not establish that administrator privileges are needed.
+The plugin starts its installer with `-ExecutionPolicy Bypass` in a separate PowerShell process, so the Windows default `Restricted` policy normally needs no change. If a process or profile write is blocked, follow the [specific Windows troubleshooting steps](usage-guide.en.md#windows-x64-zip-offline-installation): inspect `Get-ExecutionPolicy -List`, Windows Security protection history and the named blocked program, then retry. For certificate errors, check system time and trusted certificates. A connection error alone does not establish that administrator privileges are needed.
 
 ## Recovery
 

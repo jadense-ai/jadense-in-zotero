@@ -16,28 +16,28 @@ function storage() {
 export function wordXml(buffer: ArrayBuffer) {
   const files = unzipSync(new Uint8Array(buffer), { filter: entry => {
     if (entry.name !== 'word/document.xml') return false
-    if (entry.originalSize > MAX_CHAT_FILE_BYTES) throw new Error(uiText('Word 解压内容过大，请拆分文件。', 'The Word content is too large. Split the file.'))
+    if (entry.originalSize > MAX_CHAT_FILE_BYTES) throw new Error(uiText('chat-files.the-word-content-is-too-large-split'))
     return true
   } })
   const bytes = files['word/document.xml']
-  if (!bytes) throw new Error(uiText('Word 文档损坏或格式不正确。', 'The Word document is damaged or invalid.'))
+  if (!bytes) throw new Error(uiText('chat-files.the-word-document-is-damaged-or-invalid'))
   return new TextDecoder().decode(bytes)
 }
 
 /** 从本地文件读取；只支持可解释的格式，失败不替换调用者原草稿。 */
 export async function readChatUpload(file: File, doc: Document): Promise<ChatUploadInput> {
-  if (file.size > MAX_CHAT_FILE_BYTES) throw new Error(uiText('单个文件最大 20 MB，请拆分后上传。', 'Files can be up to 20 MB. Split the file and try again.'))
+  if (file.size > MAX_CHAT_FILE_BYTES) throw new Error(uiText('chat-files.files-can-be-up-to-20-mb'))
   const win = doc.defaultView as Window & typeof globalThis
   const read = (mode: 'data' | 'buffer') => new Promise<string | ArrayBuffer>((resolve, reject) => {
     const reader = new win.FileReader()
     reader.onload = () => resolve(reader.result as string | ArrayBuffer)
-    reader.onerror = () => reject(new Error(uiText('无法读取文件，请重新选择。', 'Cannot read the file. Select it again.')))
+    reader.onerror = () => reject(new Error(uiText('chat-files.cannot-read-the-file-select-it-again')))
     if (mode === 'data') reader.readAsDataURL(file); else reader.readAsArrayBuffer(file)
   })
   const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
   if (/^image\/(png|jpeg)$/.test(file.type) || /^(png|jpe?g)$/.test(extension)) return normalizeFigureImage(await read('data') as string, doc, file.name)
-  if (extension === 'doc') throw new Error(uiText('请在 Word 中将 .doc 另存为 .docx 后上传。', 'Save the .doc file as .docx in Word and upload it again.'))
-  if (!/^(pdf|docx|html?|md|markdown|txt|csv|tsv|json|bib|tex|xml|yaml|yml|ris)$/.test(extension)) throw new Error(uiText('请选择 PDF、Word (.docx)、HTML、Markdown 或常用文本文件。', 'Choose PDF, Word (.docx), HTML, Markdown or a supported text file.'))
+  if (extension === 'doc') throw new Error(uiText('chat-files.save-the-doc-file-as-docx-in'))
+  if (!/^(pdf|docx|html?|md|markdown|txt|csv|tsv|json|bib|tex|xml|yaml|yml|ris)$/.test(extension)) throw new Error(uiText('chat-files.choose-pdf-word-docx-html-markdown-or'))
   const buffer = await read('buffer') as ArrayBuffer
   let text = '', warning = '', mimeType = file.type || 'text/plain'
   if (extension === 'pdf') {
@@ -46,9 +46,9 @@ export async function readChatUpload(file: File, doc: Document): Promise<ChatUpl
   } else if (extension === 'docx') {
     mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     const xml = new win.DOMParser().parseFromString(wordXml(buffer), 'application/xml')
-    if (xml.querySelector('parsererror')) throw new Error(uiText('无法解析 Word 文档。', 'Cannot parse the Word document.'))
+    if (xml.querySelector('parsererror')) throw new Error(uiText('chat-files.cannot-parse-the-word-document'))
     text = Array.from(xml.getElementsByTagNameNS('*', 'p')).map(p => Array.from(p.getElementsByTagNameNS('*', 't')).map(t => t.textContent).join('')).join('\n')
-    warning = uiText('已提取正文文字；不含嵌入图片、批注及页眉页脚。', 'Body text extracted; embedded images, comments, headers and footers are excluded.')
+    warning = uiText('chat-files.body-text-extracted-embedded-images-comments-headers')
   } else {
     const bytes = new Uint8Array(buffer)
     const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8'
@@ -64,7 +64,7 @@ export async function readChatUpload(file: File, doc: Document): Promise<ChatUpl
       text = html.textContent || ''
     }
   }
-  if (!text.trim()) warning = uiText('文件没有可提取文字，请检查内容或先执行 OCR。', 'No extractable text. Check the content or run OCR first.')
+  if (!text.trim()) warning = uiText('chat-files.no-extractable-text-check-the-content-or')
   return { name: file.name, size: file.size, mimeType, text, ...(warning ? { warning: warning.trim() } : {}) }
 }
 

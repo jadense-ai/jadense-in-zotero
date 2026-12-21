@@ -24,7 +24,7 @@ type UndoEntry = { item: ClassificationItem; after: number[]; folders: Classific
 type SessionState = { busy: boolean; undo: Record<number, UndoEntry[]> }
 type ClassificationHost = ZoteroLike & { __jadenseClassification?: SessionState }
 const state = (host: ClassificationHost) => host.__jadenseClassification ??= { busy: false, undo: {} }
-const failure = () => new Error(uiText('分类对象已改变或不可编辑，请重新生成预览。', 'Items or collections changed or are not editable. Generate a new preview.'))
+const failure = () => new Error(uiText('classification.items-or-collections-changed-or-are-not'))
 const sameIDs = (a: number[], b: number[]) => a.length === b.length && a.every(id => b.includes(id))
 
 /** 只收集用户明确选中的文献；附件、笔记和回收站条目不发送。 */
@@ -41,7 +41,7 @@ export async function loadClassificationItems(host: ZoteroLike, ids: number[]): 
     const item = await host.Items?.get?.(id) as NativeItem | undefined
     if (!item?.isRegularItem?.() || item.deleted) continue
     result.push({ id: item.id, key: item.key, libraryID: item.libraryID,
-      title: String(item.getField('title') || uiText('无标题', 'Untitled')),
+      title: String(item.getField('title') || uiText('classification.untitled')),
       abstract: String(item.getField('abstractNote') || ''), tags: (item.getTags?.() ?? []).map(tag => tag.tag),
       collections: [...item.getCollections()] })
   }
@@ -102,18 +102,18 @@ function classificationAnswer(raw: string, candidates: Candidate[]): Classificat
   try { value = JSON.parse(fenced?.[1] ?? text) } catch { /* 无法识别的输出统一报告为协议错误。 */ }
   const choice = value?.choice
   if (typeof choice !== 'string' || (choice !== 'none' && !candidates.some(candidate => candidate.id === choice))) {
-    throw new Error(uiText('模型未返回有效的候选分类，请重新生成。', 'The model did not return a valid candidate. Generate the preview again.'))
+    throw new Error(uiText('classification.the-model-did-not-return-a-valid'))
   }
   const confidence = value?.confidence
   return { choice, confidence: typeof confidence === 'number' && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? confidence : null }
 }
 
 function stopped() {
-  return new Error(uiText('已停止分类。', 'Classification stopped.'))
+  return new Error(uiText('classification.classification-stopped'))
 }
 
 function capacityIssue() {
-  return new Error(uiText('所选文献或收藏夹超出当前模型的上下文容量。请减少候选收藏夹或更换模型。', 'The paper or collections exceed the model’s context window. Choose fewer collections or switch models.'))
+  return new Error(uiText('classification.the-paper-or-collections-exceed-the-model'))
 }
 
 async function requestClassification(model: ClassificationModel, item: ClassificationItem, paper: PaperMetadata, candidates: Candidate[], signal?: AbortSignal) {
@@ -138,9 +138,9 @@ async function requestClassification(model: ClassificationModel, item: Classific
     controller.signal.throwIfAborted()
   } catch (error) {
     if (signal?.aborted) throw stopped()
-    if (controller.signal.aborted) throw new Error(uiText('模型请求超时，请重新生成。', 'The model request timed out. Generate the preview again.'))
+    if (controller.signal.aborted) throw new Error(uiText('classification.the-model-request-timed-out-generate-the'))
     const { status } = requestIssue(error)
-    const hint = uiText('模型请求失败，请检查模型设置和网络后重试。', 'The model request failed. Check model settings and your connection, then try again.')
+    const hint = uiText('classification.the-model-request-failed-check-model-settings')
     throw new Error(status ? `HTTP ${status} · ${hint}` : hint)
   } finally {
     clearTimeout(timeout)
@@ -200,7 +200,7 @@ async function writeCollections(host: ZoteroLike, snapshot: ClassificationItem, 
   try { item.setCollections(next); await item.saveTx() }
   catch {
     await item.reload?.(null, true).catch(() => {})
-    throw new Error(uiText('收藏夹保存失败，请刷新预览后重试。', 'Could not save collections. Refresh the preview and retry.'))
+    throw new Error(uiText('classification.could-not-save-collections-refresh-the-preview'))
   }
 }
 
@@ -208,7 +208,7 @@ export const canUndoClassification = (host: ZoteroLike, libraryID: number) => Bo
 
 export async function applyClassification(host: ZoteroLike, rows: ClassificationRow[], folders: ClassificationFolder[]) {
   const session = state(host)
-  if (session.busy) throw new Error(uiText('另一个分类操作正在保存，请稍后重试。', 'Another classification is saving. Retry shortly.'))
+  if (session.busy) throw new Error(uiText('classification.another-classification-is-saving-retry-shortly'))
   session.busy = true
   let applied = 0, failed = 0
   const started = new Set<number>()
@@ -233,7 +233,7 @@ export async function applyClassification(host: ZoteroLike, rows: Classification
 
 export async function undoClassification(host: ZoteroLike, libraryID: number) {
   const session = state(host)
-  if (session.busy) throw new Error(uiText('分类操作正在保存。', 'Classification is saving.'))
+  if (session.busy) throw new Error(uiText('classification.classification-is-saving'))
   session.busy = true
   let restored = 0
   const remaining: UndoEntry[] = []

@@ -11,17 +11,17 @@ export async function enhanceSelection<T extends { itemID: number; text?: string
   if (!readSelectionOCR(host)) return selection
   checkCancelled(signal)
   if (!regions?.length) {
-    warning(uiText('无法确认选区坐标，已使用原选文。', 'Selection coordinates could not be verified. Using the original selection.'))
+    warning(uiText('selection-ocr.selection-coordinates-could-not-be-verified-using'))
     return selection
   }
   try {
-    progress(uiText('正在 OCR 提取选文与公式…', 'Extracting selected text and formulas with OCR…'))
+    progress(uiText('selection-ocr.extracting-selected-text-and-formulas-with-ocr'))
     const text = await readEngineSelection(host, selection.itemID, regions, signal, progress)
     checkCancelled(signal)
     return { ...selection, text }
   } catch {
     checkCancelled(signal)
-    warning(uiText('选文 OCR 未完成，已使用原选文。请在设置 → OCR配置中检查所选引擎。', 'Selection OCR did not complete. Using the original selection. Check the selected engine in Settings → OCR configuration.'))
+    warning(uiText('selection-ocr.selection-ocr-did-not-complete-using-the'))
     return selection
   }
 }

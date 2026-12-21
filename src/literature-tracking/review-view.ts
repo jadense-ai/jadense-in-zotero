@@ -22,16 +22,16 @@ export function createReviewView(doc: Document) {
   return {
     root,
     update(row: Candidate, run: Run) {
-      const key = JSON.stringify([row.reviewData, row.text, row.review, run.status, run.profile.keywords, t('研究概述', 'Overview')])
+      const key = JSON.stringify([row.reviewData, row.text, row.review, run.status, run.profile.keywords, t('review-view.overview')])
       if (key === previous) return
       previous = key
       const parsed = parseReview(row.text ?? '')
       const data = normalizeReviewData(row.reviewData) ?? parsed.reviewData
       root.replaceChildren()
       if (data) {
-        if (data.overview) section(t('研究概述', 'Overview')).append(markdown(data.overview, 'lt-review-overview'))
+        if (data.overview) section(t('review-view.overview')).append(markdown(data.overview, 'lt-review-overview'))
         if (data.relevance.length) {
-          const related = section(t('兴趣关联', 'Research relevance'))
+          const related = section(t('review-view.research-relevance'))
           for (const item of data.relevance) {
             const line = el(doc, 'div', 'lt-review-relevance')
             const interest = run.profile.keywords[item.interestIndex]
@@ -46,13 +46,13 @@ export function createReviewView(doc: Document) {
             if (item.title) entry.append(markdown(item.title, 'lt-review-highlight-title'))
             entry.append(markdown(item.detail)); list.append(entry)
           }
-          section(t('阅读亮点', 'Reading highlights')).append(list)
+          section(t('review-view.reading-highlights')).append(list)
         }
       } else if (parsed.text) root.append(markdown(parsed.text, 'lt-review-legacy'))
       else {
-        const message = row.review === 'unavailable' ? t('来源未提供摘要，已跳过摘要预评。', 'No abstract supplied; abstract review skipped.')
-          : row.review === 'failed' || row.review === 'complete' ? t('AI 预评未完成，入选结果已保留。', 'AI review incomplete; paper remains selected.')
-          : run.status === 'running' ? t('正在生成预评…', 'Preparing review…') : t('预评未完成', 'Review incomplete')
+        const message = row.review === 'unavailable' ? t('review-view.no-abstract-supplied-abstract-review-skipped')
+          : row.review === 'failed' || row.review === 'complete' ? t('review-view.ai-review-incomplete-paper-remains-selected')
+          : run.status === 'running' ? t('review-view.preparing-review') : t('review-view.review-incomplete')
         const status = el(doc, 'p', 'lt-muted lt-review-status', message)
         status.setAttribute('role', 'status'); root.append(status)
       }

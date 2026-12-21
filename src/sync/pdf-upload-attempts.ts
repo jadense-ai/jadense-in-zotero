@@ -92,9 +92,9 @@ export class PdfUploadAttempts {
     this.prune()
     const existing = this.get(input.scopeKey)
     if (existing?.inputFingerprint === input.inputFingerprint) return existing
-    if (!existing && this.list().length >= PDF_UPLOAD_RETENTION.count) throw new Error(uiText('PDF 恢复记录已达 200 条，请先完成或清理未完成上传。', 'The 200 PDF recovery records limit was reached. Finish or clear pending uploads.'))
+    if (!existing && this.list().length >= PDF_UPLOAD_RETENTION.count) throw new Error(uiText('pdf-upload-attempts.the-200-pdf-recovery-records-limit-was'))
     const attempt = { ...input, requestId: createId(), stage: 'prepared' as const, updatedAt: new Date().toISOString() }
-    if (!normalize(input.scopeKey, attempt)) throw new Error(uiText('PDF 恢复记录过长，未开始上传。', 'The PDF recovery record is too large. Upload has not started.'))
+    if (!normalize(input.scopeKey, attempt)) throw new Error(uiText('pdf-upload-attempts.the-pdf-recovery-record-is-too-large'))
     this.shared.records[input.scopeKey] = attempt
     this.markChanged(input.scopeKey)
     this.persist()

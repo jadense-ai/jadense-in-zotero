@@ -36,17 +36,14 @@ export class SubscriptionUsageError extends Error {
 export function formatSubscriptionUsageFailure(failure: SubscriptionUsageFailure): string {
   if (failure.kind === "http") {
     const { status } = failure
-    if (status === 401) return uiText("Codex 额度授权已失效，请重新登录。", "Authorization to read Codex usage expired. Sign in again.")
-    if (status === 403) return uiText("当前订阅未授予读取 Codex 额度的权限。", "This subscription did not grant access to Codex usage.")
-    if (status === 429) return uiText("额度查询暂时受限，请稍后重试。", "The usage service is rate limiting requests. Try again later.")
-    return uiText(`读取 Codex 额度失败（${status}）。`, `Could not load Codex usage (${status}).`)
+    if (status === 401) return uiText('openai-subscription-usage.authorization-to-read-codex-usage-expired-sign')
+    if (status === 403) return uiText('openai-subscription-usage.this-subscription-did-not-grant-access-to')
+    if (status === 429) return uiText('openai-subscription-usage.the-usage-service-is-rate-limiting-requests')
+    return uiText('openai-subscription-usage.could-not-load-codex-usage', { status })
   }
-  if (failure.kind === "network") return uiText("无法连接 Codex 额度服务，请检查网络或代理后重试。", "Could not reach Codex usage. Check your network or proxy and try again.")
-  if (failure.kind === "response") return uiText("Codex 额度服务返回了无法识别的数据。", "Codex usage returned an unrecognized response.")
-  return uiText(
-    "无法验证订阅或保存 Codex 额度，请检查登录状态后重试。",
-    "Could not verify the subscription or save Codex usage. Check your sign-in status and try again.",
-  )
+  if (failure.kind === "network") return uiText('openai-subscription-usage.could-not-reach-codex-usage-check-your')
+  if (failure.kind === "response") return uiText('openai-subscription-usage.codex-usage-returned-an-unrecognized-response')
+  return uiText('openai-subscription-usage.could-not-verify-the-subscription-or-save')
 }
 
 function object(value: unknown): Record<string, unknown> | undefined {

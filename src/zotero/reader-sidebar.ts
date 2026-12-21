@@ -68,7 +68,7 @@ function saveWidth(host: ZoteroLike, value: number) { if (value < 280 || value >
 function dockFrame(root: HTMLElement, target: HTMLElement, host: ZoteroLike) {
   const doc = root.ownerDocument, separator = element(doc, "div", "jdx-reader-dock-resizer")
   let dockWidth = width(host, doc)
-  separator.tabIndex = 0; separator.setAttribute("role", "separator"); separator.setAttribute("aria-orientation", "vertical"); separator.setAttribute("aria-label", uiText("调整阅读侧栏宽度", "Resize reading sidebar"))
+  separator.tabIndex = 0; separator.setAttribute("role", "separator"); separator.setAttribute("aria-orientation", "vertical"); separator.setAttribute("aria-label", uiText('reader-sidebar.resize-reading-sidebar'))
   const fit = (value = dockWidth) => {
     if (target.clientWidth <= 160) return
     dockWidth = Math.min(Math.max(320, value), target.clientWidth - 160)
@@ -107,14 +107,14 @@ function surface(host: ZoteroLike, doc: Document, itemID: number, options: {
   const header = element(doc, "header", "jdx-reader-workspace-header")
   const left = element(doc, 'div', 'jdx-reader-header-left'), center = element(doc, 'div', 'jdx-reader-header-center'), right = element(doc, 'div', 'jdx-reader-header-right')
   const pageHost = element(doc, 'div'); left.append(pageHost)
-  const pageSelect = createJdxSelect(pageHost, { compact: true, portal: true, popupWidth: 180, ariaLabel: uiText('切换功能', 'Switch page'), iconPath: 'M4 6h16M4 12h16M4 18h16' })
+  const pageSelect = createJdxSelect(pageHost, { compact: true, portal: true, popupWidth: 180, ariaLabel: uiText('reader-sidebar.switch-page'), iconPath: 'M4 6h16M4 12h16M4 18h16' })
   cleanups.push(() => pageSelect.destroy())
   const { source, selection } = resultLabels()
-  const labels = { source, translation: uiText('历史全文译文', 'Saved full translations'), selection, summary: uiText('解析总结', 'Summary'), notes: uiText('解析笔记', 'Analysis notes'), references: uiText('参考文献', 'References') }
-  pageSelect.setOptions([{ value: 'chat', label: uiText('对话', 'Chat') }, ...Object.entries(labels).filter(([value]) => value !== 'source').map(([value, label]) => ({ value, label }))], 'chat')
+  const labels = { source, translation: uiText('reader-sidebar.saved-full-translations'), selection, summary: uiText('analysis-workspace.summary'), notes: uiText('analysis-workspace.analysis-notes'), references: uiText('analysis-settings.references') }
+  pageSelect.setOptions([{ value: 'chat', label: uiText('reader-sidebar.chat') }, ...Object.entries(labels).filter(([value]) => value !== 'source').map(([value, label]) => ({ value, label }))], 'chat')
   const sessionHost = element(doc, 'div'), heading = element(doc, 'strong'); center.append(sessionHost, heading)
-  const newChat = messageAction(doc, uiText('新建对话', 'New conversation'), 'M12 5v14M5 12h14'); newChat.classList.add('jdx-button')
-  const workbench = messageAction(doc, uiText('在工作台查看', 'Open in workbench'), 'M3 4h18v16H3zM9 4v16M3 9h6'); workbench.classList.add('jdx-button'); workbench.hidden = true
+  const newChat = messageAction(doc, uiText('reader-sidebar.new-conversation'), 'M12 5v14M5 12h14'); newChat.classList.add('jdx-button')
+  const workbench = messageAction(doc, uiText('document-results.open-in-workbench'), 'M3 4h18v16H3zM9 4v16M3 9h6'); workbench.classList.add('jdx-button'); workbench.hidden = true
   right.append(newChat, workbench); header.append(left, center, right)
   const pages = element(doc, 'section', 'jdx-reader-workspace-pages'), chat = element(doc, 'section', 'jdx-reader-workspace-content')
   pages.append(chat); root.append(header, pages)
@@ -140,7 +140,7 @@ function surface(host: ZoteroLike, doc: Document, itemID: number, options: {
     heading.textContent = labels[resultPage]
     let existing = views.get(mode)
     if (recordID && existing) { existing.view.remove(); existing.root.remove(); views.delete(mode); existing = undefined }
-    const placeholder = element(doc, 'section', 'jdx-sidebar-loading jdx-reader-workspace-empty', uiText('正在读取当前 PDF 的成果…', 'Loading results for this PDF…'))
+    const placeholder = element(doc, 'section', 'jdx-sidebar-loading jdx-reader-workspace-empty', uiText('reader-sidebar.loading-results-for-this-pdf'))
     placeholder.setAttribute('role', 'status'); pages.append(placeholder); loading = placeholder
     let timer: ReturnType<typeof setTimeout> | undefined
     let keepPlaceholder = false
@@ -159,12 +159,12 @@ function surface(host: ZoteroLike, doc: Document, itemID: number, options: {
       const { jobs, current } = loaded
       const saved = jobs.list().find(task => task.source.itemID === itemID)?.source
       const source = current?.kind === 'file' ? { ...current, title: current.parentItem?.title || current.title, authors: [] } : saved ? { ...saved, authors: [] } : undefined
-      if (!source) { placeholder.textContent = uiText('当前 PDF 不可用，请重新打开 PDF 后重试。', 'This PDF is unavailable. Reopen it and retry.'); keepPlaceholder = true; return }
+      if (!source) { placeholder.textContent = uiText('reader-sidebar.this-pdf-is-unavailable-reopen-it-and'); keepPlaceholder = true; return }
       const panel = element(doc, 'section', 'jdx-reader-workspace-content')
       const view = mountDocumentResults(panel, host, source, mode, { recordID, readerDocument: options.readerDocument, analysisTab, hideAnalysisTabs: true,
         onTranslate: id => { void setPage('translation', id).catch(() => navigate('translation')) },
         onOpenBilingual: async () => {
-          if (options.reader.itemID !== itemID || !isLiveDocumentReader(options.reader)) throw new Error(uiText('请重新打开此 PDF 后重试。', 'Reopen this PDF and try again.'))
+          if (options.reader.itemID !== itemID || !isLiveDocumentReader(options.reader)) throw new Error(uiText('reader-sidebar.reopen-this-pdf-and-try-again'))
           await openPDFTranslation(host, options.reader, 'compare')
         },
       })
@@ -375,15 +375,15 @@ function recovery(parent: HTMLElement, host: ZoteroLike, retry: () => void, id?:
   let stopTheme = () => {}
   try { stopTheme = observeTheme(host, root) } catch { /* 系统 Canvas 颜色兜底。 */ }
   if (parent === doc.body || parent === doc.documentElement) root.style.cssText += ';position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:360px;border:1px solid GrayText'
-  root.append(element(doc, 'p', '', waiting ? uiText('阅读器正在准备…', 'Preparing the reader…') : uiText('侧栏暂时无法打开，请重试或打开攻玉工作台。', 'The sidebar is unavailable. Retry or open Jadense Workspace.')))
-  if (id && !waiting) root.append(element(doc, 'small', '', uiText(`诊断编号：${id}`, `Diagnostic ID: ${id}`)))
+  root.append(element(doc, 'p', '', waiting ? uiText('reader-sidebar.preparing-the-reader') : uiText('reader-sidebar.the-sidebar-is-unavailable-retry-or-open')))
+  if (id && !waiting) root.append(element(doc, 'small', '', uiText('document-results.diagnostic-id', { id })))
   if (!waiting) {
-    const button = element(doc, 'button', '', uiText('重试', 'Retry')); button.type = 'button'; button.onclick = retry; root.append(button)
-    const manager = element(doc, 'button', '', uiText('打开攻玉工作台', 'Open Jadense Workspace')); manager.type = 'button'
+    const button = element(doc, 'button', '', uiText('connection-display.retry')); button.type = 'button'; button.onclick = retry; root.append(button)
+    const manager = element(doc, 'button', '', uiText('reader-sidebar.open-jadense-workspace')); manager.type = 'button'
     manager.onclick = () => {
       try {
         if (!openManagerWindow({ zotero: host, win: host.getMainWindow?.() as Parameters<typeof openManagerWindow>[0]['win'], context: { pluginID: 'jadense-in-zotero@jadense.cn', rootURI: '' }, section: 'chat' })) throw new Error('Manager unavailable')
-      } catch { manager.textContent = uiText('工作台不可用，请从 Zotero 工具菜单导出诊断', 'Workspace unavailable. Export diagnostics from Zotero Tools.') }
+      } catch { manager.textContent = uiText('reader-sidebar.workspace-unavailable-export-diagnostics-from-zotero-tools') }
     }
     root.append(manager)
     for (const action of [button, manager]) action.style.cssText = 'font:inherit;color:inherit;background:transparent;border:1px solid GrayText;border-radius:6px;padding:6px 10px;text-align:start;cursor:pointer'

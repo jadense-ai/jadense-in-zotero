@@ -106,21 +106,21 @@ async function authorize(host: Host, controller: AbortController) {
     const url = new URL('/account/link', start.baseUrl)
     url.search = new URLSearchParams({ source: SOURCE, redirect_uri: callback.redirectUri, state,
       code_challenge: challenge, code_challenge_method: 'S256', ...(installId ? { install_id: installId } : {}) }).toString()
-    if (!host.launchURL) throw new Error(uiText('无法打开系统浏览器。', 'The system browser is unavailable.'))
+    if (!host.launchURL) throw new Error(uiText('account-authorization.the-system-browser-is-unavailable'))
     host.launchURL(url.href)
     const code = await callback.result
     const response = await web(start.baseUrl + '/api/extension/link/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', redirect: 'error', cache: 'no-store', signal,
       body: JSON.stringify({ source: SOURCE, redirectUri: callback.redirectUri, code, codeVerifier: verifier }),
     })
-    if (!response.ok) throw new Error(uiText('未能兑换本次授权，请重新连接。', 'Could not exchange the authorization code. Connect again.'))
+    if (!response.ok) throw new Error(uiText('account-authorization.could-not-exchange-the-authorization-code-connect'))
     const value = await response.json() as Record<string, unknown> | null
-    if (!requiredString(value?.accessToken)) throw new Error(uiText('未收到有效的授权结果。', 'The authorization response is invalid.'))
+    if (!requiredString(value?.accessToken)) throw new Error(uiText('account-authorization.the-authorization-response-is-invalid'))
     const next = { baseUrl: start.baseUrl, token: value.accessToken }
     if (next.token !== start.token) uncommitted = next
-    if (!requiredString(value.linkId)) throw new Error(uiText('未收到有效的授权结果。', 'The authorization response is invalid.'))
+    if (!requiredString(value.linkId)) throw new Error(uiText('account-authorization.the-authorization-response-is-invalid'))
     const verified = await verifyIdentity(next, web, signal)
-    if (verified.status !== 'valid' || verified.identity.linkId !== value.linkId) throw new Error(uiText('未能核实授权账号，请重试。', 'Could not verify the account. Please try again.'))
+    if (verified.status !== 'valid' || verified.identity.linkId !== value.linkId) throw new Error(uiText('account-authorization.could-not-verify-the-account-please-try'))
     let oldIdentity = previousCredential?.identity
     if (!oldIdentity && start.token && start.token !== next.token) {
       const old = await verifyIdentity(start, web, AbortSignal.any([signal, AbortSignal.timeout(10_000)]))
@@ -152,10 +152,10 @@ function startAuthorization(host: Host): Promise<void> {
   if (host.__jadenseBrowserAuthorization) return host.__jadenseBrowserAuthorization.promise
   const prefs = settingsPrefs(host)
   if (!prefs?.writable(ACCOUNT_TOKEN_PREF)) {
-    return Promise.reject(new Error(uiText('配置库暂时无法写入，请在设置中重试。', 'Settings cannot be saved. Retry in settings.')))
+    return Promise.reject(new Error(uiText('account-authorization.settings-cannot-be-saved-retry-in-settings')))
   }
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(new Error(uiText('浏览器授权已超时，请重新连接。', 'Browser authorization timed out. Connect again.'))), 5 * 60_000)
+  const timer = setTimeout(() => controller.abort(new Error(uiText('account-authorization.browser-authorization-timed-out-connect-again'))), 5 * 60_000)
   const promise = Promise.resolve().then(() => authorize(host, controller)).finally(() => {
     clearTimeout(timer)
     if (host.__jadenseBrowserAuthorization?.controller === controller) delete host.__jadenseBrowserAuthorization
@@ -167,7 +167,7 @@ function startAuthorization(host: Host): Promise<void> {
 export function cancelJadenseAuthorization(host: Host) {
   const attempt = host.__jadenseBrowserAuthorization
   delete host.__jadenseBrowserAuthorization
-  attempt?.controller.abort(new Error(uiText('浏览器授权已取消。', 'Browser authorization cancelled.')))
+  attempt?.controller.abort(new Error(uiText('account-authorization.browser-authorization-cancelled')))
 }
 
 export function disconnectJadenseAccount(host: Host) {

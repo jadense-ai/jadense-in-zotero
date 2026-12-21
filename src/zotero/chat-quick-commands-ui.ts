@@ -152,7 +152,7 @@ function bindQuickCommands(
   toggleButton.type = "button"
   toggleButton.dataset.quickCommandsToggle = "true"
   toggleButton.setAttribute("aria-controls", panelId)
-  const toggleLabel = element(doc, "span", "jdx-quick-commands-toggle-label", uiText("快捷指令", "Quick commands"))
+  const toggleLabel = element(doc, "span", "jdx-quick-commands-toggle-label", uiText('chat-quick-commands-ui.quick-commands'))
   const countBadge = element(doc, "span", "jdx-quick-commands-count")
   const chevron = createChevron(doc, "jdx-quick-commands-chevron", "down", 14)
   toggleButton.append(createSvgIcon(doc, "bolt", 14), toggleLabel, countBadge, chevron)
@@ -162,15 +162,15 @@ function bindQuickCommands(
 
   const collapsedStrip = element(doc, "div", "jdx-quick-commands-strip")
   collapsedStrip.setAttribute("role", "list")
-  collapsedStrip.setAttribute("aria-label", uiText("快捷指令", "Quick commands"))
+  collapsedStrip.setAttribute("aria-label", uiText('chat-quick-commands-ui.quick-commands'))
 
   const headerActions = element(doc, "div", "jdx-quick-commands-header-actions")
   const newButton = element(doc, "button", chat ? "jdx-quick-commands-header-btn" : "jdx-manager-primary jdx-pref-primary")
   newButton.type = "button"
   newButton.dataset.quickCommandsNew = "true"
-  newButton.setAttribute("aria-label", uiText("新建快捷指令", "New quick command"))
-  if (chat) newButton.append(createSvgIcon(doc, "plus", 13), element(doc, "span", "", uiText("新建", "New")))
-  else newButton.textContent = uiText("新建指令", "New command")
+  newButton.setAttribute("aria-label", uiText('chat-quick-commands-ui.new-quick-command'))
+  if (chat) newButton.append(createSvgIcon(doc, "plus", 13), element(doc, "span", "", uiText('chat-quick-commands-ui.new')))
+  else newButton.textContent = uiText('chat-quick-commands-ui.new-command')
 
   if (chat) {
     headerActions.append(newButton)
@@ -182,7 +182,7 @@ function bindQuickCommands(
   // 可折叠内容区
   const panel = element(doc, "section", "jdx-quick-commands-panel")
   panel.id = panelId
-  panel.setAttribute("aria-label", uiText("快捷指令集", "Quick commands"))
+  panel.setAttribute("aria-label", uiText('chat-quick-commands-ui.quick-commands-2'))
 
   const statusNode = element(doc, "div", chat ? "jdx-quick-commands-status" : "jdx-manager-inline-status")
   statusNode.setAttribute("role", "status")
@@ -202,8 +202,8 @@ function bindQuickCommands(
   editorHeading.id = dialogTitleId
   const closeDialogButton = element(doc, "button", "jdx-quick-command-dialog-close")
   closeDialogButton.type = "button"
-  closeDialogButton.title = uiText("关闭", "Close")
-  closeDialogButton.setAttribute("aria-label", uiText("关闭弹窗", "Close dialog"))
+  closeDialogButton.title = uiText('dialog.close')
+  closeDialogButton.setAttribute("aria-label", uiText('chat-quick-commands-ui.close-dialog'))
   closeDialogButton.append(createSvgIcon(doc, "close", 16))
   dialogHeader.append(editorHeading, closeDialogButton)
 
@@ -213,30 +213,30 @@ function bindQuickCommands(
   dialogStatusNode.setAttribute("aria-live", "polite")
 
   const nameField = element(doc, "div", "jdx-quick-command-field")
-  const nameLabel = element(doc, "label", "", uiText("名称", "Name"))
+  const nameLabel = element(doc, "label", "", uiText('chat-quick-commands-ui.name'))
   nameLabel.setAttribute("for", nameInputId)
   const nameInput = element(doc, "input")
   nameInput.id = nameInputId
   nameInput.type = "text"
   nameInput.maxLength = MAX_QUICK_COMMAND_NAME_LENGTH
-  nameInput.placeholder = uiText("例如：总结核心贡献", "e.g. Core contributions")
+  nameInput.placeholder = uiText('chat-quick-commands-ui.e-g-core-contributions')
   nameField.append(nameLabel, nameInput)
 
   const contentField = element(doc, "div", "jdx-quick-command-field")
-  const contentLabel = element(doc, "label", "", uiText("指令内容", "Prompt"))
+  const contentLabel = element(doc, "label", "", uiText('chat-quick-commands-ui.prompt'))
   contentLabel.setAttribute("for", contentInputId)
   const contentInput = element(doc, "textarea")
   contentInput.id = contentInputId
   contentInput.rows = 5
   contentInput.maxLength = MAX_QUICK_COMMAND_CONTENT_LENGTH
-  contentInput.placeholder = uiText("输入点击后填入输入框的提示词…", "Enter the prompt to insert into the chat input…")
+  contentInput.placeholder = uiText('chat-quick-commands-ui.enter-the-prompt-to-insert-into-the')
   contentField.append(contentLabel, contentInput)
   dialogBody.append(dialogStatusNode, nameField, contentField)
 
   const editorActions = element(doc, "footer", "jdx-quick-command-dialog-actions")
-  const cancelButton = element(doc, "button", "jdx-quick-command-cancel", uiText("取消", "Cancel"))
+  const cancelButton = element(doc, "button", "jdx-quick-command-cancel", uiText('dialog.cancel'))
   cancelButton.type = "button"
-  const saveButton = element(doc, "button", "jdx-manager-primary jdx-quick-command-save", uiText("保存", "Save"))
+  const saveButton = element(doc, "button", "jdx-manager-primary jdx-quick-command-save", uiText('chat-history-ui.save'))
   saveButton.type = "submit"
   editorActions.append(cancelButton, saveButton)
 
@@ -244,18 +244,15 @@ function bindQuickCommands(
   dialogOverlay.append(dialogBackdrop, editorForm)
 
   const listHost = element(doc, "div", "jdx-quick-commands-body")
-  const reorderHelp = element(doc, "p", "jdx-manager-settings-note jdx-pref-card-note", uiText(
-    "拖动手柄调整顺序，也可聚焦手柄后按上、下方向键。排序会自动保存。",
-    "Drag a handle or focus it and press the Up or Down arrow key. Changes save automatically.",
-  ))
+  const reorderHelp = element(doc, "p", "jdx-manager-settings-note jdx-pref-card-note", uiText('chat-quick-commands-ui.drag-a-handle-or-focus-it-and'))
   reorderHelp.id = `${instanceId}-reorder-help`
 
-  const copySelected = action(doc, uiText("复制所选", "Copy selected"), () => { void copySelection() })
+  const copySelected = action(doc, uiText('chat-quick-commands-ui.copy-selected'), () => { void copySelection() })
   copySelected.dataset.action = "copy-selected"
-  const deleteSelected = action(doc, uiText("删除所选", "Delete selected"), openBulkDelete)
+  const deleteSelected = action(doc, uiText('chat-quick-commands-ui.delete-selected'), openBulkDelete)
   deleteSelected.dataset.action = "delete-selected"
   deleteSelected.classList.add("jdx-manager-danger", "jdx-pref-danger")
-  const clearSelected = action(doc, uiText("取消选择", "Clear selection"), () => {
+  const clearSelected = action(doc, uiText('chat-quick-commands-ui.clear-selection'), () => {
     setAllSelected(false)
     selectAll.focus()
   })
@@ -272,9 +269,9 @@ function bindQuickCommands(
   bulkConfirmation.setAttribute("role", "group")
   bulkConfirmation.setAttribute("aria-labelledby", bulkPrompt.id)
   const bulkActions = element(doc, "div", "jdx-manager-actions jdx-pref-actions")
-  const cancelBulk = action(doc, uiText("取消", "Cancel"), cancelBulkDelete)
+  const cancelBulk = action(doc, uiText('dialog.cancel'), cancelBulkDelete)
   cancelBulk.dataset.action = "cancel-delete-selected"
-  const confirmBulk = action(doc, uiText("确认删除", "Delete"), applyBulkDelete)
+  const confirmBulk = action(doc, uiText('chat-quick-commands-ui.delete'), applyBulkDelete)
   confirmBulk.dataset.action = "confirm-delete-selected"
   confirmBulk.classList.add("jdx-manager-danger", "jdx-pref-danger")
   bulkActions.append(cancelBulk, confirmBulk)
@@ -287,13 +284,13 @@ function bindQuickCommands(
     }
   })
 
-  const selectAll = createSelectionCheckbox("select-all", uiText("选择所有快捷指令", "Select all quick commands"))
+  const selectAll = createSelectionCheckbox("select-all", uiText('chat-quick-commands-ui.select-all-quick-commands'))
   selectAll.addEventListener("change", () => setAllSelected(selectAll.checked))
   const listHeading = element(doc, "div", "jdx-quick-command-list-heading")
   const columnNames = element(doc, "div", "jdx-quick-command-row-text")
   columnNames.append(
-    element(doc, "span", "", uiText("名称", "Name")),
-    element(doc, "span", "", uiText("指令内容", "Prompt")),
+    element(doc, "span", "", uiText('chat-quick-commands-ui.name')),
+    element(doc, "span", "", uiText('chat-quick-commands-ui.prompt')),
   )
   listHeading.append(wrapCheckbox(selectAll), columnNames)
 
@@ -327,7 +324,7 @@ function bindQuickCommands(
     copySelected.disabled = count === 0 || confirming
     deleteSelected.disabled = count === 0 || confirming
     selectionSummary.hidden = count === 0
-    const summary = count ? uiText(`已选 ${count} 条`, `${count} selected`) : ""
+    const summary = count ? uiText('chat-quick-commands-ui.selected', { count }) : ""
     if (selectionCount.textContent !== summary) selectionCount.textContent = summary
     bulkConfirmation.hidden = !confirming
     if (pendingBulkDelete) {
@@ -362,8 +359,8 @@ function bindQuickCommands(
     if (disposed) return
     copySelected.removeAttribute("aria-busy")
     setStatus(copied
-      ? uiText(`已复制 ${count} 条快捷指令。`, count === 1 ? "Copied 1 quick command." : `Copied ${count} quick commands.`)
-      : uiText("暂时无法复制快捷指令，请重试。", "Could not copy the quick commands. Please try again."),
+      ? uiText('chat-quick-commands-ui.copied', { count })
+      : uiText('chat-quick-commands-ui.could-not-copy-the-quick-commands-please'),
     copied ? "success" : "error")
   }
 
@@ -437,8 +434,8 @@ function bindQuickCommands(
       return
     }
     editorHeading.textContent = editorMode.kind === "edit"
-      ? uiText("编辑快捷指令", "Edit quick command")
-      : uiText("新建快捷指令", "New quick command")
+      ? uiText('chat-quick-commands-ui.edit-quick-command')
+      : uiText('chat-quick-commands-ui.new-quick-command')
     copyDialogTheme(container, dialogOverlay)
     const portalRoot = doc.body || doc.documentElement
     if (portalRoot && dialogOverlay.parentElement !== portalRoot) {
@@ -455,7 +452,7 @@ function bindQuickCommands(
     if (!input) return
     if (input.disabled) {
       setStatus(
-        uiText("请先配置或连接对话模型后再使用快捷指令。", "Configure or connect a chat model before using quick commands."),
+        uiText('chat-quick-commands-ui.configure-or-connect-a-chat-model-before'),
         "error",
       )
       return
@@ -545,13 +542,13 @@ function bindQuickCommands(
       doc,
       "p",
       "jdx-quick-commands-empty-note",
-      uiText("暂无快捷指令，可新建常用提示词。", "No quick commands yet. Create one for prompts you reuse."),
+      uiText('chat-quick-commands-ui.no-quick-commands-yet-create-one-for'),
     )
     const actions = element(doc, "div", "jdx-quick-commands-empty-actions")
-    const createBtn = element(doc, "button", "jdx-quick-commands-empty-btn", uiText("新建指令", "New command"))
+    const createBtn = element(doc, "button", "jdx-quick-commands-empty-btn", uiText('chat-quick-commands-ui.new-command'))
     createBtn.type = "button"
     createBtn.addEventListener("click", openNewEditor)
-    const restoreBtn = element(doc, "button", "jdx-quick-commands-empty-btn", uiText("恢复示例指令", "Restore examples"))
+    const restoreBtn = element(doc, "button", "jdx-quick-commands-empty-btn", uiText('chat-quick-commands-ui.restore-examples'))
     restoreBtn.type = "button"
     restoreBtn.dataset.quickCommandsRestore = "true"
     restoreBtn.addEventListener("click", () => {
@@ -605,10 +602,7 @@ function bindQuickCommands(
         const newIndex = commands.findIndex(command => command.id === commandId)
         const name = commands[newIndex]?.name
         if (newIndex !== oldIndex && name) {
-          setStatus(uiText(
-            `已保存，「${name}」移至第 ${newIndex + 1} 项。`,
-            `Saved. “${name}” moved to position ${newIndex + 1}.`,
-          ), "success")
+          setStatus(uiText('chat-quick-commands-ui.saved-moved-to-position', { name, value: newIndex + 1 }), "success")
         }
       }
       render()
@@ -623,8 +617,8 @@ function bindQuickCommands(
     handle.dataset.commandId = command.id
     handle.disabled = commands.length < 2
     handle.draggable = !handle.disabled
-    handle.title = uiText("拖动排序", "Drag to reorder")
-    handle.setAttribute("aria-label", uiText(`调整「${command.name}」的顺序`, `Reorder “${command.name}”`))
+    handle.title = uiText('chat-quick-commands-ui.drag-to-reorder')
+    handle.setAttribute("aria-label", uiText('chat-quick-commands-ui.reorder', { name: command.name }))
     handle.setAttribute("aria-describedby", reorderHelp.id)
     handle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown")
     handle.append(createSvgIcon(doc, "grip", 16))
@@ -696,10 +690,10 @@ function bindQuickCommands(
           doc,
           "span",
           "jdx-quick-command-confirm-text",
-          uiText(`删除「${command.name}」？`, `Delete “${command.name}”?`),
+          uiText('chat-quick-commands-ui.delete-2', { name: command.name }),
         )
         const confirmActions = element(doc, "div", "jdx-quick-command-confirm-actions")
-        const cancelDelete = element(doc, "button", "jdx-quick-command-confirm-cancel", uiText("取消", "Cancel"))
+        const cancelDelete = element(doc, "button", "jdx-quick-command-confirm-cancel", uiText('dialog.cancel'))
         cancelDelete.type = "button"
         cancelDelete.dataset.action = "cancel-delete"
         cancelDelete.addEventListener("click", () => {
@@ -707,7 +701,7 @@ function bindQuickCommands(
           render()
           findCommandControl(command.id, "delete")?.focus()
         })
-        const confirmDelete = element(doc, "button", "jdx-quick-command-confirm-danger", uiText("确认删除", "Delete"))
+        const confirmDelete = element(doc, "button", "jdx-quick-command-confirm-danger", uiText('chat-quick-commands-ui.delete'))
         confirmDelete.type = "button"
         confirmDelete.dataset.action = "confirm-delete"
         confirmDelete.addEventListener("click", () => {
@@ -739,7 +733,7 @@ function bindQuickCommands(
           ? element(doc, "button", "jdx-quick-command-row-use")
           : element(doc, "div", "jdx-quick-command-row-text")
         text.title = chat
-          ? `${command.name}\n${uiText(`点击填入输入框：${command.content}`, `Click to insert into input: ${command.content}`)}`
+          ? `${command.name}\n${uiText('chat-quick-commands-ui.click-to-insert-into-input', { content: command.content })}`
           : `${command.name}\n${command.content}`
         if (chat) {
           const useButton = text as HTMLButtonElement
@@ -747,7 +741,7 @@ function bindQuickCommands(
           useButton.dataset.commandId = command.id
           useButton.addEventListener("click", () => applyCommand(command))
         } else {
-          const checkbox = createSelectionCheckbox("select-command", uiText(`选择「${command.name}」`, `Select “${command.name}”`))
+          const checkbox = createSelectionCheckbox("select-command", uiText('chat-quick-commands-ui.select', { name: command.name }))
           checkbox.dataset.commandId = command.id
           checkbox.addEventListener("change", () => {
             if (checkbox.checked) selectedIds.add(command.id)
@@ -767,8 +761,8 @@ function bindQuickCommands(
         editBtn.type = "button"
         editBtn.dataset.action = "edit"
         editBtn.dataset.commandId = command.id
-        const editLabel = uiText(`编辑：${command.name}`, `Edit: ${command.name}`)
-        editBtn.title = uiText("编辑", "Edit")
+        const editLabel = uiText('chat-quick-commands-ui.edit', { name: command.name })
+        editBtn.title = uiText('chat-quick-commands-ui.edit-2')
         editBtn.setAttribute("aria-label", editLabel)
         editBtn.append(createSvgIcon(doc, "edit", 14))
         editBtn.addEventListener("click", () => openEditEditor(command))
@@ -777,8 +771,8 @@ function bindQuickCommands(
         deleteBtn.type = "button"
         deleteBtn.dataset.action = "delete"
         deleteBtn.dataset.commandId = command.id
-        const deleteLabel = uiText(`删除：${command.name}`, `Delete: ${command.name}`)
-        deleteBtn.title = uiText("删除", "Delete")
+        const deleteLabel = uiText('chat-quick-commands-ui.delete-3', { name: command.name })
+        deleteBtn.title = uiText('chat-history-ui.delete')
         deleteBtn.setAttribute("aria-label", deleteLabel)
         deleteBtn.append(createSvgIcon(doc, "trash", 14))
         deleteBtn.addEventListener("click", () => {
@@ -807,8 +801,8 @@ function bindQuickCommands(
     }
     toggleButton.setAttribute("aria-expanded", String(expanded))
     toggleButton.title = expanded
-      ? uiText("收起快捷指令列表", "Collapse quick command list")
-      : uiText("展开快捷指令列表", "Expand quick command list")
+      ? uiText('chat-quick-commands-ui.collapse-quick-command-list')
+      : uiText('chat-quick-commands-ui.expand-quick-command-list')
     countBadge.textContent = String(commands.length)
     countBadge.hidden = commands.length === 0
 
@@ -817,8 +811,8 @@ function bindQuickCommands(
     newButton.setAttribute("aria-haspopup", "dialog")
     newButton.setAttribute("aria-expanded", String(editorMode?.kind === "new"))
     newButton.title = atLimit
-      ? uiText(`最多可保存 ${MAX_QUICK_COMMANDS} 条快捷指令`, `Up to ${MAX_QUICK_COMMANDS} quick commands`)
-      : uiText("新建快捷指令", "New quick command")
+      ? uiText('chat-quick-commands-ui.up-to-quick-commands', { MAX_QUICK_COMMANDS })
+      : uiText('chat-quick-commands-ui.new-quick-command')
 
     stripDivider.hidden = !showCollapsedStrip
     collapsedStrip.hidden = !showCollapsedStrip
@@ -879,7 +873,7 @@ function bindQuickCommands(
         pendingDeleteId = null
         setStatus("")
       }
-      if (!saved && host) setStatus(uiText("暂时无法保存展开状态，请重试。", "Could not save the expanded state. Please try again."), "error")
+      if (!saved && host) setStatus(uiText('chat-quick-commands-ui.could-not-save-the-expanded-state-please'), "error")
       commands = readChatQuickCommands(host)
       render()
     })
@@ -965,7 +959,7 @@ function bindQuickCommands(
       editorMode = null
       setDialogStatus("")
       setStatus(
-        uiText("正在编辑的快捷指令已被删除。", "The quick command you were editing was deleted."),
+        uiText('chat-quick-commands-ui.the-quick-command-you-were-editing-was'),
         "error",
       )
     }

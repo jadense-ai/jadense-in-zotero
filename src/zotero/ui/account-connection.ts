@@ -143,15 +143,15 @@ export function summarizeModelCatalog(
 ): { value: string; note: string; tone: "normal" | "muted" | "error" } {
   if (status === "loading") {
     return {
-      value: uiText("正在加载…", "Loading…"),
-      note: uiText("正在同步攻玉内置模型目录", "Syncing built-in Jadense models"),
+      value: uiText('account-connection.loading'),
+      note: uiText('account-connection.syncing-built-in-jadense-models'),
       tone: "muted",
     }
   }
   if (status === "error") {
     return {
-      value: uiText("目录暂不可用", "Unavailable"),
-      note: uiText("已选模型与 BYOK 仍可继续使用", "Saved selection and BYOK remain usable"),
+      value: uiText('account-connection.unavailable'),
+      note: uiText('account-connection.saved-selection-and-byok-remain-usable'),
       tone: "error",
     }
   }
@@ -161,23 +161,23 @@ export function summarizeModelCatalog(
   if (status === "ready" && models.length > 0) {
     const locale = getUiLocale()
     return {
-      value: uiText(`${available.toLocaleString(locale)} 个可用`, `${available.toLocaleString(locale)} available`),
+      value: uiText('account-connection.available', { value: available.toLocaleString(locale) }),
       note: locked > 0
-        ? uiText(`共 ${models.length.toLocaleString(locale)} 个模型，${locked.toLocaleString(locale)} 个需升级订阅`, `${models.length.toLocaleString(locale)} total · ${locked.toLocaleString(locale)} require upgrade`)
-        : uiText("支持对话、选文翻译与文献解析", "Ready for Chat, translation & analysis"),
+        ? uiText('account-connection.total-require-upgrade', { value: models.length.toLocaleString(locale), value2: locked.toLocaleString(locale) })
+        : uiText('account-connection.ready-for-chat-translation-analysis'),
       tone: "normal",
     }
   }
   if (status === "ready") {
     return {
-      value: uiText("已连接默认路由", "Default ready"),
-      note: uiText("可在功能配置中随时切换模型", "Switch models anytime in Feature settings"),
+      value: uiText('account-connection.default-ready'),
+      note: uiText('account-connection.switch-models-anytime-in-feature-settings'),
       tone: "normal",
     }
   }
   return {
     value: "—",
-    note: uiText("连接就绪后自动加载内置模型", "Built-in models load after connecting"),
+    note: uiText('account-connection.built-in-models-load-after-connecting'),
     tone: "muted",
   }
 }
@@ -190,15 +190,15 @@ export function summarizeSyncFolder(
 ): { value: string; note: string; configured: boolean } {
   const matched = defaultFolderId ? folders.find(folder => folder.id === defaultFolderId) : undefined
   const value = matched
-    ? matched.name.trim() || uiText("默认收藏夹", "Default folder")
+    ? matched.name.trim() || uiText('account-connection.default-folder')
     : defaultFolderId
-      ? uiText("已保存收藏夹", "Saved folder")
-      : uiText("尚未选择", "Not selected")
+      ? uiText('account-connection.saved-folder')
+      : uiText('sync-panel.not-selected')
   const note = matched || defaultFolderId
     ? includePdf
-      ? uiText("同步时附带可读 PDF 全文", "Includes readable PDF full text")
-      : uiText("仅同步文献题录与元数据", "Syncs bibliographic metadata only")
-    : uiText("前往「文献同步」选择", "Choose in Literature sync")
+      ? uiText('account-connection.includes-readable-pdf-full-text')
+      : uiText('account-connection.syncs-bibliographic-metadata-only')
+    : uiText('account-connection.choose-in-literature-sync')
   return { value, note, configured: Boolean(matched || defaultFolderId) }
 }
 
@@ -217,16 +217,16 @@ export function renderAccountButton(
   button.dataset.restore = String(view.state === "locked")
   button.dataset.authState = view.authButtonState
   const label = view.authButtonState === "pending"
-    ? uiText("取消授权", "Cancel authorization")
+    ? uiText('account-connection.cancel-authorization')
     : view.authButtonState === "locked"
-      ? uiText("读取已保存的账号", "Restore saved account")
+      ? uiText('account-connection.restore-saved-account')
       : view.authButtonState === "invalid"
-        ? uiText("重新连接账号", "Reconnect account")
+        ? uiText('account-connection.reconnect-account')
         : view.authButtonState === "legacy"
-          ? uiText("改用账号授权", "Switch to account authorization")
+          ? uiText('account-connection.switch-to-account-authorization')
           : view.authButtonState === "browser"
-            ? uiText("重新连接账号", "Reconnect account")
-            : uiText("连接攻玉账号", "Connect Jadense account")
+            ? uiText('account-connection.reconnect-account')
+            : uiText('account-connection.connect-jadense-account')
   setButtonLabel(button, label)
   if (options.primaryClass) {
     // 仅在需要用户完成授权、升级旧令牌、解锁或修复失效时使用主强调色；健康已连接态退为安静次按钮。
@@ -259,11 +259,11 @@ export function wireAccountButton(
     if (button.dataset.restore === "true" && state.available) {
       syncButton()
       onConnected()
-      status(uiText("已读取本机账号。", "Saved account restored."), "success")
+      status(uiText('account-connection.saved-account-restored'), "success")
       return
     }
     if (state.mode === "browser" && !state.available) {
-      status(uiText("请解锁 Zotero 密码管理器，然后重试。", "Unlock the Zotero password manager and try again."), "error")
+      status(uiText('account-connection.unlock-the-zotero-password-manager-and-try'), "error")
       return
     }
     if (state.pending) {
@@ -274,12 +274,12 @@ export function wireAccountButton(
     try {
       const attempt = authorizeJadenseAccount(host)
       syncButton()
-      status(uiText("请在浏览器中确认连接。", "Confirm the connection in your browser."))
+      status(uiText('account-connection.confirm-the-connection-in-your-browser'))
       await attempt
       onConnected()
-      status(uiText("攻玉账号已连接。", "Jadense account connected."), "success")
+      status(uiText('account-connection.jadense-account-connected'), "success")
     } catch (error) {
-      status(error instanceof Error ? error.message : uiText("授权未完成。", "Authorization did not finish."), "error")
+      status(error instanceof Error ? error.message : uiText('bootstrap.authorization-did-not-finish'), "error")
     } finally {
       syncButton()
     }
@@ -289,6 +289,6 @@ export function wireAccountButton(
 export async function disconnectWithStatus(host: ZoteroLike): Promise<string> {
   const result = await disconnectJadenseAccount(host)
   return result.revocation === "unconfirmed"
-    ? uiText("本机已退出。请在攻玉网站的集成设置中断开这台设备。", "Signed out locally. Disconnect this device in Jadense integration settings.")
-    : uiText("本机已断开攻玉账号。", "Jadense account disconnected from this device.")
+    ? uiText('account-connection.signed-out-locally-disconnect-this-device-in')
+    : uiText('account-connection.jadense-account-disconnected-from-this-device')
 }

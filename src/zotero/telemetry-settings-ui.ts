@@ -31,15 +31,12 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
   root.dataset.telemetrySettings = 'true'
 
   const header = el('div', 'jdx-telemetry-header')
-  const heading = el('h3', '', uiText('产品改进计划', 'Product Improvement Program'))
+  const heading = el('h3', '', uiText('telemetry-settings-ui.product-improvement-program'))
   heading.id = `jadense-telemetry-heading-${seq}`
   const help = el(
     'p',
     '',
-    uiText(
-      '默认关闭。开启后仅向攻玉发送匿名使用与错误统计，用于优化高频功能和排查故障；不影响任何插件功能，随时可关闭。',
-      'Off by default. When enabled, sends only anonymous usage and error metrics to Jadense to prioritize features and fix bugs. Leaving it off does not limit any feature, and you can turn it off anytime.',
-    ),
+    uiText('telemetry-settings-ui.off-by-default-when-enabled-sends-only'),
   )
   help.id = `jadense-telemetry-help-${seq}`
   header.append(heading, help)
@@ -60,7 +57,7 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
   const toggleLabel = el(
     'span',
     'jdx-telemetry-switch-label',
-    uiText('加入产品改进计划（发送匿名使用与错误统计）', 'Join Product Improvement Program (send anonymous usage & error metrics)'),
+    uiText('telemetry-settings-ui.join-product-improvement-program-send-anonymous-usage'),
   )
   toggle.append(track, toggleLabel)
 
@@ -80,21 +77,21 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
   }
   scope.append(
     buildScopeGroup(
-      uiText('仅采集的匿名信息', 'Shared (anonymous only)'),
+      uiText('telemetry-settings-ui.shared-anonymous-only'),
       [
-        uiText('独立随机安装 ID（与攻玉账号完全隔离；关闭即清除）', 'Separate random install ID (never linked to your Jadense account; cleared on opt-out)'),
-        uiText('插件与 Zotero 版本、系统平台、界面语言、引擎就绪与接入类别', 'Plugin & Zotero versions, OS, UI language, engine readiness, and connection types'),
-        uiText('核心功能使用次数、结果状态与量化耗时区间', 'Core feature usage counts, outcomes, and coarse duration buckets'),
-        uiText('脱敏错误码、失败阶段与 HTTP 状态码', 'Sanitized error codes, failure stages, and HTTP status codes'),
+        uiText('telemetry-settings-ui.separate-random-install-id-never-linked-to'),
+        uiText('telemetry-settings-ui.plugin-zotero-versions-os-ui-language-engine'),
+        uiText('telemetry-settings-ui.core-feature-usage-counts-outcomes-and-coarse'),
+        uiText('telemetry-settings-ui.sanitized-error-codes-failure-stages-and-http'),
       ],
       'included',
     ),
     buildScopeGroup(
-      uiText('绝不采集的内容', 'Never collected'),
+      uiText('telemetry-settings-ui.never-collected'),
       [
-        uiText('文献标题、全文、批注、参考文献、对话与译文内容', 'Paper titles, full text, annotations, references, chat prompts, or translations'),
-        uiText('API 密钥、访问令牌、自定义接口地址或模型名称', 'API keys, access tokens, custom endpoints, or model names'),
-        uiText('本机文件路径、Zotero 或攻玉账号身份信息', 'Local file paths or Zotero / Jadense account identities'),
+        uiText('telemetry-settings-ui.paper-titles-full-text-annotations-references-chat'),
+        uiText('telemetry-settings-ui.api-keys-access-tokens-custom-endpoints-or'),
+        uiText('telemetry-settings-ui.local-file-paths-or-zotero-jadense-account'),
       ],
       'excluded',
     ),
@@ -109,7 +106,7 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
   previewToggle.dataset.telemetryPreviewToggle = 'true'
   previewToggle.append(
     createChevron(doc, 'jdx-telemetry-chevron', 'right', 14),
-    el('span', '', uiText('查看上报样本', 'Preview sample payload')),
+    el('span', '', uiText('telemetry-settings-ui.preview-sample-payload')),
   )
 
   const previewPanel = el('div', 'jdx-telemetry-preview-panel')
@@ -120,10 +117,7 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
   const previewNote = el(
     'p',
     'jdx-telemetry-preview-note',
-    uiText(
-      '以下为按当前环境在本地生成的 JSON 上报结构样本；未开启开关前不会发起任何网络请求。',
-      'Locally generated JSON sample for your current environment. No network request is sent while the toggle is off.',
-    ),
+    uiText('telemetry-settings-ui.locally-generated-json-sample-for-your-current'),
   )
   const previewPre = el('pre', 'jdx-telemetry-preview')
   previewPre.dataset.telemetryPreview = 'true'
@@ -131,7 +125,7 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
   previewPre.append(previewCode)
 
   const previewActions = el('div', 'jdx-manager-actions jdx-telemetry-preview-actions')
-  const copyButton = el('button', '', uiText('复制样本', 'Copy sample'))
+  const copyButton = el('button', '', uiText('telemetry-settings-ui.copy-sample'))
   copyButton.type = 'button'
   copyButton.dataset.telemetryCopySample = 'true'
   const copyStatus = el('span', 'jdx-manager-inline-status jdx-telemetry-copy-status')
@@ -175,13 +169,13 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
       sync(actual)
       if (!saved) {
         status.dataset.kind = 'error'
-        status.textContent = uiText('设置未能保存，请重试。', 'Could not save settings. Please try again.')
+        status.textContent = uiText('telemetry-settings-ui.could-not-save-settings-please-try-again')
         return
       }
       status.dataset.kind = 'success'
       status.textContent = actual
-        ? uiText('已加入产品改进计划，感谢支持。', 'Joined the Product Improvement Program. Thank you.')
-        : uiText('已退出产品改进计划，本地匿名 ID 已清除。', 'Left the Product Improvement Program and cleared the local anonymous ID.')
+        ? uiText('telemetry-settings-ui.joined-the-product-improvement-program-thank-you')
+        : uiText('telemetry-settings-ui.left-the-product-improvement-program-and-cleared')
     })
   })
 
@@ -207,8 +201,8 @@ export function wireTelemetrySettings(host: TelemetryStateHost | null, container
       if (disposed) return
       copyStatus.dataset.kind = copied ? 'success' : 'error'
       copyStatus.textContent = copied
-        ? uiText('已复制样本 JSON。', 'Sample JSON copied.')
-        : uiText('未能自动复制，请手动选择上方内容复制。', 'Could not copy automatically. Select and copy the sample above.')
+        ? uiText('telemetry-settings-ui.sample-json-copied')
+        : uiText('telemetry-settings-ui.could-not-copy-automatically-select-and-copy')
     })
   })
 

@@ -70,32 +70,29 @@ function activityDuration(ms: number) {
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
   return minutes
-    ? uiText(`${minutes} 分 ${String(remainder).padStart(2, '0')} 秒`, `${minutes}m ${String(remainder).padStart(2, '0')}s`)
-    : uiText(`${remainder} 秒`, `${remainder}s`)
+    ? uiText('request-feedback.m-s', { minutes, value: String(remainder).padStart(2, '0') })
+    : uiText('request-feedback.s', { remainder })
 }
 
 /** 文案与视觉计时分离；计时片段可放在 aria-hidden 节点中，避免读屏每秒播报。 */
 export function requestActivityPresentation(progress: RequestProgress, now = Date.now()): RequestActivityPresentation {
   const silentMs = progress.lastActivityAt === undefined ? 0 : now - progress.lastActivityAt
   const text = silentMs >= 30_000
-    ? uiText('暂未收到新事件', 'No new events')
+    ? uiText('request-feedback.no-new-events')
     : progress.stage === 'reasoning'
-      ? progress.receivedCharacters ? uiText('持续收到思考', 'Receiving reasoning') : uiText('持续收到思考，尚未收到正文', 'Receiving reasoning; waiting for text')
-      : progress.stage === 'receiving' ? uiText('正在接收正文', 'Receiving text')
-      : progress.stage === 'recovering' ? uiText('正在查询原请求结果', 'Checking the original request') : ''
+      ? progress.receivedCharacters ? uiText('request-feedback.receiving-reasoning') : uiText('request-feedback.receiving-reasoning-waiting-for-text')
+      : progress.stage === 'receiving' ? uiText('request-feedback.receiving-text')
+      : progress.stage === 'recovering' ? uiText('request-feedback.checking-the-original-request') : ''
   const limitAt = progress.firstTextAt === undefined ? progress.noTextDeadlineAt ?? progress.deadlineAt : progress.deadlineAt
   const timingParts = [
     progress.startedAt !== undefined && limitAt !== undefined
-      ? uiText(
-          `已等待 ${activityDuration(now - progress.startedAt)} / 上限 ${activityDuration(limitAt - progress.startedAt)}`,
-          `Waiting ${activityDuration(now - progress.startedAt)} / limit ${activityDuration(limitAt - progress.startedAt)}`,
-        )
+      ? uiText('request-feedback.waiting-limit', { value: activityDuration(now - progress.startedAt), value2: activityDuration(limitAt - progress.startedAt) })
       : '',
     (progress.receivedCharacters ?? 0) > 0
-      ? uiText(`已收到 ${(progress.receivedCharacters ?? 0).toLocaleString()} 字符`, `${(progress.receivedCharacters ?? 0).toLocaleString()} characters received`)
+      ? uiText('request-feedback.characters-received', { value: (progress.receivedCharacters ?? 0).toLocaleString() })
       : '',
     progress.lastActivityAt !== undefined
-      ? uiText(`最后事件 ${activityDuration(silentMs)}前`, `Last event ${activityDuration(silentMs)} ago`)
+      ? uiText('request-feedback.last-event-ago', { value: activityDuration(silentMs) })
       : '',
   ].filter(Boolean)
   const timing = timingParts.length ? timingParts.join(' · ') : undefined
@@ -145,27 +142,27 @@ export function reportProgress(listener: RequestProgressListener | undefined, va
 }
 
 export function requestStageLabel(stage: RequestStage) {
-  return ({ queued: uiText('排队中', 'Queued'), sent: uiText('请求已发送', 'Request sent'), reasoning: uiText('思考中', 'Thinking'),
-    receiving: uiText('接收译文', 'Receiving translation'), recovering: uiText('恢复原请求', 'Recovering request'), repairing: uiText('补译缺失段落', 'Translating missing passages'),
-    validating: uiText('整理译文', 'Preparing translation'), saving: uiText('保存译文', 'Saving'), completed: uiText('请求完成', 'Request completed'), failed: uiText('请求结束', 'Request ended') })[stage]
+  return ({ queued: uiText('request-feedback.queued'), sent: uiText('request-feedback.request-sent'), reasoning: uiText('request-feedback.thinking'),
+    receiving: uiText('request-feedback.receiving-translation'), recovering: uiText('request-feedback.recovering-request'), repairing: uiText('request-feedback.translating-missing-passages'),
+    validating: uiText('request-feedback.preparing-translation'), saving: uiText('request-feedback.saving'), completed: uiText('request-feedback.request-completed'), failed: uiText('request-feedback.request-ended') })[stage]
 }
 
 /** 持久化任务只保存可解释的固定摘要；供应商未经处理的 message 只留在受控服务端诊断。 */
-export function requestIssueSummary(issue: RequestIssue, fallback = uiText('翻译请求失败', 'Translation request failed')) {
-  const reason = issue.code === 'REASONING_ONLY' ? uiText('模型仅返回思考，未返回译文', 'The model finished reasoning without translation')
-    : issue.code === 'EMPTY_OUTPUT' ? uiText('模型返回了空正文', 'The model returned empty text')
-    : issue.code === 'STREAM_INCOMPLETE' ? uiText('模型输出被截断', 'The model output was truncated')
-    : issue.code === 'STREAM_PARSE_FAILED' ? uiText('服务返回的流式响应格式异常，无法解析流事件', 'The service returned an unreadable stream event')
-    : issue.code === 'TRANSLATION_PARSE_FAILED' ? uiText('无法解析模型返回的译文', 'The model output could not be parsed')
-    : issue.code === 'BLOCK_VALIDATION_FAILED' ? uiText('部分段落无法对应或没有可用译文', 'Some passages could not be matched or had no usable translation')
-    : issue.code === 'STREAM_EARLY_EOF' ? uiText('数据流意外中断；原请求可恢复', 'The stream disconnected; the original request can be recovered')
-    : issue.code === 'RECOVERY_PENDING' ? uiText('原请求仍在执行，请稍后恢复', 'The original request is still running; recover it later')
-    : issue.code === 'TRANSLATION_TIMEOUT' ? uiText('AI 翻译超过 15 分钟，已停止等待；已完成内容已保留，可稍后继续', 'AI translation exceeded 15 minutes. Completed content is kept and can be resumed later')
-    : issue.status === 401 || issue.status === 403 ? uiText('服务拒绝访问，请检查服务连接和模型权限', 'Access denied. Check your connection and model permissions')
-    : issue.status === 402 ? uiText('余额或订阅不足', 'Insufficient balance or subscription')
-    : issue.status === 429 ? uiText('服务限流，请稍后恢复或重试', 'Rate limited; recover or retry later')
-    : issue.status && issue.status >= 500 ? uiText('服务端或上游模型执行失败', 'The server or upstream model failed')
-    : issue.code === 'NETWORK_ERROR' ? uiText('网络连接失败；执行结果需恢复确认', 'Network failure; recover to confirm the execution result')
+export function requestIssueSummary(issue: RequestIssue, fallback = uiText('request-feedback.translation-request-failed')) {
+  const reason = issue.code === 'REASONING_ONLY' ? uiText('request-feedback.the-model-finished-reasoning-without-translation')
+    : issue.code === 'EMPTY_OUTPUT' ? uiText('request-feedback.the-model-returned-empty-text')
+    : issue.code === 'STREAM_INCOMPLETE' ? uiText('request-feedback.the-model-output-was-truncated')
+    : issue.code === 'STREAM_PARSE_FAILED' ? uiText('request-feedback.the-service-returned-an-unreadable-stream-event')
+    : issue.code === 'TRANSLATION_PARSE_FAILED' ? uiText('request-feedback.the-model-output-could-not-be-parsed')
+    : issue.code === 'BLOCK_VALIDATION_FAILED' ? uiText('request-feedback.some-passages-could-not-be-matched-or')
+    : issue.code === 'STREAM_EARLY_EOF' ? uiText('request-feedback.the-stream-disconnected-the-original-request-can')
+    : issue.code === 'RECOVERY_PENDING' ? uiText('request-feedback.the-original-request-is-still-running-recover')
+    : issue.code === 'TRANSLATION_TIMEOUT' ? uiText('request-feedback.ai-translation-exceeded-15-minutes-completed-content')
+    : issue.status === 401 || issue.status === 403 ? uiText('request-feedback.access-denied-check-your-connection-and-model')
+    : issue.status === 402 ? uiText('request-feedback.insufficient-balance-or-subscription')
+    : issue.status === 429 ? uiText('request-feedback.rate-limited-recover-or-retry-later')
+    : issue.status && issue.status >= 500 ? uiText('request-feedback.the-server-or-upstream-model-failed')
+    : issue.code === 'NETWORK_ERROR' ? uiText('request-feedback.network-failure-recover-to-confirm-the-execution')
     : fallback
   return `${reason}${issue.code || issue.status ? ` (${[issue.code, issue.status].filter(Boolean).join(', ')})` : ''}`
 }

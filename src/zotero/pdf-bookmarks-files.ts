@@ -147,7 +147,7 @@ export class PDFBookmarkFiles {
     const chrome = (win as Window & FilePlatform).ChromeUtils ?? this.platform.ChromeUtils
     if (!chrome) throw new PDFBookmarksError('unavailable')
     const picker = new (chrome.importESModule('chrome://zotero/content/modules/filePicker.mjs').FilePicker)()
-    picker.init(win, uiText('保存带大纲的 PDF 副本', 'Save a PDF copy with bookmarks'), picker.modeSave)
+    picker.init(win, uiText('pdf-bookmarks-files.save-a-pdf-copy-with-bookmarks'), picker.modeSave)
     picker.defaultExtension = 'pdf'
     picker.defaultString = paths.filename(source.path).replace(/\.pdf$/iu, '') + '-outline.pdf'
     picker.appendFilter('PDF', '*.pdf')

@@ -67,8 +67,8 @@ export function resolveJadenseByokConfig(
 ): ByokConfig {
   const connection = readConnection(host)
   const origin = normalizeOrigin(connection.baseUrl)
-  if (!origin) throw new Error(uiText("请先在「连接攻玉」中连接账号。", "Connect your account in Connect Jadense first."))
-  if (!connection.token.trim()) throw new Error(uiText("请先在「连接攻玉」中连接账号。", "Connect your account in Connect Jadense first."))
+  if (!origin) throw new Error(uiText('ai-client.connect-your-account-in-connect-jadense-first'))
+  if (!connection.token.trim()) throw new Error(uiText('ai-client.connect-your-account-in-connect-jadense-first'))
   const catalog = cachedModelCatalog(host)
   const concrete = normalizeJadenseChatSelection(chatSelection(selection) ?? { kind: "auto" }, catalog)
   const option = catalog?.options.find(item => item.kind === "model" && item.modelId === concrete.modelId)
@@ -115,11 +115,11 @@ function subscriptionClient(host: ZoteroLike, config: SubscriptionModelConfig, f
 /** 攻玉、BYOK 与订阅的唯一文本发送入口。 */
 export function createTextModelClient(host: ZoteroLike, model: TextModelTarget, options: TextModelClientOptions = {}) {
   if (model.route === "byok") {
-    if (!model.config) throw new Error(uiText("BYOK 模型配置不完整。", "The BYOK model configuration is incomplete."))
+    if (!model.config) throw new Error(uiText('ai-client.the-byok-model-configuration-is-incomplete'))
     return new ByokChatClient({ config: adjustedConfig(model.config, options.maxOutputTokens), fetchImpl: options.fetchImpl, provider: "byok" })
   }
   if (model.route === "subscription") {
-    if (!model.subscription) throw new Error(uiText("订阅模型配置不完整。", "The subscription model configuration is incomplete."))
+    if (!model.subscription) throw new Error(uiText('ai-client.the-subscription-model-configuration-is-incomplete'))
     return subscriptionClient(host, model.subscription, options.fetchImpl)
   }
   return new ByokChatClient({
@@ -142,10 +142,7 @@ export function createChatSdkModel(host: ZoteroLike, model: TextModelTarget, opt
     : model.route === 'byok'
       ? model.config ? { route: model.route, config: adjustedConfig(model.config, options.maxOutputTokens) } : null
       : { route: model.route, config: resolveJadenseByokConfig(host, model.selection, options) }
-  if (!validated) throw new Error(uiText(
-    model.route === 'subscription' ? '订阅模型配置不完整。' : 'BYOK 模型配置不完整。',
-    model.route === 'subscription' ? 'The subscription model configuration is incomplete.' : 'The BYOK model configuration is incomplete.',
-  ))
+  if (!validated) throw new Error(model.route === 'subscription' ? uiText('ai-client.the-subscription-model-configuration-is-incomplete') : uiText('ai-client.the-byok-model-configuration-is-incomplete'))
   const requestID = crypto.randomUUID()
   const diagnostic = options.diagnostic ?? diagnostics(host)?.start({
     feature: 'chat', operation: 'chat_model', clientRequestId: requestID, operationId: requestID,
@@ -165,7 +162,7 @@ export function createChatSdkModel(host: ZoteroLike, model: TextModelTarget, opt
       diagnostic,
     })
   }
-  if (validated.route !== "byok" && validated.route !== "jadense") throw new Error(uiText("不支持的对话模型线路。", "Unsupported chat model route."))
+  if (validated.route !== "byok" && validated.route !== "jadense") throw new Error(uiText('ai-client.unsupported-chat-model-route'))
   return createChatSdkModelFromConfig({
     ...validated.config,
     provider: validated.route,

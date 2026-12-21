@@ -72,12 +72,12 @@ async function subscriptionResponseError(response: Response, token: string, diag
   diagnostic?.identify({ rejectedParameter: object(providerError ?? detail)?.param })
   const confirmed = [400, 401, 402, 403, 404, 422].includes(response.status)
   const fallback = response.status === 401
-    ? uiText("GPT 订阅授权已失效，请在「设置 → 订阅接入」中重新登录。", "Your GPT subscription authorization expired. Sign in again in Settings → Subscriptions.")
+    ? uiText('chat-sdk.your-gpt-subscription-authorization-expired-sign-in')
     : response.status === 403
-      ? uiText("当前 GPT 订阅账号无权访问该模型或接口，请检查订阅计划。", "Your GPT subscription account cannot access this model. Check your subscription plan.")
+      ? uiText('chat-sdk.your-gpt-subscription-account-cannot-access-this')
       : response.status === 429
-        ? uiText("当前 GPT 订阅已触发频控或额度上限，请稍后再试。", "Your GPT subscription hit a rate or usage limit. Try again later.")
-        : uiText(`订阅模型请求失败（${response.status}）。`, `Subscription model request failed (${response.status}).`)
+        ? uiText('chat-sdk.your-gpt-subscription-hit-a-rate-or')
+        : uiText('chat-sdk.subscription-model-request-failed', { status: response.status })
   return Object.assign(
     new ByokResponseError(
       response.status,
@@ -197,7 +197,7 @@ export class SubscriptionChatClient {
   }) {
     const model = options.config.model.trim()
     if (!model) {
-      throw new Error(uiText("订阅模型 ID 不能为空。", "A subscription model ID is required."))
+      throw new Error(uiText('subscription-chat.a-subscription-model-id-is-required'))
     }
     const thinkingEffort = options.config.thinkingEffort?.trim()
     this.config = {
@@ -245,7 +245,7 @@ export class SubscriptionChatClient {
       } catch (error) {
         if (input.signal?.aborted || object(error)?.name === "AbortError") throw error
         throw Object.assign(
-          redactedError(error instanceof Error ? error.message : "", auth.accessToken, uiText("订阅模型网络请求失败。", "The subscription model network request failed.")),
+          redactedError(error instanceof Error ? error.message : "", auth.accessToken, uiText('subscription-chat.the-subscription-model-network-request-failed')),
           requestIssue(error, { code: "NETWORK_ERROR", stage: "dispatch" }),
         )
       }

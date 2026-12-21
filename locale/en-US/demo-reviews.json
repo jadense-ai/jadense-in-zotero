@@ -1,0 +1,242 @@
+{
+  "2005.11401": {
+    "score": 10,
+    "overview": "The authors combine a sequence generator with a dense Wikipedia index. They compare using one set of retrieved documents throughout generation with selecting different documents for each token.",
+    "relevance": "The paper examines how external knowledge shapes generated answers. It introduces a joint approach to retrieval and generation.",
+    "highlights": [
+      {
+        "title": "Document conditional processing",
+        "detail": "It is recommended to compare these two conditional documentation methods in order to examine the differences in the use of evidence in open-domain question-answering tasks and knowledge-intensive generation tasks."
+      },
+      {
+        "title": "Retrieval and generation",
+        "detail": "By examining the two ways in which documents are involved in the generation process, we can observe how external knowledge influences the resulting answers."
+      }
+    ]
+  },
+  "2004.04906": {
+    "score": 8,
+    "overview": "The authors train a dual encoder with a small set of questions and passages, then compare dense passage retrieval with Lucene-BM25 for open-domain question answering.",
+    "relevance": "It covers the evidence retrieval phase at the upstream of generative question-answering systems and can serve as a starting point for researching RAG search engines and sparse retrieval baselines.",
+    "highlights": [
+      {
+        "title": "Paragraph retrieval",
+        "detail": "Distinguish between the retrieval accuracy of the top 20 segments and the end-to-end question-answering metrics, and further examine the impact of the training sample composition and retrieval results on the subsequent answering process."
+      },
+      {
+        "title": "dual encoder",
+        "detail": "Dense retrieval can be constructed using independent question and paragraph encoders, making it an ideal upstream module for enhanced retrieval-based question-answering systems."
+      }
+    ]
+  },
+  "2002.08909": {
+    "score": 9,
+    "overview": "During the pre-training phase of language models, a latent knowledge retriever is incorporated to enable the model to learn retrieval techniques while processing language modeling data, and these retrieval capabilities are then utilized for fine-tuning and inference tasks.",
+    "relevance": "It directly addresses the division of responsibilities regarding parameter knowledge and external document knowledge, providing a reference for the training of RAG search engines and the mechanisms for knowledge updating.",
+    "highlights": [
+      {
+        "title": "Retrieval training",
+        "detail": "Explore how the retrieval process receives training signals, and examine the benefits of using modular knowledge storage over parameter-based storage in open-domain question-answering systems."
+      },
+      {
+        "title": "Knowledge update",
+        "detail": "External indexes provide an updatable source of knowledge for language models, and can be compared with pure parameter-based memory systems."
+      }
+    ]
+  },
+  "2007.01282": {
+    "score": 9,
+    "overview": "The study explores how generative open-domain question-answering systems can make use of multiple retrieved text segments. The summary indicates that increasing the number of retrieved segments can enhance the performance of these systems in answering questions.",
+    "relevance": "This directly addresses the issue of integrating multiple pieces of evidence within the RAG framework, and facilitates the analysis of the relationship between the number of retrieved results and how the generator utilizes these evidences.",
+    "highlights": [
+      {
+        "title": "Multiple pieces of evidence",
+        "detail": "Focus on understanding the methods used for aggregating multiple paragraphs of text, as well as the experiments conducted on Natural Questions and TriviaQA that examined how the performance of these systems changes depending on the number of paragraphs involved."
+      },
+      {
+        "title": "Retrieval scale",
+        "detail": "Understanding how generators utilize multi-source evidence, in relation to the relationship between the number of retrieved segments and the performance of question-and-answer systems."
+      }
+    ]
+  },
+  "2112.04426": {
+    "score": 8,
+    "overview": "RETRO retrieves text segments from a large-scale corpus based on local similarities identified earlier in the process. It combines a frozen retriever, a differentiable encoder, and block-wise cross-attention mechanisms to assist in the autoregressive prediction.",
+    "relevance": "This demonstration shows how retrieval enhancements integrate into the structure of language models and into knowledge-intensive downstream tasks, and can be compared with prompt-based RAG systems.",
+    "highlights": [
+      {
+        "title": "scale comparison",
+        "detail": "Pay attention to the relationship between the scale of explicit memory, the scale of parameters, and performance, as well as the two approaches of training from scratch and modifying existing models."
+      },
+      {
+        "title": "Divided attention",
+        "detail": "Block-wise cross-attention integrates the retrieved text into the autoregressive prediction process, providing an enhanced approach at the model architecture level."
+      }
+    ]
+  },
+  "2208.03299": {
+    "score": 9,
+    "overview": "Atlas utilizes pre-trained retrieval techniques to enhance language models, enabling them to handle tasks that require a small amount of data but involve complex knowledge domains. It also examines the impact of document indexing content and updates on the performance of these models.",
+    "relevance": "It simultaneously covers aspects such as retrieval enhancements, low-label question-answering systems, and the updating of external knowledge, and is directly related to the development of maintainable RAG systems.",
+    "highlights": [
+      {
+        "title": "Task comparison",
+        "detail": "Compare the differences in tasks between MMLU, KILT, and Natural Questions, with particular attention to experiments under conditions of limited samples and changes in indexing methods."
+      },
+      {
+        "title": "Index update",
+        "detail": "The indexing process and the experiments related to updates are directly linked to the maintenance strategies of external knowledge bases."
+      }
+    ]
+  },
+  "2212.10509": {
+    "score": 9,
+    "overview": "IRCoT alternates between sequential reasoning steps and retrieval processes: previous inferences determine the content of subsequent retrievals, while new evidence facilitates further reasoning.",
+    "relevance": "It directly addresses the issue of insufficient results obtained from a single retrieval in multi-hop question-answering systems, making it ideal for studying the dynamic relationships between retrieval and reasoning processes.",
+    "highlights": [
+      {
+        "title": "Multi-hop evaluation",
+        "detail": "Pay attention to the retrieval and question-answering metrics on multi-hop datasets such as HotpotQA, and examine the performance of out-of-distribution settings and smaller models."
+      },
+      {
+        "title": "Alternating retrieval",
+        "detail": "The reasoning steps serve as the basis for subsequent searches, and new evidence is then incorporated into the reasoning process. This approach is particularly suitable for analyzing the handling of multi-hop problems."
+      }
+    ]
+  },
+  "2305.06983": {
+    "score": 10,
+    "overview": "FLARE first predicts the subsequent sentence and then uses the predicted content to initiate a search. When a token with low confidence is encountered, the sentence is regenerated using the documents obtained from the search results.",
+    "relevance": "By directly studying when and what is retrieved during the process of generating long texts, it is possible to design RAG processes that are triggered on demand.",
+    "highlights": [
+      {
+        "title": "Query design",
+        "detail": "The focus is on examining the effectiveness of predictive sentences as query tools, as well as the comparative benefits of proactive retrieval versus one-time retrieval in different generation tasks."
+      },
+      {
+        "title": "Retrieval on demand",
+        "detail": "Re-generation is triggered via tokens with low confidence levels, providing an active retrieval mechanism for long-text tasks."
+      }
+    ]
+  },
+  "2310.11511": {
+    "score": 10,
+    "overview": "The Self-RAG approach trains language models to perform on-demand retrieval, and utilizes dedicated reflection tokens to evaluate the retrieved segments as well as the text generated by the model itself, thereby allowing for the adjustment of its behavior during inference processes.",
+    "relevance": "Integrating retrieval, generation, and self-assessment into the same framework directly corresponds to the research on reliable generative question-answering systems and the accuracy of citations.",
+    "highlights": [
+      {
+        "title": "Reflection mechanism",
+        "detail": "Pay attention to the training and inference control methods for reflection tokens, and separately examine the performance indicators for question-answering tasks, fact verification, and long-text citation."
+      },
+      {
+        "title": "Quoted reviews",
+        "detail": "Evaluating Q&A sessions, fact-checking processes, and long-text citations separately helps to understand the role of these feedback mechanisms."
+      }
+    ]
+  },
+  "2401.15884": {
+    "score": 10,
+    "overview": "CRAG uses a lightweight retrieval evaluator to assess the quality of the retrieved materials. Based on the evaluation results, different retrieval actions are initiated, and these actions are combined with web searches as well as document decomposition and recombination processes.",
+    "relevance": "Focusing directly on enhancing the robustness of information generation in cases of retrieval failures, these methods are related to the study of error correction and supplementary retrieval using RAG techniques.",
+    "highlights": [
+      {
+        "title": "Function of the module",
+        "detail": "Distinguish the roles of retrieval evaluation, web search extension, and document filtering, and identify the sources of gains in both short-text and long-text generation tasks."
+      },
+      {
+        "title": "Evidence correction",
+        "detail": "The retrieval evaluator and the document decomposition and recombination process work together to provide a modular approach for the processing of retrieval materials."
+      }
+    ]
+  },
+  "2401.18059": {
+    "score": 9,
+    "overview": "RAPTOR recursively embeds, clusters, and extracts summaries from text blocks, constructing a multi-layered summary structure that combines information at different levels of abstraction during retrieval.",
+    "relevance": "To address the issue where certain segments within long documents make it difficult to understand the overall context, this approach provides direct guidance for hierarchical retrieval and complex question-answering systems.",
+    "highlights": [
+      {
+        "title": "Hierarchical retrieval",
+        "detail": "Examine the contribution of summaries at different levels to retrieval results, as well as conduct comparative experiments comparing recursive summaries with the original text segments."
+      },
+      {
+        "title": "Abstract tree",
+        "detail": "Text embedding, clustering, and recursive summarization together form a multi-layer representation system that connects local segments with the broader context."
+      }
+    ]
+  },
+  "2309.15217": {
+    "score": 10,
+    "overview": "Ragas proposed a RAG evaluation framework that does not provide reference answers, and this framework assesses three aspects: the relevance of the retrieval context, the fidelity of the generated content to that context, and the quality of the generated results.",
+    "relevance": "It directly corresponds to the RAG evaluation design and can be used to separate retrieval questions from generation questions, thereby reducing the blind spots associated with focusing solely on the final answers.",
+    "highlights": [
+      {
+        "title": "Metric object",
+        "detail": "Clarify the objects that each indicator is intended to measure and the required input data, and verify whether the automated indicators are consistent with the results obtained through manual evaluations."
+      },
+      {
+        "title": "Evaluate the possibility of splitting",
+        "detail": "Evaluating context relevance, fidelity, and generation quality separately helps to identify areas for system improvement."
+      }
+    ]
+  },
+  "2309.01431": {
+    "score": 10,
+    "overview": "RGB has constructed RAG evaluation corpora in both Chinese and English to test noise robustness, the ability to reject claims in the absence of valid evidence, information integration capabilities, and robustness against counterfactual scenarios.",
+    "relevance": "It directly helps to identify and address the weaknesses in the ability of question-answering systems, and is particularly suitable for use in Chinese-speaking contexts as well as in tests involving conflicts between different pieces of evidence.",
+    "highlights": [
+      {
+        "title": "Ability dimension",
+        "detail": "Analyze the results separately according to these four categories of capabilities, in order to avoid using a single average indicator to conceal issues related to the inability to reject certain requests or the incorrect processing of information."
+      },
+      {
+        "title": "bilingual corpus",
+        "detail": "The evaluation materials in both Chinese and English provide a common framework for comparing language skills and the ability to process evidence."
+      }
+    ]
+  },
+  "2311.09476": {
+    "score": 10,
+    "overview": "ARES uses synthetic data to fine-tune lightweight evaluation models, which assess contextual relevance, answer fidelity, and the coherence of responses. It also incorporates a small amount of manually annotated data to refine these estimations.",
+    "relevance": "Directly studying RAG evaluation and domain transfer methods that involve low labor costs makes them suitable for comparison with automatic assessment techniques that do not rely on reference answers.",
+    "highlights": [
+      {
+        "title": "Judgment process",
+        "detail": "Pay attention to the roles played by synthetic training data, model evaluation methods, and prediction-driven inference techniques, as well as the requirements regarding the amount of manually annotated data needed."
+      },
+      {
+        "title": "manual correction",
+        "detail": "A combination of a small amount of manual annotation and automatic evaluation provides a concrete approach to reducing the costs associated with such assessments."
+      }
+    ]
+  },
+  "2307.03172": {
+    "score": 8,
+    "overview": "Through experiments on multi-document question-answering systems and key-value retrieval, the impact of the location of relevant information on long-context models was analyzed; it was found that the usefulness of information located in intermediate positions may decrease significantly.",
+    "relevance": "It directly affects the ordering and contextual organization of the segments retrieved by RAG, and helps to explain the phenomenon where evidence is recalled but the correct answer is not provided.",
+    "highlights": [
+      {
+        "title": "Position comparison",
+        "detail": "Control the position of the evidence and the length of its context, and examine its performance at the beginning, middle, and end respectively."
+      },
+      {
+        "title": "Contextual organization",
+        "detail": "By treating the location of evidence as a controllable variable, it is possible to directly link it to the sorting of retrieved paragraphs and the organization of suggestion words."
+      }
+    ]
+  },
+  "2312.10997": {
+    "score": 9,
+    "overview": "This paper reviews the evolution of Naive, Advanced, and Modular RAG approaches, organizes the relevant technologies across the three key aspects of retrieval, generation, and enhancement, and discusses the evaluation frameworks and challenges associated with these methods.",
+    "relevance": "It provides domain maps that are directly aligned with current interests, making them ideal for organizing methods, evaluating relevant dimensions, and determining subsequent reading paths.",
+    "highlights": [
+      {
+        "title": "Method classification",
+        "detail": "Map the classifications mentioned in the review to actual systems, and trace the original papers and experimental foundations of the key methods."
+      },
+      {
+        "title": "Domain Map",
+        "detail": "The classification of Naive, Advanced, and Modular RAGs can help in organizing the subsequent reading and comparison of related methods."
+      }
+    ]
+  }
+}

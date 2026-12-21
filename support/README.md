@@ -4,7 +4,7 @@
 
 # 支持 Jadense in Zotero
 
-[返回项目首页](../README.md) · [English README](../README.en.md)
+[返回项目首页](../README.zh-CN.md) · [English README](../README.md)
 
 感谢你使用 Jadense in Zotero。你的支持将帮助我们持续改进插件、修复问题和完善使用文档。
 

@@ -39,16 +39,10 @@ function mergeRefs(target: ChatReferences, source: ChatReferences) {
   for (const item of source.files) target.files.push(item)
 }
 const errorText = () =>
-  uiText(
-    '本地对话历史未能读取或保存。原始记录已保留，请检查磁盘后重试。',
-    'Local chat history could not be read or saved. The original records are retained. Check your disk and retry.',
-  )
+  uiText('chat-history-repository.local-chat-history-could-not-be-read')
 function migrationWarning(skipped: MigrationLoss) {
   if (!skipped.sessions && !skipped.messages && !skipped.sources) return null
-  return uiText(
-    `旧历史中有 ${skipped.sessions} 个对话、${skipped.messages} 条消息和 ${skipped.sources} 个来源无法完整导入。其余记录可用，旧偏好中的原始数据已保留。`,
-    `Could not fully import ${skipped.sessions} conversations, ${skipped.messages} messages and ${skipped.sources} sources. Other records are available. The original data remains in the legacy preference.`,
-  )
+  return uiText('chat-history-repository.could-not-fully-import-conversations-messages-and', { sessions: skipped.sessions, messages: skipped.messages, sources: skipped.sources })
 }
 
 export class ChatHistory {
@@ -134,10 +128,7 @@ export class ChatHistory {
           try {
             inspection = inspectLegacyState(raw)
           } catch (error) {
-            this.error = uiText(
-              '无法读取旧版对话格式。原始偏好已保留，恢复备份后可重试。',
-              'The legacy conversation format could not be read. The original preference is retained. Restore a backup and retry.',
-            )
+            this.error = uiText('chat-history-repository.the-legacy-conversation-format-could-not-be')
             this.changed()
             throw error
           }
@@ -257,7 +248,7 @@ export class ChatHistory {
   }
   private requireReady() {
     if (!this.initialized || this.closed)
-      throw new Error(this.error ?? uiText('对话历史仍在加载。', 'Chat history is still loading.'))
+      throw new Error(this.error ?? uiText('chat-history-repository.chat-history-is-still-loading'))
   }
   private async drain(): Promise<void> {
     if (!this.jobs.length) return this.running
@@ -449,7 +440,7 @@ export class ChatHistory {
     this.requireReady()
     const s = this.cache.get(id)
     if (!s || this.deleting.has(id))
-      throw new Error(uiText('请重新打开此对话以保存消息。', 'Reopen the conversation to save the message.'))
+      throw new Error(uiText('chat-history-repository.reopen-the-conversation-to-save-the-message'))
     const index = s.messages.findIndex((m) => m.id === message.id)
     if (index >= 0) s.messages[index] = message
     else s.messages.push(message)

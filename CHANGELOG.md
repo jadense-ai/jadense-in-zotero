@@ -1,5 +1,12 @@
 # 更新说明 / Changelog
 
+## 2.0.0 — 2026-12-21
+
+- 界面新增繁體中文、日本語、한국어，补齐英语引导与帮助。显示语言、AI 输出语言和默认翻译目标语言可分别设置，保留单篇文献的翻译方向和既有历史。
+- 新增四种自带密钥服务商预设。配置新连接时不会沿用其他服务商的密钥。新增英文安装、操作、隐私和引擎指南，以及带字幕的演示视频。README 默认以英文展示，可切换至中文、日文或韩文。
+- Added Traditional Chinese, Japanese and Korean interfaces, independent language settings, and localized onboarding. Per-paper translation choices and saved content are preserved.
+- Added provider presets with separate credentials, English setup and privacy guides, and a captioned walkthrough. The README opens in English and is also available in Chinese, Japanese and Korean.
+
 ## 1.2.0 — 2026-12-21
 
 - 新增 WebDAV 云同步试用功能，默认关闭。登录同一 Zotero 个人账号的桌面端可通过同一个 HTTPS 网盘目录同步已完成的问答、标题、置顶、归档及个人库文献定位。旧对话与自定义快捷指令分别选择同步。

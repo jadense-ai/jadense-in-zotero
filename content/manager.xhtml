@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="ui.css" />
     <link rel="stylesheet" href="analysis.css" />
     <link rel="stylesheet" href="classification.css" />
+    <script defer="defer" src="ui-catalogs.js"></script>
     <script defer="defer" src="manager.js"></script>
     <link rel="stylesheet" href="chat.css"/>
     <link rel="stylesheet" href="settings.css"/>
@@ -16,66 +17,69 @@
   <body>
     <main id="jadense-manager-shell" class="jdx-manager-shell">
       <header id="jadense-titlebar" class="jdx-titlebar">
-        <button id="jadense-manager-sidebar-toggle" class="jdx-manager-sidebar-toggle" type="button" aria-expanded="true" aria-controls="jadense-manager-sidebar" title="收起导航" data-ui-en-title="Collapse navigation">
+        <button id="jadense-manager-sidebar-toggle" class="jdx-manager-sidebar-toggle" type="button" aria-expanded="true" aria-controls="jadense-manager-sidebar" title="收起导航" data-msg-title="manager.collapse-navigation">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M7 3v10"/></svg>
           </button>
-        <button id="jadense-github" type="button" title="在浏览器打开 GitHub 仓库" data-ui-en-title="Open GitHub repository in browser" aria-label="GitHub 仓库" data-ui-en-aria-label="GitHub repository">
+        <button id="jadense-github" type="button" title="在浏览器打开 GitHub 仓库" data-msg-title="manager.open-github-repository-in-browser" aria-label="GitHub 仓库" data-msg-aria-label="manager.github-repository">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2.5 4-.5 7-2 7-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 19 2s-1.5 0-4 1.5a14 14 0 0 0-6 0C6.5 2 5 2 5 2a5 5 0 0 0-.5 4A5 5 0 0 0 3 9.5c0 4 3 5.5 7 6-.7.5-1 1.5-1 2.5v4"/></svg>
         </button>
         <div class="jdx-help-anchor">
-          <button id="jadense-help-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="jadense-help-menu" title="帮助" data-ui-en-title="Help" data-ui-en="Help">帮助</button>
-          <div id="jadense-help-menu" class="jdx-help-menu" role="menu" aria-label="帮助" data-ui-en-aria-label="Help" hidden="hidden">
-          <button id="jadense-manager-nav-guide" type="button" role="menuitem" aria-controls="jadense-manager-section-guide" aria-label="上手指南" data-ui-en-aria-label="Getting started" title="上手指南" data-ui-en-title="Getting started">
+          <button id="jadense-help-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="jadense-help-menu" title="帮助" data-msg-title="manager.help" data-msg="manager.help">帮助</button>
+          <div id="jadense-help-menu" class="jdx-help-menu" role="menu" aria-label="帮助" data-msg-aria-label="manager.help" hidden="hidden">
+          <button id="jadense-manager-nav-guide" type="button" role="menuitem" aria-controls="jadense-manager-section-guide" aria-label="上手指南" data-msg-aria-label="manager.getting-started" title="上手指南" data-msg-title="manager.getting-started">
             <svg xmlns="http://www.w3.org/2000/svg" class="jdx-manager-nav-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4C6.5 2.5 4 2.5 1.5 3v10c2.5-.5 5-.5 6.5 1 1.5-1.5 4-1.5 6.5-1V3C12 2.5 9.5 2.5 8 4zm0 0v10"/></svg>
-            <span data-ui-en="Getting started">上手指南</span>
+            <span data-msg="manager.getting-started">上手指南</span>
           </button>
-            <button id="jadense-help-onboarding" type="button" role="menuitem" data-ui-en="Interactive tutorial">入门教学</button>
-            <button id="jadense-help-about" type="button" role="menuitem" data-ui-en="About">关于</button>
-            <button id="jadense-help-update" type="button" role="menuitem" data-ui-en="Check for updates">检查更新</button>
+            <button id="jadense-help-onboarding" type="button" role="menuitem" data-msg="manager.interactive-tutorial">入门教学</button>
+            <button id="jadense-help-online-guide" type="button" role="menuitem" data-msg="support.guide">在线指南</button>
+            <button id="jadense-help-privacy" type="button" role="menuitem" data-msg="support.privacy">隐私与数据使用</button>
+            <button id="jadense-help-issues" type="button" role="menuitem" data-msg="support.issues">前往 GitHub Issues</button>
+            <button id="jadense-help-about" type="button" role="menuitem" data-msg="manager.about">关于</button>
+            <button id="jadense-help-update" type="button" role="menuitem" data-msg="manager-help.check-for-updates">检查更新</button>
           </div>
         </div>
         <div class="jdx-titlebar-space"></div>
         <div id="jadense-window-controls" class="jdx-window-controls" hidden="hidden">
-          <button id="jadense-window-minimize" type="button" title="最小化" data-ui-en-title="Minimize" aria-label="最小化" data-ui-en-aria-label="Minimize">&#x2212;</button>
-          <button id="jadense-window-maximize" type="button" title="最大化" data-ui-en-title="Maximize" aria-label="最大化" data-ui-en-aria-label="Maximize">&#x25A1;</button>
-          <button id="jadense-window-close" type="button" title="关闭窗口" data-ui-en-title="Close window" aria-label="关闭窗口" data-ui-en-aria-label="Close window">&#x00D7;</button>
+          <button id="jadense-window-minimize" type="button" title="最小化" data-msg-title="lineage.minimize" aria-label="最小化" data-msg-aria-label="lineage.minimize">&#x2212;</button>
+          <button id="jadense-window-maximize" type="button" title="最大化" data-msg-title="lineage.maximize" aria-label="最大化" data-msg-aria-label="lineage.maximize">&#x25A1;</button>
+          <button id="jadense-window-close" type="button" title="关闭窗口" data-msg-title="lineage.close-window" aria-label="关闭窗口" data-msg-aria-label="lineage.close-window">&#x00D7;</button>
         </div>
       </header>
       <aside id="jadense-manager-sidebar" class="jdx-manager-sidebar">
 
-        <nav class="jdx-manager-nav" aria-label="工作台导航" data-ui-en-aria-label="Workbench navigation">
-          <button id="jadense-manager-nav-chat" type="button" role="tab" aria-controls="jadense-manager-section-chat" aria-label="新对话" data-ui-en-aria-label="New conversation" title="新对话" data-ui-en-title="New conversation" data-jdx-animated-nav="true">
+        <nav class="jdx-manager-nav" aria-label="工作台导航" data-msg-aria-label="manager.workbench-navigation">
+          <button id="jadense-manager-nav-chat" type="button" role="tab" aria-controls="jadense-manager-section-chat" aria-label="新对话" data-msg-aria-label="local-chat-store.new-conversation" title="新对话" data-msg-title="local-chat-store.new-conversation" data-jdx-animated-nav="true">
             <span class="jdx-manager-nav-icon" data-jdx-icon-id="message-square-plus" aria-hidden="true"></span>
-            <span class="jdx-manager-nav-label" data-ui-en="New conversation">新对话</span>
+            <span class="jdx-manager-nav-label" data-msg="local-chat-store.new-conversation">新对话</span>
           </button>
-          <button id="jadense-manager-nav-translations" hidden="hidden" type="button" role="tab" aria-controls="jadense-manager-section-translations" aria-label="翻译历史" data-ui-en-aria-label="Translation history" title="翻译历史" data-ui-en-title="Translation history" data-jdx-animated-nav="true">
+          <button id="jadense-manager-nav-translations" hidden="hidden" type="button" role="tab" aria-controls="jadense-manager-section-translations" aria-label="翻译历史" data-msg-aria-label="translation-reader.translation-history" title="翻译历史" data-msg-title="translation-reader.translation-history" data-jdx-animated-nav="true">
             <span class="jdx-manager-nav-icon" data-jdx-icon-id="history" aria-hidden="true"></span>
-            <span class="jdx-manager-nav-label" data-ui-en="Translation history">翻译历史</span>
+            <span class="jdx-manager-nav-label" data-msg="translation-reader.translation-history">翻译历史</span>
           </button>
-          <button id="jadense-manager-nav-analysis" type="button" role="tab" aria-controls="jadense-manager-section-analysis" aria-label="解析历史" data-ui-en-aria-label="Analysis history" title="解析历史" data-ui-en-title="Analysis history" data-jdx-animated-nav="true">
+          <button id="jadense-manager-nav-analysis" type="button" role="tab" aria-controls="jadense-manager-section-analysis" aria-label="解析历史" data-msg-aria-label="manager.analysis-history" title="解析历史" data-msg-title="manager.analysis-history" data-jdx-animated-nav="true">
             <span class="jdx-manager-nav-icon" data-jdx-icon-id="clipboard-list" aria-hidden="true"></span>
-            <span class="jdx-manager-nav-label" data-ui-en="Analysis history">解析历史</span>
+            <span class="jdx-manager-nav-label" data-msg="manager.analysis-history">解析历史</span>
           </button>
-          <button id="jadense-manager-nav-migrate" type="button" role="tab" aria-controls="jadense-manager-section-migrate" aria-label="文献同步" data-ui-en-aria-label="Literature sync" title="文献同步" data-ui-en-title="Literature sync" data-jdx-animated-nav="true">
+          <button id="jadense-manager-nav-migrate" type="button" role="tab" aria-controls="jadense-manager-section-migrate" aria-label="文献同步" data-msg-aria-label="manager.literature-sync" title="文献同步" data-msg-title="manager.literature-sync" data-jdx-animated-nav="true">
             <span class="jdx-manager-nav-icon" data-jdx-icon-id="folder-sync" aria-hidden="true"></span>
-            <span class="jdx-manager-nav-label" data-ui-en="Literature sync">文献同步</span>
+            <span class="jdx-manager-nav-label" data-msg="manager.literature-sync">文献同步</span>
           </button>
 
         </nav>
-        <section id="jadense-chat-sessions" class="jdx-chat-sessions" aria-label="对话列表" data-ui-en-aria-label="Conversations">
-          <div class="jdx-session-heading"><strong data-ui-en="Conversations">对话列表</strong><button type="button" id="jadense-chat-manage" class="jdx-chat-history-link" aria-haspopup="dialog" data-ui-en="Manage">管理</button></div>
-          <label class="jdx-session-search"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="jadense-chat-session-search" type="search" placeholder="搜索会话" data-ui-en-placeholder="Search conversations" aria-label="搜索会话" data-ui-en-aria-label="Search conversations" /></label>
+        <section id="jadense-chat-sessions" class="jdx-chat-sessions" aria-label="对话列表" data-msg-aria-label="manager.conversations">
+          <div class="jdx-session-heading"><strong data-msg="manager.conversations">对话列表</strong><button type="button" id="jadense-chat-manage" class="jdx-chat-history-link" aria-haspopup="dialog" data-msg="reader-chat.manage">管理</button></div>
+          <label class="jdx-session-search"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="jadense-chat-session-search" type="search" placeholder="搜索会话" data-msg-placeholder="manager.search-conversations" aria-label="搜索会话" data-msg-aria-label="manager.search-conversations" /></label>
           <div id="jadense-chat-session-list" class="jdx-chat-session-list" role="list"></div>
         </section>
-        <div class="jdx-manager-sidebar-footer" role="group" aria-label="面板操作" data-ui-en-aria-label="Panel actions">
-          <span id="jadense-manager-connection-status" class="jdx-manager-connection-status" role="status" tabindex="0" title="未连接攻玉" data-ui-en-title="Not connected to Jadense" aria-label="未连接攻玉" data-ui-en-aria-label="Not connected to Jadense" data-kind="idle"></span>
-          <button id="jadense-manager-theme-toggle" class="jdx-manager-icon-button jdx-manager-theme-toggle" type="button" aria-pressed="false" aria-label="切换主题" data-ui-en-aria-label="Change theme" title="切换为深色模式" data-ui-en-title="Switch to dark mode" data-jdx-animated-nav="true">
+        <div class="jdx-manager-sidebar-footer" role="group" aria-label="面板操作" data-msg-aria-label="manager.panel-actions">
+          <span id="jadense-manager-connection-status" class="jdx-manager-connection-status" role="status" tabindex="0" title="未连接攻玉" data-msg-title="manager.not-connected-to-jadense" aria-label="未连接攻玉" data-msg-aria-label="manager.not-connected-to-jadense" data-kind="idle"></span>
+          <button id="jadense-manager-theme-toggle" class="jdx-manager-icon-button jdx-manager-theme-toggle" type="button" aria-pressed="false" aria-label="切换主题" data-msg-aria-label="manager.change-theme" title="切换为深色模式" data-msg-title="manager.switch-to-dark-mode" data-jdx-animated-nav="true">
             <span class="jdx-manager-nav-icon jdx-manager-theme-icon" data-jdx-icon-id="theme" aria-hidden="true"></span>
           </button>
-          <button id="jadense-manager-onboarding" class="jdx-manager-icon-button" type="button" aria-haspopup="dialog" aria-controls="jadense-quick-start-dialog" aria-label="入门教学" data-ui-en-aria-label="Interactive tutorial" title="入门教学" data-ui-en-title="Interactive tutorial">
+          <button id="jadense-manager-onboarding" class="jdx-manager-icon-button" type="button" aria-haspopup="dialog" aria-controls="jadense-quick-start-dialog" aria-label="入门教学" data-msg-aria-label="manager.interactive-tutorial" title="入门教学" data-msg-title="manager.interactive-tutorial">
             <svg xmlns="http://www.w3.org/2000/svg" class="jdx-manager-nav-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4C6.5 2.5 4 2.5 1.5 3v10c2.5-.5 5-.5 6.5 1 1.5-1.5 4-1.5 6.5-1V3C12 2.5 9.5 2.5 8 4zm0 0v10"/></svg>
           </button>
-          <button id="jadense-manager-nav-settings" class="jdx-manager-icon-button" type="button" role="tab" aria-controls="jadense-manager-section-settings" aria-label="设置" data-ui-en-aria-label="Settings" title="设置" data-ui-en-title="Settings" data-jdx-animated-nav="true">
+          <button id="jadense-manager-nav-settings" class="jdx-manager-icon-button" type="button" role="tab" aria-controls="jadense-manager-section-settings" aria-label="设置" data-msg-aria-label="settings-navigation.settings" title="设置" data-msg-title="settings-navigation.settings" data-jdx-animated-nav="true">
             <span class="jdx-manager-nav-icon" data-jdx-icon-id="settings" aria-hidden="true"></span>
           </button>
         </div>
@@ -85,57 +89,57 @@
         <section id="jadense-manager-section-chat" class="jdx-manager-section jdx-chat-section" role="tabpanel" aria-labelledby="jadense-manager-nav-chat">
           <div id="jadense-chat-workbench" class="jdx-chat-workbench">
             <div class="jdx-chat-main">
-              <div class="jdx-chat-toolbar" role="group" aria-label="对话面板" data-ui-en-aria-label="Chat panels">
+              <div class="jdx-chat-toolbar" role="group" aria-label="对话面板" data-msg-aria-label="manager.chat-panels">
                 <strong id="jadense-chat-title" class="jdx-chat-title"></strong>
-                <button id="jadense-chat-details-toggle" type="button" aria-expanded="true" aria-controls="jadense-chat-source-panel" aria-label="收起对话详情" data-ui-en-aria-label="Collapse conversation details" title="收起对话详情" data-ui-en-title="Collapse conversation details">
+                <button id="jadense-chat-details-toggle" type="button" aria-expanded="true" aria-controls="jadense-chat-source-panel" aria-label="收起对话详情" data-msg-aria-label="manager.collapse-conversation-details" title="收起对话详情" data-msg-title="manager.collapse-conversation-details">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M12 3v14M14.5 7h.5M14.5 10h.5"/></svg>
                 </button>
               </div>
               <div class="jdx-chat-reading">
-                <div id="jadense-chat-message-list" class="jdx-chat-message-list" role="log" aria-live="polite" tabindex="0" aria-label="对话消息记录" data-ui-en-aria-label="Conversation messages"></div>
-                <button id="jadense-chat-latest" class="jdx-chat-latest" type="button" hidden="hidden" data-ui-en="↓ Back to latest">↓ 回到最新</button>
+                <div id="jadense-chat-message-list" class="jdx-chat-message-list" role="log" aria-live="polite" tabindex="0" aria-label="对话消息记录" data-msg-aria-label="manager.conversation-messages"></div>
+                <button id="jadense-chat-latest" class="jdx-chat-latest" type="button" hidden="hidden" data-msg="reader-chat.back-to-latest">↓ 回到最新</button>
                 <div id="jadense-chat-dock" class="jdx-chat-dock">
                   <div class="jdx-chat-quick-commands" data-chat-quick-commands="true"></div>
                   <div class="jdx-chat-status-panel"><div id="jadense-chat-status" class="jdx-manager-inline-status" role="status"></div></div>
                   <form id="jadense-chat-form" class="jdx-chat-composer">
                     <div class="jdx-chat-compose-field">
-                      <div id="jadense-chat-image-preview" class="jdx-chat-image-preview" aria-label="待发送图片" data-ui-en-aria-label="Image ready to send" hidden="hidden"></div>
-                      <input id="jadense-chat-image-input" type="file" accept="image/png,image/jpeg" hidden="hidden" aria-label="选择图片" data-ui-en-aria-label="Choose an image"/>
-                      <textarea id="jadense-chat-input" rows="2" maxlength="20000" aria-label="对话消息" data-ui-en-aria-label="Chat message" aria-describedby="jadense-chat-compose-hint" placeholder="向攻玉提问…" data-ui-en-placeholder="Ask Jadense…"></textarea>
+                      <div id="jadense-chat-image-preview" class="jdx-chat-image-preview" aria-label="待发送图片" data-msg-aria-label="manager.image-ready-to-send" hidden="hidden"></div>
+                      <input id="jadense-chat-image-input" type="file" accept="image/png,image/jpeg" hidden="hidden" aria-label="选择图片" data-msg-aria-label="manager.choose-an-image"/>
+                      <textarea id="jadense-chat-input" rows="2" maxlength="20000" aria-label="对话消息" data-msg-aria-label="chat-composer-ui.chat-message" aria-describedby="jadense-chat-compose-hint" placeholder="向攻玉提问…" data-msg-placeholder="chat-composer-ui.ask-jadense"></textarea>
                       <div class="jdx-chat-composer-footer">
                         <div class="jdx-chat-composer-meta">
-                          <button id="jadense-chat-attach-image" class="jdx-chat-icon-button" type="button" title="上传 PNG 或 JPEG 图片，也可粘贴或拖入图片" data-ui-en-title="Upload a PNG or JPEG image, or paste or drop an image" aria-label="上传图片" data-ui-en-aria-label="Upload image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
+                          <button id="jadense-chat-attach-image" class="jdx-chat-icon-button" type="button" title="上传 PNG 或 JPEG 图片，也可粘贴或拖入图片" data-msg-title="manager.upload-a-png-or-jpeg-image-or" aria-label="上传图片" data-msg-aria-label="manager.upload-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
                           <div id="jadense-chat-model-select" class="jdx-chat-model-select"></div>
                         </div>
                         <div class="jdx-chat-composer-actions">
-                          <button id="jadense-chat-stop" class="jdx-chat-icon-button" type="button" hidden="hidden" title="停止" data-ui-en-title="Stop" aria-label="停止" data-ui-en-aria-label="Stop"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg></button>
-                          <button id="jadense-chat-send" class="jdx-manager-primary jdx-chat-icon-button" type="submit" title="发送" data-ui-en-title="Send" aria-label="发送" data-ui-en-aria-label="Send"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+                          <button id="jadense-chat-stop" class="jdx-chat-icon-button" type="button" hidden="hidden" title="停止" data-msg-title="ui.stop" aria-label="停止" data-msg-aria-label="ui.stop"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg></button>
+                          <button id="jadense-chat-send" class="jdx-manager-primary jdx-chat-icon-button" type="submit" title="发送" data-msg-title="chat-composer-ui.send" aria-label="发送" data-msg-aria-label="chat-composer-ui.send"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
                         </div>
                       </div>
                     </div>
                   </form>
-                  <small id="jadense-chat-compose-hint" data-ui-en="Ctrl / ⌘ + Enter to send · Enter for a new line">Ctrl / ⌘ + Enter 发送 · Enter 换行</small>
+                  <small id="jadense-chat-compose-hint" data-msg="chat-composer-ui.ctrl-enter-to-send-enter-for-a">Ctrl / ⌘ + Enter 发送 · Enter 换行</small>
                 </div>
               </div>
             </div>
-            <aside id="jadense-chat-source-panel" class="jdx-chat-source-panel" aria-label="对话详情" data-ui-en-aria-label="Conversation details">
+            <aside id="jadense-chat-source-panel" class="jdx-chat-source-panel" aria-label="对话详情" data-msg-aria-label="manager.conversation-details">
               <div class="jdx-chat-details-heading">
-                <strong data-ui-en="Conversation details">对话详情</strong>
-                <button id="jadense-chat-details-stop" class="jdx-chat-details-stop" type="button" title="停止当前操作" data-ui-en-title="Stop the current operation" hidden="hidden" data-ui-en="Stop">停止</button>
+                <strong data-msg="manager.conversation-details">对话详情</strong>
+                <button id="jadense-chat-details-stop" class="jdx-chat-details-stop" type="button" title="停止当前操作" data-msg-title="manager.stop-the-current-operation" hidden="hidden" data-msg="ui.stop">停止</button>
               </div>
-              <div class="jdx-chat-tools" role="toolbar" aria-label="关联资源" data-ui-en-aria-label="Linked resources">
-                <button id="jadense-chat-attach-items" type="button" title="从 Zotero 资料库选择文献，关联引用信息和摘要" data-ui-en-title="Choose papers from the Zotero library to link citations and abstracts">
+              <div class="jdx-chat-tools" role="toolbar" aria-label="关联资源" data-msg-aria-label="manager.linked-resources">
+                <button id="jadense-chat-attach-items" type="button" title="从 Zotero 资料库选择文献，关联引用信息和摘要" data-msg-title="manager.choose-papers-from-the-zotero-library-to">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h5a2 2 0 0 1 2 2v12a3 3 0 0 0-3-2H4zM11 5a2 2 0 0 1 2-2h3v12h-2a3 3 0 0 0-3 2"/></svg>
-                  <span data-ui-en="Link items">关联条目</span>
+                  <span data-msg="manager.link-items">关联条目</span>
                 </button>
-                <button id="jadense-chat-attach-files" type="button" title="从 Zotero 资料库选择附件，或选择文献关联其 PDF 文件" data-ui-en-title="Choose attachments from the Zotero library, or choose papers to link their PDFs">
+                <button id="jadense-chat-attach-files" type="button" title="从 Zotero 资料库选择附件，或选择文献关联其 PDF 文件" data-msg-title="manager.choose-attachments-from-the-zotero-library-or">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3H5v14h10V7zM11 3v4h4M7 10h6M7 13h4"/></svg>
-                  <span data-ui-en="Link files">关联文件</span>
+                  <span data-msg="manager.link-files">关联文件</span>
                 </button>
               </div>
-              <div class="jdx-chat-source-summary"><span id="jadense-chat-source-count" data-ui-en="Linked resources">关联资源</span><small id="jadense-chat-source-summary" data-ui-en="Used only in this conversation">仅用于当前对话</small></div>
-              <div id="jadense-chat-sources" class="jdx-chat-sources" aria-label="对话关联来源" data-ui-en-aria-label="Conversation sources"></div>
-              <p class="jdx-chat-source-privacy"><span data-ui-en="Drop Zotero items or attachments here. Removing them only unlinks them from this conversation.">可拖入 Zotero 条目或附件。移除仅解除当前对话关联。</span><br/><span data-ui-en="Sending provides only a source manifest. The model searches and reads pages or images on demand; original files are not uploaded.">发送时仅提供来源清单；模型按需检索、读取正文或页图，不上传原文件。</span></p>
+              <div class="jdx-chat-source-summary"><span id="jadense-chat-source-count" data-msg="manager.linked-resources">关联资源</span><small id="jadense-chat-source-summary" data-msg="manager.used-only-in-this-conversation">仅用于当前对话</small></div>
+              <div id="jadense-chat-sources" class="jdx-chat-sources" aria-label="对话关联来源" data-msg-aria-label="manager.conversation-sources"></div>
+              <p class="jdx-chat-source-privacy"><span data-msg="manager.drop-zotero-items-or-attachments-here-removing">可拖入 Zotero 条目或附件。移除仅解除当前对话关联。</span><br/><span data-msg="manager.sending-provides-only-a-source-manifest-the">发送时仅提供来源清单；模型按需检索、读取正文或页图，不上传原文件。</span></p>
             </aside>
           </div>
         </section>
@@ -143,151 +147,151 @@
         <!-- 指南随插件内置；章节顺序与页面内的纵向 tab 导航一致，不依赖在线文档。 -->
         <section id="jadense-manager-section-guide" class="jdx-manager-section jdx-guide-section" role="tabpanel" aria-labelledby="jadense-manager-nav-guide" hidden="hidden">
           <header class="jdx-guide-header">
-            <h2 data-ui-en="Getting started">上手指南</h2>
-            <p data-ui-en="Start with one paper. Let AI help you read, understand, and think.">从读懂一篇文献开始，让 AI 参与你的阅读、理解与思考。</p>
+            <h2 data-msg="manager.getting-started">上手指南</h2>
+            <p data-msg="manager.start-with-one-paper-let-ai-help">从读懂一篇文献开始，让 AI 参与你的阅读、理解与思考。</p>
           </header>
           <div class="jdx-guide-layout">
-            <aside class="jdx-guide-sidebar" aria-label="指南目录" data-ui-en-aria-label="Guide contents">
-              <p class="jdx-guide-eyebrow" data-ui-en="Feature guides">功能指南</p>
-              <div class="jdx-guide-tabs" role="tablist" aria-label="上手指南章节" data-ui-en-aria-label="Getting started chapters" aria-orientation="vertical">
-                <button id="jadense-guide-tab-analysis" type="button" role="tab" aria-controls="jadense-guide-panel-analysis" aria-selected="true"><span aria-hidden="true">01</span><span data-ui-en="Literature analysis">文献解析</span></button>
-                <button id="jadense-guide-tab-figures" type="button" role="tab" aria-controls="jadense-guide-panel-figures" aria-selected="false" tabindex="-1"><span aria-hidden="true">02</span><span data-ui-en="Image interpretation">图片解读</span></button>
-                <button id="jadense-guide-tab-translation" type="button" role="tab" aria-controls="jadense-guide-panel-translation" aria-selected="false" tabindex="-1"><span aria-hidden="true">03</span><span data-ui-en="Translation">翻译功能</span></button>
-                <button id="jadense-guide-tab-chat" type="button" role="tab" aria-controls="jadense-guide-panel-chat" aria-selected="false" tabindex="-1"><span aria-hidden="true">04</span><span data-ui-en="AI Chat">AI 对话</span></button>
+            <aside class="jdx-guide-sidebar" aria-label="指南目录" data-msg-aria-label="manager.guide-contents">
+              <p class="jdx-guide-eyebrow" data-msg="manager.feature-guides">功能指南</p>
+              <div class="jdx-guide-tabs" role="tablist" aria-label="上手指南章节" data-msg-aria-label="manager.getting-started-chapters" aria-orientation="vertical">
+                <button id="jadense-guide-tab-analysis" type="button" role="tab" aria-controls="jadense-guide-panel-analysis" aria-selected="true"><span aria-hidden="true">01</span><span data-msg="ai-settings.literature-analysis">文献解析</span></button>
+                <button id="jadense-guide-tab-figures" type="button" role="tab" aria-controls="jadense-guide-panel-figures" aria-selected="false" tabindex="-1"><span aria-hidden="true">02</span><span data-msg="ai-settings.image-interpretation">图片解读</span></button>
+                <button id="jadense-guide-tab-translation" type="button" role="tab" aria-controls="jadense-guide-panel-translation" aria-selected="false" tabindex="-1"><span aria-hidden="true">03</span><span data-msg="manager.translation">翻译功能</span></button>
+                <button id="jadense-guide-tab-chat" type="button" role="tab" aria-controls="jadense-guide-panel-chat" aria-selected="false" tabindex="-1"><span aria-hidden="true">04</span><span data-msg="ai-settings.ai-chat">AI 对话</span></button>
               </div>
             </aside>
             <div class="jdx-guide-content">
               <div class="jdx-guide-setup">
-                <strong data-ui-en="Before you start">开始之前</strong>
-                <p data-ui-en="Open Tools → Jadense → Open Jadense Workbench in Zotero. In Settings → Feature settings, choose a Jadense model or your own model for each feature. To use Jadense, first connect your account in Settings → Connect Jadense. To use your own model (BYOK), add its provider, API key, and model in Settings → BYOK, then choose it in Feature settings.">从 Zotero「工具 → Jadense → 打开攻玉工作台」进入，在「设置 → 功能配置」为各项功能选择攻玉模型或自己的模型。使用攻玉模型前，先到「设置 → 连接攻玉」连接攻玉账号；使用自己的模型（BYOK）时，先到「设置 → BYOK」添加服务商、API 密钥和模型，再回到功能配置选择它。</p>
+                <strong data-msg="manager.before-you-start">开始之前</strong>
+                <p data-msg="manager.open-tools-jadense-open-jadense-workbench-in">从 Zotero「工具 → Jadense → 打开攻玉工作台」进入，在「设置 → 功能配置」为各项功能选择攻玉模型或自己的模型。使用攻玉模型前，先到「设置 → 连接攻玉」连接攻玉账号；使用自己的模型（BYOK）时，先到「设置 → BYOK」添加服务商、API 密钥和模型，再回到功能配置选择它。</p>
               </div>
               <article id="jadense-guide-panel-analysis" class="jdx-guide-chapter" role="tabpanel" aria-labelledby="jadense-guide-tab-analysis" tabindex="0">
-                <p class="jdx-guide-eyebrow" data-ui-en="01 / Read a paper">01 / 阅读文献</p>
-                <h3 data-ui-en="Literature analysis">文献解析</h3>
-                <p class="jdx-guide-lead" data-ui-en="Get a quick map of a paper&#x27;s question, method, evidence, and conclusion, then return to the PDF to check the important parts.">先快速看懂论文在研究什么、怎么做、得出了什么结论，再回到 PDF 核对重要内容。</p>
-                <h4 data-ui-en="When it helps">适合什么时候使用</h4>
+                <p class="jdx-guide-eyebrow" data-msg="manager.01-read-a-paper">01 / 阅读文献</p>
+                <h3 data-msg="ai-settings.literature-analysis">文献解析</h3>
+                <p class="jdx-guide-lead" data-msg="manager.get-a-quick-map-of-a-paper">先快速看懂论文在研究什么、怎么做、得出了什么结论，再回到 PDF 核对重要内容。</p>
+                <h4 data-msg="manager.when-it-helps">适合什么时候使用</h4>
                 <ul>
-                  <li data-ui-en="Use it for a first pass when you want to know whether a paper is worth reading closely.">第一次接触一篇论文，想先判断它值不值得精读。</li>
-                  <li data-ui-en="Use it before a group meeting to organize the question, method, results, and limitations.">准备组会或汇报，想快速整理研究问题、方法、结果和局限。</li>
-                  <li data-ui-en="Use it as a reading outline when a paper is long or its structure is hard to follow.">论文较长、结构比较复杂，需要一份阅读提纲。</li>
+                  <li data-msg="manager.use-it-for-a-first-pass-when">第一次接触一篇论文，想先判断它值不值得精读。</li>
+                  <li data-msg="manager.use-it-before-a-group-meeting-to">准备组会或汇报，想快速整理研究问题、方法、结果和局限。</li>
+                  <li data-msg="manager.use-it-as-a-reading-outline-when">论文较长、结构比较复杂，需要一份阅读提纲。</li>
                 </ul>
-                <h4 data-ui-en="How to start">如何开始</h4>
+                <h4 data-msg="manager.how-to-start">如何开始</h4>
                 <ol>
-                  <li data-ui-en="Open the PDF in Zotero. Make sure the attachment is downloaded and its text is readable.">在 Zotero 中打开要解析的 PDF，确认附件已下载且可以读取文字。</li>
-                  <li data-ui-en="If you want to change the model, open Settings → Feature settings and choose an available Jadense or saved BYOK model. This does not change the Chat or translation model.">如需更换模型，到「设置 → 功能配置」选择可用的攻玉模型或已保存的 BYOK 模型。这里的选择不会改变对话和翻译模型。</li>
-                  <li data-ui-en="Click Analyze in the PDF reader (inside Reading actions in a narrow window). You can follow progress in the reader and click Stop to pause the analysis.">点击 PDF 阅读器的「解析」（窄窗口先展开「阅读操作」菜单）。你可以在阅读器中查看进度，点击「停止」暂停解析。</li>
-                  <li data-ui-en="Read the summary first, then return to the PDF annotations and original pages to check important claims against the source.">完成后先看摘要，再回到 PDF 批注和原文页面，核对重要结论是否有依据。</li>
+                  <li data-msg="manager.open-the-pdf-in-zotero-make-sure">在 Zotero 中打开要解析的 PDF，确认附件已下载且可以读取文字。</li>
+                  <li data-msg="manager.if-you-want-to-change-the-model">如需更换模型，到「设置 → 功能配置」选择可用的攻玉模型或已保存的 BYOK 模型。这里的选择不会改变对话和翻译模型。</li>
+                  <li data-msg="manager.click-analyze-in-the-pdf-reader-inside">点击 PDF 阅读器的「解析」（窄窗口先展开「阅读操作」菜单）。你可以在阅读器中查看进度，点击「停止」暂停解析。</li>
+                  <li data-msg="manager.read-the-summary-first-then-return-to">完成后先看摘要，再回到 PDF 批注和原文页面，核对重要结论是否有依据。</li>
                 </ol>
-                <h4 data-ui-en="Where to find results">在哪里查看结果</h4>
-                <p data-ui-en="Analysis history shows the latest result for each PDF. Click a title to open Summary, Analysis notes, and References. Open PDF is a separate action. Select any part of the summary or notes to copy it into your own notes.">「解析历史」按 PDF 展示每篇文献最近一次的结果。点击标题进入详情，在「解析总结 / 解析笔记 / 参考文献」之间切换；「打开原文」单独用于回到 PDF。需要整理成自己的笔记时，可在正文中选中需要的内容复制。</p>
-                <p data-ui-en="Parts that can be matched to the source may be written as Zotero annotations. You can edit, filter, and export them. If a passage cannot be placed back into the PDF, it stays in Analysis notes. Analysis results and AI Chat are separate.">能够对应到原文位置的内容会写成 Zotero 批注，你可以继续编辑、筛选和导出。暂时无法放回 PDF 的内容，会保留在「解析笔记」中。解析结果和 AI 对话彼此独立。</p>
-                <h4 data-ui-en="Extract references">解析参考文献</h4>
-                <p data-ui-en="Automatic extraction is off by default. To extract references for one paper, open References and click Extract references. To do this whenever you analyze a paper, turn on “Automatically extract references during analysis” in Settings → Feature settings → Literature analysis.">自动提取默认关闭。只需提取某篇论文时，可在「参考文献」页点击「提取参考文献」。如需每次解析文献时一起提取，可在「设置 → 功能配置 → 文献解析」中开启「解析文献时自动提取参考文献」。</p>
-                <h4 data-ui-en="What you can do after references are ready">参考文献解析成功后，可以做什么</h4>
+                <h4 data-msg="manager.where-to-find-results">在哪里查看结果</h4>
+                <p data-msg="manager.analysis-history-shows-the-latest-result-for">「解析历史」按 PDF 展示每篇文献最近一次的结果。点击标题进入详情，在「解析总结 / 解析笔记 / 参考文献」之间切换；「打开原文」单独用于回到 PDF。需要整理成自己的笔记时，可在正文中选中需要的内容复制。</p>
+                <p data-msg="manager.parts-that-can-be-matched-to-the">能够对应到原文位置的内容会写成 Zotero 批注，你可以继续编辑、筛选和导出。暂时无法放回 PDF 的内容，会保留在「解析笔记」中。解析结果和 AI 对话彼此独立。</p>
+                <h4 data-msg="manager.extract-references">解析参考文献</h4>
+                <p data-msg="manager.automatic-extraction-is-off-by-default-to">自动提取默认关闭。只需提取某篇论文时，可在「参考文献」页点击「提取参考文献」。如需每次解析文献时一起提取，可在「设置 → 功能配置 → 文献解析」中开启「解析文献时自动提取参考文献」。</p>
+                <h4 data-msg="manager.what-you-can-do-after-references-are">参考文献解析成功后，可以做什么</h4>
                 <ol>
-                  <li data-ui-en="Search by title, author, or DOI, and filter the list to find references that are ready, still being checked, or already in your library.">按标题、作者或 DOI 搜索，也可以按状态筛选，快速找到已核验、待核验或已经在文库中的条目。</li>
-                  <li data-ui-en="Click Locate original to jump to where the citation appears in the paper. Use Search publication or Publication link to continue looking for the referenced paper online.">点击「定位原文」回到这条引用在当前论文中的位置；需要继续找被引用的论文时，可以使用「搜索文献」或「原文链接」。</li>
-                  <li data-ui-en="For verified references, select a writable library and collection, then import one or several entries into Zotero. Existing items are not added again.">对于已核验的条目，选择可写入的文库和分类，就可以单条或批量「导入 Zotero」。文库中已经有的条目不会重复添加。</li>
-                  <li data-ui-en="Use the imported references to build a reading list, trace the background of the paper, or start a new Chat discussion around the sources you selected.">导入后，可以把它们作为后续阅读清单，追溯这篇论文的研究背景，或围绕选中的来源开启新的对话。</li>
+                  <li data-msg="manager.search-by-title-author-or-doi-and">按标题、作者或 DOI 搜索，也可以按状态筛选，快速找到已核验、待核验或已经在文库中的条目。</li>
+                  <li data-msg="manager.click-locate-original-to-jump-to-where">点击「定位原文」回到这条引用在当前论文中的位置；需要继续找被引用的论文时，可以使用「搜索文献」或「原文链接」。</li>
+                  <li data-msg="manager.for-verified-references-select-a-writable-library">对于已核验的条目，选择可写入的文库和分类，就可以单条或批量「导入 Zotero」。文库中已经有的条目不会重复添加。</li>
+                  <li data-msg="manager.use-the-imported-references-to-build-a">导入后，可以把它们作为后续阅读清单，追溯这篇论文的研究背景，或围绕选中的来源开启新的对话。</li>
                 </ol>
-                <p data-ui-en="Only references with reliable bibliographic information can be imported. For an uncertain entry, keep the original text, search it yourself, or wait for verification to finish.">只有书目信息比较可靠的条目可以导入。遇到待核验条目时，可以先保留原始引用、手动搜索，或等核验完成后再处理。</p>
-                <h4 data-ui-en="If something goes wrong">遇到问题时</h4>
+                <p data-msg="manager.only-references-with-reliable-bibliographic-information-can">只有书目信息比较可靠的条目可以导入。遇到待核验条目时，可以先保留原始引用、手动搜索，或等核验完成后再处理。</p>
+                <h4 data-msg="manager.if-something-goes-wrong">遇到问题时</h4>
                 <ul>
-                  <li data-ui-en="Scanned, encrypted, or undownloaded files may not yield text. Check that the PDF opens and that you can select its text.">扫描件、加密文件或尚未下载的附件可能无法提取正文。先检查 PDF 是否可读、可选中文字。</li>
-                  <li data-ui-en="Long papers are analyzed within extraction limits. A summary does not establish that the entire paper was covered.">长文按上限选取内容进行解析，不能将摘要视为已经覆盖整篇论文。</li>
-                  <li data-ui-en="If generation stops or fails, received text is kept where possible and marked incomplete. If a result is not saved, select and copy the notes before closing the window.">生成中断或失败时，已经收到的文字会尽量保留并标明不完整。如果提示结果未保存，请在关闭窗口前选中并复制解析笔记。</li>
+                  <li data-msg="manager.scanned-encrypted-or-undownloaded-files-may-not">扫描件、加密文件或尚未下载的附件可能无法提取正文。先检查 PDF 是否可读、可选中文字。</li>
+                  <li data-msg="manager.long-papers-are-analyzed-within-extraction-limits">长文按上限选取内容进行解析，不能将摘要视为已经覆盖整篇论文。</li>
+                  <li data-msg="manager.if-generation-stops-or-fails-received-text">生成中断或失败时，已经收到的文字会尽量保留并标明不完整。如果提示结果未保存，请在关闭窗口前选中并复制解析笔记。</li>
                 </ul>
-                <p class="jdx-guide-note" data-ui-en="A good first question is: What problem does this paper solve, how was it tested, and what evidence supports the conclusion? Use the result as a reading map, then make final judgments from the original paper.">可以先问自己三个问题：这篇论文解决什么问题？作者怎么验证？哪些证据支持结论？把解析结果当作阅读地图，最终判断仍要回到论文原文。</p>
+                <p class="jdx-guide-note" data-msg="manager.a-good-first-question-is-what-problem">可以先问自己三个问题：这篇论文解决什么问题？作者怎么验证？哪些证据支持结论？把解析结果当作阅读地图，最终判断仍要回到论文原文。</p>
               </article>
               <article id="jadense-guide-panel-figures" class="jdx-guide-chapter" role="tabpanel" aria-labelledby="jadense-guide-tab-figures" tabindex="0" hidden="hidden">
-                <p class="jdx-guide-eyebrow" data-ui-en="02 / Understand figures">02 / 理解图表</p>
-                <h3 data-ui-en="Image interpretation">图片解读</h3>
-                <p class="jdx-guide-lead" data-ui-en="Ask about a figure, formula, table, or diagram without leaving the PDF. Use automatic detection when it works, and manual capture when you need to choose the exact area.">不用离开 PDF，就可以询问图片、公式、表格或示意图。能自动选中时用自动识别，需要精确选择区域时用手动截图。</p>
-                <h4 data-ui-en="Automatic detection: quick selection">自动识别：适合快速选中图片</h4>
-                <p data-ui-en="Automatic detection uses the image information provided by Zotero. Because PDF files can store images and layout in complicated ways, some figures may be outlined with an offset or only part of the intended region may be detected. This is a limitation of the automatic selection, not a reason to stop using image interpretation.">自动识别使用 Zotero 提供的图片信息。PDF 文件内部的图片和排版方式比较复杂，部分图片可能出现轮廓错位，或只识别到一部分区域。这是自动选区可能遇到的情况，不影响你继续使用图片解读。</p>
+                <p class="jdx-guide-eyebrow" data-msg="manager.02-understand-figures">02 / 理解图表</p>
+                <h3 data-msg="ai-settings.image-interpretation">图片解读</h3>
+                <p class="jdx-guide-lead" data-msg="manager.ask-about-a-figure-formula-table-or">不用离开 PDF，就可以询问图片、公式、表格或示意图。能自动选中时用自动识别，需要精确选择区域时用手动截图。</p>
+                <h4 data-msg="manager.automatic-detection-quick-selection">自动识别：适合快速选中图片</h4>
+                <p data-msg="manager.automatic-detection-uses-the-image-information-provided">自动识别使用 Zotero 提供的图片信息。PDF 文件内部的图片和排版方式比较复杂，部分图片可能出现轮廓错位，或只识别到一部分区域。这是自动选区可能遇到的情况，不影响你继续使用图片解读。</p>
                 <ol>
-                  <li data-ui-en="Move the pointer over a recognizable image in the Zotero PDF reader. When a green outline appears, click the image to lock the selection.">在 Zotero PDF 阅读器中，将鼠标移到可识别的图片上。出现绿色轮廓后，点击图片锁定选区。</li>
-                  <li data-ui-en="Choose Interpret image (new conversation) or Interpret image (current conversation). The plugin captures the image and sends an interpretation request.">选择「图片解读（开启新对话）」或「图片解读（追加在当前对话）」，插件会截取图片并发送解读请求。</li>
-                  <li data-ui-en="Read the result in the workbench and ask follow-up questions, such as “What conclusion does the control group support?”">在工作台阅读解读结果，继续提问，例如「图中的对照组支持了什么结论？」。</li>
+                  <li data-msg="manager.move-the-pointer-over-a-recognizable-image">在 Zotero PDF 阅读器中，将鼠标移到可识别的图片上。出现绿色轮廓后，点击图片锁定选区。</li>
+                  <li data-msg="manager.choose-interpret-image-new-conversation-or-interpret">选择「图片解读（开启新对话）」或「图片解读（追加在当前对话）」，插件会截取图片并发送解读请求。</li>
+                  <li data-msg="manager.read-the-result-in-the-workbench-and">在工作台阅读解读结果，继续提问，例如「图中的对照组支持了什么结论？」。</li>
                 </ol>
-                <h4 data-ui-en="Manual capture: a useful backup">手动截图：自动识别的补充</h4>
-                <p data-ui-en="Manual capture is designed for cases where automatic detection is missing, shifted, or incomplete. It is also useful for formulas, tables, legends, subfigures, and other content that is easier to explain when you can choose exactly what is visible.">自动识别没有反应、位置不准或区域不完整时，可以使用手动截图。公式、表格、图例、子图，以及其他需要看清局部细节的内容，也适合用手动截图。</p>
+                <h4 data-msg="manager.manual-capture-a-useful-backup">手动截图：自动识别的补充</h4>
+                <p data-msg="manager.manual-capture-is-designed-for-cases-where">自动识别没有反应、位置不准或区域不完整时，可以使用手动截图。公式、表格、图例、子图，以及其他需要看清局部细节的内容，也适合用手动截图。</p>
                 <ol>
-                  <li><span data-ui-en="Focus the PDF reading area and press the default shortcut ">让 PDF 阅读区域获得焦点，按默认快捷键 </span><kbd>Ctrl + Alt + S</kbd><span data-ui-en="; on macOS, use ">；macOS 使用 </span><kbd>⌘ + Alt + S</kbd><span data-ui-en=".">。</span></li>
-                  <li data-ui-en="Drag a rectangle around an image, subfigure, or table on one PDF page, then choose a new conversation or the current conversation.">在同一 PDF 页面内拖动框选图片、子图或表格区域，再选择开启新对话或追加到当前对话。</li>
-                  <li><span data-ui-en="Press ">按 </span><kbd>Esc</kbd><span data-ui-en=" or click Exit to leave capture mode. To select a different region, exit and press the capture shortcut again."> 或点击退出按钮离开截图模式。选错区域时，退出后再次按截图快捷键重新框选。</span></li>
+                  <li><span data-msg="manager.focus-the-pdf-reading-area-and-press">让 PDF 阅读区域获得焦点，按默认快捷键 </span><kbd>Ctrl + Alt + S</kbd><span data-msg="manager.on-macos-use">；macOS 使用 </span><kbd>⌘ + Alt + S</kbd><span data-msg="manager-quick-start.symbol">。</span></li>
+                  <li data-msg="manager.drag-a-rectangle-around-an-image-subfigure">在同一 PDF 页面内拖动框选图片、子图或表格区域，再选择开启新对话或追加到当前对话。</li>
+                  <li><span data-msg="manager.press">按 </span><kbd>Esc</kbd><span data-msg="manager.or-click-exit-to-leave-capture-mode"> 或点击退出按钮离开截图模式。选错区域时，退出后再次按截图快捷键重新框选。</span></li>
                 </ol>
-                <h4 data-ui-en="Which one should I use?">怎么选择</h4>
+                <h4 data-msg="manager.which-one-should-i-use">怎么选择</h4>
                 <ul>
-                  <li data-ui-en="Use automatic detection when a green outline follows the complete figure and includes the needed labels.">绿色轮廓能完整跟随图片，并且包含需要的标签、坐标和图例时，使用自动识别。</li>
-                  <li data-ui-en="Use manual capture when there is no outline, the outline is shifted, only part of the figure is selected, or you want to include a formula or table.">没有轮廓、轮廓错位、只选中局部，或想包含公式和表格时，改用手动截图。</li>
-                  <li data-ui-en="Automatic detection requires a compatible Zotero reader on Zotero 10.0.1 or later. Manual capture is an additional option when the reader supports region cropping.">自动识别需要 Zotero 10.0.1 及以上版本的兼容阅读器；阅读器支持区域裁剪时，还可以使用手动截图作为补充。</li>
+                  <li data-msg="manager.use-automatic-detection-when-a-green-outline">绿色轮廓能完整跟随图片，并且包含需要的标签、坐标和图例时，使用自动识别。</li>
+                  <li data-msg="manager.use-manual-capture-when-there-is-no">没有轮廓、轮廓错位、只选中局部，或想包含公式和表格时，改用手动截图。</li>
+                  <li data-msg="manager.automatic-detection-requires-a-compatible-zotero-reader">自动识别需要 Zotero 10.0.1 及以上版本的兼容阅读器；阅读器支持区域裁剪时，还可以使用手动截图作为补充。</li>
                 </ul>
-                <h4 data-ui-en="Choose a conversation">选择哪一种对话</h4>
+                <h4 data-msg="manager.choose-a-conversation">选择哪一种对话</h4>
                 <ul>
-                  <li><strong data-ui-en="New conversation: ">开启新对话：</strong><span data-ui-en="Start discussing a new image. The current paper&#x27;s metadata and PDF are linked automatically, and the model reads needed pages on demand.">适合开始读一张新图。自动关联当前文献的信息与 PDF，模型按需读取相关页面作为解读背景。</span></li>
-                  <li><strong data-ui-en="Current conversation: ">追加在当前对话：</strong><span data-ui-en="Continue an existing discussion while keeping its title, messages, and linked sources.">适合接着已有问题讨论，保留当前对话的标题、消息与已关联来源。</span></li>
+                  <li><strong data-msg="manager.new-conversation">开启新对话：</strong><span data-msg="manager.start-discussing-a-new-image-the-current">适合开始读一张新图。自动关联当前文献的信息与 PDF，模型按需读取相关页面作为解读背景。</span></li>
+                  <li><strong data-msg="manager.current-conversation">追加在当前对话：</strong><span data-msg="manager.continue-an-existing-discussion-while-keeping-its">适合接着已有问题讨论，保留当前对话的标题、消息与已关联来源。</span></li>
                 </ul>
-                <h4 data-ui-en="Follow-ups and settings">继续追问与设置</h4>
-                <p data-ui-en="Choose a model that accepts images. Images appear below their messages, can be enlarged, and are saved locally with the conversation. Follow-ups use the most recent image, including after reopening the workbench. Images not saved by older versions must be detected or captured again.">请为图片解读选择支持图片输入的模型。图片会显示在对应消息下方，可点击放大，并随对话保存在本机。追加新图后，后续追问会带上最近一张图；重新打开工作台后也可以继续查看和追问。旧版本未保存的图片需要重新识别或截图。</p>
-                <p data-ui-en="Include axes, units, legends, and the necessary caption when you capture a region. You can ask what each curve means, how groups differ, or whether the figure really supports the author&#x27;s conclusion. Check numbers and conclusions against the original paper.">截图时尽量包含坐标轴、单位、图例和必要的图注。你可以问「每条曲线代表什么」「各组有什么差异」「这张图是否真的支持作者的结论」。数字和结论仍要结合原图与论文核对。</p>
-                <p data-ui-en="Change and save the capture shortcut in Settings → Keyboard shortcuts. Sending an interpretation provides the selected image to the AI service you chose.">截图快捷键可在「设置 → 快捷键设置」修改并保存。发送图片解读时，所选图片会提供给你选择的 AI 服务。</p>
+                <h4 data-msg="manager.follow-ups-and-settings">继续追问与设置</h4>
+                <p data-msg="manager.choose-a-model-that-accepts-images-images">请为图片解读选择支持图片输入的模型。图片会显示在对应消息下方，可点击放大，并随对话保存在本机。追加新图后，后续追问会带上最近一张图；重新打开工作台后也可以继续查看和追问。旧版本未保存的图片需要重新识别或截图。</p>
+                <p data-msg="manager.include-axes-units-legends-and-the-necessary">截图时尽量包含坐标轴、单位、图例和必要的图注。你可以问「每条曲线代表什么」「各组有什么差异」「这张图是否真的支持作者的结论」。数字和结论仍要结合原图与论文核对。</p>
+                <p data-msg="manager.change-and-save-the-capture-shortcut-in">截图快捷键可在「设置 → 快捷键设置」修改并保存。发送图片解读时，所选图片会提供给你选择的 AI 服务。</p>
               </article>
               <article id="jadense-guide-panel-translation" class="jdx-guide-chapter" role="tabpanel" aria-labelledby="jadense-guide-tab-translation" tabindex="0" hidden="hidden">
-                <p class="jdx-guide-eyebrow" data-ui-en="03 / Read across languages">03 / 读懂外文</p>
-                <h3 data-ui-en="Translation">翻译功能</h3>
-                <p class="jdx-guide-lead" data-ui-en="Translate only the passage you need while reading, or translate a full PDF when you need a quick overview. The two options suit different situations.">阅读时可以只翻译当前需要的句子或段落，也可以处理整篇 PDF。两种方式适合的场景不同。</p>
-                <h4 data-ui-en="Which translation should I use?">怎么选择</h4>
+                <p class="jdx-guide-eyebrow" data-msg="manager.03-read-across-languages">03 / 读懂外文</p>
+                <h3 data-msg="manager.translation">翻译功能</h3>
+                <p class="jdx-guide-lead" data-msg="manager.translate-only-the-passage-you-need-while">阅读时可以只翻译当前需要的句子或段落，也可以处理整篇 PDF。两种方式适合的场景不同。</p>
+                <h4 data-msg="manager.which-translation-should-i-use">怎么选择</h4>
                 <ul>
-                  <li><strong data-ui-en="Selected-text translation: ">选中翻译：</strong><span data-ui-en="Best for unfamiliar terms, difficult sentences, and important paragraphs. It is more focused and usually uses fewer tokens.">适合查术语、看难句和理解关键段落，内容更集中，通常也更省 token。</span></li>
-                  <li><strong data-ui-en="Bilingual PDF: ">对照翻译：</strong><span data-ui-en="Best only when you need to browse a paper quickly. It sends a large amount of text for processing, so it takes longer and uses more tokens.">只在需要快速浏览整篇材料时考虑。它会处理大量文字，等待更久，也会消耗更多 token。</span></li>
+                  <li><strong data-msg="manager.selected-text-translation">选中翻译：</strong><span data-msg="manager.best-for-unfamiliar-terms-difficult-sentences-and">适合查术语、看难句和理解关键段落，内容更集中，通常也更省 token。</span></li>
+                  <li><strong data-msg="manager.bilingual-pdf">对照翻译：</strong><span data-msg="manager.best-only-when-you-need-to-browse">只在需要快速浏览整篇材料时考虑。它会处理大量文字，等待更久，也会消耗更多 token。</span></li>
                 </ul>
-                <h4 data-ui-en="Selected-text translation">选中翻译</h4>
+                <h4 data-msg="manager.selected-text-translation-2">选中翻译</h4>
                 <ol>
-                  <li data-ui-en="Select the text you want to translate in the PDF.">在 PDF 中选中需要翻译的文字。</li>
-                  <li><span data-ui-en="Click Smart translation in the selection toolbar, or press ">点击选文浮动工具条中的「智能翻译」，或按 </span><kbd>Ctrl + Alt + T</kbd><span data-ui-en=" (on macOS, ">（macOS 为 </span><kbd>⌘ + Alt + T</kbd><span data-ui-en=").">）。</span></li>
-                  <li data-ui-en="Read the result in the translation panel. The default direction is English → Simplified Chinese. Change the source and target languages, or set the source to Auto-detect, then click Translate again.">在翻译浮窗中查看结果。默认方向为「英文 → 简体中文」，可修改源语言和目标语言，也可将源语言设为「自动识别」，然后点击「重新翻译」。</li>
-                  <li data-ui-en="Click Copy translation to take the result with you.">需要带走译文时点击「复制译文」。</li>
+                  <li data-msg="manager.select-the-text-you-want-to-translate">在 PDF 中选中需要翻译的文字。</li>
+                  <li><span data-msg="manager.click-smart-translation-in-the-selection-toolbar">点击选文浮动工具条中的「智能翻译」，或按 </span><kbd>Ctrl + Alt + T</kbd><span data-msg="manager.on-macos">（macOS 为 </span><kbd>⌘ + Alt + T</kbd><span data-msg="manager.symbol">）。</span></li>
+                  <li data-msg="manager.read-the-result-in-the-translation-panel">在翻译浮窗中查看结果。默认方向为「英文 → 简体中文」，可修改源语言和目标语言，也可将源语言设为「自动识别」，然后点击「重新翻译」。</li>
+                  <li data-msg="manager.click-copy-translation-to-take-the-result">需要带走译文时点击「复制译文」。</li>
                 </ol>
-                <h4 data-ui-en="Bilingual PDF">对照翻译</h4>
-                <p data-ui-en="Click Bilingual PDF in the PDF reader toolbar to read the original and translation side by side. Use Translation only to switch the display.">点击 PDF 阅读器工具条中的「对照翻译」，并排阅读原文与译文；通过「仅显示译文」切换显示方式。</p>
-                <p data-ui-en="Legacy full translation no longer creates new records. Existing translations remain available in history for reading, copying and locating the source; unfinished records can still be resumed.">旧全文翻译不再新建记录。历史译文仍可查看、复制及定位原文，未完成记录仍可继续翻译。</p>
-                <h4 data-ui-en="Review translation history">回看翻译历史</h4>
-                <p data-ui-en="Analysis history groups source extraction, full translations, selected-text translations and analysis results by paper. Select an attachment in the details, or use History to revisit a result version. Everything is stored locally, separately from Chat.">「解析历史」以文献汇总原文提取、全文翻译、选中翻译和解析成果。进入详情选择附件，通过「历史」回看各次结果。记录保存在本机，与 AI 对话分开。</p>
-                <p data-ui-en="Settings → General lets you change the plugin font size, translation window style, and background transparency. Settings → Feature settings lets you choose the model used by translation.">「设置 → 常规」可以调整插件字号、翻译浮窗样式和背景透明度；「设置 → 功能配置」可以选择翻译功能使用的模型。</p>
-                <h4 data-ui-en="Reading tips">使用建议</h4>
+                <h4 data-msg="literature-workspace.bilingual-pdf">对照翻译</h4>
+                <p data-msg="manager.click-bilingual-pdf-in-the-pdf-reader">点击 PDF 阅读器工具条中的「对照翻译」，并排阅读原文与译文；通过「仅显示译文」切换显示方式。</p>
+                <p data-msg="manager.legacy-full-translation-no-longer-creates-new">旧全文翻译不再新建记录。历史译文仍可查看、复制及定位原文，未完成记录仍可继续翻译。</p>
+                <h4 data-msg="manager.review-translation-history">回看翻译历史</h4>
+                <p data-msg="manager.analysis-history-groups-source-extraction-full-translations">「解析历史」以文献汇总原文提取、全文翻译、选中翻译和解析成果。进入详情选择附件，通过「历史」回看各次结果。记录保存在本机，与 AI 对话分开。</p>
+                <p data-msg="manager.settings-general-lets-you-change-the-plugin">「设置 → 常规」可以调整插件字号、翻译浮窗样式和背景透明度；「设置 → 功能配置」可以选择翻译功能使用的模型。</p>
+                <h4 data-msg="manager.reading-tips">使用建议</h4>
                 <ul>
-                  <li data-ui-en="Select a complete sentence or a short paragraph so the translation has enough context without sending an unnecessarily large passage.">尽量选完整句子或较短段落，既给译文足够上下文，也避免一次发送太多文字。</li>
-                  <li data-ui-en="Change source and target languages in the translation panel, then click Translate again. These changes apply only to the current passage.">在翻译浮窗中修改源语言和目标语言，再点击「重新翻译」；语言修改只作用于当前选文。</li>
-                  <li data-ui-en="If a scanned PDF does not allow text selection, use OCR text or another readable PDF before using selected-text translation.">扫描 PDF 如果无法选中文字，先准备带有可读取文字的版本，再使用选中翻译。</li>
-                  <li data-ui-en="After changing the translation shortcut in Settings → Keyboard shortcuts, click Save to apply it.">在「设置 → 快捷键设置」修改翻译快捷键后，点击「保存」生效。</li>
+                  <li data-msg="manager.select-a-complete-sentence-or-a-short">尽量选完整句子或较短段落，既给译文足够上下文，也避免一次发送太多文字。</li>
+                  <li data-msg="manager.change-source-and-target-languages-in-the">在翻译浮窗中修改源语言和目标语言，再点击「重新翻译」；语言修改只作用于当前选文。</li>
+                  <li data-msg="manager.if-a-scanned-pdf-does-not-allow">扫描 PDF 如果无法选中文字，先准备带有可读取文字的版本，再使用选中翻译。</li>
+                  <li data-msg="manager.after-changing-the-translation-shortcut-in-settings">在「设置 → 快捷键设置」修改翻译快捷键后，点击「保存」生效。</li>
                 </ul>
               </article>
               <article id="jadense-guide-panel-chat" class="jdx-guide-chapter" role="tabpanel" aria-labelledby="jadense-guide-tab-chat" tabindex="0" hidden="hidden">
-                <p class="jdx-guide-eyebrow" data-ui-en="04 / Read with questions">04 / 带着问题阅读</p>
-                <h3 data-ui-en="AI Chat">AI 对话</h3>
-                <p class="jdx-guide-lead" data-ui-en="Ask about one or more papers. The model sees a source list, searches locally, and reads only the pages or images needed for the answer.">围绕一篇或多篇文献提问。模型先看到来源清单，再在本机检索，只读取回答所需的正文或页图。</p>
-                <h4 data-ui-en="Start a conversation">开始一段对话</h4>
+                <p class="jdx-guide-eyebrow" data-msg="manager.04-read-with-questions">04 / 带着问题阅读</p>
+                <h3 data-msg="ai-settings.ai-chat">AI 对话</h3>
+                <p class="jdx-guide-lead" data-msg="manager.ask-about-one-or-more-papers-the">围绕一篇或多篇文献提问。模型先看到来源清单，再在本机检索，只读取回答所需的正文或页图。</p>
+                <h4 data-msg="manager.start-a-conversation">开始一段对话</h4>
                 <ol>
-                  <li data-ui-en="Click New conversation on the workbench sidebar. Alternatively, click Ask at the top of the PDF reader to create a paper-named conversation with its sources linked.">在工作台侧边栏点击「新对话」；也可在 PDF 阅读器顶部点击「提问」，直接创建以当前文献命名并关联来源的新对话。</li>
-                  <li data-ui-en="Expand Conversation details. Link items or PDF files to register their sources. You can also drop Zotero items or attachments into Chat; sending a message does not extract the whole file.">展开「对话详情」，通过「关联条目」或「关联文件」登记来源。也可以将 Zotero 条目或附件拖入对话；发送消息时不会预先提取整个文件。</li>
-                  <li><span data-ui-en="Enter a question, then click Send or press ">输入问题，点击「发送」或按 </span><kbd>Ctrl / ⌘ + Enter</kbd><span data-ui-en=". ">。</span><kbd>Enter</kbd><span data-ui-en=" inserts a new line."> 用于换行。</span></li>
-                  <li data-ui-en="Ask follow-ups, copy answers, or click Stop to interrupt generation. Use the conversation list to return to existing discussions.">继续追问、复制回答，或点击「停止」中断生成。对话列表可切换已有讨论。</li>
+                  <li data-msg="manager.click-new-conversation-on-the-workbench-sidebar">在工作台侧边栏点击「新对话」；也可在 PDF 阅读器顶部点击「提问」，直接创建以当前文献命名并关联来源的新对话。</li>
+                  <li data-msg="manager.expand-conversation-details-link-items-or-pdf">展开「对话详情」，通过「关联条目」或「关联文件」登记来源。也可以将 Zotero 条目或附件拖入对话；发送消息时不会预先提取整个文件。</li>
+                  <li><span data-msg="manager.enter-a-question-then-click-send-or">输入问题，点击「发送」或按 </span><kbd>Ctrl / ⌘ + Enter</kbd><span data-msg="manager.symbol-2">。</span><kbd>Enter</kbd><span data-msg="manager.inserts-a-new-line"> 用于换行。</span></li>
+                  <li data-msg="manager.ask-follow-ups-copy-answers-or-click">继续追问、复制回答，或点击「停止」中断生成。对话列表可切换已有讨论。</li>
                 </ol>
-                <h4 data-ui-en="Ask about an uploaded image">上传图片来提问</h4>
-                <p data-ui-en="Click Upload image below the input to choose one PNG or JPEG, or paste or drop an image. Preview, remove, or replace it before sending. Send an image alone or add a question. Uploaded images use the AI Chat model; choose one that accepts images.">点击输入框下方的「上传图片」选择一张 PNG 或 JPEG，也可粘贴或拖入图片。发送前可以预览、移除或重新选择；支持只发图片，也可补充文字问题。上传图片使用 AI 对话模型，请选择支持图片输入的模型。</p>
-                <h4 data-ui-en="Ask about a quoted passage">引用原文来提问</h4>
-                <p data-ui-en="Select PDF text, then click Quote in the top toolbar or Quote selection in the selection toolbar. The passage, source, and page number are added to your current draft. Add a question before sending.">在 PDF 中选中文字后，点击顶部「引用」或选文工具条中的「引用选文」。选文会带着来源与页码加入当前输入草稿，补充问题后再发送。</p>
-                <h4 data-ui-en="Choose models and manage sources">选择模型与管理来源</h4>
-                <p data-ui-en="Choose a Jadense or BYOK model below the input. Once connected to Jadense, the default is deepseek-v4-flash-vision-exp; existing model choices are preserved. Restricted models show the required subscription. Choose an available model or upgrade. Manage providers and model catalogs in Settings → BYOK.">在输入框下方选择攻玉内置模型或 BYOK 自配置模型。连接攻玉账号后，默认使用 deepseek-v4-flash-vision-exp，已有模型选择保持不变。受限模型会显示所需订阅档位，可更换可用模型或升级订阅。提供商与模型目录在「设置 → BYOK」中管理。</p>
-                <p data-ui-en="Conversation details groups sources by paper. Open the original or unlink a source. Removing sources affects only the current conversation and does not delete Zotero items. The answer shows which pages the model read or viewed; citations open the original page when available.">「对话详情」按文献分组展示来源，可以打开原文或解除关联。移除来源只影响当前对话，不会删除 Zotero 条目。回答下方会显示实际读取或查看的页面；引用可在原文件可用时跳转到对应页。</p>
-                <h4 data-ui-en="Questions to try">可以这样问</h4>
+                <h4 data-msg="manager.ask-about-an-uploaded-image">上传图片来提问</h4>
+                <p data-msg="manager.click-upload-image-below-the-input-to">点击输入框下方的「上传图片」选择一张 PNG 或 JPEG，也可粘贴或拖入图片。发送前可以预览、移除或重新选择；支持只发图片，也可补充文字问题。上传图片使用 AI 对话模型，请选择支持图片输入的模型。</p>
+                <h4 data-msg="manager.ask-about-a-quoted-passage">引用原文来提问</h4>
+                <p data-msg="manager.select-pdf-text-then-click-quote-in">在 PDF 中选中文字后，点击顶部「引用」或选文工具条中的「引用选文」。选文会带着来源与页码加入当前输入草稿，补充问题后再发送。</p>
+                <h4 data-msg="manager.choose-models-and-manage-sources">选择模型与管理来源</h4>
+                <p data-msg="manager.choose-a-jadense-or-byok-model-below">在输入框下方选择攻玉内置模型或 BYOK 自配置模型。连接攻玉账号后，默认使用 deepseek-v4-flash-vision-exp，已有模型选择保持不变。受限模型会显示所需订阅档位，可更换可用模型或升级订阅。提供商与模型目录在「设置 → BYOK」中管理。</p>
+                <p data-msg="manager.conversation-details-groups-sources-by-paper-open">「对话详情」按文献分组展示来源，可以打开原文或解除关联。移除来源只影响当前对话，不会删除 Zotero 条目。回答下方会显示实际读取或查看的页面；引用可在原文件可用时跳转到对应页。</p>
+                <h4 data-msg="manager.questions-to-try">可以这样问</h4>
                 <ul>
-                  <li data-ui-en="What problem does this paper address? What evidence connects its methods and conclusions?">这篇论文试图解决什么问题？方法与结论之间有哪些证据？</li>
-                  <li data-ui-en="Compare the two linked papers: what are their hypotheses, experimental designs, and limitations?">比较已关联的两篇文献：研究假设、实验设计和局限分别是什么？</li>
-                  <li data-ui-en="Explain the concepts in this passage and identify the source evidence that still needs checking.">解释这段引用中的概念，并指出还需要核对的原文依据。</li>
+                  <li data-msg="manager.what-problem-does-this-paper-address-what">这篇论文试图解决什么问题？方法与结论之间有哪些证据？</li>
+                  <li data-msg="manager.compare-the-two-linked-papers-what-are">比较已关联的两篇文献：研究假设、实验设计和局限分别是什么？</li>
+                  <li data-msg="manager.explain-the-concepts-in-this-passage-and">解释这段引用中的概念，并指出还需要核对的原文依据。</li>
                 </ul>
-                <p class="jdx-guide-note" data-ui-en="Conversation history is stored in Zotero on this computer. Sending provides your question, a source list, and only the pages or images the model retrieves. Ordinary file links do not upload original files; image uploads and image interpretation send the selected image.">对话历史保存在这台电脑的 Zotero 中。发送时会向所选 AI 服务提供问题、来源清单，以及模型按需取得的页面正文或页图；普通文件关联不上传原文件，图片上传和图片解读会发送所选图片。</p>
+                <p class="jdx-guide-note" data-msg="manager.conversation-history-is-stored-in-zotero-on">对话历史保存在这台电脑的 Zotero 中。发送时会向所选 AI 服务提供问题、来源清单，以及模型按需取得的页面正文或页图；普通文件关联不上传原文件，图片上传和图片解读会发送所选图片。</p>
               </article>
             </div>
           </div>
@@ -296,10 +300,10 @@
         <section id="jadense-manager-section-translations" class="jdx-manager-section" role="tabpanel" aria-labelledby="jadense-manager-nav-translations" hidden="hidden">
           <header class="jdx-manager-section-header">
             <div>
-              <h2 data-ui-en="Translation history">翻译历史</h2>
-              <p data-ui-en="Reader passages and translations are stored only on this computer, separately from conversations.">阅读器中的选文与译文只保存在这台电脑上，不会写入对话记录。</p>
+              <h2 data-msg="translation-reader.translation-history">翻译历史</h2>
+              <p data-msg="manager.reader-passages-and-translations-are-stored-only">阅读器中的选文与译文只保存在这台电脑上，不会写入对话记录。</p>
             </div>
-            <button id="jadense-translation-history-refresh" type="button" data-ui-en="Refresh">刷新</button>
+            <button id="jadense-translation-history-refresh" type="button" data-msg="manager.refresh">刷新</button>
           </header>
           <div id="jadense-translation-history" class="jdx-translation-history" aria-live="polite"></div>
           <div id="jadense-translation-history-status" class="jdx-manager-inline-status" role="status"></div>
@@ -308,18 +312,18 @@
         <section id="jadense-manager-section-analysis" class="jdx-manager-section jdx-analysis-section" role="tabpanel" aria-labelledby="jadense-manager-nav-analysis" hidden="hidden">
           <header class="jdx-manager-section-header">
             <div>
-              <h2 data-ui-en="Analysis history">解析历史</h2>
-              <p data-ui-en="Read extracted Markdown, translations and analysis together by paper. Results are stored on this computer.">按文献查看原文、翻译与解析成果；记录保存在这台电脑上。</p>
+              <h2 data-msg="manager.analysis-history">解析历史</h2>
+              <p data-msg="manager.read-extracted-markdown-translations-and-analysis-together">按文献查看原文、翻译与解析成果；记录保存在这台电脑上。</p>
             </div>
           </header>
           <section id="jadense-analysis-panel-history" class="jdx-analysis-panel">
             <div class="jdx-analysis-run">
-              <div id="jadense-analysis-status" class="jdx-manager-inline-status" role="status" data-ui-en="Click Analyze in the PDF reader toolbar to start an independent literature analysis.">从 PDF 阅读器工具栏点击“解析”，即可开始独立文献解析。</div>
-              <button id="jadense-analysis-stop" type="button" hidden="hidden" data-ui-en="Stop">停止</button>
+              <div id="jadense-analysis-status" class="jdx-manager-inline-status" role="status" data-msg="manager.click-analyze-in-the-pdf-reader-toolbar">从 PDF 阅读器工具栏点击“解析”，即可开始独立文献解析。</div>
+              <button id="jadense-analysis-stop" type="button" hidden="hidden" data-msg="ui.stop">停止</button>
             </div>
             <div class="jdx-analysis-history-heading">
-              <h3 data-ui-en="Analysis records">解析记录</h3>
-              <button id="jadense-analysis-history-refresh" type="button" data-ui-en="Refresh">刷新</button>
+              <h3 data-msg="manager.analysis-records">解析记录</h3>
+              <button id="jadense-analysis-history-refresh" type="button" data-msg="manager.refresh">刷新</button>
             </div>
             <div id="jadense-analysis-history" class="jdx-analysis-history"></div>
           </section>
@@ -328,16 +332,16 @@
         <section id="jadense-manager-section-migrate" class="jdx-manager-section jdx-sync-section" role="tabpanel" aria-labelledby="jadense-manager-nav-migrate" hidden="hidden">
           <header class="jdx-manager-section-header jdx-sync-page-header">
             <div class="jdx-sync-page-heading">
-              <h2 data-ui-en="Literature sync">文献同步</h2>
-              <p data-ui-en="One-way upload from Zotero to Jadense folders. Never changes or deletes items in your local Zotero library.">将 Zotero 文献单向上传到攻玉收藏夹，不会修改或删除 Zotero 本地文库中的任何条目或分类。</p>
+              <h2 data-msg="manager.literature-sync">文献同步</h2>
+              <p data-msg="manager.one-way-upload-from-zotero-to-jadense">将 Zotero 文献单向上传到攻玉收藏夹，不会修改或删除 Zotero 本地文库中的任何条目或分类。</p>
             </div>
             <div class="jdx-sync-header-actions">
               <button id="jadense-manager-migrate-load-folders" type="button" class="jdx-sync-secondary-btn">
                 <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg jdx-sync-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
-                <span data-ui-en="Refresh folders">刷新收藏夹</span>
+                <span data-msg="manager.refresh-folders">刷新收藏夹</span>
               </button>
               <button id="jadense-sync-open-favorites" type="button" class="jdx-sync-secondary-btn">
-                <span data-ui-en="Open Jadense folders">在攻玉打开收藏夹</span>
+                <span data-msg="manager.open-jadense-folders">在攻玉打开收藏夹</span>
                 <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg jdx-sync-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
               </button>
             </div>
@@ -351,79 +355,79 @@
                 <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-auth-svg jdx-sync-auth-svg-error" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16h.01"/></svg>
               </span>
               <div class="jdx-sync-auth-copy">
-                <strong id="jadense-sync-auth-title" data-ui-en="Jadense account not connected">尚未连接攻玉学术账号</strong>
-                <p id="jadense-sync-auth-desc" data-ui-en="Authorize your account in Settings → Connect Jadense to load your folders and start one-way literature sync.">先在「设置 → 连接攻玉」完成浏览器授权，即可加载攻玉收藏夹并将 Zotero 文献单向同步至网页端。</p>
+                <strong id="jadense-sync-auth-title" data-msg="sync-workspace.jadense-account-not-connected">尚未连接攻玉学术账号</strong>
+                <p id="jadense-sync-auth-desc" data-msg="sync-workspace.authorize-your-account-in-settings-connect-jadense">先在「设置 → 连接攻玉」完成浏览器授权，即可加载攻玉收藏夹并将 Zotero 文献单向同步至网页端。</p>
               </div>
-              <button id="jadense-sync-open-connection" type="button" class="jdx-manager-primary" data-ui-en="Connect Jadense">前往连接攻玉</button>
+              <button id="jadense-sync-open-connection" type="button" class="jdx-manager-primary" data-msg="sync-workspace.connect-jadense">前往连接攻玉</button>
             </div>
 
             <section class="jdx-manager-settings-card jdx-sync-card jdx-sync-links-card" data-connection-section="sync-links">
-              <div id="jadense-sync-overview" class="jdx-sync-overview" aria-label="同步概览" data-ui-en-aria-label="Sync overview">
+              <div id="jadense-sync-overview" class="jdx-sync-overview" aria-label="同步概览" data-msg-aria-label="manager.sync-overview">
                 <div class="jdx-sync-metric">
-                  <span class="jdx-sync-metric-label" data-ui-en="Folder connections">已绑定连接</span>
+                  <span class="jdx-sync-metric-label" data-msg="manager.folder-connections">已绑定连接</span>
                   <strong id="jadense-sync-metric-links" class="jdx-sync-metric-value" data-tone="muted">0 组</strong>
-                  <span id="jadense-sync-metric-links-note" class="jdx-sync-metric-note" data-ui-en="Link collections for one-click sync">绑定常用分类后可一键同步</span>
+                  <span id="jadense-sync-metric-links-note" class="jdx-sync-metric-note" data-msg="sync-workspace.link-collections-for-one-click-sync">绑定常用分类后可一键同步</span>
                 </div>
                 <div class="jdx-sync-metric">
-                  <span class="jdx-sync-metric-label" data-ui-en="Jadense folders">攻玉收藏夹</span>
+                  <span class="jdx-sync-metric-label" data-msg="manager.jadense-folders">攻玉收藏夹</span>
                   <strong id="jadense-sync-metric-folders" class="jdx-sync-metric-value" data-tone="muted">—</strong>
-                  <span id="jadense-sync-metric-folders-note" class="jdx-sync-metric-note" data-ui-en="Loads after connecting Jadense">连接攻玉后自动加载</span>
+                  <span id="jadense-sync-metric-folders-note" class="jdx-sync-metric-note" data-msg="sync-workspace.loads-after-connecting-jadense">连接攻玉后自动加载</span>
                 </div>
                 <div class="jdx-sync-metric">
-                  <span class="jdx-sync-metric-label" data-ui-en="Default quick target">默认快速目标</span>
-                  <strong id="jadense-sync-metric-default" class="jdx-sync-metric-value" data-tone="muted" data-ui-en="Not selected">尚未选择</strong>
-                  <span id="jadense-sync-metric-default-note" class="jdx-sync-metric-note" data-ui-en="Select in Quick upload below">在下方「快捷上传」中指定</span>
+                  <span class="jdx-sync-metric-label" data-msg="manager.default-quick-target">默认快速目标</span>
+                  <strong id="jadense-sync-metric-default" class="jdx-sync-metric-value" data-tone="muted" data-msg="sync-panel.not-selected">尚未选择</strong>
+                  <span id="jadense-sync-metric-default-note" class="jdx-sync-metric-note" data-msg="sync-workspace.select-in-quick-upload-below">在下方「快捷上传」中指定</span>
                 </div>
                 <div class="jdx-sync-metric">
-                  <span class="jdx-sync-metric-label" data-ui-en="Latest sync">最近同步状态</span>
-                  <strong id="jadense-sync-metric-last" class="jdx-sync-metric-value" data-tone="muted" data-ui-en="Not synced yet">尚未同步</strong>
-                  <span id="jadense-sync-metric-last-note" class="jdx-sync-metric-note" data-ui-en="One-way sync never modifies Zotero">单向同步不会修改 Zotero 原库</span>
+                  <span class="jdx-sync-metric-label" data-msg="manager.latest-sync">最近同步状态</span>
+                  <strong id="jadense-sync-metric-last" class="jdx-sync-metric-value" data-tone="muted" data-msg="sync-workspace.not-synced-yet">尚未同步</strong>
+                  <span id="jadense-sync-metric-last-note" class="jdx-sync-metric-note" data-msg="sync-workspace.one-way-sync-never-modifies-zotero">单向同步不会修改 Zotero 原库</span>
                 </div>
               </div>
 
               <div class="jdx-sync-card-body">
                 <div class="jdx-sync-toolbar">
                   <div class="jdx-sync-toolbar-copy">
-                    <h3 data-ui-en="Folder connections">收藏夹连接</h3>
-                    <p data-ui-en="Bind Zotero collections to Jadense folders for repeatable one-way sync with independent PDF settings.">将常用的 Zotero 分类持久绑定到攻玉收藏夹，每条连接可单独设置是否同步 PDF，支持单条或全部一键同步。</p>
+                    <h3 data-msg="manager.folder-connections-2">收藏夹连接</h3>
+                    <p data-msg="manager.bind-zotero-collections-to-jadense-folders-for">将常用的 Zotero 分类持久绑定到攻玉收藏夹，每条连接可单独设置是否同步 PDF，支持单条或全部一键同步。</p>
                   </div>
                   <div class="jdx-sync-toolbar-actions">
-                    <button id="jadense-sync-all-btn" type="button" class="jdx-sync-secondary-btn" hidden="hidden" data-ui-en="Sync all">全部同步</button>
-                    <button id="jadense-sync-stop-btn" type="button" class="jdx-sync-secondary-btn jdx-manager-danger" hidden="hidden" data-ui-en="Stop sync">停止同步</button>
+                    <button id="jadense-sync-all-btn" type="button" class="jdx-sync-secondary-btn" hidden="hidden" data-msg="manager.sync-all">全部同步</button>
+                    <button id="jadense-sync-stop-btn" type="button" class="jdx-sync-secondary-btn jdx-manager-danger" hidden="hidden" data-msg="manager.stop-sync">停止同步</button>
                     <button id="jadense-sync-add-link" type="button" class="jdx-manager-primary jdx-sync-add-btn">
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg>
-                      <span data-ui-en="Add connection">添加连接</span>
+                      <span data-msg="manager.add-connection">添加连接</span>
                     </button>
                   </div>
                 </div>
 
-                <div id="jadense-sync-link-editor" class="jdx-sync-link-editor" hidden="hidden" role="group" aria-label="编辑收藏夹连接" data-ui-en-aria-label="Edit folder connection">
+                <div id="jadense-sync-link-editor" class="jdx-sync-link-editor" hidden="hidden" role="group" aria-label="编辑收藏夹连接" data-msg-aria-label="sync-workspace.edit-folder-connection">
                   <div class="jdx-sync-editor-head">
-                    <strong id="jadense-sync-editor-title" data-ui-en="Add folder connection">新建收藏夹连接</strong>
-                    <button id="jadense-sync-use-current" type="button" class="jdx-sync-link-btn" hidden="hidden" data-ui-en="Use selected Zotero collection">使用主窗口当前分类</button>
+                    <strong id="jadense-sync-editor-title" data-msg="sync-workspace.add-folder-connection">新建收藏夹连接</strong>
+                    <button id="jadense-sync-use-current" type="button" class="jdx-sync-link-btn" hidden="hidden" data-msg="manager.use-selected-zotero-collection">使用主窗口当前分类</button>
                   </div>
                   <div class="jdx-sync-editor-grid">
                     <div class="jdx-manager-field">
-                      <span id="jadense-sync-link-zotero-label" data-ui-en="Source Zotero collection">来源 Zotero 分类</span>
+                      <span id="jadense-sync-link-zotero-label" data-msg="sync-workspace.source-zotero-collection">来源 Zotero 分类</span>
                       <div id="jadense-sync-link-zotero-select" aria-labelledby="jadense-sync-link-zotero-label"></div>
                     </div>
                     <div class="jdx-sync-editor-arrow" aria-hidden="true">
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-sync-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
                     </div>
                     <div class="jdx-manager-field">
-                      <span id="jadense-sync-link-jadense-label" data-ui-en="Destination Jadense folder">目标攻玉收藏夹</span>
+                      <span id="jadense-sync-link-jadense-label" data-msg="sync-workspace.destination-jadense-folder">目标攻玉收藏夹</span>
                       <div id="jadense-sync-link-jadense-select" aria-labelledby="jadense-sync-link-jadense-label"></div>
                     </div>
                   </div>
                   <label class="jdx-manager-checkbox jdx-sync-editor-check">
                     <input id="jadense-sync-link-include-pdf" type="checkbox" />
-                    <span data-ui-en="Include readable PDF full text for this connection">同步此连接时一并上传可读取的 PDF 全文</span>
+                    <span data-msg="manager.include-readable-pdf-full-text-for-this">同步此连接时一并上传可读取的 PDF 全文</span>
                   </label>
                   <p id="jadense-sync-editor-note" class="jdx-sync-editor-note" hidden="hidden"></p>
                   <div class="jdx-manager-actions jdx-sync-editor-actions">
-                    <button id="jadense-sync-link-save" type="button" class="jdx-manager-primary" data-ui-en="Save connection">保存连接</button>
-                    <button id="jadense-sync-link-cancel" type="button" data-ui-en="Cancel">取消</button>
-                    <button id="jadense-sync-link-delete" type="button" class="jdx-manager-danger" hidden="hidden" data-ui-en="Remove connection">解除绑定</button>
+                    <button id="jadense-sync-link-save" type="button" class="jdx-manager-primary" data-msg="manager.save-connection">保存连接</button>
+                    <button id="jadense-sync-link-cancel" type="button" data-msg="dialog.cancel">取消</button>
+                    <button id="jadense-sync-link-delete" type="button" class="jdx-manager-danger" hidden="hidden" data-msg="manager.remove-connection">解除绑定</button>
                   </div>
                 </div>
 
@@ -434,11 +438,11 @@
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5"/><path d="M12 10v4h4"/><path d="m12 14 1.535-1.605a5 5 0 0 1 8 1.5"/><path d="M22 22v-4h-4"/><path d="m22 18-1.535 1.605a5 5 0 0 1-8-1.5"/></svg>
                   </span>
                   <div class="jdx-sync-empty-copy">
-                    <strong data-ui-en="No folder connections yet">尚未建立收藏夹连接</strong>
-                    <p data-ui-en="Connect a Zotero collection to a Jadense folder once, then sync updates anytime without reselecting folders.">将常用研究分类绑定到攻玉收藏夹后，可随时一键增量同步新文献与可读 PDF，无需每次重选目标。</p>
+                    <strong data-msg="manager.no-folder-connections-yet">尚未建立收藏夹连接</strong>
+                    <p data-msg="manager.connect-a-zotero-collection-to-a-jadense">将常用研究分类绑定到攻玉收藏夹后，可随时一键增量同步新文献与可读 PDF，无需每次重选目标。</p>
                   </div>
                   <div class="jdx-sync-empty-actions">
-                    <button id="jadense-sync-empty-add" type="button" class="jdx-manager-primary" data-ui-en="Add first connection">添加第一条连接</button>
+                    <button id="jadense-sync-empty-add" type="button" class="jdx-manager-primary" data-msg="manager.add-first-connection">添加第一条连接</button>
                     <button id="jadense-sync-empty-bind-current" type="button" class="jdx-sync-secondary-btn" hidden="hidden"></button>
                   </div>
                 </div>
@@ -449,33 +453,33 @@
 
             <section class="jdx-manager-settings-card jdx-sync-card jdx-sync-quick-card" data-connection-section="sync-quick">
               <div class="jdx-manager-settings-card-header jdx-sync-card-head">
-                <h3 data-ui-en="Quick upload (main window selection)">快捷上传（主窗口实时选区）</h3>
-                <p data-ui-en="Upload currently selected Zotero items or collection once. The default folder and PDF switch here also apply to the Zotero context menu and item-pane panel.">临时上传 Zotero 主窗口当前选中的条目或分类；此处的默认收藏夹与 PDF 开关同时作用于 Zotero 右键菜单与右侧信息栏面板。</p>
+                <h3 data-msg="manager.quick-upload-main-window-selection">快捷上传（主窗口实时选区）</h3>
+                <p data-msg="manager.upload-currently-selected-zotero-items-or-collection">临时上传 Zotero 主窗口当前选中的条目或分类；此处的默认收藏夹与 PDF 开关同时作用于 Zotero 右键菜单与右侧信息栏面板。</p>
               </div>
               <div class="jdx-sync-quick-config">
                 <div class="jdx-manager-field jdx-sync-quick-folder-field">
-                  <span id="jadense-manager-folder-select-label" data-ui-en="Default Jadense folder">默认攻玉收藏夹</span>
+                  <span id="jadense-manager-folder-select-label" data-msg="manager.default-jadense-folder">默认攻玉收藏夹</span>
                   <div id="jadense-manager-folder-select" aria-labelledby="jadense-manager-folder-select-label"></div>
                 </div>
                 <label class="jdx-manager-checkbox jdx-sync-quick-pdf">
                   <input id="jadense-manager-include-pdf" type="checkbox" />
-                  <span data-ui-en="Include readable PDF full text when uploading papers">默认一并上传可读取的 PDF 全文</span>
+                  <span data-msg="manager.include-readable-pdf-full-text-when-uploading">默认一并上传可读取的 PDF 全文</span>
                 </label>
                 <div id="jadense-manager-destination-feedback" class="jdx-manager-inline-status jdx-sync-inline-status" role="status"></div>
               </div>
 
               <div class="jdx-sync-selection-box">
                 <div class="jdx-sync-selection-header">
-                  <span class="jdx-sync-selection-eyebrow" data-ui-en="Selection in the main Zotero window">Zotero 主窗口当前选区</span>
+                  <span class="jdx-sync-selection-eyebrow" data-msg="manager.selection-in-the-main-zotero-window">Zotero 主窗口当前选区</span>
                   <p id="jadense-manager-upload-scope" class="jdx-manager-upload-scope jdx-sync-scope-text"></p>
                 </div>
                 <dl class="jdx-sync-selection-grid">
                   <div>
-                    <dt data-ui-en="Collection">分类</dt>
+                    <dt data-msg="manager.collection">分类</dt>
                     <dd id="jadense-manager-collection-summary"></dd>
                   </div>
                   <div>
-                    <dt data-ui-en="Items">条目</dt>
+                    <dt data-msg="item-management.items">条目</dt>
                     <dd id="jadense-manager-item-summary"></dd>
                   </div>
                 </dl>
@@ -483,9 +487,9 @@
               </div>
 
               <div class="jdx-manager-actions jdx-sync-quick-actions">
-                <button id="jadense-manager-export-items" type="button" data-ui-en="Upload selected items">上传选中条目</button>
-                <button id="jadense-manager-export-collection" type="button" data-ui-en="Upload entire collection">上传整个收藏夹</button>
-                <button id="jadense-manager-preview-collection" type="button" data-ui-en="Preview collection">预览分类内容</button>
+                <button id="jadense-manager-export-items" type="button" data-msg="manager.upload-selected-items">上传选中条目</button>
+                <button id="jadense-manager-export-collection" type="button" data-msg="manager.upload-entire-collection-2">上传整个收藏夹</button>
+                <button id="jadense-manager-preview-collection" type="button" data-msg="manager.preview-collection">预览分类内容</button>
               </div>
             </section>
 
@@ -494,14 +498,14 @@
                 <div class="jdx-sync-result-heading">
                   <div class="jdx-sync-result-title-row">
                     <span id="jadense-sync-result-tone-dot" class="jdx-sync-status-dot" aria-hidden="true"></span>
-                    <h3 id="jadense-sync-result-title" data-ui-en="Sync result">同步结果</h3>
+                    <h3 id="jadense-sync-result-title" data-msg="sync-workspace.sync-result">同步结果</h3>
                     <span id="jadense-sync-result-time" class="jdx-sync-result-time" hidden="hidden"></span>
                   </div>
                   <p id="jadense-sync-result-meta" class="jdx-sync-result-meta" role="status" aria-live="polite"></p>
                 </div>
                 <div class="jdx-sync-result-header-actions">
-                  <button id="jadense-sync-result-open-folder" type="button" class="jdx-sync-link-btn" hidden="hidden" data-ui-en="Open in Jadense">在攻玉查看</button>
-                  <button id="jadense-sync-result-clear" type="button" class="jdx-sync-quiet-btn" data-ui-en="Dismiss">收起</button>
+                  <button id="jadense-sync-result-open-folder" type="button" class="jdx-sync-link-btn" hidden="hidden" data-msg="manager.open-in-jadense">在攻玉查看</button>
+                  <button id="jadense-sync-result-clear" type="button" class="jdx-sync-quiet-btn" data-msg="manager.dismiss">收起</button>
                 </div>
               </div>
 
@@ -520,7 +524,7 @@
               <details id="jadense-sync-result-raw-details" class="jdx-sync-result-raw">
                 <summary class="jdx-sync-result-raw-summary">
                   <span id="jadense-sync-result-raw-chevron" class="jdx-sync-raw-chevron" aria-hidden="true"></span>
-                  <span data-ui-en="Plain text summary">纯文本摘要</span>
+                  <span data-msg="manager.plain-text-summary">纯文本摘要</span>
                 </summary>
                 <pre id="jadense-manager-migration-status" class="jdx-manager-log" role="status"></pre>
               </details>
@@ -531,28 +535,28 @@
         <section id="jadense-manager-section-settings" class="jdx-manager-section" role="tabpanel" aria-labelledby="jadense-manager-nav-settings" hidden="hidden">
           <header class="jdx-manager-section-header">
             <div>
-              <h2 data-ui-en="Settings">设置</h2>
-              <p data-ui-en="Set the display language and theme, choose models for AI features, and manage shortcuts and BYOK providers.">配置显示语言与主题，为各项 AI 功能选择模型，管理快捷键与 BYOK 提供商。</p>
+              <h2 data-msg="settings-navigation.settings">设置</h2>
+              <p data-msg="manager.set-the-display-language-and-theme-choose">配置显示语言与主题，为各项 AI 功能选择模型，管理快捷键与 BYOK 提供商。</p>
             </div>
           </header>
 
-          <div id="jadense-settings-tabs" class="jdx-tabs" role="tablist" aria-label="设置分区" data-ui-en-aria-label="Settings sections">
-            <button id="jadense-settings-tab-general" type="button" role="tab" aria-controls="jadense-settings-panel-general" aria-selected="true" data-ui-en="General">常规</button>
-            <button id="jadense-settings-tab-features" type="button" role="tab" aria-controls="jadense-settings-panel-features" aria-selected="false" tabindex="-1" data-ui-en="Feature settings">功能配置</button>
-            <button id="jadense-settings-tab-ocr" type="button" role="tab" aria-controls="jadense-settings-panel-ocr" aria-selected="false" tabindex="-1" data-ui-en="External dependencies">外置依赖配置</button>
-            <button id="jadense-settings-tab-shortcuts" type="button" role="tab" aria-controls="jadense-settings-panel-shortcuts" aria-selected="false" tabindex="-1" data-ui-en="Keyboard shortcuts">快捷键设置</button>
-            <button id="jadense-settings-tab-connection" type="button" role="tab" aria-controls="jadense-settings-panel-connection" aria-selected="false" tabindex="-1" data-ui-en="Connect Jadense">连接攻玉</button>
+          <div id="jadense-settings-tabs" class="jdx-tabs" role="tablist" aria-label="设置分区" data-msg-aria-label="manager.settings-sections">
+            <button id="jadense-settings-tab-general" type="button" role="tab" aria-controls="jadense-settings-panel-general" aria-selected="true" data-msg="connection-display.general">常规</button>
+            <button id="jadense-settings-tab-features" type="button" role="tab" aria-controls="jadense-settings-panel-features" aria-selected="false" tabindex="-1" data-msg="connection-display.feature-settings">功能配置</button>
+            <button id="jadense-settings-tab-ocr" type="button" role="tab" aria-controls="jadense-settings-panel-ocr" aria-selected="false" tabindex="-1" data-msg="ocr-settings.external-dependencies">外置依赖配置</button>
+            <button id="jadense-settings-tab-shortcuts" type="button" role="tab" aria-controls="jadense-settings-panel-shortcuts" aria-selected="false" tabindex="-1" data-msg="manager.keyboard-shortcuts">快捷键设置</button>
+            <button id="jadense-settings-tab-connection" type="button" role="tab" aria-controls="jadense-settings-panel-connection" aria-selected="false" tabindex="-1" data-msg="connection-display.connect-jadense">连接攻玉</button>
             <button id="jadense-settings-tab-ai" type="button" role="tab" aria-controls="jadense-settings-panel-ai" aria-selected="false" tabindex="-1">BYOK</button>
-            <button id="jadense-settings-tab-subscription" type="button" role="tab" aria-controls="jadense-settings-panel-subscription" aria-selected="false" tabindex="-1" data-ui-en="Subscriptions">订阅接入</button>
+            <button id="jadense-settings-tab-subscription" type="button" role="tab" aria-controls="jadense-settings-panel-subscription" aria-selected="false" tabindex="-1" data-msg="settings-navigation.subscriptions">订阅接入</button>
           </div>
           <section id="jadense-settings-panel-general" role="tabpanel" aria-labelledby="jadense-settings-tab-general">
             <div class="jdx-manager-settings-card">
               <div class="jdx-feature-model-row">
-                <div><h3 id="jadense-display-language-label" data-ui-en="Display language">显示语言</h3><p data-ui-en="Restart Zotero after saving. This does not change translation direction or AI output language.">保存后重启 Zotero 生效；不改变翻译方向或 AI 输出语言。</p></div>
+                <div><h3 id="jadense-display-language-label" data-msg="connection-display.display-language">显示语言</h3><p data-msg="manager.restart-zotero-after-saving-this-does-not">保存后重启 Zotero 生效；不改变翻译方向或 AI 输出语言。</p></div>
                 <div id="jadense-display-language" aria-labelledby="jadense-display-language-label"></div>
               </div>
               <div class="jdx-feature-model-row">
-                <div><h3 id="jadense-display-theme-label" data-ui-en="Theme">主题设置</h3><p data-ui-en="Applies immediately to every open plugin interface.">立即应用于所有已打开的插件界面。</p></div>
+                <div><h3 id="jadense-display-theme-label" data-msg="connection-display.theme">主题设置</h3><p data-msg="manager.applies-immediately-to-every-open-plugin-interface">立即应用于所有已打开的插件界面。</p></div>
                 <div id="jadense-display-theme" aria-labelledby="jadense-display-theme-label"></div>
               </div>
               <div id="jadense-general-status" class="jdx-manager-inline-status" role="status"></div>
@@ -560,9 +564,9 @@
           </section>
           <section id="jadense-settings-panel-features" class="jdx-manager-settings-card" role="tabpanel" aria-labelledby="jadense-settings-tab-features" hidden="hidden">
             <section class="jdx-settings-task" data-settings-task="chat">
-              <h3 data-ui-en="General settings">常规设置</h3>
+              <h3 data-msg="manager.general-settings">常规设置</h3>
               <div class="jdx-feature-model-row">
-                <div><h3 id="jadense-feature-chat-label" data-ui-en="AI Chat">AI 对话</h3><p class="jdx-manager-settings-note jdx-pref-card-note" data-ui-en="Image interpretation uses this Chat model; linking papers does not start OCR.">图片解读统一使用此对话模型；关联文献不会自动启动 OCR。</p></div>
+                <div><h3 id="jadense-feature-chat-label" data-msg="ai-settings.ai-chat">AI 对话</h3><p class="jdx-manager-settings-note jdx-pref-card-note" data-msg="manager.image-interpretation-uses-this-chat-model-linking">图片解读统一使用此对话模型；关联文献不会自动启动 OCR。</p></div>
                 <div>
                   <div id="jadense-feature-chat-model" aria-labelledby="jadense-feature-chat-label">
                   </div>
@@ -572,7 +576,7 @@
               </div>
 
                 <div class="jdx-feature-model-row">
-                  <div><h3 id="jadense-feature-translation-label" data-ui-en="Translation model">翻译模型</h3></div>
+                  <div><h3 id="jadense-feature-translation-label" data-msg="manager-quick-start.translation-model">翻译模型</h3></div>
                   <div>
                     <div id="jadense-feature-translation-model" aria-labelledby="jadense-feature-translation-label">
                     </div>
@@ -581,54 +585,54 @@
 
                   </div>
                 </div>
-              <p class="jdx-manager-settings-note jdx-pref-card-note" data-ui-en="Applies to selection, reading mode, bilingual PDF and full Markdown AI translation. Independent of Chat; translation services are configured below.">适用于选文、简阅、PDF 对照及 Markdown 全文 AI 翻译；独立于对话模型，传统翻译服务在下方配置。</p>
+              <p class="jdx-manager-settings-note jdx-pref-card-note" data-msg="manager.applies-to-selection-reading-mode-bilingual-pdf">适用于选文、简阅、PDF 对照及 Markdown 全文 AI 翻译；独立于对话模型，传统翻译服务在下方配置。</p>
 <div class="jdx-feature-model-row"><div><label class="jdx-manager-checkbox jdx-pref-checkbox">
                 <input id="jadense-auto-follow-chat-model" type="checkbox" checked="checked" />
-                <span data-ui-en="Analysis follows the Chat model">文献解析跟随对话模型</span>
-              </label><p class="jdx-manager-settings-note jdx-pref-card-note" data-ui-en="Turn off to choose an independent analysis model. Images always use Chat; translation uses the independent model above.">关闭后可独立配置解析模型。图片解读始终使用对话模型；翻译使用上方独立设置。</p></div><div></div></div>
+                <span data-msg="connection-display.analysis-follows-the-chat-model">文献解析跟随对话模型</span>
+              </label><p class="jdx-manager-settings-note jdx-pref-card-note" data-msg="manager.turn-off-to-choose-an-independent-analysis">关闭后可独立配置解析模型。图片解读始终使用对话模型；翻译使用上方独立设置。</p></div><div></div></div>
               <div id="jadense-feature-model-status" role="status">
               </div>
               <div data-outline-translation-settings=""></div>
             </section>
             <section class="jdx-settings-task" data-settings-task="quick-commands" hidden="hidden">
-              <h3 data-ui-en="Quick commands">快捷指令</h3>
+              <h3 data-msg="chat-quick-commands-ui.quick-commands">快捷指令</h3>
               <div class="jdx-settings-controls" data-chat-quick-commands-settings="true"></div>
             </section>
             <section class="jdx-settings-task" data-settings-task="selection">
-              <h3 data-ui-en="Selection translation">选文翻译</h3>
+              <h3 data-msg="manager.selection-translation">选文翻译</h3>
               <div data-selection-settings-host="">
               </div>
               <section data-translation-scope="selection"></section>
             </section>
             <section class="jdx-settings-task" data-settings-task="pdf-translation">
-              <h3 data-ui-en="Bilingual PDF translation">对照翻译</h3>
+              <h3 data-msg="preferences.bilingual-pdf-translation">对照翻译</h3>
               <section data-translation-scope="document"></section>
-              <p class="jdx-manager-settings-note jdx-pref-card-note" data-ui-en="Preserves PDF layout. Choose source and target languages in the paper’s translation toolbar; language settings are saved per paper. Scanned pages retain the original.">保留 PDF 版面。源语言与目标语言在文献翻译工具栏中选择，按文献保存；扫描页保留原文。</p>
+              <p class="jdx-manager-settings-note jdx-pref-card-note" data-msg="manager.preserves-pdf-layout-choose-source-and-target">保留 PDF 版面。源语言与目标语言在文献翻译工具栏中选择，按文献保存；扫描页保留原文。</p>
             </section>
             <section class="jdx-settings-task" data-settings-task="analysis">
-              <h3 data-ui-en="Literature analysis">文献解析</h3>
+              <h3 data-msg="ai-settings.literature-analysis">文献解析</h3>
               <div data-analysis-ocr-host=""></div>
               <section data-feature-group="analysis">
                 <div class="jdx-feature-model-row">
-                  <div><h3 id="jadense-feature-analysis-label" data-ui-en="AI model">AI 模型</h3></div>
+                  <div><h3 id="jadense-feature-analysis-label" data-msg="manager.ai-model">AI 模型</h3></div>
                   <div>
                     <div id="jadense-feature-analysis-model" aria-labelledby="jadense-feature-analysis-label">
                     </div>
                     <p id="jadense-feature-analysis-model-status" role="status">
                     </p>
-                    <p class="jdx-manager-settings-note jdx-pref-card-note" data-model-follow="" data-ui-en="Follows the Chat model. Turn off the switch above to choose independently.">跟随当前对话模型；关闭顶部开关可独立配置。</p>
+                    <p class="jdx-manager-settings-note jdx-pref-card-note" data-model-follow="" data-msg="manager.follows-the-chat-model-turn-off-the">跟随当前对话模型；关闭顶部开关可独立配置。</p>
                   </div>
                 </div>
               </section>
             </section>
             <section class="jdx-settings-task" data-settings-task="organization">
-              <h3 data-ui-en="Library organization">文献整理</h3>
+              <h3 data-msg="manager.library-organization">文献整理</h3>
               <div data-classification-settings-host="">
               </div>
               <div data-item-management-settings=""></div>
             </section>
             <section class="jdx-settings-task" data-settings-task="lineage" hidden="hidden">
-              <h3 data-ui-en="Citation Lineage">沿波讨源</h3>
+              <h3 data-msg="lineage.citation-lineage">沿波讨源</h3>
               <div data-lineage-settings-host=""></div>
             </section>
           </section>
@@ -639,100 +643,100 @@
               <div class="jdx-manager-byok-layout">
                 <aside class="jdx-manager-byok-sidebar" aria-labelledby="jadense-manager-provider-heading">
                   <div class="jdx-manager-byok-panel-header">
-                    <h4 id="jadense-manager-provider-heading" data-ui-en="Providers">提供商</h4>
-                    <button id="jadense-manager-byok-provider-new" type="button" class="jdx-byok-add-provider" title="新增提供商" data-ui-en-title="Add provider" aria-label="新增提供商" data-ui-en-aria-label="Add provider">
+                    <h4 id="jadense-manager-provider-heading" data-msg="manager.providers">提供商</h4>
+                    <button id="jadense-manager-byok-provider-new" type="button" class="jdx-byok-add-provider" title="新增提供商" data-msg-title="manager.add-provider" aria-label="新增提供商" data-msg-aria-label="manager.add-provider">
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg>
-                      <span data-ui-en="Add">新增</span>
+                      <span data-msg="connection-display.add">新增</span>
                     </button>
                   </div>
-                  <div id="jadense-manager-byok-provider-select" class="jdx-manager-byok-provider-list" role="listbox" aria-label="提供商" data-ui-en-aria-label="Providers"></div>
+                  <div id="jadense-manager-byok-provider-select" class="jdx-manager-byok-provider-list" role="listbox" aria-label="提供商" data-msg-aria-label="manager.providers"></div>
                 </aside>
                 <div class="jdx-manager-byok-editor">
-                  <p class="jdx-byok-intro-note" data-ui-en="Configure a provider first, then manage its models. Keys, messages, and linked papers go directly from this computer to the provider.">先配置提供商，再维护模型目录。密钥、消息与关联文献由本机直连提供商，不经过攻玉服务器。</p>
+                  <p class="jdx-byok-intro-note" data-msg="manager.configure-a-provider-first-then-manage-its">先配置提供商，再维护模型目录。密钥、消息与关联文献由本机直连提供商，不经过攻玉服务器。</p>
                   <div class="jdx-manager-byok-panel-header">
                     <div>
-                      <h4 data-ui-en="Provider connection">提供商连接</h4>
+                      <h4 data-msg="connection-display.provider-connection">提供商连接</h4>
                     </div>
-                    <button id="jadense-manager-byok-provider-delete" type="button" class="jdx-manager-danger" data-ui-en="Delete provider">删除提供商</button>
+                    <button id="jadense-manager-byok-provider-delete" type="button" class="jdx-manager-danger" data-msg="connection-display.delete-provider">删除提供商</button>
                   </div>
                   <label class="jdx-manager-field">
-                    <span data-ui-en="Display name">显示名称</span>
-                    <input id="jadense-manager-byok-provider-name" type="text" autocomplete="off" placeholder="例如 智谱 / DeepSeek / 本地模型" data-ui-en-placeholder="e.g. Zhipu / DeepSeek / Local" />
+                    <span data-msg="connection-display.display-name">显示名称</span>
+                    <input id="jadense-manager-byok-provider-name" type="text" autocomplete="off" placeholder="例如 智谱 / DeepSeek / 本地模型" data-msg-placeholder="manager.e-g-zhipu-deepseek-local" />
                   </label>
                   <label class="jdx-manager-field">
-                    <span data-ui-en="Protocol">协议</span>
+                    <span data-msg="connection-display.protocol">协议</span>
                     <div id="jadense-manager-byok-protocol"></div>
                   </label>
                   <label class="jdx-manager-field">
-                    <span data-ui-en="API base url">API base url</span>
-                    <input id="jadense-manager-byok-base-url" type="url" autocomplete="off" placeholder="例如 https://api.example.com/v1" data-ui-en-placeholder="e.g. https://api.example.com/v1" />
+                    <span data-msg="manager.api-base-url">API base url</span>
+                    <input id="jadense-manager-byok-base-url" type="url" autocomplete="off" placeholder="例如 https://api.example.com/v1" data-msg-placeholder="manager.e-g-https-api-example-com-v1" />
                   </label>
                   <div class="jdx-manager-byok-endpoint-row">
-                    <span data-ui-en="Request URL">请求地址</span>
+                    <span data-msg="manager.request-url">请求地址</span>
                     <code id="jadense-manager-byok-endpoint"></code>
                   </div>
                   <label class="jdx-manager-field">
-                    <span data-ui-en="API key">API key</span>
+                    <span data-msg="manager.api-key">API key</span>
                     <div class="jdx-manager-secret-input">
-                      <input id="jadense-manager-byok-key-input" type="password" autocomplete="new-password" placeholder="输入或替换 API 密钥" data-ui-en-placeholder="Enter or replace the API key" />
-                      <button id="jadense-manager-byok-key-toggle" type="button" class="jdx-manager-secret-toggle" aria-label="显示 API 密钥" data-ui-en-aria-label="Show API key" title="显示 API 密钥" data-ui-en-title="Show API key" aria-pressed="false">
+                      <input id="jadense-manager-byok-key-input" type="password" autocomplete="new-password" placeholder="输入或替换 API 密钥" data-msg-placeholder="connection-display.enter-or-replace-the-api-key" />
+                      <button id="jadense-manager-byok-key-toggle" type="button" class="jdx-manager-secret-toggle" aria-label="显示 API 密钥" data-msg-aria-label="connection-display.show-api-key" title="显示 API 密钥" data-msg-title="connection-display.show-api-key" aria-pressed="false">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.4-5 9.5-5 9.5 5 9.5 5-3.4 5-9.5 5-9.5-5-9.5-5Z"/><circle cx="12" cy="12" r="2.5"/></svg>
                       </button>
                     </div>
                   </label>
                   <span id="jadense-manager-byok-key-mask" hidden="hidden" aria-hidden="true"></span>
                   <div class="jdx-manager-actions">
-                    <button id="jadense-manager-byok-provider-save" type="button" class="jdx-manager-primary" data-ui-en="Save provider">保存提供商</button>
+                    <button id="jadense-manager-byok-provider-save" type="button" class="jdx-manager-primary" data-msg="connection-display.save-provider">保存提供商</button>
                   </div>
-                  <p class="jdx-manager-settings-note" data-ui-en="Changing the protocol or base URL reuses the saved key. Verify the destination before saving.">更改协议或基础地址会继续使用已保存的密钥，请确认目标可信。</p>
+                  <p class="jdx-manager-settings-note" data-msg="manager.changing-the-protocol-or-base-url-reuses">更改协议或基础地址会继续使用已保存的密钥，请确认目标可信。</p>
                   <div id="jadense-manager-byok-provider-status" class="jdx-manager-inline-status" role="status"></div>
                   <div class="jdx-manager-byok-panel" aria-labelledby="jadense-manager-model-heading">
                     <div class="jdx-manager-byok-panel-header">
                       <div>
-                        <h4 id="jadense-manager-model-heading" data-ui-en="Models for this provider">当前提供商的模型目录</h4>
-                        <p data-ui-en="Display names are only for the interface. Model IDs are sent unchanged to this provider.">显示名称只用于界面；模型 ID 会原样发送给当前提供商。</p>
+                        <h4 id="jadense-manager-model-heading" data-msg="connection-display.models-for-this-provider">当前提供商的模型目录</h4>
+                        <p data-msg="manager.display-names-are-only-for-the-interface">显示名称只用于界面；模型 ID 会原样发送给当前提供商。</p>
                       </div>
                       <div class="jdx-manager-actions">
-                        <button id="jadense-manager-byok-model-new" type="button" data-ui-en="Add model">添加模型</button>
+                        <button id="jadense-manager-byok-model-new" type="button" data-msg="connection-display.add-model">添加模型</button>
                       </div>
                     </div>
-                    <div id="jadense-manager-byok-model-editor" class="jdx-manager-byok-model-editor" hidden="hidden" role="group" aria-label="编辑当前模型" data-ui-en-aria-label="Edit current model">
+                    <div id="jadense-manager-byok-model-editor" class="jdx-manager-byok-model-editor" hidden="hidden" role="group" aria-label="编辑当前模型" data-msg-aria-label="manager.edit-current-model">
                       <div class="jdx-manager-byok-model-fields">
                         <label class="jdx-manager-field">
-                          <span data-ui-en="Display name">显示名称</span>
-                          <input id="jadense-manager-byok-model-name" type="text" autocomplete="off" placeholder="例如 MiMo 2.5" data-ui-en-placeholder="e.g. MiMo 2.5" />
+                          <span data-msg="connection-display.display-name">显示名称</span>
+                          <input id="jadense-manager-byok-model-name" type="text" autocomplete="off" placeholder="例如 MiMo 2.5" data-msg-placeholder="manager.e-g-mimo-2-5" />
                         </label>
                         <label class="jdx-manager-field">
-                          <span data-ui-en="Model id">Model id</span>
-                          <input id="jadense-manager-byok-model" type="text" autocomplete="off" placeholder="例如 mimo-v2.5" data-ui-en-placeholder="e.g. mimo-v2.5" />
+                          <span data-msg="manager.model-id">Model id</span>
+                          <input id="jadense-manager-byok-model" type="text" autocomplete="off" placeholder="例如 mimo-v2.5" data-msg-placeholder="manager.e-g-mimo-v2-5" />
                         </label>
                         <div class="jdx-manager-byok-metrics">
                           <label class="jdx-manager-field">
-                            <span data-ui-en="Context window (optional)">上下文窗口（可选）</span>
-                            <input id="jadense-manager-byok-context-window" type="number" min="1" step="1" inputmode="numeric" placeholder="例如 1000000" data-ui-en-placeholder="e.g. 1000000" />
+                            <span data-msg="connection-display.context-window-optional">上下文窗口（可选）</span>
+                            <input id="jadense-manager-byok-context-window" type="number" min="1" step="1" inputmode="numeric" placeholder="例如 1000000" data-msg-placeholder="manager.e-g-1000000" />
                           </label>
                           <label class="jdx-manager-field">
-                            <span data-ui-en="Maximum output tokens">最大输出量（词元）</span>
+                            <span data-msg="connection-display.maximum-output-tokens">最大输出量（词元）</span>
                             <input id="jadense-manager-byok-max-output-tokens" type="number" min="1" step="1" inputmode="numeric" />
                           </label>
                         </div>
                         <div id="jadense-manager-byok-thinking-levels"></div>
-                        <p class="jdx-manager-settings-note" data-ui-en="Testing sends a real request with the unsaved form, up to 3000 tokens, and may incur charges. Choose Save model to apply your edits.">测试会使用未保存表单发起一次最多 3000 个词元的真实请求，可能计费。点击「保存模型」后应用修改。</p>
+                        <p class="jdx-manager-settings-note" data-msg="manager.testing-sends-a-real-request-with-the">测试会使用未保存表单发起一次最多 3000 个词元的真实请求，可能计费。点击「保存模型」后应用修改。</p>
                         <div class="jdx-manager-actions jdx-byok-editor-actions">
-                          <button id="jadense-manager-byok-save" type="button" class="jdx-manager-primary" data-ui-en="Save model">保存模型</button>
-                          <button id="jadense-manager-byok-test" type="button" data-ui-en="Test current form">测试当前表单</button>
-                          <button id="jadense-manager-byok-model-cancel" type="button" data-ui-en="Cancel">取消</button>
-                          <button id="jadense-manager-byok-model-delete" type="button" class="jdx-manager-danger" data-ui-en="Delete model">删除模型</button>
+                          <button id="jadense-manager-byok-save" type="button" class="jdx-manager-primary" data-msg="connection-display.save-model">保存模型</button>
+                          <button id="jadense-manager-byok-test" type="button" data-msg="manager.test-current-form">测试当前表单</button>
+                          <button id="jadense-manager-byok-model-cancel" type="button" data-msg="dialog.cancel">取消</button>
+                          <button id="jadense-manager-byok-model-delete" type="button" class="jdx-manager-danger" data-msg="connection-display.delete-model">删除模型</button>
                         </div>
                       </div>
                     </div>
-                    <div id="jadense-manager-byok-model-select" class="jdx-manager-byok-model-list" role="group" aria-label="模型" data-ui-en-aria-label="Models for this provider"></div>
+                    <div id="jadense-manager-byok-model-select" class="jdx-manager-byok-model-list" role="group" aria-label="模型" data-msg-aria-label="manager.models-for-this-provider"></div>
                     <div id="jadense-manager-byok-status" class="jdx-manager-inline-status" role="status"></div>
                   </div>
                   <div class="jdx-byok-danger-zone">
-                    <p data-ui-en="Clears all local BYOK providers and models. Your Jadense connection and feature model selections stay unchanged.">清除本机全部 BYOK 提供商与模型；不会影响攻玉账号连接与各项功能的模型选择。</p>
+                    <p data-msg="manager.clears-all-local-byok-providers-and-models">清除本机全部 BYOK 提供商与模型；不会影响攻玉账号连接与各项功能的模型选择。</p>
                     <div class="jdx-manager-actions">
-                      <button id="jadense-manager-byok-clear" type="button" class="jdx-manager-danger" data-ui-en="Clear BYOK">清除 BYOK</button>
+                      <button id="jadense-manager-byok-clear" type="button" class="jdx-manager-danger" data-msg="connection-display.clear-byok">清除 BYOK</button>
                     </div>
                   </div>
                 </div>
@@ -745,32 +749,32 @@
           </section>
           <section id="jadense-settings-panel-shortcuts" class="jdx-shortcut-settings" role="tabpanel" aria-labelledby="jadense-settings-tab-shortcuts" hidden="hidden">
             <div class="jdx-manager-settings-card jdx-settings-list">
-              <p class="jdx-manager-settings-note" id="jadense-shortcut-help" data-ui-en="Click a shortcut field, press a new key combination, then click Save. Shortcuts apply in the PDF reader.">点击快捷键输入框并按下新组合键，再点击「保存」。快捷键在 PDF 阅读器中生效。</p>
+              <p class="jdx-manager-settings-note" id="jadense-shortcut-help" data-msg="manager.click-a-shortcut-field-press-a-new">点击快捷键输入框并按下新组合键，再点击「保存」。快捷键在 PDF 阅读器中生效。</p>
               <div class="jdx-shortcut-row jdx-feature-model-row">
                 <div>
-                  <h3><label for="jadense-shortcut-capture-input" data-ui-en="PDF capture shortcut">PDF截图快捷键</label></h3>
-                  <p id="jadense-shortcut-capture-help" data-ui-en="Drag to select an image region, then choose how to interpret it.">拖动框选图片范围，确认后选择解读方式。</p>
+                  <h3><label for="jadense-shortcut-capture-input" data-msg="manager.pdf-capture-shortcut">PDF截图快捷键</label></h3>
+                  <p id="jadense-shortcut-capture-help" data-msg="manager.drag-to-select-an-image-region-then">拖动框选图片范围，确认后选择解读方式。</p>
                 </div>
                 <div class="jdx-settings-controls jdx-manager-field">
                   <input id="jadense-shortcut-capture-input" type="text" readonly="readonly" autocomplete="off" aria-describedby="jadense-shortcut-capture-help jadense-shortcut-help" />
                   <div class="jdx-manager-actions">
-                    <button id="jadense-shortcut-capture-save" type="button" class="jdx-manager-primary" data-ui-en="Save">保存</button>
-                    <button id="jadense-shortcut-capture-reset" type="button" data-ui-en="Restore default">恢复默认</button>
-                    <button id="jadense-shortcut-capture-disable" type="button" data-ui-en="Disable">停用</button>
+                    <button id="jadense-shortcut-capture-save" type="button" class="jdx-manager-primary" data-msg="chat-history-ui.save">保存</button>
+                    <button id="jadense-shortcut-capture-reset" type="button" data-msg="manager.restore-default">恢复默认</button>
+                    <button id="jadense-shortcut-capture-disable" type="button" data-msg="manager.disable">停用</button>
                   </div>
                 </div>
               </div>
               <div class="jdx-shortcut-row jdx-feature-model-row">
                 <div>
-                  <h3><label for="jadense-shortcut-translate-input" data-ui-en="Translation shortcut">翻译快捷键</label></h3>
-                  <p id="jadense-shortcut-translate-help" data-ui-en="Select PDF text, then press the shortcut to open the translation panel.">选中 PDF 文字后，按快捷键打开翻译浮窗。</p>
+                  <h3><label for="jadense-shortcut-translate-input" data-msg="manager.translation-shortcut">翻译快捷键</label></h3>
+                  <p id="jadense-shortcut-translate-help" data-msg="manager.select-pdf-text-then-press-the-shortcut">选中 PDF 文字后，按快捷键打开翻译浮窗。</p>
                 </div>
                 <div class="jdx-settings-controls jdx-manager-field">
                   <input id="jadense-shortcut-translate-input" type="text" readonly="readonly" autocomplete="off" aria-describedby="jadense-shortcut-translate-help jadense-shortcut-help" />
                   <div class="jdx-manager-actions">
-                    <button id="jadense-shortcut-translate-save" type="button" class="jdx-manager-primary" data-ui-en="Save">保存</button>
-                    <button id="jadense-shortcut-translate-reset" type="button" data-ui-en="Restore default">恢复默认</button>
-                    <button id="jadense-shortcut-translate-disable" type="button" data-ui-en="Disable">停用</button>
+                    <button id="jadense-shortcut-translate-save" type="button" class="jdx-manager-primary" data-msg="chat-history-ui.save">保存</button>
+                    <button id="jadense-shortcut-translate-reset" type="button" data-msg="manager.restore-default">恢复默认</button>
+                    <button id="jadense-shortcut-translate-disable" type="button" data-msg="manager.disable">停用</button>
                   </div>
                 </div>
               </div>
@@ -788,20 +792,20 @@
                   </div>
                   <div class="jdx-conn-identity">
                     <div class="jdx-conn-title-row">
-                      <h3 id="jadense-manager-account-label" data-ui-en="Connect Jadense account">连接攻玉学术账号</h3>
+                      <h3 id="jadense-manager-account-label" data-msg="connection-panel.connect-jadense-account">连接攻玉学术账号</h3>
                       <span id="jadense-conn-plan-badge" class="jdx-conn-plan-badge" hidden="hidden"></span>
                       <span id="jadense-conn-status-badge" class="jdx-conn-status-badge" data-tone="idle">
                         <span class="jdx-conn-status-dot" aria-hidden="true"></span>
-                        <span id="jadense-conn-status-text" data-ui-en="Not connected">未连接</span>
+                        <span id="jadense-conn-status-text" data-msg="connection-panel.not-connected">未连接</span>
                       </span>
                     </div>
-                    <p id="jadense-conn-meta" class="jdx-conn-meta" data-ui-en="Authorize in your system browser to enable built-in Jadense AI and one-way literature sync on this computer.">通过系统浏览器安全授权，在这台电脑启用攻玉内置 AI 与文献单向同步。</p>
+                    <p id="jadense-conn-meta" class="jdx-conn-meta" data-msg="connection-panel.authorize-in-your-system-browser-to-enable">通过系统浏览器安全授权，在这台电脑启用攻玉内置 AI 与文献单向同步。</p>
                   </div>
                 </div>
                 <div class="jdx-conn-header-actions">
                   <button id="jadense-conn-refresh" type="button" class="jdx-conn-secondary-btn" hidden="hidden">
                     <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-btn-svg jdx-conn-refresh-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
-                    <span data-ui-en="Refresh">刷新</span>
+                    <span data-msg="manager.refresh">刷新</span>
                   </button>
                   <button id="jadense-manager-authorize" type="button" class="jdx-conn-auth-btn" data-auth-state="disconnected">
                     <span class="jdx-conn-btn-icon" aria-hidden="true">
@@ -810,10 +814,10 @@
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-unlock" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.46-2"/></svg>
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-auth-icon jdx-conn-auth-icon-spinner" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
                     </span>
-                    <span class="jdx-conn-btn-label" data-ui-en="Connect Jadense account">连接攻玉账号</span>
+                    <span class="jdx-conn-btn-label" data-msg="account-connection.connect-jadense-account">连接攻玉账号</span>
                   </button>
                   <button id="jadense-conn-use-byok" type="button" class="jdx-conn-quiet-btn">
-                    <span data-ui-en="Use BYOK">改用 BYOK</span>
+                    <span data-msg="manager.use-byok">改用 BYOK</span>
                   </button>
                 </div>
               </div>
@@ -826,7 +830,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-callout-svg jdx-conn-callout-svg-error" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16h.01"/></svg>
                   </span>
                   <p id="jadense-conn-callout-text" class="jdx-conn-callout-text"></p>
-                  <button id="jadense-conn-callout-retry" type="button" class="jdx-conn-callout-action" hidden="hidden" data-ui-en="Retry">重试</button>
+                  <button id="jadense-conn-callout-retry" type="button" class="jdx-conn-callout-action" hidden="hidden" data-msg="connection-display.retry">重试</button>
                 </div>
                 <div id="jadense-manager-settings-status" class="jdx-manager-inline-status jdx-conn-status-banner" role="status"></div>
               </div>
@@ -839,8 +843,8 @@
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2Z"/><path d="M9 9h6"/><path d="M9 13h4"/></svg>
                   </span>
                   <div class="jdx-conn-capability-body">
-                    <strong data-ui-en="Built-in academic AI">内置学术 AI</strong>
-                    <p data-ui-en="Use Chat, selection translation, bilingual PDF, and paper analysis immediately without manual keys.">对话、选文翻译、PDF 对照与文献解析即连即用，无需手工配置密钥。</p>
+                    <strong data-msg="manager.built-in-academic-ai">内置学术 AI</strong>
+                    <p data-msg="manager.use-chat-selection-translation-bilingual-pdf-and">对话、选文翻译、PDF 对照与文献解析即连即用，无需手工配置密钥。</p>
                   </div>
                 </div>
                 <div class="jdx-conn-capability">
@@ -848,8 +852,8 @@
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5"/><path d="m9.5 13.5 2.5-2.5 2.5 2.5"/></svg>
                   </span>
                   <div class="jdx-conn-capability-body">
-                    <strong data-ui-en="One-way literature sync">文献单向同步</strong>
-                    <p data-ui-en="Upload selected Zotero items and readable PDFs to a Jadense folder without changing your local library.">将 Zotero 选中条目与可读 PDF 同步至攻玉收藏夹，不改动本地文库。</p>
+                    <strong data-msg="manager.one-way-literature-sync">文献单向同步</strong>
+                    <p data-msg="manager.upload-selected-zotero-items-and-readable-pdfs">将 Zotero 选中条目与可读 PDF 同步至攻玉收藏夹，不改动本地文库。</p>
                   </div>
                 </div>
                 <div class="jdx-conn-capability">
@@ -857,8 +861,8 @@
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3 4 6.5v5.2c0 4.6 3.4 8.7 8 9.8 4.6-1.1 8-5.2 8-9.8V6.5Z"/><path d="m9 12.2 2 2 4-4.2"/></svg>
                   </span>
                   <div class="jdx-conn-capability-body">
-                    <strong data-ui-en="Local password storage">本机安全存储</strong>
-                    <p data-ui-en="One-time PKCE browser sign-in stores credentials only in Zotero's password manager and can be revoked anytime.">浏览器 PKCE 一次性授权，凭据仅存于 Zotero 密码管理器，可随时解绑。</p>
+                    <strong data-msg="manager.local-password-storage">本机安全存储</strong>
+                    <p data-msg="manager.one-time-pkce-browser-sign-in-stores">浏览器 PKCE 一次性授权，凭据仅存于 Zotero 密码管理器，可随时解绑。</p>
                   </div>
                 </div>
               </div>
@@ -867,15 +871,15 @@
                 <div class="jdx-conn-metric">
                   <span class="jdx-conn-metric-label">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9"/><path d="M14.8 9.8c0-1-1.2-1.8-2.8-1.8s-2.8.8-2.8 1.8 1.1 1.6 2.8 1.9 2.8.9 2.8 2-1.2 1.8-2.8 1.8-2.8-.8-2.8-1.8"/></svg>
-                    <span data-ui-en="Available points">可用积分</span>
+                    <span data-msg="manager.available-points">可用积分</span>
                   </span>
                   <strong id="jadense-conn-metric-points" class="jdx-conn-metric-value">—</strong>
-                  <span id="jadense-conn-metric-points-note" class="jdx-conn-metric-note" data-ui-en="Personal points">个人积分</span>
+                  <span id="jadense-conn-metric-points-note" class="jdx-conn-metric-note" data-msg="manager.personal-points">个人积分</span>
                 </div>
                 <div class="jdx-conn-metric">
                   <span class="jdx-conn-metric-label">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/><path d="M3 9.5h18"/><path d="m9.5 15 1.8 1.8 3.5-3.6"/></svg>
-                    <span data-ui-en="Daily check-in">每日签到</span>
+                    <span data-msg="manager.daily-check-in">每日签到</span>
                   </span>
                   <strong id="jadense-conn-metric-checkin" class="jdx-conn-metric-value">—</strong>
                   <span id="jadense-conn-metric-checkin-note" class="jdx-conn-metric-note">—</span>
@@ -883,7 +887,7 @@
                 <div class="jdx-conn-metric">
                   <span class="jdx-conn-metric-label">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4"/><path d="M15 2v4"/><path d="M9 18v4"/><path d="M15 18v4"/><path d="M2 9h4"/><path d="M2 15h4"/><path d="M18 9h4"/><path d="M18 15h4"/></svg>
-                    <span data-ui-en="Jadense AI models">攻玉 AI 模型</span>
+                    <span data-msg="manager.jadense-ai-models">攻玉 AI 模型</span>
                   </span>
                   <strong id="jadense-conn-metric-models" class="jdx-conn-metric-value">—</strong>
                   <span id="jadense-conn-metric-models-note" class="jdx-conn-metric-note">—</span>
@@ -891,7 +895,7 @@
                 <div class="jdx-conn-metric">
                   <span class="jdx-conn-metric-label">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
-                    <span data-ui-en="Default sync folder">默认同步收藏夹</span>
+                    <span data-msg="manager.default-sync-folder">默认同步收藏夹</span>
                   </span>
                   <strong id="jadense-conn-metric-folder" class="jdx-conn-metric-value">—</strong>
                   <span id="jadense-conn-metric-folder-note" class="jdx-conn-metric-note">—</span>
@@ -905,21 +909,21 @@
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a13 13 0 0 1 0 18"/><path d="M12 3a13 13 0 0 0 0 18"/></svg>
                     </span>
                     <div class="jdx-conn-row-copy">
-                      <h4 data-ui-en="Account and sync shortcuts">账号与同步快捷入口</h4>
-                      <p data-ui-en="Check in for daily points, manage subscription and billing in browser, or sync Zotero items.">在浏览器完成每日签到与订阅管理，或直接前往工作台同步文献。</p>
+                      <h4 data-msg="manager.account-and-sync-shortcuts">账号与同步快捷入口</h4>
+                      <p data-msg="manager.check-in-for-daily-points-manage-subscription">在浏览器完成每日签到与订阅管理，或直接前往工作台同步文献。</p>
                     </div>
                   </div>
                   <div class="jdx-manager-actions jdx-conn-row-actions">
                     <button id="jadense-conn-open-checkin" type="button" class="jdx-conn-secondary-btn">
-                      <span data-ui-en="Check-in">每日签到</span>
+                      <span data-msg="manager.check-in">每日签到</span>
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
                     </button>
                     <button id="jadense-conn-open-billing" type="button" class="jdx-conn-secondary-btn">
-                      <span data-ui-en="Subscription &amp; usage">订阅与用量</span>
+                      <span data-msg="manager.subscription-usage">订阅与用量</span>
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
                     </button>
                     <button id="jadense-conn-open-sync" type="button" class="jdx-conn-secondary-btn">
-                      <span data-ui-en="Literature sync">文献同步</span>
+                      <span data-msg="manager.literature-sync">文献同步</span>
                     </button>
                   </div>
                 </div>
@@ -930,13 +934,13 @@
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
                     </span>
                     <div class="jdx-conn-row-copy">
-                      <h4 data-ui-en="Connected devices">已连接的设备</h4>
-                      <p data-ui-en="Review all devices linked to your Jadense account and revoke access on the website.">在攻玉网站查看全部已授权设备，并可随时远程断开。</p>
+                      <h4 data-msg="manager.connected-devices">已连接的设备</h4>
+                      <p data-msg="manager.review-all-devices-linked-to-your-jadense">在攻玉网站查看全部已授权设备，并可随时远程断开。</p>
                     </div>
                   </div>
                   <div class="jdx-manager-actions jdx-conn-row-actions">
                     <button id="jadense-manager-open-integrations" type="button" class="jdx-conn-secondary-btn">
-                      <span data-ui-en="Manage devices">管理设备</span>
+                      <span data-msg="manager.manage-devices">管理设备</span>
                       <svg xmlns="http://www.w3.org/2000/svg" class="jdx-conn-external-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
                     </button>
                   </div>
@@ -948,13 +952,13 @@
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
                     </span>
                     <div class="jdx-conn-row-copy">
-                      <h4 data-ui-en="Connection management">连接管理</h4>
-                      <p data-ui-en="Disconnecting removes the saved credential from this computer. Local conversations and documents are kept.">断开连接将清除本机保存的凭据，保留本地对话与文献记录。</p>
+                      <h4 data-msg="manager.connection-management">连接管理</h4>
+                      <p data-msg="manager.disconnecting-removes-the-saved-credential-from-this">断开连接将清除本机保存的凭据，保留本地对话与文献记录。</p>
                     </div>
                   </div>
                   <div class="jdx-manager-actions jdx-conn-row-actions">
                     <button id="jadense-manager-disconnect" type="button" class="jdx-manager-danger">
-                      <span data-ui-en="Disconnect">断开连接</span>
+                      <span data-msg="connection-display.disconnect">断开连接</span>
                     </button>
                   </div>
                 </div>
@@ -975,8 +979,8 @@
           <h2 id="jadense-delete-conversation-title"></h2>
         </div>
         <div class="jdx-confirm-dialog-actions">
-          <button id="jadense-delete-conversation-cancel" type="button" data-ui-en="Cancel">取消</button>
-          <button id="jadense-delete-conversation-confirm" type="button" class="jdx-confirm-dialog-danger" data-ui-en="Delete">删除</button>
+          <button id="jadense-delete-conversation-cancel" type="button" data-msg="dialog.cancel">取消</button>
+          <button id="jadense-delete-conversation-confirm" type="button" class="jdx-confirm-dialog-danger" data-msg="chat-history-ui.delete">删除</button>
         </div>
       </section>
     </div>
@@ -987,20 +991,20 @@
       <img src="icons/logo-padded.png" alt="Jadense" width="40" height="40" />
       <h2 id="jadense-help-title">Jadense in Zotero</h2>
       <div id="jadense-help-description" class="jdx-help-description">
-        <p data-ui-en="Jadense in Zotero brings AI conversations, selected-text translation, PDF figure interpretation, and literature analysis into your Zotero reading workflow. It helps you stay in one place while reading, asking questions, organizing sources, and returning to the original text.">Jadense in Zotero 是攻玉学术的 Zotero 研究工作台扩展，将 AI 对话、选文翻译、PDF 图片解读和文献解析带到你的阅读流程中，帮助你在阅读、提问、整理来源和回到原文之间保持连续。</p>
-        <p data-ui-en="Connect your Jadense account to use Jadense AI and sync selected Zotero items to a Jadense folder. You can also configure BYOK and use your own model provider. The Jadense academic app focuses on research reading and knowledge management, with AI conversations, literature and file management, favorites, and workspaces. This extension works with the app while remaining an independently installed and open-source Zotero client.">连接攻玉学术后，你可以使用攻玉 AI，并将 Zotero 中选定的条目同步到攻玉收藏夹；也可以配置 BYOK，使用自己的模型服务。攻玉学术主应用面向科研阅读与知识管理，提供 AI 对话、文献与文件管理、收藏夹和工作空间等能力。本插件与主应用相互配合，同时保持独立安装、独立开源的 Zotero 客户端定位。</p>
-        <p class="jdx-help-star" data-ui-en="If Jadense in Zotero is useful to your research, please visit the GitHub repository and give it a Star. Your support helps us keep improving the extension and the Jadense academic ecosystem.">如果 Jadense in Zotero 对你的研究工作有帮助，欢迎前往 GitHub 开源仓库点个 Star。你的支持会帮助我们持续改进插件与攻玉学术生态。</p>
+        <p data-msg="manager.jadense-in-zotero-brings-ai-conversations-selected">Jadense in Zotero 是攻玉学术的 Zotero 研究工作台扩展，将 AI 对话、选文翻译、PDF 图片解读和文献解析带到你的阅读流程中，帮助你在阅读、提问、整理来源和回到原文之间保持连续。</p>
+        <p data-msg="manager.connect-your-jadense-account-to-use-jadense">连接攻玉学术后，你可以使用攻玉 AI，并将 Zotero 中选定的条目同步到攻玉收藏夹；也可以配置 BYOK，使用自己的模型服务。攻玉学术主应用面向科研阅读与知识管理，提供 AI 对话、文献与文件管理、收藏夹和工作空间等能力。本插件与主应用相互配合，同时保持独立安装、独立开源的 Zotero 客户端定位。</p>
+        <p class="jdx-help-star" data-msg="manager.if-jadense-in-zotero-is-useful-to">如果 Jadense in Zotero 对你的研究工作有帮助，欢迎前往 GitHub 开源仓库点个 Star。你的支持会帮助我们持续改进插件与攻玉学术生态。</p>
       </div>
       <p id="jadense-help-version"></p>
       <p id="jadense-help-status" role="status" aria-live="polite"></p>
       <div class="jdx-help-actions">
-        <button id="jadense-help-website" type="button" data-ui-en="Website">官网</button>
-        <button id="jadense-help-repository" class="jdx-help-repository" type="button" title="打开 GitHub 开源仓库" data-ui-en-title="Open GitHub repository" aria-label="打开 GitHub 开源仓库" data-ui-en-aria-label="Open GitHub repository">
+        <button id="jadense-help-website" type="button" data-msg="manager.website">官网</button>
+        <button id="jadense-help-repository" class="jdx-help-repository" type="button" title="打开 GitHub 开源仓库" data-msg-title="manager.open-github-repository" aria-label="打开 GitHub 开源仓库" data-msg-aria-label="manager.open-github-repository">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2.5 4-.5 7-2 7-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 19 2s-1.5 0-4 1.5a14 14 0 0 0-6 0C6.5 2 5 2 5 2a5 5 0 0 0-.5 4A5 5 0 0 0 3 9.5c0 4 3 5.5 7 6-.7.5-1 1.5-1 2.5v4"/></svg>
         </button>
-        <button id="jadense-help-retry" type="button" data-ui-en="Retry">重试</button>
-        <button id="jadense-help-release" type="button" data-ui-en="Open releases">打开发布页</button>
-        <button id="jadense-help-close" type="button" data-ui-en="Close" autofocus="autofocus">关闭</button>
+        <button id="jadense-help-retry" type="button" data-msg="connection-display.retry">重试</button>
+        <button id="jadense-help-release" type="button" data-msg="manager.open-releases">打开发布页</button>
+        <button id="jadense-help-close" type="button" data-msg="dialog.close" autofocus="autofocus">关闭</button>
       </div>
     </dialog>
   </body>

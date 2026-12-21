@@ -1,6 +1,6 @@
 # Zotero 入门指南
 
-[返回 README](../README.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [完整图文手册](usage-guide.md) · [FAQ](faq.md)
+[返回 README](../README.zh-CN.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [完整图文手册](usage-guide.md) · [FAQ](faq.md)
 
 ## Zotero 是什么？
 

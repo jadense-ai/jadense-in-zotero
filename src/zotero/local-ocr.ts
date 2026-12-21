@@ -43,7 +43,7 @@ async function ocrDeadline<T>(run: (signal: AbortSignal) => Promise<T>, millisec
   const controller = new AbortController()
   const abort = () => controller.abort()
   let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = Object.assign(new Error(uiText('OCR 操作等待超时，请重试；已下载内容会保留。', 'OCR operation timed out. Retry; downloads are retained.')), { name: 'TimeoutError', code })
+  const timeout = Object.assign(new Error(uiText('local-ocr.ocr-operation-timed-out-retry-downloads-are')), { name: 'TimeoutError', code })
   try {
     signal?.addEventListener('abort', abort, { once: true })
     if (signal?.aborted) abort()
@@ -131,7 +131,7 @@ export function isLocalOCRPreparing(host: ZoteroLike) {
 export function ocrStorageBusyReason(host: ZoteroLike) {
   const shared = host as SharedHost
   return isLocalOCRPreparing(host) || shared.__jadenseOCRCheck || shared.__jadenseOCRRemove || shared.__jadenseOCRUsers
-    ? uiText('OCR 正在安装、检查、识别或删除；请等待当前操作结束后再迁移。', 'OCR is installing, checking, recognizing or removing. Retry the move when it finishes.') : undefined
+    ? uiText('local-ocr.ocr-is-installing-checking-recognizing-or-removing') : undefined
 }
 export async function stopIdleOCRForStorage(host: ZoteroLike) {
   const shared = host as SharedHost, pending = shared.__jadenseOCR
@@ -140,7 +140,7 @@ export async function stopIdleOCRForStorage(host: ZoteroLike) {
   try {
     await Promise.race([
       (async () => { const local = await pending; await local.process.stdin.close(); await local.process.wait() })(),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(uiText('OCR 服务未能在 30 秒内退出，请重启 Zotero 后重试迁移。', 'OCR service did not stop within 30 seconds. Restart Zotero and retry the move.'))), 30000) }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(uiText('local-ocr.ocr-service-did-not-stop-within-30'))), 30000) }),
     ])
     if (shared.__jadenseOCR === pending) delete shared.__jadenseOCR
   } finally { clearTimeout(timer) }
@@ -223,7 +223,7 @@ export async function stopOCRRuntime(host: ZoteroLike) {
 
 function requireOCRNotRemoving(host: ZoteroLike) {
   assertStorageIdle(host, 'ocr')
-  if ((host as SharedHost).__jadenseOCRRemove) throw new OCRNotReadyError(uiText('正在删除 OCR 依赖，请完成后重新安装。', 'OCR dependencies are being removed. Reinstall when removal finishes.'), 'OCR_REMOVING')
+  if ((host as SharedHost).__jadenseOCRRemove) throw new OCRNotReadyError(uiText('local-ocr.ocr-dependencies-are-being-removed-reinstall-when'), 'OCR_REMOVING')
 }
 /** 使用计数在首次 await 前登记，保护识别任务与删除之间的文件生命周期。 */
 async function usingOCR<T>(host: ZoteroLike, action: () => Promise<T>): Promise<T> {
@@ -242,7 +242,7 @@ async function removeLocalOCROwned(host: ZoteroLike, removeModels: boolean): Pro
   assertStorageIdle(host, 'ocr')
   const shared = host as SharedHost
   if (shared.__jadenseOCRRemove) return shared.__jadenseOCRRemove
-  if (isLocalOCRPreparing(host) || shared.__jadenseOCRCheck || shared.__jadenseOCRUsers) throw new Error(uiText('OCR 正在安装、检查或识别。请等待完成，或先停止识别任务，再删除依赖。', 'OCR is installing, checking or recognizing. Wait for completion or stop the recognition task before removing dependencies.'))
+  if (isLocalOCRPreparing(host) || shared.__jadenseOCRCheck || shared.__jadenseOCRUsers) throw new Error(uiText('local-ocr.ocr-is-installing-checking-or-recognizing-wait'))
   shared.__jadenseOCRRemove = Promise.resolve().then(async () => {
     const { IOUtils: io, PathUtils: paths } = platform()
     const root = paths.normalize(engineStorageRoot(host, 'ocr'))
@@ -259,7 +259,7 @@ async function removeLocalOCROwned(host: ZoteroLike, removeModels: boolean): Pro
     try {
       await Promise.race([
         (async () => { const local = await shared.__jadenseOCR; if (local) { await local.process.stdin.close(); await local.process.wait() } })(),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(uiText('OCR 服务未能退出，尚未删除任何文件。请重启 Zotero 后再试。', 'OCR could not stop. No files were removed. Restart Zotero and retry.'))), 30000) }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(uiText('local-ocr.ocr-could-not-stop-no-files-were'))), 30000) }),
       ])
     } finally { clearTimeout(timer) }
     delete shared.__jadenseOCR
@@ -310,7 +310,7 @@ async function collectOCRProcess(host: ZoteroLike, process: Process, timeout: nu
               } finally { clearTimeout(killTimer) }
             } else { process.kill() }
           } catch { try { process.kill() } catch { /* 已退出。 */ } }
-          reject(cancelled ? new DOMException(uiText('OCR 准备已停止', 'OCR setup stopped'), 'AbortError') : new Error(uiText(`OCR 此阶段超过 ${timeout / 60000} 分钟，已停止。已下载内容保留，请重试或更换下载源。`, `This OCR stage exceeded ${timeout / 60000} minutes and was stopped. Downloads are retained; retry or change the source.`)))
+          reject(cancelled ? new DOMException(uiText('local-ocr.ocr-setup-stopped'), 'AbortError') : new Error(uiText('local-ocr.this-ocr-stage-exceeded-minutes-and-was', { value: timeout / 60000 })))
         }
         abort = () => { void stop(true) }
         signal?.addEventListener('abort', abort, { once: true })
@@ -406,7 +406,7 @@ export function readOCRModelSource(host: ZoteroLike): 'default' | 'hf-mirror' | 
 export function ocrFailureMessage(error: unknown): string {
   const text = String(error || 'OCR cancelled')
   if (/snapshot folder|files on the Hub|huggingface|LocalEntryNotFound|ConnectTimeout|ReadTimeout|WinError 10060/iu.test(text)) {
-    return uiText('OCR 模型下载或加载失败，全文翻译尚未开始。请在设置 → OCR配置中选择可访问的模型下载源，检查网络后重新点击“全文翻译”。无需更换翻译模型；完成 OCR 配置后可继续翻译已保存的全文 Markdown。', 'OCR model download or loading failed; full translation has not started. Choose an accessible model download source in Settings → OCR configuration, check your network, then click Translate full text again. No translation model change is needed. Complete OCR setup to translate saved full Markdown.')
+    return uiText('local-ocr.ocr-model-download-or-loading-failed-full')
   }
   return text
 }
@@ -441,7 +441,7 @@ async function runInstaller(host: ZoteroLike, root: string, checkOnly = false, a
   const entry = catalog[arch === 'ARM64' ? 'windows-arm64' : arch === 'AMD64' ? 'windows-x64' : '']
   const portable = await platform().IOUtils.exists(paths.join(root, 'runtime', 'python', 'python.exe'))
   const bundle = !nativeOnly && !checkOnly && windows(host) && (archive || entry?.published === true || portable)
-  if (archive && !windows(host)) throw new Error(uiText('当前离线包仅支持 Windows。', 'Offline packages currently support Windows only.'))
+  if (archive && !windows(host)) throw new Error(uiText('local-ocr.offline-packages-currently-support-windows-only'))
   const systemRoot = environment.SystemRoot ?? environment.SYSTEMROOT ?? 'C:\\Windows'
   const temp = paths.join(root, 'tmp')
   await io.makeDirectory(temp, { ignoreExisting: true })
@@ -501,7 +501,7 @@ async function readOCREnvironment(host: ZoteroLike, force = false, signal?: Abor
   }
   const process = await runInstaller(host, root, true)
   let output = ''
-  if (await collectOCRProcess(host, process, 2 * 60000, chunk => { output += chunk }, signal) !== 0) throw new Error(uiText('OCR 环境检查失败。', 'OCR environment check failed.') + '\n' + output.slice(-2000))
+  if (await collectOCRProcess(host, process, 2 * 60000, chunk => { output += chunk }, signal) !== 0) throw new Error(uiText('local-ocr.ocr-environment-check-failed') + '\n' + output.slice(-2000))
   const fields = Object.fromEntries(output.split(/\r?\n/u).filter(line => line.includes('=')).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))
   const modelsReady = fields.ready === 'true' ? await verified() : false
   return { modelsReady, issue, uvPath: fields.uvPath ?? '', uvVersion: fields.uvVersion ?? '', uvSource: fields.uvSource ?? '', ready: fields.ready === 'true', logPath: platform().PathUtils.join(root, 'install.log') }
@@ -509,7 +509,7 @@ async function readOCREnvironment(host: ZoteroLike, force = false, signal?: Abor
 
 
 export class OCRNotReadyError extends Error {
-  constructor(message = uiText('OCR 依赖或模型尚未就绪。请前往 OCR 配置，点击“启用本机 OCR”或“继续准备”。', 'OCR dependencies or models are not ready. Open OCR configuration and choose Enable local OCR or Continue setup.'), readonly code = 'OCR_NOT_READY') { super(message) }
+  constructor(message = uiText('local-ocr.ocr-dependencies-or-models-are-not-ready'), readonly code = 'OCR_NOT_READY') { super(message) }
 }
 
 /** 仅设置操作允许下载；准入检查不会安装、下载或读取用户 PDF。 */
@@ -528,7 +528,7 @@ async function checkModels(host: ZoteroLike, root: string, prepare = false, prog
     arguments: ['-u', paths.join(root, 'server.py'), prepare ? '--prepare-models' : force ? '--verify-models' : '--recover-models', runtime.models], environment, stderr: 'stdout' })
   let output = '', exitCode = -1
   const consume = progressReader(host)
-  progress(uiText('正在读取已有模型凭据…', 'Reading existing model readiness…'))
+  progress(uiText('local-ocr.reading-existing-model-readiness'))
   try { exitCode = await collectOCRProcess(host, process, (prepare ? 30 : 5) * 60000, chunk => { output += chunk; consume(chunk) }, signal) }
   finally { if (prepare || exitCode !== 0) { try { await platform().IOUtils.writeUTF8(paths.join(root, 'models-prepare.log'), output) } catch { /* 可选日志。 */ } } }
   const success = exitCode === 0 && /"modelsReady":\s*true/u.test(output)
@@ -537,7 +537,7 @@ async function checkModels(host: ZoteroLike, root: string, prepare = false, prog
     const failed = output.split(/\r?\n/u).reverse().find(line => line.startsWith('{') && line.includes('"error"'))
     let detail = ''
     try { detail = String(JSON.parse(failed ?? '{}').error ?? '').slice(0, 360) } catch { /* 第三方输出不是诊断协议。 */ }
-    throw new OCRNotReadyError(uiText('离线识别或模型准备未通过。诊断日志：', 'Recognition or model setup failed. Diagnostic log: ') + logPath + (detail ? '\n' + detail : ''))
+    throw new OCRNotReadyError(uiText('local-ocr.recognition-or-model-setup-failed-diagnostic-log') + logPath + (detail ? '\n' + detail : ''))
   }
   return success
 }
@@ -551,10 +551,10 @@ export async function validateMovedOCREngine(host: ZoteroLike, root: string, sig
     try { if (await checkModels(host, root, false, () => {}, signal)) return ready() }
     catch (error) { if (signal.aborted) throw error }
   }
-  if (runtime.models !== root) throw new Error(uiText('迁移后的 OCR 模型验证失败，原目录已保留。', 'Moved OCR models failed verification; the original directory was retained.'))
+  if (runtime.models !== root) throw new Error(uiText('local-ocr.moved-ocr-models-failed-verification-the-original'))
   const process = await runInstaller(host, root)
   const exit = await collectOCRProcess(host, process, 30 * 60000, () => {}, signal)
-  if (exit !== 0 || !await checkModels(host, root, false, () => {}, signal)) throw new Error(uiText('迁移后的 OCR 环境修复或模型验证失败，原目录已保留。', 'Moved OCR runtime repair or model verification failed; the original directory was retained.'))
+  if (exit !== 0 || !await checkModels(host, root, false, () => {}, signal)) throw new Error(uiText('local-ocr.moved-ocr-runtime-repair-or-model-verification'))
   await io.writeUTF8(paths.join(root, 'ready-2.126.0-3.9.2'), 'ready')
   return ready()
 }
@@ -577,7 +577,7 @@ async function prepareLocalOCRModelsOwned(host: ZoteroLike, progress: (text: str
     if (pendingCheck) await (signal ? waitForOCR(pendingCheck, signal) : pendingCheck).catch(() => {})
     checkCancelled(signal)
     invalidateOCR(host)
-    progress(uiText('1 / 2 · 正在准备识别组件…', '1 / 2 · Preparing recognition components…'))
+    progress(uiText('local-ocr.1-2-preparing-recognition-components'))
     const installed = await ocrRuntime(host, engineStorageRoot(host, 'ocr'))
     const existed = windows(host) && await platform().IOUtils.exists(installed.python)
     const root = await installLocalOCROwned(host, progress, false, undefined, signal)
@@ -589,12 +589,12 @@ async function prepareLocalOCRModelsOwned(host: ZoteroLike, progress: (text: str
       const exit = await collectOCRProcess(host, probe, 5 * 60000, chunk => { log += chunk; consume(chunk) }, signal)
       if (exit !== 0) {
         await platform().IOUtils.writeUTF8(platform().PathUtils.join(root, 'install.log'), log).catch(() => {})
-        throw new OCRNotReadyError(uiText('原生依赖检测失败。', 'Native dependency check failed. ') + log.slice(-1800))
+        throw new OCRNotReadyError(uiText('local-ocr.native-dependency-check-failed') + log.slice(-1800))
       }
     }
     checkCancelled(signal)
-    progress(uiText('2 / 2 · 正在准备模型并自动验证，首次使用可能需要几分钟…', '2 / 2 · Preparing models and verifying automatically; first use may take several minutes…'))
-    if (!await checkModels(host, root, true, progress, signal)) throw new OCRNotReadyError(uiText('OCR 模型准备或识别检查失败，请检查下载源后重试。', 'OCR model preparation or recognition verification failed. Check the download source and retry.'))
+    progress(uiText('local-ocr.2-2-preparing-models-and-verifying-automatically'))
+    if (!await checkModels(host, root, true, progress, signal)) throw new OCRNotReadyError(uiText('local-ocr.ocr-model-preparation-or-recognition-verification-failed'))
     checkCancelled(signal)
     await saveOCRReady(host, { ready: true, modelsReady: true, uvPath: '', uvVersion: '', uvSource: '', logPath: platform().PathUtils.join(root, 'install.log') })
     // 选文公式属于可选增强，首次使用时按需加载，不能阻断全文 OCR 配置。
@@ -606,10 +606,10 @@ async function prepareLocalOCRModelsOwned(host: ZoteroLike, progress: (text: str
 export async function ensureLocalOCR(host: ZoteroLike) {
   requireOCRNotRemoving(host)
   const shared = host as SharedHost
-  if (shared.__jadenseOCRInstall || shared.__jadenseOCRModels) throw new OCRNotReadyError(uiText('OCR 正在准备，请完成后重新启动任务。', 'OCR is being prepared. Start the task again when preparation finishes.'), 'OCR_PREPARING')
+  if (shared.__jadenseOCRInstall || shared.__jadenseOCRModels) throw new OCRNotReadyError(uiText('local-ocr.ocr-is-being-prepared-start-the-task'), 'OCR_PREPARING')
   const value = await checkLocalOCR(host)
-  if (!value.ready) throw new OCRNotReadyError(uiText('OCR 依赖尚未安装完成，请前往 OCR 配置安装。', 'OCR dependencies are incomplete. Install them in OCR configuration.'), 'OCR_DEPENDENCIES_MISSING')
-  if (!value.modelsReady) throw new OCRNotReadyError(value.issue || uiText('OCR 模型需要补充准备，请前往 OCR 配置点击“继续准备”，已有组件会自动复用。', 'OCR models need preparation. Choose Continue setup in OCR configuration; existing components will be reused.'), 'OCR_MODELS_MISSING')
+  if (!value.ready) throw new OCRNotReadyError(uiText('local-ocr.ocr-dependencies-are-incomplete-install-them-in'), 'OCR_DEPENDENCIES_MISSING')
+  if (!value.modelsReady) throw new OCRNotReadyError(value.issue || uiText('local-ocr.ocr-models-need-preparation-choose-continue-setup'), 'OCR_MODELS_MISSING')
 }
 
 /** 失败不留 ready 标记，下次仍可重试；手动配置与全文任务共享并发安装。 */
@@ -625,7 +625,7 @@ async function installLocalOCROwned(host: ZoteroLike, progress: (text: string) =
   checkCancelled(signal)
   requireOCRNotRemoving(host)
   const shared = host as SharedHost
-  if ((archive || repair) && (shared.__jadenseOCRInstall || shared.__jadenseOCRModels || shared.__jadenseOCRCheck || shared.__jadenseOCRUsers)) throw new Error(uiText('OCR 正忙，请完成后再导入或修复。', 'OCR is busy. Import or repair after it finishes.'))
+  if ((archive || repair) && (shared.__jadenseOCRInstall || shared.__jadenseOCRModels || shared.__jadenseOCRCheck || shared.__jadenseOCRUsers)) throw new Error(uiText('local-ocr.ocr-is-busy-import-or-repair-after'))
   if (shared.__jadenseOCRInstall) return signal ? waitForOCR(shared.__jadenseOCRInstall, signal) : shared.__jadenseOCRInstall
   if (repair || settingsPrefs(host)?.get(OCR_READY_PREF, true) === 'removed') invalidateOCR(host)
   shared.__jadenseOCRInstall = traceOCR(host, 'installation', async () => {
@@ -634,7 +634,7 @@ async function installLocalOCROwned(host: ZoteroLike, progress: (text: string) =
     checkCancelled(signal)
     const { python } = await ocrRuntime(host, root)
     if (repair || archive || !await io.exists(python) || !await io.exists(paths.join(root, 'ready-2.126.0-3.9.2'))) {
-      if ((repair || archive) && shared.__jadenseOCRUsers) throw new Error(uiText('正在识别，请完成后再修复组件。', 'Recognition is running. Repair after it finishes.'))
+      if ((repair || archive) && shared.__jadenseOCRUsers) throw new Error(uiText('local-ocr.recognition-is-running-repair-after-it-finishes'))
       const running = (repair || archive) ? await shared.__jadenseOCR : undefined
       if (running) {
         await ocrDeadline(async () => { await running.process.stdin.close(); await running.process.wait() }, 30000, 'OCR_STOP_TIMEOUT')
@@ -643,7 +643,7 @@ async function installLocalOCROwned(host: ZoteroLike, progress: (text: string) =
       invalidateOCR(host)
       checkCancelled(signal)
       const process = await runInstaller(host, root, false, archive)
-      progress(uiText('正在安装本机 OCR，首次安装需要下载 Python 和模型依赖…', 'Installing local OCR; the first installation downloads Python and model dependencies…'))
+      progress(uiText('local-ocr.installing-local-ocr-the-first-installation-downloads'))
       let log = '', exitCode: number
       const consume = progressReader(host)
       const logPath = paths.join(root, 'install.log')
@@ -652,7 +652,7 @@ async function installLocalOCROwned(host: ZoteroLike, progress: (text: string) =
       // 进度已在设置页单独展示；失败摘要只保留实际错误，避免数十行解压进度淹没原因。
       if (exitCode !== 0) {
         const error = log.split(/\r?\n/u).filter(line => line.trim() && !line.startsWith('JADENSE_OCR_PROGRESS ')).join('\n').slice(-2000)
-        throw new Error(uiText('OCR 安装失败。安装日志：', 'OCR installation failed. Installation log: ') + logPath + (error ? '\n' + error : ''))
+        throw new Error(uiText('local-ocr.ocr-installation-failed-installation-log') + logPath + (error ? '\n' + error : ''))
       }
       checkCancelled(signal)
       await io.writeUTF8(paths.join(root, 'ready-2.126.0-3.9.2'), 'ready')
@@ -690,7 +690,7 @@ async function serviceOwned(host: ZoteroLike, progress: (text: string) => void, 
     for (;;) {
       const part = await process.stdout.readString()
       checkCancelled(signal)
-      if (!part) throw new Error(uiText('本机 OCR 服务启动失败，请重新安装后重试。', 'Local OCR could not start. Reinstall and retry.'))
+      if (!part) throw new Error(uiText('local-ocr.local-ocr-could-not-start-reinstall-and'))
       output += part
       const line = output.split('\n').find(line => /^\{"port":/u.test(line))
       if (line) {
@@ -726,7 +726,7 @@ export type OCRResult = { pages: Array<{ pageIndex: number; blocks: Array<{ text
 function ocrRequest(host: ZoteroLike, local: { url: string; token: string }, path: string, init?: RequestInit) {
   return ocrDeadline(async signal => {
     const response = await network(host)(local.url + path, { ...init, signal, credentials: 'omit', redirect: 'error', headers: { Authorization: `Bearer ${local.token}`, ...init?.headers } })
-    if (!response.ok) throw Object.assign(new Error(uiText(`本机 OCR 请求失败（${response.status}）`, `Local OCR request failed (${response.status})`)), { code: 'OCR_REQUEST_FAILED', status: response.status })
+    if (!response.ok) throw Object.assign(new Error(uiText('local-ocr.local-ocr-request-failed', { status: response.status })), { code: 'OCR_REQUEST_FAILED', status: response.status })
     return response.json()
   }, init?.method === 'POST' ? 120000 : 30000, init?.method === 'POST' ? 'OCR_SUBMISSION_TIMEOUT' : 'OCR_REQUEST_TIMEOUT', init?.signal ?? undefined)
 }
@@ -747,8 +747,8 @@ function recognitionProgress(progress: (text: string) => void) {
     if (current !== previous) { previous = current; changed = Date.now() }
     const seconds = Math.floor((Date.now() - started) / 1000)
     const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-    const stage = page ? uiText(`正在识别第 ${page} / ${total} 页`, `Recognizing page ${page} / ${total}`) : uiText('正在加载已安装的 OCR 模型', 'Loading installed OCR models')
-    progress(`${stage} · ${elapsed}${Date.now() - changed >= 300000 ? uiText(' · 5 分钟没有页进展，可检查 OCR 配置或停止任务。', ' · No page progress for 5 minutes. Check OCR configuration or stop.') : ''}`)
+    const stage = page ? uiText('local-ocr.recognizing-page', { page, total }) : uiText('local-ocr.loading-installed-ocr-models')
+    progress(`${stage} · ${elapsed}${Date.now() - changed >= 300000 ? uiText('local-ocr.no-page-progress-for-5-minutes-check') : ''}`)
   }
 }
 
@@ -808,7 +808,7 @@ async function readOCRDocumentContent(host: ZoteroLike, itemID: number, signal: 
         await validateDocument(host as unknown as DocumentHost, source); checkCancelled(signal)
         const result = projectOCR(status.result, source); complete = true; return result
       }
-      if (status.state === 'error') { invalidateOCR(host); throw new Error(ocrFailureMessage(status.error) + uiText('\n请在 OCR 配置中重新检查；已下载内容会保留。', '\nCheck again in OCR configuration; downloads are retained.')) }
+      if (status.state === 'error') { invalidateOCR(host); throw new Error(ocrFailureMessage(status.error) + uiText('local-ocr.check-again-in-ocr-configuration-downloads-are')) }
       if (status.state === 'cancelled') throw new Error(ocrFailureMessage(status.error))
       report(status.page, status.total)
       await waitForOCR(new Promise(resolve => setTimeout(resolve, 500)), signal)

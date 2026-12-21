@@ -107,7 +107,7 @@ export function prepareTranslationDocument(document: PdfTextDocument): PdfTextDo
     }
     const complex = kept.filter(line => line.text.length < 12 || line.rects[0] && line.rects[0][3] - line.rects[0][1] > (line.rects[0][2] - line.rects[0][0]) * 3).length
     return { ...page, paragraphs: paragraphs(orderColumnLines(kept), document.source.title), excludedLines, continuationFrom: [] as number[],
-      ...(complex > 8 && complex > kept.length * .15 ? { layoutWarning: uiText(`原文 p.${page.pageLabel} 含图内文字或复杂排版，请对照 PDF 核对阅读顺序与公式。`, `Source p.${page.pageLabel} contains figure text or complex layout. Check reading order and equations against the PDF.`) } : {}) }
+      ...(complex > 8 && complex > kept.length * .15 ? { layoutWarning: uiText('translation-document.source-p-contains-figure-text-or-complex', { pageLabel: page.pageLabel }) } : {}) }
   })
   // 页面只用于定位/存储，不能成为语义边界。缺页、标题、图表和含糊坐标不跨越。
   let previous: PdfParagraph | undefined

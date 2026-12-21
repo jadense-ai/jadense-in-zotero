@@ -54,7 +54,14 @@ async function runHarness(config) {
     assert(normalize(Zotero.Profile.dir) === normalize(config.profileDir), 'Refusing a non-isolated profile')
     assert(normalize(Zotero.DataDirectory.dir) === normalize(config.dataDir), 'Refusing a non-isolated data directory')
     await waitFor(() => Zotero.Reader._registeredListeners.some(entry => entry.pluginID === config.pluginID), 'release runtime')
-    Zotero.Prefs.set('extensions.jadenseInZotero.starInvitation', JSON.stringify({ uses: 0, lastPrompt: Date.now(), outcome: 'later' }), true)
+    const store = Zotero.__jadenseSettingsStore
+    const preference = prefix => store.read('extensions.jadenseInZotero.' + prefix)
+    const savePreference = async (key, value) => {
+      const migration = store.migrations.get(key)
+      // Exercise the real login manager and persist only the credential reference.
+      await store.setMany([{ key, value: migration ? await migration.import(value) : value }])
+    }
+    await savePreference('extensions.jadenseInZotero.starInvitation', JSON.stringify({ uses: 0, lastPrompt: Date.now(), outcome: 'later' }))
     let doc
     const openManager = async () => {
       manager = Zotero.getMainWindow().openDialog('chrome://jadense-in-zotero/content/manager.xhtml?section=chat', 'jadense-onboarding-smoke',
@@ -165,14 +172,13 @@ async function runHarness(config) {
       await click('start-tour'); await expectStep('intro')
       await click('start-setup'); await expectStep('choose')
     }
-    const preference = prefix => Zotero.Prefs.get('extensions.jadenseInZotero.' + prefix, true)
-    const fakeModelPrefs = () => {
-      Zotero.Prefs.set('extensions.jadenseInZotero.byokConfig', JSON.stringify({ version: 2, activeProviderId: 'onboarding-provider', activeModelId: 'onboarding-model',
+    const fakeModelPrefs = async () => {
+      await savePreference('extensions.jadenseInZotero.byokConfig', JSON.stringify({ version: 2, activeProviderId: 'onboarding-provider', activeModelId: 'onboarding-model',
         providers: [{ id: 'onboarding-provider', name: 'Synthetic onboarding', protocol: 'openai-chat-completions', baseUrl: config.origin + '/v1', apiKey: config.key }],
         models: [{ id: 'onboarding-model', providerId: 'onboarding-provider', name: 'Synthetic model', model: 'synthetic-onboarding-model', maxOutputTokens: 256 }] }))
-      Zotero.Prefs.set('extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: true, models: {
+      await savePreference('extensions.jadenseInZotero.aiModelSettings', JSON.stringify({ version: 1, followChatModel: true, models: {
         chat: { route: 'byok', modelId: 'onboarding-model' }, translation: { route: 'byok', modelId: 'onboarding-model' },
-      } }), true)
+      } }))
     }
     const verifyOrganizationSetup = async () => {
       await stage('organization-and-sync')
@@ -187,7 +193,7 @@ async function runHarness(config) {
     }
     if (config.modelRoutingOnly) {
       await expectStep('welcome')
-      fakeModelPrefs()
+      await fakeModelPrefs()
       await click('start-tour'); await expectStep('intro')
       await click('start-setup'); await expectStep('choose')
       await verifyOrganizationSetup()
@@ -240,12 +246,12 @@ async function runHarness(config) {
     await settings('open-selection', 'features', 'selection')
     await settings('open-document', 'features', 'pdf-translation')
     await click('use-keyless-selection')
+    await waitFor(() => JSON.parse(preference('selectionTranslationInterface') || '{}').kind === 'machine', 'selection translation persisted')
     expectTasks(['selection', 'document', 'models'])
-    assert(JSON.parse(preference('selectionTranslationInterface')).kind === 'machine' && preference('fullTranslationInterface') === fullBefore,
-      'Keyless selection translation changed the wrong preference')
+    assert(preference('fullTranslationInterface') === fullBefore, 'Keyless selection translation changed the wrong preference')
     await click('use-keyless-document')
+    await waitFor(() => JSON.parse(preference('fullTranslationInterface') || '{}').kind === 'machine', 'full translation persisted')
     expectTasks(['selection', 'document'])
-    assert(JSON.parse(preference('fullTranslationInterface')).kind === 'machine', 'Keyless full translation was not saved')
     await screenshot('03c-keyless-translation')
     report.checks.push('translation-scopes-independent', 'explicit-keyless-saves-only-selected-preference', 'keyless-removes-ai-dependency')
 
@@ -268,7 +274,7 @@ async function runHarness(config) {
     await settings('open-ai', 'ai')
     await settings('open-connection', 'connection')
     await settings('open-chat', 'features', 'chat')
-    fakeModelPrefs()
+    await fakeModelPrefs()
     manager.close(); await openManager(); await expectStep('configure')
     expectTasks(['document', 'models', 'ocr', 'layout'])
     await waitFor(() => dialog().querySelector('[data-onboarding-task="models"]')?.dataset.ready === 'true', 'configured synthetic model readiness on reopen')
@@ -306,12 +312,19 @@ async function runHarness(config) {
       await click('finish'); await expectStep('community')
       await layout('04-community')
       assert(!links.length && !copies.length, 'Community performed an action without a click')
-      await click('copy-qq')
-      await waitFor(() => copies.length === 1, 'QQ clipboard action')
-      assert(copies[0].trim().length > 0, 'Clipboard action copied no data')
+      if (Zotero.__jadenseInZoteroUiLocale === 'zh-CN') {
+        await click('copy-qq')
+        await waitFor(() => copies.length === 1, 'QQ clipboard action')
+        assert(copies[0].trim().length > 0, 'Clipboard action copied no data')
+        report.checks.push('qq-copies-on-click')
+      } else {
+        await click('open-issues')
+        assert(links.pop() === 'https://github.com/jadense-ai/jadense-in-zotero/issues' && !copies.length, 'Support action missed the issue tracker')
+        report.checks.push('support-opens-issue-tracker')
+      }
       await click('open-star')
       assert(links.length === 1 && links[0] === 'https://github.com/jadense-ai/jadense-in-zotero', 'Star did not open the plugin repository')
-      assert(JSON.parse(preference('starInvitation')).outcome === 'likely', 'Opening GitHub was not recorded as a visit')
+      await waitFor(() => JSON.parse(preference('starInvitation')).outcome === 'likely', 'GitHub visit persisted')
       await click('close-community')
     } finally {
       if (previousWrite) Object.defineProperty(clipboard, 'writeText', previousWrite)
@@ -319,7 +332,7 @@ async function runHarness(config) {
     }
     manager.close(); await openManager(); await Zotero.Promise.delay(200)
     assert(!dialog().open && !action('resume'), 'Completed tutorial reopened automatically')
-    report.checks.push('qq-copies-on-click', 'star-opens-repository-on-click', 'completion-survives-reopen')
+    report.checks.push('star-opens-repository-on-click', 'completion-survives-reopen')
 
     await stage('skip-and-manual-restart')
     await restart()
@@ -349,7 +362,13 @@ async function stopIsolated(child, profileDir) {
     const script = "$taskProfile = $env:JADENSE_ONBOARDING_SMOKE_PROFILE\nGet-CimInstance Win32_Process -Filter \"Name='zotero.exe'\" | Where-Object { $_.CommandLine -like ('*' + $taskProfile + '*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
     const stopper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, JADENSE_ONBOARDING_SMOKE_PROFILE: profileDir }, windowsHide: true, stdio: 'ignore' })
     await new Promise((resolve, reject) => { stopper.once('error', reject); stopper.once('exit', code => code === 0 ? resolve() : reject(new Error('Unable to stop isolated Zotero'))) })
-  } else if (child?.exitCode === null) child.kill('SIGTERM')
+  } else if (child?.exitCode === null && child.signalCode === null) {
+    // Linux launches zotero-bin from a shell. Only signal our own isolated group.
+    if (process.platform === 'linux' && child.pid > 1) {
+      try { process.kill(-child.pid, 'SIGTERM') }
+      catch (error) { if (error.code !== 'ESRCH') throw error }
+    } else child.kill('SIGTERM')
+  }
   await delay(500)
 }
 
@@ -363,7 +382,7 @@ async function removeIsolated(root) {
 async function main() {
   const args = process.argv.slice(2)
   const executable = option(args, '--zotero') ?? (args[0]?.startsWith('-') ? undefined : args[0]) ?? process.env.ZOTERO_EXE
-  if (!executable) throw new Error('Usage: node scripts/smoke-onboarding.mjs <Zotero executable> [--xpi file] [--output directory] [--language zh-CN|en-US] [--model-routing-only] [--keep-temp]')
+  if (!executable) throw new Error('Usage: node scripts/smoke-onboarding.mjs <Zotero executable> [--xpi file] [--output directory] [--language UI-locale|system] [--host-language Zotero-locale] [--model-routing-only] [--keep-temp]')
   const timeout = Number(option(args, '--timeout-ms') ?? 180000)
   if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('The smoke timeout must be positive')
   const { facts, version } = await loadReleaseContext()
@@ -385,10 +404,10 @@ async function main() {
     zip.file('manifest.json', JSON.stringify({ manifest_version: 2, name: 'Isolated onboarding smoke', version: '1.0.0', applications: { zotero: { id: COMPANION_ID, update_url: 'https://example.invalid/onboarding-updates.json', strict_min_version: '9.0', strict_max_version: '10.0.*' } } }))
     zip.file('bootstrap.js', [`const config = ${JSON.stringify(config)};`, runHarness.toString(), 'function startup() { void runHarness(config).catch(error => Zotero.logError(error)); }', 'function shutdown() {}', 'function install() {}', 'function uninstall() {}'].join('\n'))
     await writeFile(path.join(extensionsDir, COMPANION_ID + '.xpi'), await zip.generateAsync({ type: 'nodebuffer' }))
-    await writeFile(path.join(profileDir, 'user.js'), ['user_pref("extensions.autoDisableScopes", 0);', 'user_pref("extensions.enabledScopes", 15);', 'user_pref("extensions.update.enabled", false);', 'user_pref("intl.locale.requested", "zh-CN");', `user_pref("extensions.jadenseInZotero.displayLanguage", ${JSON.stringify(config.language)});`].join('\n'))
+    await writeFile(path.join(profileDir, 'user.js'), ['user_pref("extensions.autoDisableScopes", 0);', 'user_pref("extensions.enabledScopes", 15);', 'user_pref("extensions.update.enabled", false);', `user_pref("intl.locale.requested", ${JSON.stringify(option(args, "--host-language") ?? "zh-CN")});`, `user_pref("extensions.jadenseInZotero.displayLanguage", ${JSON.stringify(config.language)});`].join('\n'))
     await writeFile(reportPath, JSON.stringify({ state: 'starting', stage: 'launching-isolated-zotero' }))
     stdout = await open(path.join(outputDir, 'zotero.stdout.log'), 'w'); stderr = await open(path.join(outputDir, 'zotero.stderr.log'), 'w')
-    child = spawn(executable, ['-no-remote', '-profile', profileDir, '-datadir', dataDir, '-ZoteroDebugText'], { windowsHide: true, stdio: ['ignore', stdout.fd, stderr.fd] })
+    child = spawn(executable, ['-no-remote', '-profile', profileDir, '-datadir', dataDir, '-ZoteroDebugText'], { windowsHide: true, detached: process.platform === 'linux', stdio: ['ignore', stdout.fd, stderr.fd] })
     let spawnError, previousStage, report
     child.once('error', error => { spawnError = error })
     const end = Date.now() + timeout

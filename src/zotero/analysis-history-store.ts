@@ -378,7 +378,7 @@ export class AnalysisHistoryStore {
   async append(input: PaperAnalysisRecord): Promise<PaperAnalysisRecord> {
     const normalized = normalizePaperAnalysisRecord(input)
     if (!normalized) {
-      throw new Error(uiText('解析记录缺少有效的附件身份、标题或总结。', 'The analysis record is missing a valid attachment identity, title, or summary.'))
+      throw new Error(uiText('paper-analysis-history.the-analysis-record-is-missing-a-valid'))
     }
     if (!this.hasFileStorage()) {
       const prefs = this.host.Prefs as PaperAnalysisHistoryPreferenceStore | undefined

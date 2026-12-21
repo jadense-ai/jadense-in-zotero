@@ -14,21 +14,21 @@ const sourceLists = new WeakMap<HTMLElement, string>()
 const activeSurfaces = new WeakMap<Document, () => void>()
 
 async function previewUploadedPage(host: ZoteroLike, entry: ChatEvidence['entries'][number], trigger?: HTMLElement) {
-  if (!entry.uploadId) throw new Error(uiText('上传文件身份不可用。', 'The upload identity is unavailable.'))
+  if (!entry.uploadId) throw new Error(uiText('chat-evidence-ui.the-upload-identity-is-unavailable'))
   const file = await readChatFile({ id: entry.uploadId, name: entry.source.title, mimeType: 'application/pdf', size: 0 })
-  if (!file?.bytes?.byteLength) throw new Error(uiText('旧上传记录没有原 PDF；请重新添加原文件。', 'This old upload has no original PDF. Add the original file again.'))
+  if (!file?.bytes?.byteLength) throw new Error(uiText('chat-evidence-ui.this-old-upload-has-no-original-pdf'))
   const controller = new AbortController()
   const win = host.getMainWindow?.() ?? globalThis as unknown as Window
   const doc = win.document
   const panel = element(doc, 'aside', 'jdx-evidence-page-preview')
   panel.setAttribute('role', 'dialog')
   panel.setAttribute('aria-modal', 'true')
-  panel.setAttribute('aria-label', uiText(`第 ${entry.pageLabel} 页图像`, `Page ${entry.pageLabel} image`))
+  panel.setAttribute('aria-label', uiText('chat-evidence-ui.page-image', { pageLabel: entry.pageLabel }))
   const header = element(doc, 'header', 'jdx-evidence-page-preview-heading')
-  const title = element(doc, 'strong', '', `${entry.source.title} · ${uiText('第', 'Page')} ${entry.pageLabel} ${uiText('页', '')}`.trim())
+  const title = element(doc, 'strong', '', `${entry.source.title} · ${uiText('chat-evidence-ui.page')} ${entry.pageLabel} ${uiText('chat-evidence-ui.symbol')}`.trim())
   const close = element(doc, 'button', 'jdx-evidence-sources-close')
   close.type = 'button'
-  actionIcon(close, 'close', uiText('关闭页图', 'Close page image'))
+  actionIcon(close, 'close', uiText('chat-evidence-ui.close-page-image'))
   const dismiss = (restoreFocus = false) => {
     controller.abort()
     win.removeEventListener('keydown', escape)
@@ -38,7 +38,7 @@ async function previewUploadedPage(host: ZoteroLike, entry: ChatEvidence['entrie
   const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); dismiss(true) } }
   close.addEventListener('click', () => dismiss(true))
   win.addEventListener('keydown', escape, { once: true })
-  const loading = element(doc, 'p', 'jdx-evidence-page-preview-loading', uiText('正在打开本地页图…', 'Opening the local page image…'))
+  const loading = element(doc, 'p', 'jdx-evidence-page-preview-loading', uiText('chat-evidence-ui.opening-the-local-page-image'))
   header.append(title, close)
   panel.append(header, loading)
   ;(doc.body || doc.documentElement).append(panel)
@@ -48,10 +48,10 @@ async function previewUploadedPage(host: ZoteroLike, entry: ChatEvidence['entrie
     if (controller.signal.aborted) return
     const image = element(doc, 'img', 'jdx-evidence-page-preview-image') as HTMLImageElement
     image.src = page.dataUrl
-    image.alt = uiText(`${entry.source.title} 第 ${entry.pageLabel} 页`, `${entry.source.title}, page ${entry.pageLabel}`)
+    image.alt = uiText('chat-evidence-ui.page-2', { title: entry.source.title, pageLabel: entry.pageLabel })
     loading.replaceWith(image)
   } catch (error) {
-    if (!controller.signal.aborted) loading.textContent = error instanceof Error ? error.message : uiText('页图不可用。', 'The page image is unavailable.')
+    if (!controller.signal.aborted) loading.textContent = error instanceof Error ? error.message : uiText('chat-evidence-ui.the-page-image-is-unavailable')
   }
 }
 
@@ -72,13 +72,13 @@ export function renderEvidenceSources(wrapper: HTMLElement, evidence: ChatEviden
   if (!evidence || (!complete && !references.size)) return
   const doc = wrapper.ownerDocument
   if (!references.size) {
-    wrapper.append(element(doc, 'div', 'jdx-evidence-summary', uiText('本次回答未提供可定位的原文引用', 'No traceable original passages cited in this answer')))
+    wrapper.append(element(doc, 'div', 'jdx-evidence-summary', uiText('chat-evidence-ui.no-traceable-original-passages-cited-in-this')))
     return
   }
   const trigger = element(doc, 'button', 'jdx-evidence-sources-toggle')
   trigger.type = 'button'; trigger.dataset.evidenceSourcesToggle = 'true'
-  actionIcon(trigger, 'read', uiText(`查看 ${references.size} 处原文来源`, `View ${references.size} original sources`))
-  trigger.append(element(doc, 'span', '', uiText('来源', 'Sources')), element(doc, 'span', 'jdx-evidence-sources-count', String(references.size)))
+  actionIcon(trigger, 'read', uiText('chat-evidence-ui.view-original-sources', { size: references.size }))
+  trigger.append(element(doc, 'span', '', uiText('chat-evidence-ui.sources')), element(doc, 'span', 'jdx-evidence-sources-count', String(references.size)))
   trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-expanded', 'false')
   trigger.addEventListener('click', () => bindings.get(wrapper)?.sources(trigger, [...references.values()]))
   wrapper.querySelector('.jdx-chat-message-actions')!.append(trigger)
@@ -163,23 +163,22 @@ export function updateEvidenceInteractions(wrapper: HTMLElement, host: ZoteroLik
       preview.addEventListener('mouseleave', scheduleClose)
       const number = button.dataset.evidenceNumber
       const position = entry.kind === 'metadata'
-        ? uiText('条目摘要', 'Item abstract')
-        : uiText(`第 ${entry.pageLabel} 页`, `Page ${entry.pageLabel}`)
+        ? uiText('chat-evidence-ui.item-abstract')
+        : uiText('analysis-workspace.page', { pageLabel: entry.pageLabel })
       const previewUpload = entry.navigation === 'upload' || entry.kind === 'image'
       preview.append(create('span', 'jdx-evidence-preview-label',
-        uiText(`引用 ${number} · ${entry.kind === 'image' ? '页图 · ' : ''}${position}`,
-          `Citation ${number} · ${entry.kind === 'image' ? 'Page image · ' : ''}${position}`)),
+        uiText('chat-evidence-ui.citation', { number, position, value: entry.kind === 'image' ? uiText('chat-evidence-ui.page-image-3') : '' })),
         create('strong', 'jdx-evidence-preview-title', entry.source.title),
         create('blockquote', 'jdx-evidence-preview-quote', entry.quote),
         create('span', 'jdx-evidence-preview-hint', entry.uploadId
           ? previewUpload
-            ? uiText('点击预览上传 PDF 的对应页', 'Click to preview the uploaded PDF page')
-            : uiText('上传文件的引用摘录已保存在本会话中', 'The uploaded file excerpt is saved in this chat')
+            ? uiText('chat-evidence-ui.click-to-preview-the-uploaded-pdf-page')
+            : uiText('chat-evidence-ui.the-uploaded-file-excerpt-is-saved-in')
           : entry.navigation === 'item'
-            ? uiText('点击定位 Zotero 条目', 'Click to locate the Zotero item')
+            ? uiText('chat-evidence-ui.click-to-locate-the-zotero-item')
             : entry.rects.length
-              ? uiText('点击引用，前往原文段落', 'Click the citation to open the passage')
-              : uiText('此来源无段落坐标，点击前往该页', 'Passage coordinates unavailable; click to open the page')))
+              ? uiText('chat-evidence-ui.click-the-citation-to-open-the-passage')
+              : uiText('chat-evidence-ui.passage-coordinates-unavailable-click-to-open-the')))
       mount(button, preview)
     }
     wrapper.addEventListener('mouseover', show); wrapper.addEventListener('focusin', show)
@@ -190,8 +189,7 @@ export function updateEvidenceInteractions(wrapper: HTMLElement, host: ZoteroLik
       close(sourceMode)
       if (!entry) return
       if (entry.uploadId && entry.navigation !== 'upload' && entry.kind !== 'image') {
-        status.textContent = uiText('这条引用来自上传文件；摘录已保存在本地对话中。',
-          'This citation comes from an uploaded file; the excerpt is saved in the local chat.')
+        status.textContent = uiText('chat-evidence-ui.this-citation-comes-from-an-uploaded-file')
         status.dataset.state = 'success'
         return
       }
@@ -212,13 +210,13 @@ export function updateEvidenceInteractions(wrapper: HTMLElement, host: ZoteroLik
           : navigateDocument(host as unknown as DocumentHost, entry.source, { pageIndex: entry.pageIndex, rects: entry.rects })
       void operation.then(() => {
         status.textContent = entry.uploadId
-          ? uiText(`已打开上传 PDF 的第 ${entry.pageLabel} 页图像。`, `Opened the local image for page ${entry.pageLabel} of the uploaded PDF.`)
+          ? uiText('chat-evidence-ui.opened-the-local-image-for-page-of', { pageLabel: entry.pageLabel })
           : entry.navigation === 'item'
-            ? uiText('已在 Zotero 中定位这条文献。', 'Located the Zotero item.')
-            : uiText(`已打开第 ${entry.pageLabel} 页${entry.rects.length ? '的原文段落' : '（仅页码定位）'}。`, `Opened page ${entry.pageLabel}${entry.rects.length ? ' at the original passage' : ' (page location only)'}.`)
+            ? uiText('chat-evidence-ui.located-the-zotero-item')
+            : uiText('chat-evidence-ui.opened-page', { pageLabel: entry.pageLabel, value: entry.rects.length ? uiText('chat-evidence-ui.at-the-original-passage') : uiText('chat-evidence-ui.page-location-only') })
         status.dataset.state = 'success'
       }).catch(() => {
-        status.textContent = uiText('原 PDF 已变化或不可用，请重新关联后提问；历史引文仍可查看。', 'The original PDF changed or is unavailable. Link it again and ask; the saved excerpt remains readable.')
+        status.textContent = uiText('chat-evidence-ui.the-original-pdf-changed-or-is-unavailable')
         status.dataset.state = 'error'
       }).finally(() => button.removeAttribute('aria-busy'))
     }
@@ -232,20 +230,20 @@ export function updateEvidenceInteractions(wrapper: HTMLElement, host: ZoteroLik
       sources(button, references) {
         if (sourceMode && anchor === button) { close(true); return }
         const panel = create('aside', 'jdx-evidence-sources')
-        panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', uiText('来源列表', 'Sources'))
+        panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', uiText('chat-evidence-ui.sources-2'))
         const header = create('header', 'jdx-evidence-sources-heading')
-        const title = create('strong', '', uiText('来源列表', 'Sources'))
+        const title = create('strong', '', uiText('chat-evidence-ui.sources-2'))
         const dismissButton = create('button', 'jdx-evidence-sources-close')
-        dismissButton.type = 'button'; actionIcon(dismissButton, 'close', uiText('关闭来源列表', 'Close sources'))
+        dismissButton.type = 'button'; actionIcon(dismissButton, 'close', uiText('chat-evidence-ui.close-sources'))
         dismissButton.addEventListener('click', () => close(true))
         header.append(title, create('span', 'jdx-evidence-sources-count', String(references.length)), dismissButton)
         const list = create('ol', 'jdx-evidence-source-list')
         for (const { number, entry } of references) {
           const item = create('li', 'jdx-evidence-source-item'), row = create('button', 'jdx-evidence-source')
           row.type = 'button'; row.dataset.evidenceId = entry.id; row.dataset.evidenceNumber = number; row.title = entry.source.title
-          row.setAttribute('aria-label', uiText(`引用 ${number}：${entry.source.title}，打开原文`, `Citation ${number}: ${entry.source.title}, open original passage`))
+          row.setAttribute('aria-label', uiText('chat-evidence-ui.citation-open-original-passage', { number, title: entry.source.title }))
           const content = create('span', 'jdx-evidence-source-content')
-          content.append(create('span', 'jdx-evidence-source-title', `${entry.kind === 'image' ? `${uiText('页图', 'Page image')} · ` : entry.kind === 'metadata' ? `${uiText('摘要', 'Abstract')} · ` : ''}${entry.source.title}`),
+          content.append(create('span', 'jdx-evidence-source-title', `${entry.kind === 'image' ? `${uiText('chat-evidence-ui.page-image-2')} · ` : entry.kind === 'metadata' ? `${uiText('paper-card.abstract')} · ` : ''}${entry.source.title}`),
             create('span', 'jdx-evidence-source-quote', entry.quote))
           row.append(create('span', 'jdx-evidence-source-number', number), content)
           row.addEventListener('click', () => navigate(row)); item.append(row); list.append(item)

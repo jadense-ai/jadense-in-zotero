@@ -24,8 +24,8 @@ import { OCR_EXTRACTION_VERSION } from './translation-chunks'
 
 export type DocumentResultMode = 'source' | 'translation' | 'selection' | 'analysis'
 export type AnalysisOptions = Parameters<typeof mountAnalysisWorkspace>[2]
-export const resultLabels = (): Record<DocumentResultMode, string> => ({ source: uiText('全文 Markdown', 'Full Markdown'), translation: uiText('全文翻译', 'Full translation'), selection: uiText('选中翻译历史', 'Selection translations'), analysis: uiText('解析结果', 'Analysis results') })
-export const resultStatus = (status: DocumentTask['status']) => ({ running: uiText('进行中', 'Running'), paused: uiText('已暂停', 'Paused'), complete: uiText('已完成', 'Complete'), partial: uiText('部分完成', 'Partial'), error: uiText('失败', 'Failed') })[status]
+export const resultLabels = (): Record<DocumentResultMode, string> => ({ source: uiText('document-results.full-markdown'), translation: uiText('document-results.full-translation'), selection: uiText('document-results.selection-translations'), analysis: uiText('analysis-workspace.analysis-results') })
+export const resultStatus = (status: DocumentTask['status']) => ({ running: uiText('diagnostics-panel.running'), paused: uiText('document-results.paused'), complete: uiText('document-results.complete'), partial: uiText('document-results.partial'), error: uiText('document-results.failed') })[status]
 
 /** 安全附件匹配从完整身份出发；旧缺失身份记录仅作单独历史展示。 */
 export function sameAttachment(a: { itemID: number; libraryID?: number; itemKey?: string }, b: { itemID: number; libraryID?: number; itemKey?: string }) {
@@ -44,15 +44,15 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
   }
   root.classList.add('jdx-document-results'); root.replaceChildren()
   const toolbar = element(doc, 'div', 'jdx-result-tools'), versionHost = element(doc, 'div', 'jdx-result-version'), message = notice(doc)
-  const savedKind = mode === 'translation' && options.analysis ? element(doc, 'span', 'jdx-result-kind', uiText('历史全文译文', 'Saved full translation')) : undefined
-  const versions = createJdxSelect(versionHost, { compact: true, portal: true, ariaLabel: uiText('成果版本', 'Result version'), popupWidth: 300 })
+  const savedKind = mode === 'translation' && options.analysis ? element(doc, 'span', 'jdx-result-kind', uiText('document-results.saved-full-translation')) : undefined
+  const versions = createJdxSelect(versionHost, { compact: true, portal: true, ariaLabel: uiText('document-results.result-version'), popupWidth: 300 })
   const body = element(doc, 'div', 'jdx-result-content')
   toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', resultLabels()[mode]); root.dataset.resultMode = mode
   const issueActions = element(doc, 'div', 'jdx-actions'); issueActions.hidden = true
   if (savedKind) { savedKind.hidden = true; toolbar.append(savedKind) }
   toolbar.append(versionHost); root.append(toolbar, message, issueActions, body)
-  if (mode === 'source') message.textContent = uiText('全文提取已停用，已有 Markdown 仍可查看和复制。', 'Document extraction has been retired. Saved Markdown remains available to read and copy.')
-  if (options.onWorkbench) { const open = action(doc, uiText('在工作台查看', 'Open in workbench'), () => options.onWorkbench?.(mode, selected)); actionIcon(open, 'workbench'); open.classList.add('jdx-result-workbench'); toolbar.append(open) }
+  if (mode === 'source') message.textContent = uiText('document-results.document-extraction-has-been-retired-saved-markdown')
+  if (options.onWorkbench) { const open = action(doc, uiText('document-results.open-in-workbench'), () => options.onWorkbench?.(mode, selected)); actionIcon(open, 'workbench'); open.classList.add('jdx-result-workbench'); toolbar.append(open) }
   const cleanups: Array<() => void> = []
   let selected = options.recordID, disposed = false, refreshing = false, dirty = false, signature = '', stopContent = () => {}
   let analysis: ReturnType<typeof mountAnalysisWorkspace> | undefined
@@ -70,7 +70,7 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
   }
   const updateReferenceNotice = () => {
     message.textContent = attachmentReferences && activeAnalysisTab === 'references'
-      ? uiText('此版本未保存参考文献关联。下方展示当前 PDF 附件的参考文献记录。', 'This version has no linked bibliography. The references below are saved for this attachment.') : ''
+      ? uiText('document-results.this-version-has-no-linked-bibliography-the') : ''
   }
   const rows = () => jobs.list(mode === 'source' ? 'extraction' : 'translation').filter(task => sameAttachment(task.source, source))
   let feedbackToast: ToastHandle | undefined
@@ -93,18 +93,18 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
     signature = ''
     const trace = lifecycleTrace(host, 'document-results', 'read')
     trace.fail(error, 'content_read'); trace.end('error')
-    const empty = emptyResult(doc, uiText('成果暂时无法读取', 'Results are temporarily unavailable'), uiText('请重试读取，或在工作台查看。此操作不会重新提取或生成。', 'Retry reading, or view in the workspace. This does not extract or generate again.'))
-    if (trace.id) empty.append(element(doc, 'small', '', uiText(`诊断编号：${trace.id}`, `Diagnostic ID: ${trace.id}`)))
-    empty.append(action(doc, uiText('重试读取', 'Retry reading'), () => { void readResult(jobs.ready).then(refresh).catch(readFailed) }))
+    const empty = emptyResult(doc, uiText('document-results.results-are-temporarily-unavailable'), uiText('document-results.retry-reading-or-view-in-the-workspace'))
+    if (trace.id) empty.append(element(doc, 'small', '', uiText('document-results.diagnostic-id', { id: trace.id })))
+    empty.append(action(doc, uiText('document-results.retry-reading'), () => { void readResult(jobs.ready).then(refresh).catch(readFailed) }))
     body.replaceChildren(empty)
   }
-  body.append(emptyResult(doc, uiText('正在读取成果…', 'Loading results…'), ''))
+  body.append(emptyResult(doc, uiText('document-results.loading-results'), ''))
   if (mode === 'source') {
-    toolbar.append(action(doc, uiText('复制 Markdown', 'Copy Markdown'), () => {
-      if (selected) void jobs.store.extraction(selected).then(value => copyTextToClipboard(host, value?.markdown || '')).then(ok => { feedback(ok ? uiText('已复制', 'Copied') : uiText('复制失败', 'Copy failed'), ok ? 'success' : 'error') }).catch(report)
+    toolbar.append(action(doc, uiText('chat-message-ui.copy-markdown'), () => {
+      if (selected) void jobs.store.extraction(selected).then(value => copyTextToClipboard(host, value?.markdown || '')).then(ok => { feedback(ok ? uiText('connection-display.copied') : uiText('connection-display.copy-failed'), ok ? 'success' : 'error') }).catch(report)
     }))
   }
-  const copy = Array.from(toolbar.children).find(child => child.textContent === uiText('复制 Markdown', 'Copy Markdown')) as HTMLButtonElement | undefined
+  const copy = Array.from(toolbar.children).find(child => child.textContent === uiText('chat-message-ui.copy-markdown')) as HTMLButtonElement | undefined
   if (mode === 'source' && copy) actionIcon(copy, 'copy')
   const analysisOptions: AnalysisOptions = options.analysis ?? {
     records: () => analysisRuntime(host).records(), unsaved: id => analysisRuntime(host).unsaved(id),
@@ -146,15 +146,12 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
       if (mode === 'source') {
         const running = rows().find(row => row.status === 'running')
         const legacy = task && (task.extractionVersion ?? 0) < OCR_EXTRACTION_VERSION
-        message.textContent = task?.error || (running ? jobs.translationPhase(running.id) || uiText('正在提取原文…', 'Extracting source…') : task?.warnings.length ? task.warnings.join('\n') : task && task.status !== 'complete' ? resultStatus(task.status) : uiText('全文提取已停用，已有 Markdown 仍可查看和复制。', 'Document extraction has been retired. Saved Markdown remains available to read and copy.'))
-        if (legacy) message.textContent += `${message.textContent ? '\n' : ''}${uiText(
-          '此原文由升级前的提取流程保存，仍可阅读和复制。若 PDF 自动批注位置有偏差，请重新翻译以按当前 OCR 坐标版本重新识别。',
-          'This source was saved by an older extraction pipeline and remains readable. If PDF annotations are offset, translate again to recognize it with the current OCR coordinate version.',
-        )}`
+        message.textContent = task?.error || (running ? jobs.translationPhase(running.id) || uiText('document-results.extracting-source') : task?.warnings.length ? task.warnings.join('\n') : task && task.status !== 'complete' ? resultStatus(task.status) : uiText('document-results.document-extraction-has-been-retired-saved-markdown'))
+        if (legacy) message.textContent += `${message.textContent ? '\n' : ''}${uiText('document-results.this-source-was-saved-by-an-older')}`
         message.dataset.kind = task?.error ? 'error' : running ? 'running' : legacy ? 'neutral' : task?.status || 'neutral'
       }
       if (mode === 'source') renderDocumentIssueActions(issueActions, host, task?.issue)
-      if (mode === 'source' && task?.storageWarning) { message.textContent = uiText('成果未完整保存，关闭窗口前请复制。', 'Not fully saved. Copy before closing.'); message.dataset.kind = 'error' }
+      if (mode === 'source' && task?.storageWarning) { message.textContent = uiText('document-results.not-fully-saved-copy-before-closing'); message.dataset.kind = 'error' }
       if (nextSignature === signature) {
         if (analysisRun && showAnalysisRun) analysis?.setRun(analysisRun)
         else analysis?.refresh()
@@ -162,30 +159,30 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
       }
       signature = nextSignature; stopContent(); stopContent = () => {}; analysis = undefined; body.replaceChildren()
       if (mode === 'source') {
-        body.append(emptyResult(doc, uiText('正在读取原文…', 'Loading source…'), ''))
+        body.append(emptyResult(doc, uiText('document-results.loading-source'), ''))
         const [value, assets] = selected ? await Promise.all([readResult(jobs.store.extraction(selected)), readResult(jobs.store.assets(selected)).catch((): Record<string, string> => ({}))]) : [null, {} as Record<string, string>]
         if (disposed) return
         body.replaceChildren()
         const text = element(doc, 'div', 'jdx-markdown jdx-reading-block')
-        updateChatMarkdown(text, value?.markdown || uiText('暂无已保存的原文 Markdown。', 'No saved source Markdown.'), assets)
+        updateChatMarkdown(text, value?.markdown || uiText('document-results.no-saved-source-markdown'), assets)
         if (value) body.append(text)
-        else body.append(emptyResult(doc, uiText('先准备原文', 'Prepare the source'), text.textContent || ''))
-        if (value?.assets.some(asset => !assets[`jdx-asset:${asset}`])) message.textContent = uiText('部分图片不可用，正文仍可阅读和翻译。', 'Some images are unavailable. Text remains readable and translatable.')
+        else body.append(emptyResult(doc, uiText('document-results.prepare-the-source'), text.textContent || ''))
+        if (value?.assets.some(asset => !assets[`jdx-asset:${asset}`])) message.textContent = uiText('document-results.some-images-are-unavailable-text-remains-readable')
       } else if (mode === 'translation') {
         if (selected) stopContent = mountTranslationReader(body, host, selected, { readerDocument: options.readerDocument, onReplace: id => { selected = id; signature = ''; void refresh() } })
         else {
           const openBilingual = options.onOpenBilingual
-          const empty = emptyResult(doc, uiText('暂无历史全文译文', 'No saved full translations'), openBilingual
-            ? uiText('在对照翻译中并排阅读原文和译文。', 'Read the original and translated PDF side by side.')
-            : uiText('请在 PDF 阅读器工具条中打开「对照翻译」。', 'Open Bilingual PDF from the PDF reader toolbar.'))
+          const empty = emptyResult(doc, uiText('document-results.no-saved-full-translations'), openBilingual
+            ? uiText('document-results.read-the-original-and-translated-pdf-side')
+            : uiText('document-results.open-bilingual-pdf-from-the-pdf-reader'))
           const openPDF = options.analysis?.openSource
           if (openBilingual || openPDF) {
-            const label = openBilingual ? uiText('打开对照翻译', 'Open bilingual PDF') : uiText('打开 PDF 阅读器', 'Open PDF reader')
+            const label = openBilingual ? uiText('document-results.open-bilingual-pdf') : uiText('document-results.open-pdf-reader')
             const open = action(doc, label, async () => {
               open.disabled = true; message.textContent = ''
               try {
                 if (openBilingual) await openBilingual()
-                else if (!await openPDF!(source)) report(uiText('原 PDF 不可用。', 'The original PDF is unavailable.'))
+                else if (!await openPDF!(source)) report(uiText('document-results.the-original-pdf-is-unavailable'))
               } catch (error) { report(error) }
               finally { if (!disposed) open.disabled = false }
             })
@@ -209,17 +206,17 @@ export function mountDocumentResults(root: HTMLElement, host: ZoteroLike, source
           title.setAttribute('aria-expanded', String(!content.hidden)); title.setAttribute('aria-controls', content.id)
           const meta = element(doc, 'span', 'jdx-selection-meta')
           const page = record.source.pageLabel || (record.source.pageIndex !== undefined ? String(record.source.pageIndex + 1) : '')
-          if (page) meta.append(element(doc, 'span', '', uiText(`第 ${page} 页`, `Page ${page}`)))
+          if (page) meta.append(element(doc, 'span', '', uiText('document-results.page', { page })))
           meta.append(element(doc, 'span', '', translationLanguageDisplayLabel(record.result.targetLanguage)), element(doc, 'time', '', new Date(record.createdAt).toLocaleString()))
           title.append(element(doc, 'span', 'jdx-selection-preview', record.source.text.slice(0, 90)), meta, createChevron(doc, 'jdx-selection-chevron', 'down', 16))
           const original = element(doc, 'div', 'jdx-markdown'), translated = element(doc, 'div', 'jdx-markdown')
           updateChatMarkdown(original, record.source.text); updateChatMarkdown(translated, record.result.text)
-          content.append(element(doc, 'h4', '', uiText('原文', 'Source')), original, element(doc, 'h4', '', record.result.targetLanguage), translated,
-            action(doc, uiText('打开原文位置', 'Go to source'), () => { void navigateDocument(host as unknown as DocumentHost, source, { pageIndex: record.source.pageIndex ?? 0 }, options.readerDocument).catch(report) }))
+          content.append(element(doc, 'h4', '', uiText('document-results.source')), original, element(doc, 'h4', '', translationLanguageDisplayLabel(record.result.targetLanguage)), translated,
+            action(doc, uiText('document-results.go-to-source'), () => { void navigateDocument(host as unknown as DocumentHost, source, { pageIndex: record.source.pageIndex ?? 0 }, options.readerDocument).catch(report) }))
           entry.append(title, content)
           body.append(entry)
         }
-        if (!body.childNodes.length) body.append(emptyResult(doc, uiText('暂无选中翻译', 'No selection translations'), uiText('在当前 PDF 中选中文字并翻译，记录会显示在这里。', 'Select and translate text in this PDF to keep a record here.')))
+        if (!body.childNodes.length) body.append(emptyResult(doc, uiText('document-results.no-selection-translations'), uiText('document-results.select-and-translate-text-in-this-pdf')))
       }
     } while (dirty && !disposed) } catch (error) { readFailed(error) } finally { refreshing = false }
   }

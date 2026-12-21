@@ -1,6 +1,6 @@
 /** 预评真实输出回归：模型结构、旧 JSON 外壳和 Markdown 都经过同一读取边界。 */
 import { describe, expect, it } from 'vitest'
-import { parseReview, reviewInstructions, reviewResponseFormat } from './evaluation'
+import { parseReview, reviewPrompt, reviewResponseFormat } from './evaluation'
 
 const structured = { overview: '通过 $E=mc^2$ 研究能量转换。', relevance: [{ interestIndex: 0, reason: '为目标方法提供实验设计参考。' }], highlights: [{ title: '测量方法', detail: '结合宽带信号和时域门控。' }], score: 8 }
 describe('radar review output', () => {
@@ -34,6 +34,6 @@ describe('radar review output', () => {
   it('owns a complete portable schema and a concrete, positive writing contract', () => {
     expect(reviewResponseFormat.schema.required).toEqual(['overview', 'relevance', 'highlights', 'score'])
     expect(reviewResponseFormat.fallback).toBe('text')
-    expect(reviewInstructions).toContain('interestIndex')
+    expect(reviewPrompt('en')).toContain('interestIndex')
   })
 })

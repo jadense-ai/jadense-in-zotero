@@ -20,5 +20,5 @@ export function summaryVersions(markdown) {
   return tags
 }
 
-assert.deepEqual(summaryVersions(readFileSync('README.md', 'utf8')), summaryVersions(readFileSync('README.en.md', 'utf8')))
+assert.deepEqual(summaryVersions(readFileSync('README.md', 'utf8')), summaryVersions(readFileSync('README.zh-CN.md', 'utf8')))
 process.stdout.write('README summaries verified\n')

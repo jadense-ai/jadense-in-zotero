@@ -197,14 +197,14 @@ export class ChatTranscriptWindow {
       const key = direction === 'before' ? 'earlier' : 'later'
       const button = list.querySelector<HTMLButtonElement>(`[data-chat-page="${key}"]`) ?? element(list.ownerDocument, 'button', 'jdx-chat-page-button')
       button.type = 'button'; button.dataset.chatPage = key; button.disabled = this.loading
-      button.textContent = direction === 'before' ? uiText('加载更早消息', 'Load earlier messages') : uiText('加载后续消息', 'Load later messages')
+      button.textContent = direction === 'before' ? uiText('chat-history-view.load-earlier-messages') : uiText('chat-history-view.load-later-messages')
       button.onclick = () => { void this.move(direction).catch(this.report) }
       place(button)
     }
     if (session.cloudMissing?.length) {
       const notice = list.querySelector<HTMLElement>('[data-cloud-missing]') ?? element(list.ownerDocument, 'p', 'jdx-chat-message-coverage')
       notice.dataset.cloudMissing = 'true'
-      notice.textContent = uiText('以下来源暂不可用。请同步 Zotero 文献或重新添加选文。', 'Sync Zotero items or reattach excerpts to use these missing sources. ') + session.cloudMissing.join(', ')
+      notice.textContent = uiText('chat-history-view.sync-zotero-items-or-reattach-excerpts-to') + session.cloudMissing.join(', ')
       place(notice)
     }
     if (this.before) control('before')

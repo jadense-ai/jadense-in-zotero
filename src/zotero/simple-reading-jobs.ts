@@ -70,7 +70,7 @@ export async function readingTransport(host: ZoteroLike): Promise<ReadingTranspo
         const wire = request.promptVersion === 3 ? request.blocks.map((block, index) => ({ ...block, id: String(index + 1) })) : request.blocks
         const parsed = readingReply(wire, output)
         result = Object.fromEntries(request.blocks.flatMap((block, index) => parsed[wire[index].id] ? [[block.id, parsed[wire[index].id]]] : []))
-      } catch { throw requestError(uiText('无法解析译文。', 'Unable to parse translation.'), {}, { code: 'TRANSLATION_PARSE_FAILED', stage: 'validation' }) }
+      } catch { throw requestError(uiText('simple-reading-jobs.unable-to-parse-translation'), {}, { code: 'TRANSLATION_PARSE_FAILED', stage: 'validation' }) }
       tracked.diagnostic?.event('block_validation', { translation: { total: request.blocks.length, translated: Object.keys(result).length, missing: request.blocks.length - Object.keys(result).length } })
       return result
       })
@@ -103,14 +103,14 @@ export class SimpleReadingJobs {
   stop() { for (const controller of this.running.values()) controller.abort(); this.observers.clear() }
   active(id: string) { return this.running.has(id) }
   retain(id: string) {
-    if (this.deleting.has(id)) throw new Error(uiText('正在删除此简阅版本。', 'This reading version is being deleted.'))
+    if (this.deleting.has(id)) throw new Error(uiText('simple-reading-jobs.this-reading-version-is-being-deleted'))
     const release = this.readers.retain(id)
     this.emit()
     return () => { release(); this.emit() }
   }
   canDelete(id: string) { return this.tasks.has(id) && !this.running.has(id) && !this.starts.size && !this.readers.has(id) && !this.deleting.has(id) }
   async delete(id: string) {
-    if (!this.canDelete(id)) throw new Error(uiText('请先停止翻译并关闭此版本的简阅窗口，再删除。', 'Stop translation and close readers of this version before deleting it.'))
+    if (!this.canDelete(id)) throw new Error(uiText('simple-reading-jobs.stop-translation-and-close-readers-of-this'))
     this.deleting.add(id)
     try { await this.store.delete(id); this.tasks.delete(id) }
     finally { this.deleting.delete(id); this.emit() }
@@ -126,17 +126,17 @@ export class SimpleReadingJobs {
     }
   }
   private async save(task: ReadingTask) {
-    try { await this.store.save(task); task.storageWarning = false } catch { task.storageWarning = true; this.emit(); throw new Error(uiText('简阅结果未能保存，请复制已有译文后重试。', 'Reading results could not be saved. Copy existing text and retry.')) }
+    try { await this.store.save(task); task.storageWarning = false } catch { task.storageWarning = true; this.emit(); throw new Error(uiText('simple-reading-jobs.reading-results-could-not-be-saved-copy')) }
     this.emit()
   }
   async start(identity: ReadingIdentity, languages: TranslationLanguages, blocks: ReadingBlock[], transport: ReadingTransport, visible: () => Set<string>, fresh = false, savedID?: string): Promise<ReadingTask> {
-    if (this.deleting.size) throw new Error(uiText('正在清理简阅记录，请稍后重试。', 'Reading cleanup is in progress. Retry shortly.'))
+    if (this.deleting.size) throw new Error(uiText('simple-reading-jobs.reading-cleanup-is-in-progress-retry-shortly'))
     const key = await readingIdentityKey(identity, languages)
     const pending = this.starts.get(key); if (pending) return pending
     const start = (async () => {
       await this.load()
       let task = fresh ? undefined : savedID ? this.get(savedID) : this.find(identity, languages)
-      if (task && (!sameReadingSource(task, identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('原文结构已变化，请重新打开简阅。', 'The source structure changed. Reopen reading mode.'))
+      if (task && (!sameReadingSource(task, identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('simple-reading-jobs.the-source-structure-changed-reopen-reading-mode'))
       if (task && this.running.has(task.id)) return task
       if (task && task.configuration !== transport.configuration && task.configuration !== transport.legacyConfiguration) {
         task.configuration = transport.configuration

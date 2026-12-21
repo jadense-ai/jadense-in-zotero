@@ -35,7 +35,7 @@ export function readingBlockPages(structure: unknown): number[][] {
   })
   return mapped
 }
-export function readingUnavailable() { return new Error(uiText('此附件的简阅模式不可用。请继续使用 PDF、全文 Markdown 或对照翻译。', 'Reading mode is unavailable for this attachment. PDF, full Markdown and bilingual PDF remain available.')) }
+export function readingUnavailable() { return new Error(uiText('simple-reading-native.reading-mode-is-unavailable-for-this-attachment')) }
 export class ReadingClosedError extends Error { constructor() { super('Reader closed during simple reading initialization') } }
 export function assertReadingOpen(signal?: AbortSignal) { if (signal?.aborted) throw new ReadingClosedError() }
 /** Gecko 内容 realm 不能读取插件对象的字典属性；仅克隆无凭据的 DOM 选项。 */
@@ -169,10 +169,10 @@ export function observeReadingCrops(root: HTMLElement, provider: CropProvider | 
         const page = root.ownerDocument.createElement('div'), img = root.ownerDocument.createElement('img')
         phase = 'image-dom'
         page.className = 'sdt-source-crop-page'; page.style.width = `${crop.displayWidth}px`; page.style.aspectRatio = `${crop.displayWidth} / ${crop.displayHeight}`
-        img.src = src; img.alt = uiText('原页裁图，未翻译', 'Original page crop, untranslated'); page.append(img); children.push(page)
+        img.src = src; img.alt = uiText('simple-reading-native.original-page-crop-untranslated'); page.append(img); children.push(page)
       }
       if (!disposed) { pages.replaceChildren(...children); figure.dataset.sourceCropState = 'loaded' }
-    } catch { if (!disposed) { figure.dataset.sourceCropState = 'unavailable'; figure.dataset.jdxCropError = phase; figure.title = uiText('原页裁图暂不可用', 'Original page crop unavailable') } }
+    } catch { if (!disposed) { figure.dataset.sourceCropState = 'unavailable'; figure.dataset.jdxCropError = phase; figure.title = uiText('simple-reading-native.original-page-crop-unavailable') } }
   }
   if (!win.IntersectionObserver) {
     const visible = () => { for (const figure of Array.from(root.querySelectorAll<HTMLElement>('figure.sdt-source-crop'))) {
@@ -187,7 +187,7 @@ export function observeReadingCrops(root: HTMLElement, provider: CropProvider | 
     for (const entry of entries) if (entry.isIntersecting) { observer.unobserve(entry.target); queue = queue.then(() => load(entry.target as HTMLElement)) }
   }, readingDOMOptions({ rootMargin: '300px' }, win))
   for (const figure of Array.from(root.querySelectorAll<HTMLElement>('figure.sdt-source-crop'))) {
-    figure.title = uiText('原页内容，未翻译', 'Original content, untranslated')
+    figure.title = uiText('simple-reading-native.original-content-untranslated')
     observer.observe(figure)
   }
   return () => { disposed = true; observer.disconnect() }

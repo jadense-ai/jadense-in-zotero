@@ -90,17 +90,17 @@ export function validateByokConfig(input: ByokConfig): ByokConfig {
   try {
     parsed = new URL(baseUrl)
   } catch {
-    throw new Error(uiText("请输入有效的 BYOK API 基础地址。", "Enter a valid BYOK API base URL."))
+    throw new Error(uiText('byok-chat.enter-a-valid-byok-api-base-url'))
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new Error(uiText("BYOK API 基础地址仅支持 HTTP 或 HTTPS。", "The BYOK API base URL must use HTTP or HTTPS."))
+    throw new Error(uiText('byok-chat.the-byok-api-base-url-must-use'))
   }
   const apiKey = input.apiKey.trim()
-  if (!apiKey) throw new Error(uiText("请填写 BYOK API 密钥。", "Enter a BYOK API key."))
+  if (!apiKey) throw new Error(uiText('byok-chat.enter-a-byok-api-key'))
   const model = input.model.trim()
-  if (!model) throw new Error(uiText("请填写 BYOK 模型 ID。", "Enter a BYOK model ID."))
+  if (!model) throw new Error(uiText('byok-chat.enter-a-byok-model-id'))
   if (!Number.isSafeInteger(input.maxOutputTokens) || input.maxOutputTokens <= 0) {
-    throw new Error(uiText("最大输出量（词元） 必须是正整数。", "Maximum output tokens must be a positive integer."))
+    throw new Error(uiText('byok-chat.maximum-output-tokens-must-be-a-positive'))
   }
   const thinkingEffort = input.thinkingEffort?.trim()
   return { protocol: input.protocol, baseUrl, apiKey, model, maxOutputTokens: input.maxOutputTokens,
@@ -112,7 +112,7 @@ export function byokConfigurationIssue(input: ByokConfig) {
     validateByokConfig(input)
     return ""
   } catch (error) {
-    return error instanceof Error ? error.message : uiText("BYOK 配置不完整。", "The BYOK configuration is incomplete.")
+    return error instanceof Error ? error.message : uiText('byok-chat.the-byok-configuration-is-incomplete')
   }
 }
 
@@ -139,17 +139,17 @@ function providerErrorCode(value: unknown) {
 
 function failureMessage(provider: ByokProviderLabel, status: number, code: string | null, apiKey: string, raw: string) {
   if (provider === "jadense" && (status === 401 || code === "API_KEY_INVALID")) {
-    return uiText("攻玉授权已失效，请在「连接攻玉」中重新连接账号。", "Your Jadense authorization expired. Reconnect in Connect Jadense.")
+    return uiText('byok-chat.your-jadense-authorization-expired-reconnect-in-connect')
   }
   if (provider === "jadense" && (status === 402 || code === "POINTS_INSUFFICIENT")) {
-    return uiText("攻玉余额不足。充值后可直接点击「补译/重试」或「继续解析」，无需重新翻译全文。", "Jadense balance is insufficient. After topping up, click Resume/Retry or Continue analysis. You do not need to translate the whole document again.")
+    return uiText('byok-chat.jadense-balance-is-insufficient-after-topping-up')
   }
   if (provider === "jadense" && (status === 403 || code === "insufficient_scope" || code === "AI_MODEL_SELECTION_PLAN_REQUIRED")) {
-    return uiText("当前攻玉账号无权使用所选模型。请在「设置 → 功能配置」更换可用模型，或升级订阅后重试。充值积分不会解除此限制。", "This Jadense account cannot use the selected model. Choose an available model in Settings, or upgrade and retry. Adding points does not remove this restriction.")
+    return uiText('byok-chat.this-jadense-account-cannot-use-the-selected')
   }
   const fallback = provider === "jadense"
-    ? uiText(`攻玉请求失败（${status}）。`, `Jadense request failed (${status}).`)
-    : uiText(`BYOK 请求失败（${status}）。`, `BYOK request failed (${status}).`)
+    ? uiText('byok-chat.jadense-request-failed', { status })
+    : uiText('byok-chat.byok-request-failed', { status })
   return redactedError(raw, apiKey, fallback).message
 }
 
@@ -315,7 +315,7 @@ export async function consumeByokStream(
   provider: ByokProviderLabel = "byok",
 ) {
   if (!response.ok) throw await responseError(response, apiKey, provider)
-  if (!response.body) throw new Error(provider === "jadense" ? uiText("攻玉响应缺少数据流。", "The Jadense response has no stream.") : uiText("BYOK 响应缺少数据流。", "The BYOK response has no stream."))
+  if (!response.body) throw new Error(provider === "jadense" ? uiText('byok-chat.the-jadense-response-has-no-stream') : uiText('byok-chat.the-byok-response-has-no-stream'))
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -328,11 +328,11 @@ export async function consumeByokStream(
   const label = provider === "jadense" ? "攻玉" : "BYOK"
   const incompleteError = (kind: "truncated" | "eof") => requestError(requireComplete
     ? kind === "truncated"
-      ? uiText(`${label} 输出未完整结束，未写入 PDF 批注。请重试。`, `${label} output was incomplete. No PDF annotations were written. Please retry.`)
-      : uiText(`${label} 连接意外结束，未写入 PDF 批注。请重试。`, `The ${label} connection ended unexpectedly. No PDF annotations were written. Please retry.`)
+      ? uiText('byok-chat.output-was-incomplete-no-pdf-annotations-were', { label })
+      : uiText('byok-chat.the-connection-ended-unexpectedly-no-pdf-annotations', { label })
     : kind === "truncated"
-      ? uiText(`${label} 输出因提供商限制被截断。请提高输出上限后重试。`, `The provider truncated the ${label} output. Increase the output limit and retry.`)
-      : uiText(`${label} 连接在成功结束事件前意外中断。请重试。`, `The ${label} connection ended before completion. Please retry.`), {}, { code: kind === "truncated" ? "STREAM_INCOMPLETE" : "STREAM_EARLY_EOF", stage: "stream" })
+      ? uiText('byok-chat.the-provider-truncated-the-output-increase-the', { label })
+      : uiText('byok-chat.the-connection-ended-before-completion-please-retry', { label }), {}, { code: kind === "truncated" ? "STREAM_INCOMPLETE" : "STREAM_EARLY_EOF", stage: "stream" })
 
   const append = (delta: unknown) => {
     if (typeof delta !== "string" || !delta) return
@@ -352,7 +352,7 @@ export async function consumeByokStream(
     }
     const errorMessage = providerErrorMessage(event)
     if (protocol === "openai-chat-completions") {
-      if (event.error) { complete = true; throw Object.assign(redactedError(errorMessage, apiKey, uiText("OpenAI Chat Completion 生成失败。", "OpenAI Chat Completion failed.")), requestIssue(event.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" })) }
+      if (event.error) { complete = true; throw Object.assign(redactedError(errorMessage, apiKey, uiText('byok-chat.openai-chat-completion-failed')), requestIssue(event.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" })) }
       for (const choiceValue of choices) {
         const choice = object(choiceValue)
         append(object(choice?.delta)?.content ?? (!accumulatedText ? object(choice?.message)?.content : undefined))
@@ -368,7 +368,7 @@ export async function consumeByokStream(
     }
 
     if (protocol === "anthropic-messages") {
-      if (event.type === "error") { complete = true; throw Object.assign(redactedError(errorMessage, apiKey, uiText("Anthropic Messages 生成失败。", "Anthropic Messages failed.")), requestIssue(event.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" })) }
+      if (event.type === "error") { complete = true; throw Object.assign(redactedError(errorMessage, apiKey, uiText('byok-chat.anthropic-messages-failed')), requestIssue(event.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" })) }
       if (event.type === 'content_block_start') append(object(event.content_block)?.text)
       if (event.type === "content_block_delta") append(object(event.delta)?.text)
       if (event.type === "message_delta") {
@@ -387,7 +387,7 @@ export async function consumeByokStream(
     if (event.type === "error" || event.type === "response.failed") {
       complete = true
       const nested = providerErrorMessage(event.response)
-      throw Object.assign(redactedError(errorMessage || nested, apiKey, uiText("OpenAI Responses 生成失败。", "OpenAI Responses failed.")), requestIssue(event.error ?? object(event.response)?.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" }))
+      throw Object.assign(redactedError(errorMessage || nested, apiKey, uiText('byok-chat.openai-responses-failed')), requestIssue(event.error ?? object(event.response)?.error, { code: "BYOK_STREAM_ERROR", stage: "provider_stream" }))
     }
     if (event.type === "response.output_text.delta") append(event.delta)
     if (event.type === 'response.output_text.done' || event.type === 'response.completed' || event.type === 'response.done') {
@@ -445,7 +445,7 @@ export async function consumeByokStream(
         }
       }
       diagnostic?.event("stream_parse_failed", { streamFrame: inspectStreamFrame(block, data, apiKey, false, accumulatedText.length) })
-      throw requestError(uiText(`${label} 提供商返回了无法解析的流事件。`, `The ${label} provider returned an unreadable stream event.`), {}, { code: "STREAM_PARSE_FAILED", stage: "stream" })
+      throw requestError(uiText('byok-chat.the-provider-returned-an-unreadable-stream-event', { label }), {}, { code: "STREAM_PARSE_FAILED", stage: "stream" })
     }
 
     consumeEventObject(event)
@@ -516,14 +516,14 @@ export async function consumeByokStream(
     if (!complete && pending.trim()) consumeBlock(pending)
     if (!complete) diagnostic?.event("early_eof")
     if (!complete) throw incompleteError("eof")
-    if (requireComplete && !accumulatedText.trim()) throw requestError(uiText('模型未返回译文。', 'The model returned no translation.'), {}, { code: reasoning ? 'REASONING_ONLY' : 'EMPTY_OUTPUT', stage: 'stream' })
+    if (requireComplete && !accumulatedText.trim()) throw requestError(uiText('byok-chat.the-model-returned-no-translation'), {}, { code: reasoning ? 'REASONING_ONLY' : 'EMPTY_OUTPUT', stage: 'stream' })
     return accumulatedText
   } catch (error) {
     diagnostic?.fail(error, "stream_error")
     diagnostic?.event("cleanup_cancel", { source: "stream_cleanup" })
     void reader.cancel().catch(() => undefined)
     if (object(error)?.name === "AbortError") throw error
-    throw Object.assign(redactedError(error instanceof Error ? error.message : "", apiKey, uiText("BYOK 数据流处理失败。", "Could not process the BYOK stream.")), requestIssue(error, { code: "NETWORK_ERROR", stage: "stream" }),
+    throw Object.assign(redactedError(error instanceof Error ? error.message : "", apiKey, uiText('byok-chat.could-not-process-the-byok-stream')), requestIssue(error, { code: "NETWORK_ERROR", stage: "stream" }),
       { executionState: complete ? accumulatedText.trim() ? 'partial' : 'failed' : 'unknown', partialText: accumulatedText })
   } finally {
     reader.releaseLock()
@@ -658,8 +658,8 @@ export class ByokChatClient {
       } catch (error) {
         if (input.signal?.aborted || object(error)?.name === 'AbortError') throw error
         const detail = error instanceof Error ? error.message.trim() : ''
-        const fallback = uiText(this.provider === "jadense" ? "攻玉网络请求失败。" : "BYOK 网络请求失败。", this.provider === "jadense" ? "The Jadense network request failed." : "The BYOK network request failed.")
-        const rawMessage = this.provider === "jadense" && detail ? `${uiText("攻玉网络请求失败", "Jadense network request failed")}：${detail}` : detail
+        const fallback = this.provider === "jadense" ? uiText('byok-chat.the-jadense-network-request-failed') : uiText('byok-chat.the-byok-network-request-failed')
+        const rawMessage = this.provider === "jadense" && detail ? `${uiText('byok-chat.jadense-network-request-failed')}：${detail}` : detail
         throw Object.assign(redactedError(rawMessage, this.config.apiKey, fallback), requestIssue(error, { code: 'NETWORK_ERROR', stage: 'dispatch' }))
       }
       if (index === modes.length - 1 || !await rejectedResponseFormat(response, Boolean(this.config.thinkingEffort))) break

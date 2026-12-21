@@ -2,7 +2,7 @@
 import type { LocalChatMessage } from '@/chat/local-chat-store'
 import { updateChatMarkdown } from '@/chat/markdown'
 import { ANALYSIS_CATEGORIES } from '@/chat/paper-analysis'
-import { parseResearchPresentation, resolveResearchPage, type ResearchMessageContext } from '@/chat/research-presentation'
+import { analysisHeading, parseResearchPresentation, resolveResearchPage, type ResearchMessageContext } from '@/chat/research-presentation'
 import { readChatImage } from './chat-images'
 import { renderFileMessage } from './chat-attachment-ui'
 import { openChatSource } from './research-context'
@@ -28,9 +28,9 @@ function openResearchPage(elements: ChatMessageElements, zotero: ZoteroLike, con
     ...context.source, id: `zotero:${context.source.libraryID}/${context.source.itemKey}:file`,
     kind: "file", citation: context.source.title, text: "", contentType: "application/pdf", ...page,
   }).then((opened) => {
-    setStatus(elements.chatStatus, opened ? uiText(`已在 Zotero 打开${page ? `第 ${page.pageLabel} 页` : "原 PDF"}。`, `Opened ${page ? `page ${page.pageLabel}` : "the original PDF"} in Zotero.`)
-      : uiText("原附件已移动或不可用，请重新关联文件。", "The original attachment moved or is unavailable. Link the file again."), opened ? "success" : "error")
-  }).catch(() => setStatus(elements.chatStatus, uiText("暂时无法打开原文，请在 Zotero 中检查该附件。", "Cannot open the original. Check the attachment in Zotero."), "error"))
+    setStatus(elements.chatStatus, opened ? uiText('chat-message-ui.opened-in-zotero', { value: page ? uiText('chat-message-ui.page', { pageLabel: page.pageLabel }) : uiText('chat-message-ui.the-original-pdf') })
+      : uiText('chat-message-ui.the-original-attachment-moved-or-is-unavailable'), opened ? "success" : "error")
+  }).catch(() => setStatus(elements.chatStatus, uiText('chat-message-ui.cannot-open-the-original-check-the-attachment'), "error"))
 }
 /** 保留本地解析结构与页码能力，正文和 AI 说明走安全 Markdown，原文引句保持逐字一致。 */
 function renderAnalysisBody(body: HTMLElement, message: LocalChatMessage, elements: ChatMessageElements, zotero: ZoteroLike) {
@@ -44,7 +44,7 @@ function renderAnalysisBody(body: HTMLElement, message: LocalChatMessage, elemen
     const block = blocks[index]
     if (block.type === "heading") {
       const heading = create(block.level === 1 ? "h3" : "h4", "jdx-analysis-heading")
-      heading.textContent = block.text
+      heading.textContent = analysisHeading(block.text)
       const category = ANALYSIS_CATEGORIES.find((item) => item.label === block.text)
       if (category) heading.style.setProperty("--annotation-color", category.color)
       fragment.append(heading)
@@ -52,15 +52,15 @@ function renderAnalysisBody(body: HTMLElement, message: LocalChatMessage, elemen
       const entry = create("section", "jdx-analysis-annotation")
       const header = create("div", "jdx-analysis-annotation-header")
       const category = create("span", "jdx-analysis-category")
-      category.textContent = block.category
+      category.textContent = analysisHeading(block.category)
       category.style.setProperty("--annotation-color", ANALYSIS_CATEGORIES.find((item) => item.label === block.category)?.color ?? "#aaaaaa")
       header.append(category)
       const page = resolveResearchPage(message.research, block.pageLabel)
       const pageControl = create(page ? "button" : "span", "jdx-analysis-page")
-      pageControl.textContent = uiText(`第 ${block.pageLabel} 页`, `Page ${block.pageLabel}`)
+      pageControl.textContent = uiText('analysis-workspace.page', { pageLabel: block.pageLabel })
       if (page && message.research) {
         (pageControl as HTMLButtonElement).type = "button"
-        pageControl.setAttribute("aria-label", uiText(`在原 PDF 打开第 ${block.pageLabel} 页`, `Open page ${block.pageLabel} in the original PDF`))
+        pageControl.setAttribute("aria-label", uiText('chat-message-ui.open-page-in-the-original-pdf', { pageLabel: block.pageLabel }))
         pageControl.addEventListener("click", () => openResearchPage(elements, zotero, message.research!, block.pageLabel))
       }
       header.append(pageControl)
@@ -72,10 +72,10 @@ function renderAnalysisBody(body: HTMLElement, message: LocalChatMessage, elemen
       fragment.append(entry)
     } else {
       // 固定解析层次之间的连续正文一起解析，避免空行拆断 Markdown 代码块或列表。
-      let text = block.text
+      let text = analysisHeading(block.text)
       let next = blocks[index + 1]
       while (next?.type === "paragraph") {
-        text += `\n\n${next.text}`
+        text += `\n\n${analysisHeading(next.text)}`
         index += 1
         next = blocks[index + 1]
       }
@@ -122,34 +122,34 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
     wrapper.dataset.messageId = message.id
     wrapper.dataset.role = message.role
     const actions = create("div", "jdx-chat-message-actions")
-    const copy = messageAction(document, uiText("复制 Markdown", "Copy Markdown"), "M9 9h11v11H9zM15 5V3H3v12h2")
+    const copy = messageAction(document, uiText('chat-message-ui.copy-markdown'), "M9 9h11v11H9zM15 5V3H3v12h2")
     copy.dataset.copyMessage = "true"
     copy.addEventListener("click", () => {
       const text = renderedMessageText.get(wrapper) ?? ""
       if (text) void copyTextToClipboard(zotero, text).then((copied) => {
-        setStatus(elements.chatStatus, copied ? uiText("已复制消息。", "Message copied.") : uiText("复制失败，可直接选择消息文字复制。", "Copy failed. Select the message text to copy it."), copied ? "success" : "error")
+        setStatus(elements.chatStatus, copied ? uiText('chat-message-ui.message-copied') : uiText('chat-message-ui.copy-failed-select-the-message-text-to'), copied ? "success" : "error")
       })
     })
     actions.append(copy)
-    const plain = messageAction(document, uiText("复制纯文本", "Copy plain text"), "M4 5h16M12 5v14M8 19h8")
+    const plain = messageAction(document, uiText('chat-message-ui.copy-plain-text'), "M4 5h16M12 5v14M8 19h8")
     plain.dataset.copyPlain = "true"
     plain.addEventListener("click", () => {
       const text = extractVisiblePlainText(wrapper) || (wrapper.dataset.timeline === 'true' ? '' : wrapper.querySelector<HTMLElement>(".jdx-chat-message-body")?.textContent ?? '')
       if (text) void copyTextToClipboard(zotero, text).then((copied) => {
-        setStatus(elements.chatStatus, copied ? uiText("已复制纯文本。", "Plain text copied.") : uiText("复制失败，可直接选择消息文字复制。", "Copy failed. Select the message text to copy it."), copied ? "success" : "error")
+        setStatus(elements.chatStatus, copied ? uiText('chat-message-ui.plain-text-copied') : uiText('chat-message-ui.copy-failed-select-the-message-text-to'), copied ? "success" : "error")
       })
     })
     actions.append(plain)
     actions.setAttribute("role", "group")
-    actions.setAttribute("aria-label", uiText("消息操作", "Message actions"))
+    actions.setAttribute("aria-label", uiText('chat-message-ui.message-actions'))
     const header = create("header", "jdx-chat-turn-header")
     const author = create("span", "jdx-chat-turn-author")
-    author.textContent = message.role === "user" ? uiText("你", "You") : "Jadense"
+    author.textContent = message.role === "user" ? uiText('chat-message-ui.you') : "Jadense"
     wrapper.setAttribute("aria-label", author.textContent)
     header.append(author)
     if (message.role === "assistant") {
       const activity = create("span", "jdx-chat-turn-activity")
-      activity.textContent = uiText("正在回复", "Responding")
+      activity.textContent = uiText('chat-message-ui.responding')
       activity.hidden = true
       header.append(activity)
     }
@@ -158,30 +158,30 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
     if (message.image) {
       const attachment = create("div", "jdx-chat-message-image")
       const caption = create("span")
-      caption.textContent = uiText(`正在加载图片：${message.image.name}`, `Loading image: ${message.image.name}`)
+      caption.textContent = uiText('chat-message-ui.loading-image', { name: message.image.name })
       attachment.append(caption)
       wrapper.append(attachment)
       void readChatImage(message.image).then(image => {
         if (!image) {
-          caption.textContent = uiText(`图片不可用：${message.image!.name}（本地附件丢失或未保存）`, `Image unavailable: ${message.image!.name} (local attachment missing or not saved)`)
+          caption.textContent = uiText('chat-message-ui.image-unavailable-local-attachment-missing-or-not', { name: message.image!.name })
           return
         }
         const preview = create("button") as HTMLButtonElement
         preview.type = "button"
-        preview.setAttribute("aria-label", uiText(`放大图片：${message.image!.name}`, `Enlarge image: ${message.image!.name}`))
+        preview.setAttribute("aria-label", uiText('chat-message-ui.enlarge-image', { name: message.image!.name }))
         preview.setAttribute("aria-expanded", "false")
         const img = create("img") as HTMLImageElement
-        img.alt = message.image!.name || uiText("消息图片", "Message image")
+        img.alt = message.image!.name || uiText('chat-message-ui.message-image')
         const follow = nearLatest(elements)
         const previousTop = elements.messageList.scrollTop
         img.onload = () => { if (follow && wrapper.isConnected) followMessageUpdate(elements, true, previousTop) }
-        img.onerror = () => { preview.remove(); caption.textContent = uiText(`图片无法显示：${message.image!.name}`, `Cannot display image: ${message.image!.name}`) }
+        img.onerror = () => { preview.remove(); caption.textContent = uiText('chat-message-ui.cannot-display-image', { name: message.image!.name }) }
         img.src = image.dataUrl
         preview.append(img)
         preview.addEventListener("click", () => {
           const expanded = preview.getAttribute("aria-expanded") !== "true"
           preview.setAttribute("aria-expanded", String(expanded))
-          preview.setAttribute("aria-label", uiText(`${expanded ? "缩小" : "放大"}图片：${message.image!.name}`, `${expanded ? "Shrink" : "Enlarge"} image: ${message.image!.name}`))
+          preview.setAttribute("aria-label", uiText('chat-message-ui.image', { name: message.image!.name, value: expanded ? uiText('chat-message-ui.shrink') : uiText('chat-message-ui.enlarge') }))
         })
         caption.textContent = message.image!.name
         attachment.prepend(preview)
@@ -194,7 +194,7 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   const researchKey = JSON.stringify(message.research)
   const coverage = message.role === 'assistant' ? message.literatureCoverage : undefined
   const coverageKey = message.cloudAttachment
-    ? uiText("原附件仅保存在发送设备。需要查阅时请重新添加。", "The attachment is on the sending device. Add it again to use it here.")
+    ? uiText('chat-message-ui.the-attachment-is-on-the-sending-device')
     : coverage?.notice ?? ''
   const parts = message.role === 'assistant' && !message.research ? message.parts : undefined
   const partsKey = JSON.stringify(parts)
@@ -227,7 +227,7 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
         const cite = message.cloudCitations?.find(c => c.marker === id)
         if (!cite) return ''
         const page = /^[a-zA-Z0-9.-]{1,20}$/.test(cite.label) ? cite.label : String(cite.page + 1)
-        return uiText('（第 ' + page + ' 页）', ' (p. ' + page + ')')
+        return uiText('chat-message-ui.page-ref', { page })
       }) : message.text
     updateChatMarkdown(body, display, undefined, evidence)
   } else {
@@ -246,8 +246,8 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   if (message.status === 'failed') {
     const outcome = previousOutcome ?? create('p', 'jdx-chat-message-outcome')
     outcome.textContent = stopped
-      ? (message.interrupted && message.text ? uiText('回复已中断，已保留接收的内容。', 'Reply interrupted. Received text has been kept.') : uiText('回复已中断。', 'Reply interrupted.'))
-      : uiText('回复未完成。', 'Reply incomplete.')
+      ? (message.interrupted && message.text ? uiText('chat-message-ui.reply-interrupted-received-text-has-been-kept') : uiText('chat-message-ui.reply-interrupted'))
+      : uiText('chat-message-ui.reply-incomplete')
     if (!previousOutcome) wrapper.insertBefore(outcome, actions)
   } else previousOutcome?.remove()
   const copy = actions.querySelector<HTMLButtonElement>('[data-copy-message]')!
@@ -256,7 +256,7 @@ export function renderMessage(elements: ChatMessageElements, zotero: ZoteroLike,
   const previousOpen = actions.querySelector<HTMLButtonElement>('[data-open-research]')
   if (message.research) {
     const research = message.research
-    const open = previousOpen ?? messageAction(document, uiText("打开原 PDF", "Open original PDF"), "M14 3h7v7m0-7L11 13M10 3H3v18h18v-7")
+    const open = previousOpen ?? messageAction(document, uiText('chat-message-ui.open-original-pdf'), "M14 3h7v7m0-7L11 13M10 3H3v18h18v-7")
     open.dataset.openResearch = "true"
     open.onclick = () => openResearchPage(elements, zotero, research)
     if (!previousOpen) actions.prepend(open)

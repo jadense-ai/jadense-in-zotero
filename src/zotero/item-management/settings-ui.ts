@@ -28,11 +28,11 @@ export function mountItemManagementSettings(host: ZoteroLike, root: HTMLElement 
   const schema = host as ZoteroLike & ItemSchema
   const types = (schema.ItemTypes?.getTypes?.() ?? []).filter(({ name }) => !['note', 'attachment', 'annotation'].includes(name))
   const section = node('section')
-  const heading = node('h4', uiText('条目检查规则', 'Item check rules'))
-  const intro = node('p', uiText('按文献类型设置必填字段和格式检查。从下次预览开始生效。', 'Set required fields and formatting checks per item type. Changes take effect in the next preview.'))
+  const heading = node('h4', uiText('settings-ui.item-check-rules'))
+  const intro = node('p', uiText('settings-ui.set-required-fields-and-formatting-checks-per'))
   intro.className = 'jdx-manager-settings-note jdx-pref-card-note'
   const chooser = node('div')
-  const name = uiText('文献类型', 'Item type')
+  const name = uiText('settings-ui.item-type')
   const select = createJdxSelect(chooser, { ariaLabel: name })
   let selectedType = types.find(type => type.name === 'journalArticle')?.name ?? types[0]?.name ?? ''
   select.setOptions(types.map(type => ({ value: type.name,
@@ -42,13 +42,13 @@ export function mountItemManagementSettings(host: ZoteroLike, root: HTMLElement 
   fields.dataset.itemRuleFields = ''
   const status = node('p')
   status.setAttribute('role', 'status')
-  const reset = node('button', uiText('恢复此类型的默认规则', 'Reset rules for this type'))
+  const reset = node('button', uiText('settings-ui.reset-rules-for-this-type'))
   reset.type = 'button'
   const hint = node('input'); hint.type = 'checkbox'
   hint.dataset.itemImportHints = ''
   const hintLabel = node('label')
   hintLabel.className = 'jdx-manager-checkbox jdx-pref-checkbox'
-  hintLabel.append(hint, node('span', uiText('添加文献后提示检查（仅本机）', 'Suggest checking newly added items (local only)')))
+  hintLabel.append(hint, node('span', uiText('settings-ui.suggest-checking-newly-added-items-local-only')))
   const actions = node('div'); actions.className = 'jdx-manager-actions jdx-pref-actions'; actions.append(reset)
   section.append(heading, intro)
   if (types.length) section.append(chooser, fields, actions)
@@ -57,7 +57,7 @@ export function mountItemManagementSettings(host: ZoteroLike, root: HTMLElement 
 
   const save = (operate: () => void | Promise<void>) => {
     afterSettingsWrite(trySettingsWrite(operate), saved => {
-      status.textContent = saved ? uiText('已保存。', 'Saved.') : uiText('无法保存。请重试。', 'Could not save. Try again.')
+      status.textContent = saved ? uiText('analysis-settings.saved') : uiText('settings-ui.could-not-save-try-again')
       render()
     })
   }
@@ -90,14 +90,14 @@ export function mountItemManagementSettings(host: ZoteroLike, root: HTMLElement 
     hint.checked = itemImportHintsEnabled(host)
     if (!selectedType) return
     const rule = readItemRules(host)[selectedType] ?? defaultItemRule(selectedType)
-    const legend = node('legend', uiText('必填字段和格式检查', 'Required fields and formatting checks'))
+    const legend = node('legend', uiText('settings-ui.required-fields-and-formatting-checks'))
     const checkboxes = nativeRequiredFields(selectedType, supportsField).map(field =>
       check(fieldText(field), rule.required.includes(field), enabled => change(next => {
         next.required = enabled ? [...next.required, field] : next.required.filter(value => value !== field)
       })))
     checkboxes.push(
-      check(uiText('核对 DOI 格式和线索', 'Check DOI format and clues'), rule.doi, value => change(next => { next.doi = value })),
-      check(uiText('核对语言代码', 'Check language tags'), rule.language, value => change(next => { next.language = value })),
+      check(uiText('settings-ui.check-doi-format-and-clues'), rule.doi, value => change(next => { next.doi = value })),
+      check(uiText('settings-ui.check-language-tags'), rule.language, value => change(next => { next.language = value })),
     )
     fields.replaceChildren(legend, ...checkboxes)
   }

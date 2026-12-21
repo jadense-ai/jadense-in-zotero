@@ -86,7 +86,7 @@ describe("manager page state and workflows", () => {
       defaultSelection: null,
     }
     const zh = buildJadenseChatModelSelectOptions(paidCatalog, { kind: "model", modelId: "paid" })
-    const en = buildJadenseChatModelSelectOptions(paidCatalog, undefined, true)
+    const en = buildJadenseChatModelSelectOptions(paidCatalog, undefined, "en-US")
     expect(zh[0].meta).toContain("GO"); expect(zh[0].meta).toContain("1.50x")
     expect(en[1].description).toContain("PRO"); expect(en[1].description).not.toBe(zh[1].description)
   })

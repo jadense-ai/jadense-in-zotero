@@ -1,15 +1,16 @@
+import type { MessageId } from '@/i18n/messages'
 import { uiText } from '../ui-preferences'
 import { createChevron } from '../ui/chevron'
 import { action, element } from '../ui/controls'
 import { createJdxSelect } from '../ui/select'
 import type { ItemStyleLibrary, StyleErrorCode, StyleInfo, StyleReview } from './exports-styles'
 
-const labels: Record<StyleErrorCode, [string, string]> = {
-  invalid: ['样式文件无效。请选择有效的 CSL 文件。', 'Choose a valid CSL style file.'],
-  dependency: ['需要先安装父样式。可以从本地文件添加。', 'Install the parent style from a local file first.'],
-  existing: ['Zotero 中已有相同 ID、名称或文件名的样式。', 'Zotero already has a style with that ID, name, or file name.'],
-  unavailable: ['无法加载当前文库的 CSL 样式。', 'The installed CSL styles are unavailable.'],
-  changed: ['样式已变化。刷新列表后重试。', 'The style changed. Refresh the list and try again.'],
+const labels: Record<StyleErrorCode, MessageId> = {
+  invalid: 'exports-styles-ui.choose-a-valid-csl-style-file',
+  dependency: 'exports-styles-ui.install-the-parent-style-from-a-local',
+  existing: 'exports-styles-ui.zotero-already-has-a-style-with-that',
+  unavailable: 'exports-styles-ui.the-installed-csl-styles-are-unavailable',
+  changed: 'exports-styles-ui.the-style-changed-refresh-the-list-and',
 }
 
 export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) {
@@ -18,11 +19,11 @@ export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) 
   const win: Window = doc.defaultView
   const settings = element(doc, 'details', 'jdx-im-batch')
   const summary = element(doc, 'summary')
-  summary.append(createChevron(doc, 'jdx-im-chevron', 'right'), element(doc, 'strong', '', uiText('CSL 引文样式', 'CSL citation styles')))
+  summary.append(createChevron(doc, 'jdx-im-chevron', 'right'), element(doc, 'strong', '', uiText('exports-styles-ui.csl-citation-styles')))
   const body = element(doc, 'div', 'jdx-im-batch-body')
   const menu = element(doc, 'div')
   menu.id = 'item-management-style-select'
-  const select = createJdxSelect(menu, { ariaLabel: uiText('已安装的 CSL 样式', 'Installed CSL styles'), compact: true, searchPlaceholder: uiText('搜索样式', 'Search styles') })
+  const select = createJdxSelect(menu, { ariaLabel: uiText('exports-styles-ui.installed-csl-styles'), compact: true, searchPlaceholder: uiText('exports-styles-ui.search-styles') })
   const status = element(doc, 'p', 'jdx-manager-inline-status')
   status.setAttribute('role', 'status')
   const confirmation = element(doc, 'div', 'jdx-im-confirm')
@@ -38,14 +39,14 @@ export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) 
   }
   const result = (error: unknown) => {
     const code = (error as {styleCode?: StyleErrorCode})?.styleCode
-    show(code && Object.hasOwn(labels, code) ? uiText(...labels[code]) :
-      uiText('样式操作失败。检查文件权限后重试。', 'The style action failed. Check file permissions and try again.'), 'error')
+    show(code && Object.hasOwn(labels, code) ? uiText(labels[code]) :
+      uiText('exports-styles-ui.the-style-action-failed-check-file-permissions'), 'error')
   }
   const run = (work: () => Promise<void>) => {
     if (busy || disposed) return
     busy = true
     status.dataset.busy = 'true'
-    show(uiText('正在处理…', 'Working…'))
+    show(uiText('webdav-settings.working'))
     render()
     void work().catch(error => { if (!disposed) result(error) }).finally(() => {
       if (disposed) return
@@ -55,26 +56,26 @@ export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) 
     })
   }
 
-  const add = action(doc, uiText('添加本地样式…', 'Add local style…'), () => run(async () => {
+  const add = action(doc, uiText('exports-styles-ui.add-local-style'), () => run(async () => {
     const review = await library.review(win)
     if (disposed) return
     show()
     if (review) confirmInstall(review)
   }))
   add.id = 'item-management-style-add'
-  const save = action(doc, uiText('导出样式文件…', 'Export style file…'), () => run(async () => {
-    show(await library.exportStyle(win, select.getValue()) ? uiText('样式已导出。', 'Style exported.') : '')
+  const save = action(doc, uiText('exports-styles-ui.export-style-file'), () => run(async () => {
+    show(await library.exportStyle(win, select.getValue()) ? uiText('exports-styles-ui.style-exported') : '')
   }))
-  const remove = action(doc, uiText('移除样式…', 'Remove style…'), () => {
+  const remove = action(doc, uiText('exports-styles-ui.remove-style'), () => {
     const selected = styles.find(style => style.id === select.getValue())
     if (!selected) return
     confirm(
-      uiText('移除此 CSL 样式？', 'Remove this CSL style?'), selected.title,
-      uiText('移除', 'Remove'), remove, () => run(async () => {
+      uiText('exports-styles-ui.remove-this-csl-style'), selected.title,
+      uiText('exports-styles-ui.remove'), remove, () => run(async () => {
         await library.remove(win, selected.id)
         clearConfirmation(remove)
         await refresh()
-        show(uiText('样式已移除。', 'Style removed.'), 'success')
+        show(uiText('exports-styles-ui.style-removed'), 'success')
       }),
     )
   })
@@ -91,7 +92,7 @@ export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) 
     try {
       styles = await library.list()
       if (disposed) return
-      const placeholder = { value: '', label: uiText('选择 CSL 样式', 'Select a CSL style') }
+      const placeholder = { value: '', label: uiText('exports-styles-ui.select-a-csl-style') }
       select.setOptions([placeholder, ...styles.map(style => ({ value: style.id, label: style.title }))],
         styles.some(style => style.id === requested) ? requested : '')
     } catch (error) { if (!disposed) result(error) }
@@ -113,7 +114,7 @@ export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) 
       button.classList.add('jdx-manager-primary')
       controls.append(button)
     }
-    controls.append(action(doc, label ? uiText('取消', 'Cancel') : uiText('关闭', 'Close'), () => clearConfirmation(origin)))
+    controls.append(action(doc, label ? uiText('dialog.cancel') : uiText('dialog.close'), () => clearConfirmation(origin)))
     const headline = element(doc, 'strong', '', title)
     headline.tabIndex = -1
     confirmation.replaceChildren(headline, element(doc, 'p', 'jdx-im-note', note), controls)
@@ -127,12 +128,12 @@ export function mountExportStyles(root: HTMLElement, library: ItemStyleLibrary) 
       confirm(uiText(zh, en), identity, undefined, add)
       return
     }
-    confirm(uiText('安装此 CSL 样式？', 'Install this CSL style?'), identity, uiText('安装', 'Install'), add,
+    confirm(uiText('exports-styles-ui.install-this-csl-style'), identity, uiText('exports-styles-ui.install'), add,
       () => run(async () => {
         const installed = await library.install(win, review)
         await refresh(installed.id)
         clearConfirmation(add)
-        show(uiText('样式已安装。', 'Style installed.'), 'success')
+        show(uiText('exports-styles-ui.style-installed'), 'success')
       }))
   }
 

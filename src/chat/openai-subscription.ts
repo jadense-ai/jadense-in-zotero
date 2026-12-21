@@ -39,12 +39,9 @@ export type SubscriptionProviderDescriptor = {
 export const SUBSCRIPTION_PROVIDERS: readonly SubscriptionProviderDescriptor[] = [
   {
     id: "openai",
-    name: () => uiText("ChatGPT / GPT 订阅", "ChatGPT / GPT subscription"),
-    shortName: () => uiText("GPT 订阅", "GPT subscription"),
-    description: () => uiText(
-      "通过 OpenAI OAuth 登录 ChatGPT 订阅。模型请求直连 ChatGPT 后端。",
-      "Sign in with your ChatGPT subscription via OpenAI OAuth. Model requests connect directly to ChatGPT.",
-    ),
+    name: () => uiText('openai-subscription.chatgpt-gpt-subscription'),
+    shortName: () => uiText('openai-subscription.gpt-subscription'),
+    description: () => uiText('openai-subscription.sign-in-with-your-chatgpt-subscription-via'),
     endpointUrl: OPENAI_CODEX_RESPONSES_URL,
     modelsUrl: OPENAI_CODEX_MODELS_URL,
     callbackPort: OPENAI_OAUTH_CALLBACK_PORT,
@@ -107,23 +104,23 @@ export type SubscriptionModelFailure =
 export function formatSubscriptionModelFailure(failure: SubscriptionModelFailure): string {
   switch (failure.kind) {
     case "network":
-      return uiText("无法读取 GPT 订阅模型列表，请检查网络连接或代理后重试。", "Could not fetch GPT subscription models. Check your network or proxy and try again.")
+      return uiText('openai-subscription.could-not-fetch-gpt-subscription-models-check')
     case "format":
-      return uiText("GPT 订阅返回了无法识别的模型列表格式。", "The GPT subscription returned an unrecognized model catalog format.")
+      return uiText('openai-subscription.the-gpt-subscription-returned-an-unrecognized-model')
     case "empty":
-      return uiText("GPT 订阅未返回可选模型。", "The GPT subscription returned no selectable models.")
+      return uiText('openai-subscription.the-gpt-subscription-returned-no-selectable-models')
     case "authorization":
-      return uiText(`无法使用 GPT 订阅凭据读取模型（${failure.status}）。`, `Could not authorize GPT subscription model discovery (${failure.status}).`)
+      return uiText('openai-subscription.could-not-authorize-gpt-subscription-model-discovery', { status: failure.status })
     case "http":
       if (failure.status === 401) {
-        return uiText("模型目录拒绝了 GPT 订阅凭据（401），请重新登录。", "The model catalog rejected your GPT subscription credentials (401). Sign in again.")
+        return uiText('openai-subscription.the-model-catalog-rejected-your-gpt-subscription')
       }
       if (failure.status === 403) {
-        return uiText("当前账号无法访问 GPT 订阅模型目录（403），请确认订阅状态。", "This account cannot access the GPT subscription model catalog (403). Verify your subscription.")
+        return uiText('openai-subscription.this-account-cannot-access-the-gpt-subscription')
       }
-      return uiText(`读取 GPT 订阅模型列表失败（${failure.status}）。`, `Failed to load GPT subscription models (${failure.status}).`)
+      return uiText('openai-subscription.failed-to-load-gpt-subscription-models', { status: failure.status })
     default:
-      return uiText("读取可用模型失败。", "Failed to load available models.")
+      return uiText('openai-subscription.failed-to-load-available-models')
   }
 }
 
@@ -200,7 +197,7 @@ export function buildOpenAiAuthorizeUrl(input: {
 export function parseOAuthCallbackInput(rawInput: string, expectedState: string): string {
   const trimmed = rawInput.trim()
   if (!trimmed) {
-    throw new SubscriptionAuthError(uiText("请粘贴浏览器跳转后的完整回调链接。", "Paste the callback URL from your browser."))
+    throw new SubscriptionAuthError(uiText('openai-subscription.paste-the-callback-url-from-your-browser'))
   }
   let params: URLSearchParams
   if (/^https?:\/\//i.test(trimmed)) {
@@ -208,7 +205,7 @@ export function parseOAuthCallbackInput(rawInput: string, expectedState: string)
     try {
       parsed = new URL(trimmed)
     } catch {
-      throw new SubscriptionAuthError(uiText("回调链接格式无效，请完整复制浏览器地址栏链接。", "Invalid callback URL. Copy the full URL from your browser address bar."))
+      throw new SubscriptionAuthError(uiText('openai-subscription.invalid-callback-url-copy-the-full-url'))
     }
     params = parsed.searchParams
   } else {
@@ -219,17 +216,17 @@ export function parseOAuthCallbackInput(rawInput: string, expectedState: string)
   if (error) {
     const description = trimmedString(params.get("error_description"))
     throw new SubscriptionAuthError(
-      description || uiText(`授权未完成（${error}）。`, `Authorization did not complete (${error}).`),
+      description || uiText('openai-subscription.authorization-did-not-complete', { error }),
     )
   }
   const states = params.getAll("state")
   if (states.length !== 1 || states[0] !== expectedState) {
-    throw new SubscriptionAuthError(uiText("回调链接与当前授权会话不匹配，请重新发起登录。", "This callback URL does not match the active sign-in session. Start sign-in again."))
+    throw new SubscriptionAuthError(uiText('openai-subscription.this-callback-url-does-not-match-the'))
   }
   const codes = params.getAll("code")
   const code = trimmedString(codes[0])
   if (codes.length !== 1 || !code) {
-    throw new SubscriptionAuthError(uiText("回调链接中缺少授权码，请重新复制完整链接。", "The callback URL is missing an authorization code. Copy the complete URL."))
+    throw new SubscriptionAuthError(uiText('openai-subscription.the-callback-url-is-missing-an-authorization'))
   }
   return code
 }
@@ -342,7 +339,7 @@ async function requestOpenAiToken(
   } catch (error) {
     if (options.signal?.aborted || asObject(error)?.name === "AbortError") throw error
     throw new SubscriptionAuthError(
-      uiText("无法连接 OpenAI 授权服务器，请检查网络或代理设置后重试。", "Could not reach OpenAI authentication servers. Check your network or proxy and try again."),
+      uiText('openai-subscription.could-not-reach-openai-authentication-servers-check'),
     )
   }
 
@@ -363,16 +360,16 @@ async function requestOpenAiToken(
     )
     const fallback = options.isRefresh
       ? permanent
-        ? uiText("GPT 订阅登录已过期或已撤销，请在「设置 → 订阅接入」中重新登录。", "Your GPT subscription session expired or was revoked. Sign in again in Settings → Subscriptions.")
-        : uiText(`刷新 GPT 订阅令牌失败（${response.status}）。`, `Failed to refresh the GPT subscription token (${response.status}).`)
-      : uiText(`兑换 GPT 订阅授权失败（${response.status}），请重新登录。`, `Could not exchange the GPT subscription code (${response.status}). Sign in again.`)
+        ? uiText('openai-subscription.your-gpt-subscription-session-expired-or-was')
+        : uiText('openai-subscription.failed-to-refresh-the-gpt-subscription-token', { status: response.status })
+      : uiText('openai-subscription.could-not-exchange-the-gpt-subscription-code', { status: response.status })
     const detail = permanent && options.isRefresh ? fallback : (message || fallback)
     throw new SubscriptionAuthError(redactSecret(detail, options.fallbackSecret), response.status, permanent)
   }
 
   const row = asObject(parsed)
   if (!row || !trimmedString(row.access_token)) {
-    throw new SubscriptionAuthError(uiText("OpenAI 授权响应缺少访问令牌。", "The OpenAI token response did not include an access token."))
+    throw new SubscriptionAuthError(uiText('openai-subscription.the-openai-token-response-did-not-include'))
   }
   return row
 }
@@ -415,7 +412,7 @@ export async function refreshOpenAiAccessToken(input: {
   const refresh = input.refreshToken.trim()
   if (!refresh) {
     throw new SubscriptionAuthError(
-      uiText("缺少刷新令牌，请在「设置 → 订阅接入」中重新登录 GPT 订阅。", "Refresh token is missing. Sign in again in Settings → Subscriptions."),
+      uiText('openai-subscription.refresh-token-is-missing-sign-in-again'),
       401,
       true,
     )
@@ -542,7 +539,7 @@ export async function fetchOpenAiSubscriptionModels(input: {
 }): Promise<SubscriptionModel[]> {
   const token = input.accessToken.trim()
   if (!token) {
-    throw new SubscriptionAuthError(uiText("尚未登录 GPT 订阅。", "Not signed in to a GPT subscription."), 401, true)
+    throw new SubscriptionAuthError(uiText('openai-subscription.not-signed-in-to-a-gpt-subscription'), 401, true)
   }
   const fetchImpl = input.fetchImpl ?? ((target, init) => globalThis.fetch(target, init))
   const url = `${OPENAI_CODEX_MODELS_URL}?client_version=${encodeURIComponent(OPENAI_CODEX_CLIENT_VERSION)}`

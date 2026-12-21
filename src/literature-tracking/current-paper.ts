@@ -7,19 +7,19 @@ import { visibleScore, type Run } from './model'
 export function renderCurrentPaper(doc: Document, root: HTMLElement, run: Run, original: (url: string) => void) {
   const index = run.candidates.findIndex(row => row.paper.id === run.current), row = run.candidates[index]
   root.replaceChildren(); root.classList.toggle('lt-current-waiting', !row)
-  if (!row) { root.append(el(doc, 'h2', '', t('正在寻找文献', 'Finding papers')), el(doc, 'p', '', run.stage || t('小玉正在从你选择的来源中寻找近期研究。', 'Xiaoyu is looking for recent research in your selected sources.')), el(doc, 'span', 'discovery-current-hint', t('找到候选后，会在这里逐篇筛选。', 'Candidates will be screened here one at a time.'))); return }
-  const heading = el(doc, 'div', 'discovery-current-heading'); heading.append(el(doc, 'span', '', t('当前文献', 'Current paper')), el(doc, 'span', '', `${index + 1} / ${run.candidates.length}`))
-  const authors = el(doc, 'p', 'discovery-current-authors'); authors.append(el(doc, 'span', '', t('作者', 'Authors')), doc.createTextNode(row.paper.authors.join(' · ') || t('作者未提供', 'Authors unavailable')))
+  if (!row) { root.append(el(doc, 'h2', '', t('current-paper.finding-papers')), el(doc, 'p', '', run.stage || t('current-paper.xiaoyu-is-looking-for-recent-research-in')), el(doc, 'span', 'discovery-current-hint', t('current-paper.candidates-will-be-screened-here-one-at'))); return }
+  const heading = el(doc, 'div', 'discovery-current-heading'); heading.append(el(doc, 'span', '', t('current-paper.current-paper')), el(doc, 'span', '', `${index + 1} / ${run.candidates.length}`))
+  const authors = el(doc, 'p', 'discovery-current-authors'); authors.append(el(doc, 'span', '', t('current-paper.authors')), doc.createTextNode(row.paper.authors.join(' · ') || t('current-paper.authors-unavailable')))
   const meta = el(doc, 'dl', 'discovery-current-metadata'), date = paperDate(row.paper)
   const field = (label: string, value: string, className = '') => { const part = el(doc, 'div', className); part.append(el(doc, 'dt', '', label), el(doc, 'dd', '', value)); meta.append(part) }
-  field(t('来源', 'Source'), sourceLabel(row.paper)); field(date.label, date.value)
-  field(t('期刊 / 会议', 'Journal / conference'), row.paper.journal || (row.paper.itemType === 'preprint' || row.paper.dateKind === 'submitted' || !row.paper.origins ? t('预印本 · 暂无期刊信息', 'Preprint · No journal yet') : t('期刊信息未提供', 'Journal unavailable')), 'discovery-current-venue')
+  field(t('current-paper.source'), sourceLabel(row.paper)); field(date.label, date.value)
+  field(t('current-paper.journal-conference'), row.paper.journal || (row.paper.itemType === 'preprint' || row.paper.dateKind === 'submitted' || !row.paper.origins ? t('current-paper.preprint-no-journal-yet') : t('current-paper.journal-unavailable')), 'discovery-current-venue')
   const footer = el(doc, 'div', 'discovery-current-footer'), state = el(doc, 'span', 'discovery-decision-label'); state.dataset.decision = row.decision
-  state.textContent = row.decision === 'accepted' ? t('已入选', 'Selected') : row.decision === 'rejected' ? t('未入选', 'Not selected') : row.decision === 'failed' ? t('判断失败', 'Screening failed') : run.status === 'running' ? t('判断中', 'Screening') : t('未完成判断', 'Screening incomplete')
+  state.textContent = row.decision === 'accepted' ? t('current-paper.selected') : row.decision === 'rejected' ? t('current-paper.not-selected') : row.decision === 'failed' ? t('current-paper.screening-failed') : run.status === 'running' ? t('current-paper.screening') : t('current-paper.screening-incomplete')
   if (row.decision === 'failed') state.title = row.error ?? ''; footer.append(state)
   const score = visibleScore(row, run.profile.review)
-  if (score) footer.append(el(doc, 'span', 'discovery-current-score', t(`相关性 ${score.value} / 10`, `Relevance ${score.value} / 10`)))
-  if (run.profile.review && row.decision === 'accepted' && !['off', 'complete'].includes(row.review)) footer.append(el(doc, 'span', 'discovery-review-state', row.review === 'pending' && run.status === 'running' ? t('AI 评价中', 'AI reviewing') : t('AI 评价未完成', 'AI review incomplete')))
-  if (publicURL(row.paper.url)) footer.append(button(doc, t('查看原文', 'View original'), () => original(row.paper.url)))
-  root.append(heading, el(doc, 'h2', '', row.paper.title || t('未提供题名', 'Title unavailable')), authors, meta, footer)
+  if (score) footer.append(el(doc, 'span', 'discovery-current-score', t('current-paper.relevance-10', { value: score.value })))
+  if (run.profile.review && row.decision === 'accepted' && !['off', 'complete'].includes(row.review)) footer.append(el(doc, 'span', 'discovery-review-state', row.review === 'pending' && run.status === 'running' ? t('current-paper.ai-reviewing') : t('current-paper.ai-review-incomplete')))
+  if (publicURL(row.paper.url)) footer.append(button(doc, t('current-paper.view-original'), () => original(row.paper.url)))
+  root.append(heading, el(doc, 'h2', '', row.paper.title || t('current-paper.title-unavailable')), authors, meta, footer)
 }

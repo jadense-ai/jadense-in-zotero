@@ -326,13 +326,13 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
 
   const headingGroup = element('div')
   headingGroup.className = 'jdx-update-heading-group'
-  const title = element('h2', uiText('Jadense in Zotero 有新版本', 'New version of Jadense in Zotero'))
+  const title = element('h2', uiText('update-notification.new-version-of-jadense-in-zotero'))
   title.id = 'jadense-update-title'
 
   const versions = element('p')
   versions.id = 'jadense-update-description'
   versions.className = 'versions'
-  const currentSpan = element('span', uiText(`当前 ${release.current}`, `Current ${release.current}`))
+  const currentSpan = element('span', uiText('update-notification.current', { current: release.current }))
   currentSpan.className = 'version-current'
   const arrowSpan = element('span')
   arrowSpan.className = 'version-arrow'
@@ -347,8 +347,8 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
   const closeIconBtn = element('button')
   closeIconBtn.type = 'button'
   closeIconBtn.className = 'jdx-update-close'
-  closeIconBtn.setAttribute('aria-label', uiText('关闭', 'Close'))
-  closeIconBtn.title = uiText('关闭', 'Close')
+  closeIconBtn.setAttribute('aria-label', uiText('dialog.close'))
+  closeIconBtn.title = uiText('dialog.close')
   closeIconBtn.append(createCloseIcon(document))
   closeIconBtn.addEventListener('click', () => dialog.close())
 
@@ -358,7 +358,7 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
   const notes = element('section')
   notes.className = 'notes'
   if (visible.items.length) {
-    notes.append(element('h3', uiText('本次更新', 'What’s new') + (getUiLocale() === 'en-US' && visible.language === 'zh-CN' ? ' (中文)' : '')))
+    notes.append(element('h3', uiText('update-notification.what-s-new') + (!getUiLocale().startsWith('zh') && visible.language === 'zh-CN' ? ' (中文)' : '')))
     const list = element('ul')
     for (const item of visible.items) list.append(element('li', item))
     notes.append(list)
@@ -379,21 +379,21 @@ export function showUpdateDialog(document: Document, host: UpdateHost, release: 
         status.textContent = channelOpenedMessage(channel)
       } catch {
         status.dataset.kind = 'error'
-        status.textContent = uiText('无法打开默认浏览器，请重试。', 'Could not open your browser. Please retry.')
+        status.textContent = uiText('update-notification.could-not-open-your-browser-please-retry')
       }
     },
     onCopyPasscode: (channel, copied) => {
       status.dataset.kind = copied ? 'info' : 'error'
       status.textContent = copied
-        ? uiText(`已复制${channel.name}提取码：${channel.passcode}`, `Copied ${channel.name} code: ${channel.passcode}`)
-        : uiText(`未能写入剪贴板，请手动输入提取码：${channel.passcode}`, `Could not copy automatically. Code: ${channel.passcode}`)
+        ? uiText('manager-help.copied-code', { name: channel.name, passcode: channel.passcode })
+        : uiText('manager-help.could-not-copy-automatically-code', { passcode: channel.passcode })
     },
   })
 
   const actions = element('footer')
-  const installNote = element('p', uiText('下载 .xpi 后在 Zotero「工具 → 插件」中覆盖安装', 'Install the .xpi via Zotero Tools → Add-ons'))
+  const installNote = element('p', uiText('update-notification.install-the-xpi-via-zotero-tools-add'))
   installNote.className = 'jdx-update-install-note'
-  const later = element('button', uiText('稍后再说', 'Not now'))
+  const later = element('button', uiText('update-notification.not-now'))
   later.type = 'button'
   later.autofocus = true
   later.addEventListener('click', () => dialog.close())

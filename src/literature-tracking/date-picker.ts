@@ -70,7 +70,7 @@ export function createDatePicker(doc: Document, dialog: HTMLDialogElement, label
   const header = el(doc, 'div', 'lt-calendar-header')
   const previous = el(doc, 'button', 'lt-calendar-nav-button')
   previous.type = 'button'
-  previous.setAttribute('aria-label', t('上个月', 'Previous month'))
+  previous.setAttribute('aria-label', t('date-picker.previous-month'))
   const previousIcon = createChevron(doc, 'lt-calendar-nav-icon', 'down', 14)
   previousIcon.style.transform = 'rotate(90deg)'
   previous.append(previousIcon)
@@ -79,7 +79,7 @@ export function createDatePicker(doc: Document, dialog: HTMLDialogElement, label
   monthTitle.setAttribute('aria-live', 'polite')
   const next = el(doc, 'button', 'lt-calendar-nav-button')
   next.type = 'button'
-  next.setAttribute('aria-label', t('下个月', 'Next month'))
+  next.setAttribute('aria-label', t('date-picker.next-month'))
   const nextIcon = createChevron(doc, 'lt-calendar-nav-icon', 'down', 14)
   nextIcon.style.transform = 'rotate(-90deg)'
   next.append(nextIcon)
@@ -87,9 +87,9 @@ export function createDatePicker(doc: Document, dialog: HTMLDialogElement, label
   const grid = el(doc, 'div', 'lt-calendar-grid')
   grid.setAttribute('role', 'grid')
   const footer = el(doc, 'div', 'lt-calendar-footer')
-  const today = el(doc, 'button', 'lt-calendar-text-button', t('今天', 'Today'))
+  const today = el(doc, 'button', 'lt-calendar-text-button', t('date-picker.today'))
   today.type = 'button'
-  const clear = el(doc, 'button', 'lt-calendar-text-button', t('清除日期', 'Clear date'))
+  const clear = el(doc, 'button', 'lt-calendar-text-button', t('date-picker.clear-date'))
   clear.type = 'button'
   footer.append(today, clear)
   popup.append(header, grid, footer)
@@ -104,15 +104,17 @@ export function createDatePicker(doc: Document, dialog: HTMLDialogElement, label
 
   const updateTrigger = () => {
     const date = parseDate(value)
-    valueText.textContent = date ? formatDate(date) : t('选择日期', 'Choose a date')
-    trigger.setAttribute('aria-label', date ? `${label}: ${formatDate(date)}` : `${label}: ${t('选择日期', 'Choose a date')}`)
+    valueText.textContent = date ? formatDate(date) : t('date-picker.choose-a-date')
+    trigger.setAttribute('aria-label', date ? `${label}: ${formatDate(date)}` : `${label}: ${t('date-picker.choose-a-date')}`)
   }
 
   const renderCalendar = (focusDay = false) => {
     const locale = getUiLocale()
     monthTitle.textContent = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(viewMonth)
     const weekStartsMonday = locale === 'zh-CN'
-    const weekdays = weekStartsMonday ? ['一', '二', '三', '四', '五', '六', '日'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    const dayName = new Intl.DateTimeFormat(locale, { weekday: locale === 'en-US' ? 'short' : 'narrow' })
+    // 2023-01-01 was a Sunday. Use local dates like the keyboard focus calculation.
+    const weekdays = Array.from({ length: 7 }, (_, i) => dayName.format(new Date(2023, 0, i + (weekStartsMonday ? 2 : 1))))
     const heading = el(doc, 'div', 'lt-calendar-week')
     heading.setAttribute('role', 'row')
     for (const day of weekdays) {

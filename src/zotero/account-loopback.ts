@@ -105,8 +105,8 @@ function asciiHtmlText(value: string) {
 
 /** 收到授权码后提示返回 Zotero 查看实际连接结果。 */
 function renderReceipt() {
-  const title = asciiHtmlText(uiText('已收到授权', 'Authorization received'))
-  const guidance = asciiHtmlText(uiText('请返回 Zotero 查看账号连接状态。', 'Return to Zotero to see your connection status.'))
+  const title = asciiHtmlText(uiText('account-loopback.authorization-received'))
+  const guidance = asciiHtmlText(uiText('account-loopback.return-to-zotero-to-see-your-connection'))
   return `<!doctype html>
 <html lang="${getUiLocale()}">
   <head>
@@ -127,7 +127,7 @@ function renderReceipt() {
 
 export function openAccountCallback(host: ZoteroLike, state: string, signal: AbortSignal) {
   const HttpServer = geckoModules(host)?.importESModule('chrome://remote/content/server/httpd.sys.mjs').HttpServer as (new () => LocalServer) | undefined
-  if (!HttpServer) throw new Error(uiText('无法启动本机授权回调。', 'The local authorization callback is unavailable.'))
+  if (!HttpServer) throw new Error(uiText('account-loopback.the-local-authorization-callback-is-unavailable'))
   const server = new HttpServer()
   let accept!: (code: string) => void
   let reject!: (error: unknown) => void
@@ -139,7 +139,7 @@ export function openAccountCallback(host: ZoteroLike, state: string, signal: Abo
     if (closed) return
     closed = true
     signal.removeEventListener('abort', close)
-    reject(signal.reason ?? new Error(uiText('浏览器授权已取消。', 'Browser authorization cancelled.')))
+    reject(signal.reason ?? new Error(uiText('account-authorization.browser-authorization-cancelled')))
     server.stop(() => {})
   }
   server.registerPathHandler(CALLBACK_PATH, (request, reply) => {
@@ -162,7 +162,7 @@ export function openAccountCallback(host: ZoteroLike, state: string, signal: Abo
     if (params.has('error')) {
       consumed = true
       send(200, 'Authorization cancelled. You can return to Zotero.')
-      reject(new Error(uiText('浏览器授权未完成。', 'Browser authorization was not completed.')))
+      reject(new Error(uiText('account-loopback.browser-authorization-was-not-completed')))
       return
     }
     const code = params.get('code')

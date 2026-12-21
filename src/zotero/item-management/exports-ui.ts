@@ -27,21 +27,21 @@ const messages: Record<ExportErrorCode, [string, string]> = {
 }
 const showError = (code: unknown) => typeof code === 'string' && Object.hasOwn(messages, code)
   ? uiText(...messages[code as ExportErrorCode])
-  : uiText('操作失败。请检查转换器和文件位置后重试。', 'The operation failed. Check the translator and file location and try again.')
+  : uiText('exports-ui.the-operation-failed-check-the-translator-and')
 
 function describeScope(scope: ExportScope | undefined) {
-  if (!scope?.refs.length) return uiText('请先选择要导出的文献。', 'Select items to export.')
+  if (!scope?.refs.length) return uiText('exports-ui.select-items-to-export')
   if (scope.kind === 'collections') {
     const count = scope.refs.length
-    const label = uiText(`${count} 个收藏夹`, `${count} ${count === 1 ? 'collection' : 'collections'}`)
-    return scope.includeChildren ? uiText(`${label}及其子收藏夹`, `${label} and their subcollections`) : label
+    const label = uiText(count === 1 ? 'exports-ui.collection' : 'exports-ui.collections', { count })
+    return scope.includeChildren ? uiText('exports-ui.and-their-subcollections', { label }) : label
   }
   const count = scope.refs.length
-  return uiText(`${count} 条文献`, `${count} ${count === 1 ? 'item' : 'items'}`)
+  return uiText(count === 1 ? 'exports-ui.item' : 'exports-ui.items', { count })
 }
 
 function describeSchedule(schedule: ExportSchedule) {
-  return schedule.kind === 'daily' ? uiText(`每天 ${schedule.time}`, `Daily at ${schedule.time}`) : uiText('文献变动时', 'When items change')
+  return schedule.kind === 'daily' ? uiText('exports-ui.daily-at', { time: schedule.time }) : uiText('exports-ui.when-items-change')
 }
 
 /** Uses the window’s frozen P2 scope for manual export. Recurring exports review their own persisted scope. */
@@ -51,31 +51,31 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
   if (!doc.defaultView) return () => {}
   const win: Window = doc.defaultView
   const service = itemExports(zotero)
-  const heading = element(doc, 'h2', '', uiText('导出文献', 'Export items'))
+  const heading = element(doc, 'h2', '', uiText('exports-ui.export-items'))
   const scopeStatus = element(doc, 'p', 'jdx-im-note')
   const options = element(doc, 'div', 'jdx-manager-actions')
   const formatRoot = element(doc, 'div')
-  const format = createJdxSelect(formatRoot, { ariaLabel: uiText('导出转换器', 'Export translator'), compact: true })
+  const format = createJdxSelect(formatRoot, { ariaLabel: uiText('exports-ui.export-translator'), compact: true })
   formatRoot.id = 'item-management-export-format'
   const status = element(doc, 'p', 'jdx-manager-inline-status')
   status.setAttribute('role', 'status')
   status.setAttribute('aria-live', 'polite')
   const recurring = element(doc, 'details', 'jdx-im-batch')
   const recurringHeader = element(doc, 'summary')
-  recurringHeader.append(createChevron(doc, 'jdx-im-chevron', 'right'), element(doc, 'strong', '', uiText('持续导出', 'Recurring export')))
+  recurringHeader.append(createChevron(doc, 'jdx-im-chevron', 'right'), element(doc, 'strong', '', uiText('exports-ui.recurring-export')))
   const recurringBody = element(doc, 'div', 'jdx-im-batch-body')
   const scheduleLine = element(doc, 'div', 'jdx-manager-actions')
   const scheduleRoot = element(doc, 'div')
-  const schedule = createJdxSelect(scheduleRoot, { ariaLabel: uiText('导出频率', 'Export frequency'), compact: true })
+  const schedule = createJdxSelect(scheduleRoot, { ariaLabel: uiText('exports-ui.export-frequency'), compact: true })
   schedule.setOptions([
-    { value: 'changes', label: uiText('文献变动时', 'When items change') },
-    { value: 'daily', label: uiText('每天定时', 'Daily') },
+    { value: 'changes', label: uiText('exports-ui.when-items-change') },
+    { value: 'daily', label: uiText('exports-ui.daily') },
   ], 'changes')
   const timeLabel = element(doc, 'label', 'jdx-im-inline')
   const time = element(doc, 'input')
   time.type = 'time'
   time.value = '09:00'
-  timeLabel.append(element(doc, 'span', '', uiText('本地时间', 'Local time')), time)
+  timeLabel.append(element(doc, 'span', '', uiText('exports-ui.local-time')), time)
   timeLabel.hidden = true
   schedule.onChange(value => { timeLabel.hidden = value !== 'daily' })
   const jobs = element(doc, 'div')
@@ -86,7 +86,7 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
   converterReview.hidden = true
   const converterTools = element(doc, 'details', 'jdx-im-batch')
   const converterHeader = element(doc, 'summary')
-  converterHeader.append(createChevron(doc, 'jdx-im-chevron', 'right'), element(doc, 'strong', '', uiText('Zotero 导出转换器', 'Zotero export translators')))
+  converterHeader.append(createChevron(doc, 'jdx-im-chevron', 'right'), element(doc, 'strong', '', uiText('exports-ui.zotero-export-translators')))
   const converterActions = element(doc, 'div', 'jdx-manager-actions')
   let disposed = false, busy = false, formatsAvailable = false
   let review: ConverterReview | undefined
@@ -102,7 +102,7 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
     if (busy || disposed) return
     busy = true
     status.dataset.busy = 'true'
-    displayStatus(uiText('正在处理…', 'Working…'))
+    displayStatus(uiText('webdav-settings.working'))
     controls()
     void work().catch(error => {
       if (!disposed) displayStatus(showError((error as { code?: string })?.code), 'error')
@@ -113,24 +113,24 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
     })
   }
 
-  const exportButton = action(doc, uiText('导出到文件…', 'Export to file…'), () => execute(async () => {
+  const exportButton = action(doc, uiText('exports-ui.export-to-file'), () => execute(async () => {
     const scope = getScope()
     if (!scope?.refs.length) { displayStatus(describeScope(scope), 'error'); return }
     const exported = await service.exportOnce(win, scope, format.getValue())
-    displayStatus(exported ? uiText('文献已导出。', 'Items exported.') : '', exported ? 'success' : undefined)
+    displayStatus(exported ? uiText('exports-ui.items-exported') : '', exported ? 'success' : undefined)
   }), 'primary')
   exportButton.classList.add('jdx-manager-primary')
   exportButton.id = 'item-management-export-once'
-  const addJob = action(doc, uiText('选择文件并启用…', 'Choose file and enable…'), () => execute(async () => {
+  const addJob = action(doc, uiText('exports-ui.choose-file-and-enable'), () => execute(async () => {
     const scope = getScope()
     if (!scope?.refs.length) { displayStatus(describeScope(scope), 'error'); return }
     const frequency: ExportSchedule = schedule.getValue() === 'daily' ? { kind: 'daily', time: time.value } : { kind: 'changes' }
     const job = await service.register(win, scope, format.getValue(), frequency)
-    displayStatus(job?.error ? showError(job.error) : job ? uiText('持续导出已启用。', 'Recurring export is enabled.') : '',
+    displayStatus(job?.error ? showError(job.error) : job ? uiText('exports-ui.recurring-export-is-enabled') : '',
       job?.error ? 'error' : job ? 'success' : undefined)
   }))
   addJob.id = 'item-management-export-schedule'
-  const install = action(doc, uiText('添加本地转换器…', 'Add a local translator…'), () => execute(async () => {
+  const install = action(doc, uiText('exports-ui.add-a-local-translator'), () => execute(async () => {
     const next = await service.reviewConverter(win)
     if (disposed) return
     review = next
@@ -138,15 +138,15 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
     displayStatus('')
     if (next) converterReview.querySelector('button')?.focus()
   }))
-  const saveConverter = action(doc, uiText('导出所选转换器…', 'Export selected translator…'), () => execute(async () => {
+  const saveConverter = action(doc, uiText('exports-ui.export-selected-translator'), () => execute(async () => {
     const saved = await service.exportConverter(win, format.getValue())
-    displayStatus(saved ? uiText('转换器文件已导出。', 'Translator file exported.') : '', saved ? 'success' : undefined)
+    displayStatus(saved ? uiText('exports-ui.translator-file-exported') : '', saved ? 'success' : undefined)
   }))
 
   function controls() {
     const selected = getScope()
     const canWrite = formatsAvailable && Boolean(format.getValue()) && Boolean(selected?.refs.length) && !busy
-    scopeStatus.textContent = describeScope(selected) + ' · ' + uiText('仅书目数据', 'Bibliographic data only')
+    scopeStatus.textContent = describeScope(selected) + ' · ' + uiText('exports-ui.bibliographic-data-only')
     exportButton.disabled = !canWrite
     addJob.disabled = !canWrite || !service.canSchedule
     format.setDisabled(!formatsAvailable || busy)
@@ -158,21 +158,21 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
     converterReview.hidden = !review
     if (!review) { converterReview.replaceChildren(); return }
     const source = review
-    const confirmation = element(doc, 'strong', '', uiText('确认安装此转换器', 'Confirm translator installation'))
+    const confirmation = element(doc, 'strong', '', uiText('exports-ui.confirm-translator-installation'))
     const identity = element(doc, 'p', 'jdx-im-note', `${source.label} · ${source.creator} · ${source.id}`)
-    const trust = element(doc, 'p', 'jdx-im-note', uiText('Zotero 运行转换器中的代码。请仅安装你信任的来源。', 'Zotero runs the translator’s code. Install translators from sources you trust.'))
+    const trust = element(doc, 'p', 'jdx-im-note', uiText('exports-ui.zotero-runs-the-translator-s-code-install'))
     const actions = element(doc, 'div', 'jdx-manager-actions')
-    const confirm = action(doc, uiText('安装', 'Install'), () => execute(async () => {
+    const confirm = action(doc, uiText('exports-styles-ui.install'), () => execute(async () => {
       const added = await service.installConverter(win, source)
       if (disposed) return
       review = undefined
       renderReview()
       await refresh(added.id)
       install.focus()
-      displayStatus(uiText('转换器已安装。', 'Translator installed.'), 'success')
+      displayStatus(uiText('exports-ui.translator-installed'), 'success')
     }), 'primary')
     confirm.classList.add('jdx-manager-primary')
-    actions.append(confirm, action(doc, uiText('取消', 'Cancel'), () => {
+    actions.append(confirm, action(doc, uiText('dialog.cancel'), () => {
       review = undefined
       renderReview()
       install.focus()
@@ -187,33 +187,33 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
   }
 
   function renderJobs() {
-    recoveryNotice.textContent = service.recoveryIssues ? uiText(`有 ${service.recoveryIssues} 条导出记录无法恢复。其他任务仍可使用；原始坏记录已保留供诊断。`, `${service.recoveryIssues} export records could not be restored. Other jobs remain available; damaged records are retained for diagnosis.`) : ''
+    recoveryNotice.textContent = service.recoveryIssues ? uiText('exports-ui.export-records-could-not-be-restored-other', { recoveryIssues: service.recoveryIssues }) : ''
     recoveryNotice.hidden = !service.recoveryIssues
     const focus = (doc.activeElement as HTMLElement | null)?.dataset.exportAction
     const list = service.jobs().map(job => {
       const row = element(doc, 'section', 'jdx-im-batch')
       row.append(element(doc, 'h3', '', job.translatorLabel), element(doc, 'p', 'jdx-im-note', job.outputPath))
       const info = [describeScope(job.scope), describeSchedule(job.schedule),
-        service.isRunning(job.id) ? uiText('导出中', 'Exporting') : job.enabled ? uiText('已启用', 'Enabled') : uiText('已暂停', 'Paused')]
-      if (job.lastRun !== undefined) info.push(uiText('最近导出', 'Last export') + ' ' + new Date(job.lastRun).toLocaleString())
+        service.isRunning(job.id) ? uiText('exports-ui.exporting') : job.enabled ? uiText('exports-ui.enabled') : uiText('document-results.paused')]
+      if (job.lastRun !== undefined) info.push(uiText('exports-ui.last-export') + ' ' + new Date(job.lastRun).toLocaleString())
       row.append(element(doc, 'p', 'jdx-im-note', info.join(' · ')))
       if (job.error) row.append(element(doc, 'p', 'jdx-im-note', showError(job.error)))
       const actions = element(doc, 'div', 'jdx-manager-actions')
-      const run = jobsAction(job, 'run', uiText('立即导出', 'Export now'), () => execute(async () => {
+      const run = jobsAction(job, 'run', uiText('exports-ui.export-now'), () => execute(async () => {
         await service.runJob(job.id)
         const current = service.jobs().find(value => value.id === job.id)
-        displayStatus(current?.error ? showError(current.error) : uiText('文献已导出。', 'Items exported.'), current?.error ? 'error' : 'success')
+        displayStatus(current?.error ? showError(current.error) : uiText('exports-ui.items-exported'), current?.error ? 'error' : 'success')
       }))
       run.disabled = busy || service.isRunning(job.id) || !service.canSchedule
       const toggle = job.enabled
-        ? jobsAction(job, 'toggle', uiText('暂停', 'Pause'), () => execute(() => service.pauseJob(job.id)))
-        : jobsAction(job, 'toggle', uiText('重新选择文件并恢复…', 'Choose file and resume…'), () => execute(async () => {
+        ? jobsAction(job, 'toggle', uiText('reference-workspace.pause'), () => execute(() => service.pauseJob(job.id)))
+        : jobsAction(job, 'toggle', uiText('exports-ui.choose-file-and-resume'), () => execute(async () => {
           await service.resumeJob(win, job.id)
           const current = service.jobs().find(value => value.id === job.id)
           displayStatus(current?.error ? showError(current.error) : '', current?.error ? 'error' : undefined)
         }))
       toggle.disabled = !service.canSchedule || (!job.enabled && (busy || service.isRunning(job.id)))
-      const remove = jobsAction(job, 'remove', uiText('移除任务', 'Remove task'), () => execute(async () => { await service.removeJob(job.id); addJob.focus() }))
+      const remove = jobsAction(job, 'remove', uiText('exports-ui.remove-task'), () => execute(async () => { await service.removeJob(job.id); addJob.focus() }))
       remove.disabled = !service.canSchedule
       actions.append(run, toggle, remove)
       row.append(actions)
@@ -231,11 +231,11 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
       const available = await service.listTranslators()
       if (disposed || generation !== refreshGeneration) return
       formatsAvailable = available.length > 0
-      const placeholder = uiText('选择导出转换器', 'Select export translator')
+      const placeholder = uiText('exports-ui.select-export-translator')
       format.setOptions([{ value: '', label: placeholder }, ...available.map(row => ({
         value: row.id, label: row.label, description: row.extension ? '.' + row.extension : '',
       }))], available.some(row => row.id === requested) ? requested : '')
-      if (!formatsAvailable) displayStatus(uiText('Zotero 未找到可用的导出转换器。', 'Zotero found no export translators.'), 'error')
+      if (!formatsAvailable) displayStatus(uiText('exports-ui.zotero-found-no-export-translators'), 'error')
     } catch (error) {
       if (!disposed && generation === refreshGeneration) displayStatus(showError((error as { code?: string })?.code), 'error')
     } finally {
@@ -245,7 +245,7 @@ export function mountItemExportControls(root: HTMLElement, zotero: ZoteroLike, g
 
   scheduleLine.append(scheduleRoot, timeLabel, addJob)
   recurringBody.append(element(doc, 'p', 'jdx-im-note',
-    uiText('Zotero 运行时更新你选择的文件。发现文件已被改动时会暂停任务。', 'Zotero updates the chosen file while open and pauses the task if the file changes externally.')), scheduleLine, jobs)
+    uiText('exports-ui.zotero-updates-the-chosen-file-while-open')), scheduleLine, jobs)
   recurring.append(recurringHeader, recurringBody)
   options.append(formatRoot, exportButton)
   converterActions.append(install, saveConverter)

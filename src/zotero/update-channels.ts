@@ -1,4 +1,5 @@
 /** 多渠道更新下载组件：统一维护百度网盘、夸克网盘与 GitHub 入口，供自动更新与手动检查共用。 */
+import { formatMessage } from '@/i18n/messages'
 import { getUiLocale, uiText, type UiLocale } from './ui-preferences'
 
 export type UpdateChannelId = 'baidu' | 'quark' | 'github'
@@ -33,18 +34,18 @@ export function getUpdateDownloadChannels(githubUrl?: string, locale: UiLocale =
   const safeGithubUrl = normalizeGithubUrl(githubUrl)
   const baidu: UpdateChannel = {
     id: 'baidu',
-    name: locale === 'zh-CN' ? '百度网盘' : 'Baidu Netdisk',
-    hint: locale === 'zh-CN' ? '安装包与完整离线套装' : 'XPI & offline suite',
-    actionLabel: locale === 'zh-CN' ? '前往下载' : 'Download',
+    name: formatMessage(locale, 'onboarding-engine-help.baidu-netdisk'),
+    hint: formatMessage(locale, 'downloads.xpi-offline-suite'),
+    actionLabel: formatMessage(locale, 'downloads.download'),
     url: BAIDU_NETDISK_URL,
     passcode: BAIDU_NETDISK_PASSCODE,
     domesticRecommended: true,
   }
   const quark: UpdateChannel = {
     id: 'quark',
-    name: locale === 'zh-CN' ? '夸克网盘' : 'Quark Drive',
-    hint: locale === 'zh-CN' ? '安装包与完整离线套装' : 'XPI & offline suite',
-    actionLabel: locale === 'zh-CN' ? '前往下载' : 'Download',
+    name: formatMessage(locale, 'onboarding-engine-help.quark-drive'),
+    hint: formatMessage(locale, 'downloads.xpi-offline-suite'),
+    actionLabel: formatMessage(locale, 'downloads.download'),
     url: QUARK_DRIVE_URL,
     passcode: QUARK_DRIVE_PASSCODE,
     domesticRecommended: true,
@@ -52,8 +53,8 @@ export function getUpdateDownloadChannels(githubUrl?: string, locale: UiLocale =
   const github: UpdateChannel = {
     id: 'github',
     name: 'GitHub Releases',
-    hint: locale === 'zh-CN' ? '官方发布页 · 更新日志与校验和' : 'Official release · Notes & checksums',
-    actionLabel: locale === 'zh-CN' ? '打开发布页' : 'Open release',
+    hint: formatMessage(locale, 'downloads.official-release-notes-checksums'),
+    actionLabel: formatMessage(locale, 'downloads.open-release'),
     url: safeGithubUrl,
     domesticRecommended: false,
   }
@@ -63,14 +64,9 @@ export function getUpdateDownloadChannels(githubUrl?: string, locale: UiLocale =
 /** 生成渠道引导文案，明确提示中国大陆用户优先通过网盘下载并指引目标版本目录。 */
 export function domesticChannelTip(version?: string, locale: UiLocale = getUiLocale()): string {
   const cleanVersion = typeof version === 'string' && version.trim() ? version.trim().replace(/^v/i, '') : ''
-  if (locale === 'zh-CN') {
-    return cleanVersion
-      ? `中国大陆用户推荐优先使用百度或夸克网盘下载，连接更稳定；链接已带提取码，进入后选择 v${cleanVersion} 目录即可。`
-      : '中国大陆用户推荐优先使用百度或夸克网盘下载，连接更稳定；链接已带提取码，进入后选择最新版本目录即可。'
-  }
   return cleanVersion
-    ? `In Mainland China? Use Baidu Netdisk or Quark Drive for faster downloads, then open folder v${cleanVersion}.`
-    : 'In Mainland China? Use Baidu Netdisk or Quark Drive for faster, more reliable downloads.'
+    ? formatMessage(locale, 'downloads.location', { version: cleanVersion })
+    : formatMessage(locale, 'downloads.latest')
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, text = ''): HTMLElementTagNameMap[K] {
@@ -416,9 +412,9 @@ export function createDownloadChannelsPanel(doc: Document, options: DownloadChan
 
   const section = el(doc, 'section')
   section.className = 'jdx-update-channels'
-  section.setAttribute('aria-label', locale === 'zh-CN' ? '下载渠道' : 'Download channels')
+  section.setAttribute('aria-label', formatMessage(locale, 'downloads.download-channels'))
 
-  const heading = el(doc, 'h3', locale === 'zh-CN' ? '选择下载渠道' : 'Choose a download channel')
+  const heading = el(doc, 'h3', formatMessage(locale, 'downloads.choose-a-download-channel'))
   heading.className = 'jdx-update-channels-heading'
 
   const tip = el(doc, 'p')
@@ -452,7 +448,7 @@ export function createDownloadChannelsPanel(doc: Document, options: DownloadChan
     titleLine.append(name)
 
     if (channel.domesticRecommended) {
-      const badge = el(doc, 'span', locale === 'zh-CN' ? '国内推荐' : 'CN mirror')
+      const badge = el(doc, 'span', formatMessage(locale, 'downloads.cn-mirror'))
       badge.className = 'jdx-update-channel-badge'
       titleLine.append(badge)
     }
@@ -468,11 +464,11 @@ export function createDownloadChannelsPanel(doc: Document, options: DownloadChan
       codeButton.type = 'button'
       codeButton.className = 'jdx-update-channel-code'
       codeButton.dataset.passcode = channel.passcode
-      const copyTooltip = locale === 'zh-CN' ? `点击复制提取码 ${channel.passcode}` : `Copy extraction code ${channel.passcode}`
+      const copyTooltip = formatMessage(locale, 'downloads.copy-extraction-code', { passcode: channel.passcode })
       codeButton.title = copyTooltip
       codeButton.setAttribute('aria-label', copyTooltip)
 
-      const labelPrefix = el(doc, 'span', locale === 'zh-CN' ? '提取码' : 'Code')
+      const labelPrefix = el(doc, 'span', formatMessage(locale, 'downloads.code'))
       const codeValue = el(doc, 'code', channel.passcode)
       const iconHolder = el(doc, 'span')
       iconHolder.style.display = 'inline-flex'
@@ -484,12 +480,12 @@ export function createDownloadChannelsPanel(doc: Document, options: DownloadChan
         void copyText(doc, channel.passcode!).then(copied => {
           if (copied) {
             codeButton.dataset.copied = 'true'
-            labelPrefix.textContent = locale === 'zh-CN' ? '已复制' : 'Copied'
+            labelPrefix.textContent = formatMessage(locale, 'connection-display.copied')
             iconHolder.replaceChildren(createCheckIcon(doc))
             if (resetTimer) { clearTimeout(resetTimer); timers.delete(resetTimer) }
             resetTimer = setTimeout(() => {
               delete codeButton.dataset.copied
-              labelPrefix.textContent = locale === 'zh-CN' ? '提取码' : 'Code'
+              labelPrefix.textContent = formatMessage(locale, 'downloads.code')
               iconHolder.replaceChildren(createCopyIcon(doc))
               if (resetTimer) timers.delete(resetTimer)
             }, 2000)
@@ -510,7 +506,7 @@ export function createDownloadChannelsPanel(doc: Document, options: DownloadChan
     openButton.dataset.channelOpen = channel.id
     openButton.setAttribute(
       'aria-label',
-      locale === 'zh-CN' ? `通过${channel.name}下载更新` : `Download update via ${channel.name}`,
+      formatMessage(locale, 'downloads.download-update-via', { name: channel.name }),
     )
     openButton.append(el(doc, 'span', channel.actionLabel), createExternalArrowIcon(doc))
     openButton.addEventListener('click', () => options.onOpen(channel))
@@ -532,13 +528,7 @@ export function createDownloadChannelsPanel(doc: Document, options: DownloadChan
 /** 渠道打开后的用户可读提示，包含网盘提取码提醒。 */
 export function channelOpenedMessage(channel: UpdateChannel): string {
   if (channel.passcode) {
-    return uiText(
-      `已在浏览器打开${channel.name}（提取码 ${channel.passcode}），下载 .xpi 后在 Zotero「工具 → 插件」覆盖安装。`,
-      `Opened ${channel.name} in your browser (code: ${channel.passcode}). Install the .xpi via Zotero Tools → Add-ons.`,
-    )
+    return uiText('update-channels.opened-in-your-browser-code-install-the', { name: channel.name, passcode: channel.passcode })
   }
-  return uiText(
-    `已在浏览器打开 ${channel.name}，下载 .xpi 后在 Zotero「工具 → 插件」覆盖安装。`,
-    `Opened ${channel.name} in your browser. Install the .xpi via Zotero Tools → Add-ons.`,
-  )
+  return uiText('update-channels.opened-in-your-browser-install-the-xpi', { name: channel.name })
 }

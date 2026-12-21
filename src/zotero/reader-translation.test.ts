@@ -60,7 +60,7 @@ describe("reader translation runtime", () => {
     const onTextDelta = vi.fn()
 
     const record = await translateReaderSelection({ zotero, action: { kind: "translate", itemID: 17, text: "Figure 8.", pageIndex: 2, pageLabel: "3" }, fetchImpl, onTextDelta })
-    expect(record).toMatchObject({ source: { itemID: 17, itemKey: "PDFKEY17", title: "Paper title", pageIndex: 2 }, result: { text: "图 8 展示结果。", sourceLanguage: "英文", targetLanguage: "简体中文" } })
+    expect(record).toMatchObject({ source: { itemID: 17, itemKey: "PDFKEY17", title: "Paper title", pageIndex: 2 }, result: { text: "图 8 展示结果。", sourceLanguage: "en", targetLanguage: "zh-CN" } })
     expect(onTextDelta).toHaveBeenLastCalledWith("图 8 展示结果。")
     const body = JSON.parse(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1]?.body))
     expect(body).toMatchObject({ model: "deepseek-v4-flash-vision-exp", stream: true })
@@ -89,8 +89,8 @@ describe("reader translation runtime", () => {
       const fetchImpl = vi.fn(async () => sseReply("译文"))
       const articleRes = await translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Text" } })
       const sentenceRes = await translateReaderSelection({ zotero, fetchImpl, action: { kind: "translate", itemID: 17, text: "Bonjour", languages: { sourceLanguage: "auto", targetLanguage: "fr" } } })
-      expect(articleRes.result).toMatchObject({ sourceLanguage: "德语", targetLanguage: "日语" })
-      expect(sentenceRes.result).toMatchObject({ sourceLanguage: "自动识别", targetLanguage: "法语" })
+      expect(articleRes.result).toMatchObject({ sourceLanguage: "de", targetLanguage: "ja" })
+      expect(sentenceRes.result).toMatchObject({ sourceLanguage: "auto", targetLanguage: "fr" })
       expect(await readArticleTranslationLanguages(zotero, 17)).toEqual({ sourceLanguage: "de", targetLanguage: "ja" })
     }
 
@@ -98,7 +98,7 @@ describe("reader translation runtime", () => {
     const fallbackZotero = zoteroWithPreferences(fallbackVals, readerSourceItems())
     fallbackZotero.Prefs!.get = (k) => { if (k.startsWith(ARTICLE_TRANSLATION_LANGUAGES_PREF_PREFIX)) throw new Error("unavailable"); return fallbackVals.get(k) }
     const rec = await translateReaderSelection({ zotero: fallbackZotero, fetchImpl: vi.fn(async () => sseReply("译文")), action: { kind: "translate", itemID: 17, text: "Text" } })
-    expect(rec.result).toMatchObject({ sourceLanguage: "英文", targetLanguage: "简体中文" })
+    expect(rec.result).toMatchObject({ sourceLanguage: "en", targetLanguage: "zh-CN" })
   })
 
   it("blocks blank text, deleted models, missing credentials, and unverifiable attachments before dispatch", async () => {

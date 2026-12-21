@@ -3,12 +3,26 @@
  * Manager 从本地 PDF 快照生成页码上下文，本地 Chat 只保存最小定位字段；
  * 旧解析正文可分段显示，但纯文本和模型输出本身不能赋予页码导航能力。
  */
+import { uiText } from '@/i18n/messages'
 import { ANALYSIS_CATEGORIES } from "./paper-analysis"
 
 const MAX_RESEARCH_PAGES = 32
 const MAX_PAGE_LABEL_LENGTH = 80
 const ANALYSIS_TITLE = "文献解析（AI 辅助，请核对原文）"
 const CATEGORY_LABELS = new Set<string>(ANALYSIS_CATEGORIES.map((category) => category.label))
+
+/** Older note backups encode category and anchor information in Chinese.
+ * Decode these structural fields only after matching the plugin's note grammar. */
+export function analysisHeading(text: string) {
+  if (text === ANALYSIS_TITLE) return uiText('analysis.title')
+  if (text === '总体概述') return uiText('analysis.overview')
+  const count = /^关键句与批注（(\d+) 条）$/.exec(text)
+  if (count) return uiText('analysis.passages', { count: count[1] })
+  const retained = /^保留笔记（(\d+) 条，未写入 PDF 批注）$/u.exec(text)
+  if (retained) return uiText('analysis.retained', { count: retained[1] })
+  const category = ANALYSIS_CATEGORIES.find(entry => entry.label === text)
+  return category ? uiText(`analysis.${category.id}`) : text
+}
 
 export type ResearchMessageContext = {
   source: { itemID: number; libraryID: number; itemKey: string; title: string }
@@ -55,7 +69,7 @@ export function normalizeResearchMessageContext(value: unknown): ResearchMessage
       itemID: source.itemID,
       libraryID: source.libraryID,
       itemKey,
-      title: typeof source.title === "string" ? source.title.trim().slice(0, 500) || "PDF 文献" : "PDF 文献",
+      title: typeof source.title === "string" ? source.title.trim().slice(0, 500) || "PDF" : "PDF",
     },
     pages,
   }
@@ -89,6 +103,23 @@ export function parseResearchPresentation(text: string): ResearchPresentationBlo
       const rest = lines.slice(1).join("\n").trim()
       if (rest) blocks.push({ type: "paragraph", text: rest })
       return blocks
+    }
+    if (isAnalysis && first === '未生成可定位的关键句批注；以上分析仍可阅读。' && lines.length === 1) {
+      return [{ type: 'paragraph', text: uiText('analysis.no-anchors') }]
+    }
+    if (isAnalysis && first.startsWith('提示：')) {
+      const notices = part.trim().slice(3).split('\n').map(line => {
+        if (line === '展示内容过长，可见内容已截断，请核对原文。') return uiText('analysis.clipped')
+        const skipped = /^已跳过 (\d+) 条无效、重复或超限内容；未知原句不会写入批注。$/u.exec(line)
+        return skipped ? uiText('analysis.skipped', { count: skipped[1] }) : line
+      })
+      return [{ type: 'paragraph', text: [uiText('analysis.notice'), ...notices].join('\n') }]
+    }
+    const retained = isAnalysis && /^【([^】]+)】(原句位置无法确认|同句同类的补充说明|超出批注数量上限)$/u.exec(first)
+    if (retained && CATEGORY_LABELS.has(retained[1])) {
+      const reason = retained[2] === '原句位置无法确认' ? uiText('analysis.unlocated')
+        : retained[2] === '同句同类的补充说明' ? uiText('analysis.duplicate') : uiText('analysis.limit')
+      return [{ type: 'paragraph', text: [analysisHeading(retained[1]) + ' · ' + reason, ...lines.slice(1)].join('\n') }]
     }
     const annotation = isAnalysis ? /^【([^】]+)】第\s+(.+?)\s+页$/.exec(first) : null
     const commentIndex = lines.findIndex((line, index) => index > 1 && line.startsWith("AI 批注："))

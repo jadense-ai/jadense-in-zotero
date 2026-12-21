@@ -39,7 +39,7 @@ export function openOutlineEditor(
   doc: Document, outline: OutlineTitle[], previousTitles: string[], fontScale: number,
   onSave: (titles: string[]) => Promise<void>, onClose: () => void,
 ): () => void {
-  const title = element(doc, 'h2', '', uiText('编辑大纲译文', 'Edit outline translation'))
+  const title = element(doc, 'h2', '', uiText('reader-outline-editor.edit-outline-translation'))
   title.id = 'jdx-outline-editor-title'
   const dialog = element(doc, 'dialog', 'overlay')
   dialog.setAttribute('data-jadense-outline-editor', '')
@@ -83,11 +83,11 @@ export function openOutlineEditor(
     dialog.remove()
     onClose()
   }
-  const cancel = action(doc, uiText('取消', 'Cancel'), dispose)
+  const cancel = action(doc, uiText('dialog.cancel'), dispose)
   cancel.tabIndex = 0
   cancel.setAttribute('data-tabstop', '1')
   cancel.setAttribute('data-jadense-outline-cancel', '')
-  const saveLabel = uiText('保存', 'Save')
+  const saveLabel = uiText('chat-history-ui.save')
   const save = element(doc, 'button', 'jdx-button jdx-button-primary', saveLabel)
   save.type = 'submit'
   save.tabIndex = 0
@@ -132,7 +132,7 @@ export function openOutlineEditor(
       if (input.value === initial) continue
       const value = input.value.trim()
       if (!value) {
-        error.textContent = uiText('译文标题不能为空。', 'A translated heading cannot be empty.')
+        error.textContent = uiText('reader-outline-editor.a-translated-heading-cannot-be-empty')
         input.focus()
         return
       }
@@ -142,7 +142,7 @@ export function openOutlineEditor(
     save.disabled = cancel.disabled = true
     save.removeAttribute('data-tabstop')
     cancel.removeAttribute('data-tabstop')
-    save.textContent = uiText('正在保存…', 'Saving…')
+    save.textContent = uiText('reader-outline-editor.saving')
     for (const { input } of fields) input.readOnly = true
     error.textContent = ''
     try {
@@ -151,7 +151,7 @@ export function openOutlineEditor(
     } catch (cause) {
       if (disposed) return
       error.textContent = cause instanceof OutlineTranslationEditError ? cause.message
-        : uiText('无法保存大纲译文，请重试。', 'Could not save the outline translation. Try again.')
+        : uiText('pdf-outline-translation.could-not-save-the-outline-translation-try')
       saving = false
       save.disabled = cancel.disabled = false
       save.setAttribute('data-tabstop', '1')

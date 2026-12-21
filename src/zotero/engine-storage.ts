@@ -66,7 +66,7 @@ function saved(host: ZoteroLike, kind: EngineStorageKind): StoragePreference | u
     const value = JSON.parse(String(raw)) as StoragePreference
     if (value?.version === 1 && typeof value.parent === 'string' && typeof value.marker === 'string' && value.marker) return value
   } catch { /* 不把损坏的配置静默解释成 profile 目录。 */ }
-  throw new Error(uiText('引擎存储配置无法读取，请修复配置后重试，原目录不会自动变更。', 'Engine storage settings are invalid. Repair them before retrying; the original location will not change automatically.'))
+  throw new Error(uiText('engine-storage.engine-storage-settings-are-invalid-repair-them'))
 }
 
 export function engineStorageParent(host: ZoteroLike, kind: EngineStorageKind) { return saved(host, kind)?.parent ?? platform().PathUtils.profileDir }
@@ -84,13 +84,13 @@ function engineStorageAvailable(host: ZoteroLike) {
 }
 
 function assertEngineConfigurationReady(host: ZoteroLike) {
-  if (!engineStorageAvailable(host)) throw new Error(uiText('暂时无法访问引擎存储设置，请恢复配置库后重试。', 'Engine storage settings are unavailable. Restore settings storage and try again.'))
+  if (!engineStorageAvailable(host)) throw new Error(uiText('engine-storage.engine-storage-settings-are-unavailable-restore-settings'))
 }
 
 export function assertStorageIdle(host: ZoteroLike, kind: EngineStorageKind) {
   assertEngineConfigurationReady(host)
-  if (storageIsMoving(host, kind)) throw new Error(uiText('正在迁移引擎存储位置，请完成后重试。', 'Engine storage is moving. Retry when it finishes.'))
-  if ((host as StorageHost).__jadenseStorageUnsettled?.has(kind)) throw new Error(uiText('磁盘操作仍未结束，请等待或重启 Zotero 后重试。', 'A disk operation has not finished. Wait or restart Zotero before retrying.'))
+  if (storageIsMoving(host, kind)) throw new Error(uiText('engine-storage.engine-storage-is-moving-retry-when-it'))
+  if ((host as StorageHost).__jadenseStorageUnsettled?.has(kind)) throw new Error(uiText('engine-storage.a-disk-operation-has-not-finished-wait'))
 }
 export async function ensureEngineStorageAvailable(host: ZoteroLike, kind: EngineStorageKind) {
   assertStorageIdle(host, kind)
@@ -98,12 +98,12 @@ export async function ensureEngineStorageAvailable(host: ZoteroLike, kind: Engin
   if (!value) return engineStorageRoot(host, kind)
   const root = engineStorageRoot(host, kind), file = platform().PathUtils.join(root, markerName)
   try { if (await platform().IOUtils.readUTF8(file) === value.marker) return root } catch { /* 离线磁盘或标记缺失。 */ }
-  throw new Error(uiText(`存储位置不可用：${root}。请重新连接磁盘后重试。`, `Storage location unavailable: ${root}. Reconnect the drive and retry.`))
+  throw new Error(uiText('engine-storage.storage-location-unavailable-reconnect-the-drive-and', { root }))
 }
 
 function canonical(path: string) {
   const paths = platform().PathUtils, value = path.trim().replace(/^"(.*)"$/u, '$1')
-  if (!/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+|\/)/iu.test(value)) throw new Error(uiText('请输入绝对文件夹路径。', 'Enter an absolute folder path.'))
+  if (!/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+|\/)/iu.test(value)) throw new Error(uiText('engine-storage-settings.enter-an-absolute-folder-path'))
   return paths.normalize(value)
 }
 function comparable(path: string) {
@@ -114,7 +114,7 @@ function overlaps(first: string, second: string) {
   const a = comparable(first), b = comparable(second)
   return a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
 }
-function cancelled(signal?: AbortSignal) { if (signal?.aborted) throw Object.assign(new Error(uiText('已取消位置迁移。', 'Storage move cancelled.')), { name: 'AbortError' }) }
+function cancelled(signal?: AbortSignal) { if (signal?.aborted) throw Object.assign(new Error(uiText('engine-storage.storage-move-cancelled')), { name: 'AbortError' }) }
 async function journal(kind: EngineStorageKind, value: Journal | null) {
   const io = platform().IOUtils, path = journalPath(kind)
   if (value) await io.writeUTF8(path, JSON.stringify(value), { tmpPath: path + '.tmp' })
@@ -129,7 +129,7 @@ export async function storageRecovery(kind: EngineStorageKind): Promise<Journal 
       && value.from === childRoot(value.fromParent, kind) && value.to === childRoot(value.parent, kind)
       && value.stage === platform().PathUtils.join(value.parent, stageName(value.marker)) && !overlaps(value.from, value.to)) return value
   } catch { /* 损坏或不可信的记录不能自动覆盖。 */ }
-  throw new Error(uiText('迁移记录损坏，请先检查配置目录中的迁移记录。', 'Storage migration record is invalid. Inspect the migration record in the profile folder.'))
+  throw new Error(uiText('engine-storage.storage-migration-record-is-invalid-inspect-the'))
 }
 
 type Entry = { relative: string; type: 'directory' | 'regular' | 'rebuildable-link'; size: number }
@@ -153,7 +153,7 @@ async function inventory(root: string, signal?: AbortSignal): Promise<Entry[]> {
       const relative = prefix ? `${prefix}/${paths.filename(child)}` : paths.filename(child)
       if (rebuildableLink(child, relative)) { entries.push({ relative, type: 'rebuildable-link', size: 0 }); continue }
       const info = await io.stat(child)
-      if (info.type !== 'directory' && info.type !== 'regular') throw new Error(uiText(`包含无法安全迁移的特殊文件：${child}`, `Cannot safely move a special file: ${child}`))
+      if (info.type !== 'directory' && info.type !== 'regular') throw new Error(uiText('engine-storage.cannot-safely-move-a-special-file', { child }))
       entries.push({ relative, type: info.type, size: info.type === 'regular' ? info.size : 0 })
       if (info.type === 'directory') await walk(child, relative)
     }
@@ -174,7 +174,7 @@ async function equalFile(a: string, b: string, size: number, signal?: AbortSigna
 }
 async function verifyCopy(source: string, target: string, baseline: Entry[], signal?: AbortSignal, progress?: StorageProgress) {
   const io = platform().IOUtils, actual = await inventory(source, signal)
-  if (JSON.stringify(actual) !== JSON.stringify(baseline)) throw new Error(uiText('迁移期间原目录发生变化，已保留原目录。', 'The source changed during the move. Its files were retained.'))
+  if (JSON.stringify(actual) !== JSON.stringify(baseline)) throw new Error(uiText('engine-storage.the-source-changed-during-the-move-its'))
   const total = baseline.filter(entry => entry.type === 'regular').reduce((sum, entry) => sum + entry.size, 0)
   let done = 0
   for (const entry of baseline) {
@@ -182,7 +182,7 @@ async function verifyCopy(source: string, target: string, baseline: Entry[], sig
     if (entry.type === 'rebuildable-link') continue
     const destination = entryPath(target, entry.relative), info = await io.stat(destination)
     if (info.type !== entry.type || (entry.type === 'regular' && (info.size !== entry.size || !await equalFile(entryPath(source, entry.relative), destination, entry.size, signal)))) {
-      throw new Error(uiText(`迁移校验失败：${entry.relative}`, `Storage verification failed: ${entry.relative}`))
+      throw new Error(uiText('engine-storage.storage-verification-failed', { relative: entry.relative }))
     }
     if (entry.type === 'regular') { done += entry.size; progress?.('verify', done, total) }
   }
@@ -209,17 +209,17 @@ async function changeEngineStorageOwned(host: ZoteroLike, kind: EngineStorageKin
   const { signal: callerSignal, progress, busy, stopIdle, validate, committed: onCommitted } = options
   assertEngineConfigurationReady(host)
   const prefs = settingsPrefs(host)
-  if (!prefs) throw new Error(uiText('无法保存引擎存储位置。', 'Cannot save engine storage location.'))
+  if (!prefs) throw new Error(uiText('engine-storage.cannot-save-engine-storage-location'))
   const moving = (host as StorageHost).__jadenseStorageMoving ??= new Set<EngineStorageKind>()
-  if (moving.has(kind)) throw new Error(uiText('此引擎已有迁移正在进行。', 'A storage move is already running for this engine.'))
+  if (moving.has(kind)) throw new Error(uiText('engine-storage.a-storage-move-is-already-running-for'))
   const unsettled = (host as StorageHost).__jadenseStorageUnsettled ??= new Set<EngineStorageKind>()
-  if (unsettled.has(kind)) throw new Error(uiText('上一轮磁盘操作仍未结束，请重启 Zotero 后清理暂存文件。', 'A previous disk operation has not finished. Restart Zotero, then clean up the staged files.'))
+  if (unsettled.has(kind)) throw new Error(uiText('engine-storage.a-previous-disk-operation-has-not-finished'))
   const occupied = busy?.()
   if (occupied) throw new Error(occupied)
   const { IOUtils: io, PathUtils: paths } = platform(), parent = input.trim() ? canonical(input) : paths.profileDir
   const from = engineStorageRoot(host, kind), to = childRoot(parent, kind)
   if (comparable(from) === comparable(to)) return { root: from, moved: false }
-  if (overlaps(from, to) || overlaps(to, engineStorageRoot(host, kind === 'pdf' ? 'ocr' : 'pdf'))) throw new Error(uiText('目标目录与现有引擎目录重叠，请选择其他文件夹。', 'Destination overlaps an engine directory. Choose another folder.'))
+  if (overlaps(from, to) || overlaps(to, engineStorageRoot(host, kind === 'pdf' ? 'ocr' : 'pdf'))) throw new Error(uiText('engine-storage.destination-overlaps-an-engine-directory-choose-another'))
   const controller = new AbortController(), externalAbort = () => controller.abort()
   callerSignal?.addEventListener('abort', externalAbort, { once: true })
   if (callerSignal?.aborted) controller.abort()
@@ -232,7 +232,7 @@ async function changeEngineStorageOwned(host: ZoteroLike, kind: EngineStorageKin
       const stop = () => {
         if (settled) return
         unsettled.add(kind)
-        reject(Object.assign(new Error(uiText('磁盘操作已停止等待；请检查磁盘连接及当前目录，必要时重启 Zotero 后清理遗留文件。', 'Disk operation timed out or was cancelled. Check the drive and current location, then restart Zotero if cleanup remains pending.')), { name: signal.aborted ? 'AbortError' : 'TimeoutError' }))
+        reject(Object.assign(new Error(uiText('engine-storage.disk-operation-timed-out-or-was-cancelled')), { name: signal.aborted ? 'AbortError' : 'TimeoutError' }))
       }
       signal.addEventListener('abort', stop, { once: true })
       timer = setTimeout(() => { stop(); controller.abort() }, milliseconds)
@@ -247,24 +247,24 @@ async function changeEngineStorageOwned(host: ZoteroLike, kind: EngineStorageKin
   try {
     progress?.('preflight'); cancelled(signal)
     const pending = await bounded(storageRecovery(kind), 30000)
-    if (pending) throw new Error(uiText('上次迁移仍有待处理文件，请先点击“重试清理旧目录”。', 'A previous move still has pending files. Choose Retry cleanup first.'))
+    if (pending) throw new Error(uiText('engine-storage.a-previous-move-still-has-pending-files'))
     const sourcePreference = saved(host, kind)
     if (sourcePreference) {
       let actual = ''
       try { actual = await bounded(io.readUTF8(paths.join(from, markerName)), 30000) } catch { /* 外置目录不可用。 */ }
-      if (actual !== sourcePreference.marker) throw new Error(uiText(`当前存储位置不可用：${from}`, `Current storage location is unavailable: ${from}`))
+      if (actual !== sourcePreference.marker) throw new Error(uiText('engine-storage.current-storage-location-is-unavailable', { from }))
     }
     if (stopIdle) await bounded(stopIdle(), 35000)
     cancelled(signal)
     await bounded(io.makeDirectory(parent, { ignoreExisting: true }), 30000)
     await bounded(io.makeDirectory(paths.parent(to), { ignoreExisting: true }), 30000)
     if (await bounded(io.exists(to), 30000)) {
-      if ((await bounded(io.getChildren(to), 30000)).length) throw new Error(uiText(`目标目录已有文件：${to}。请选择空位置，避免覆盖。`, `Destination already contains files: ${to}. Choose an empty location to avoid overwriting.`))
+      if ((await bounded(io.getChildren(to), 30000)).length) throw new Error(uiText('engine-storage.destination-already-contains-files-choose-an-empty', { to }))
       await bounded(io.remove(to, { recursive: true }), 30000)
     }
     sourceExists = await bounded(io.exists(from), 30000)
     stage = paths.join(parent, stageName(marker))
-    if (await bounded(io.exists(stage), 30000)) throw new Error(uiText('迁移暂存目录已存在，请重试。', 'Storage staging directory already exists. Retry.'))
+    if (await bounded(io.exists(stage), 30000)) throw new Error(uiText('engine-storage.storage-staging-directory-already-exists-retry'))
     const record = { version: 1, phase: 'copy', from, fromParent: engineStorageParent(host, kind), to, stage, parent, marker, sourceExists } as const
     if (sourceExists) await bounded(io.writeUTF8(paths.join(from, sourceMarkerName), marker), 30000)
     await bounded(journal(kind, record), 30000); prepared = true
@@ -301,7 +301,7 @@ async function changeEngineStorageOwned(host: ZoteroLike, kind: EngineStorageKin
       await bounded(journal(kind, { ...record, phase: 'commit' }), 30000)
       progress?.('cleanup')
       if (sourceExists) {
-        if (await bounded(io.readUTF8(paths.join(from, sourceMarkerName)), 30000) !== marker) throw new Error(uiText('旧目录标记已变化，未自动删除。', 'Old folder marker changed; it was not removed.'))
+        if (await bounded(io.readUTF8(paths.join(from, sourceMarkerName)), 30000) !== marker) throw new Error(uiText('engine-storage.old-folder-marker-changed-it-was-not'))
         await bounded(io.remove(from, { recursive: true }), 15 * 60000)
       }
       await bounded(journal(kind, null), 30000)
@@ -345,7 +345,7 @@ async function retryEngineStorageCleanupOwned(host: ZoteroLike, kind: EngineStor
     try {
       return await Promise.race([operation, new Promise<never>((_, reject) => { timer = setTimeout(() => {
         timedOut = true; unsettled.add(kind)
-        reject(new Error(uiText('清理磁盘操作超时，请检查磁盘连接后重试。', 'Disk cleanup timed out. Check the drive and retry.')))
+        reject(new Error(uiText('engine-storage.disk-cleanup-timed-out-check-the-drive')))
       }, milliseconds) })])
     } finally { clearTimeout(timer) }
   }
@@ -353,19 +353,19 @@ async function retryEngineStorageCleanupOwned(host: ZoteroLike, kind: EngineStor
     const value = await bounded(storageRecovery(kind))
     if (!value) return false
     if (value.phase === 'commit' || comparable(engineStorageRoot(host, kind)) === comparable(value.to)) {
-      if (comparable(engineStorageRoot(host, kind)) !== comparable(value.to)) throw new Error(uiText('旧目录清理记录与当前配置不符，未删除文件。', 'Cleanup record does not match current settings; no files were removed.'))
-      if (await bounded(platform().IOUtils.readUTF8(platform().PathUtils.join(value.to, markerName))) !== value.marker) throw new Error(uiText('新目录标记已变化，未删除旧文件。', 'New folder marker changed; old files were not removed.'))
+      if (comparable(engineStorageRoot(host, kind)) !== comparable(value.to)) throw new Error(uiText('engine-storage.cleanup-record-does-not-match-current-settings'))
+      if (await bounded(platform().IOUtils.readUTF8(platform().PathUtils.join(value.to, markerName))) !== value.marker) throw new Error(uiText('engine-storage.new-folder-marker-changed-old-files-were'))
       if (value.sourceExists && await bounded(platform().IOUtils.exists(value.from))) {
-        if (await bounded(platform().IOUtils.readUTF8(platform().PathUtils.join(value.from, sourceMarkerName))) !== value.marker) throw new Error(uiText('旧目录标记已变化，未删除文件。', 'Old folder marker changed; no files were removed.'))
+        if (await bounded(platform().IOUtils.readUTF8(platform().PathUtils.join(value.from, sourceMarkerName))) !== value.marker) throw new Error(uiText('engine-storage.old-folder-marker-changed-no-files-were'))
         await bounded(platform().IOUtils.remove(value.from, { recursive: true, ignoreAbsent: true }), 2 * 60000)
       }
     } else {
-      if (comparable(engineStorageRoot(host, kind)) !== comparable(value.from)) throw new Error(uiText('迁移记录与当前配置不符，未删除文件。', 'Move record does not match current settings; no files were removed.'))
+      if (comparable(engineStorageRoot(host, kind)) !== comparable(value.from)) throw new Error(uiText('engine-storage.move-record-does-not-match-current-settings'))
       for (const target of [value.stage, value.to]) {
         if (!await bounded(platform().IOUtils.exists(target))) continue
         let marker = ''
         try { marker = await bounded(platform().IOUtils.readUTF8(platform().PathUtils.join(target, migrationMarkerName))) } catch { /* 非本次创建的目录不能清理。 */ }
-        if (marker !== value.marker) throw new Error(uiText(`暂存目录内容无法确认：${target}。未删除文件。`, `Cannot verify staged folder ownership: ${target}. No files were removed.`))
+        if (marker !== value.marker) throw new Error(uiText('engine-storage.cannot-verify-staged-folder-ownership-no-files', { target }))
         await bounded(platform().IOUtils.remove(target, { recursive: true, ignoreAbsent: true }), 2 * 60000)
       }
       if (value.sourceExists && await bounded(platform().IOUtils.exists(value.from)) && await bounded(platform().IOUtils.readUTF8(platform().PathUtils.join(value.from, sourceMarkerName))) === value.marker) await bounded(platform().IOUtils.remove(platform().PathUtils.join(value.from, sourceMarkerName), { ignoreAbsent: true }))
@@ -410,7 +410,7 @@ async function cleanupLegacyUVCacheOwned(host: ZoteroLike, isIdle: () => boolean
     void operation.finally(() => { settled = true; moving.delete('pdf'); moving.delete('ocr') }).catch(() => {})
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      await Promise.race([operation, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(uiText('旧缓存清理超时；新位置仍可使用。', 'Old cache cleanup timed out; the new location remains usable.'))), 2 * 60000) })])
+      await Promise.race([operation, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(uiText('engine-storage.old-cache-cleanup-timed-out-the-new'))), 2 * 60000) })])
     } finally { clearTimeout(timer) }
     return true
   } finally { if (!operationStarted || settled) { moving.delete('pdf'); moving.delete('ocr') } }

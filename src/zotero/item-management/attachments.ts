@@ -97,7 +97,7 @@ export async function choosePDFFolder(window: Window) {
   if (!chrome || window.closed) throw new Error('attachment-file-picker-unavailable')
   const { FilePicker } = chrome.importESModule('chrome://zotero/content/modules/filePicker.mjs')
   const picker = new FilePicker()
-  picker.init(window, uiText('选择 PDF 所在文件夹', 'Choose a folder containing PDFs'), picker.modeGetFolder)
+  picker.init(window, uiText('attachments.choose-a-folder-containing-pdfs'), picker.modeGetFolder)
   if (await picker.show() !== picker.returnCancel) return picker.file
 }
 

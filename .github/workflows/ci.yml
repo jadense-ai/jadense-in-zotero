@@ -24,6 +24,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  desktop:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: node -p "process.platform + ' ' + process.arch"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          sh -n content/ocr/install.sh
+          sh -n content/pdf-translation/install.sh
+          python3 -m unittest discover -s content/pdf-translation -p test_translation_wire.py
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && 90 || 20 }}

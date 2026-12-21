@@ -5,6 +5,7 @@ import path from "node:path"
 import { build as esbuild } from "esbuild"
 import JSZip from "jszip"
 import { syncBrandAssets } from './brand-assets.mjs'
+import languages from '../locale/languages.json' with { type: 'json' }
 
 import {
   archiveBytes,
@@ -46,9 +47,21 @@ export default gateway`,
   },
 }
 // 插件始终显式传入 provider LanguageModel；Gateway 仅被 ai 的未使用字符串模型入口引用。
-const build = options => esbuild({
+// Pack a single catalog for plugin windows. The bootstrap sandbox has no DOM
+// and keeps its own copy so menus are usable before any window has opened.
+const sharedCatalogs = {
+  name: 'jadense-window-catalogs',
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]i18n[\\/]catalogs\.ts$/ }, () => ({
+      contents: 'export const catalogs = globalThis.JadenseWindowLocales.catalogs',
+      loader: 'js',
+    }))
+  },
+}
+const build = ({ windowCatalogs = false, ...options }) => esbuild({
   minify: true,
-  plugins: [stripUnusedAiGatewayPlugin],
+  charset: 'utf8',
+  plugins: [stripUnusedAiGatewayPlugin, ...(windowCatalogs ? [sharedCatalogs] : [])],
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   ...options,
 })
@@ -116,8 +129,8 @@ const staticResources = {
     'install.ps1', 'install.sh', 'install-bundle.ps1', 'install-network.ps1', 'install-environment.ps1',
     'install-stage.ps1', 'native-probe.py', 'bundles.json', 'viewer.html', 'viewer.mjs', 'theme.mjs', 'LICENSE',
   ],
-  locale: ['en-US', 'zh-CN'].flatMap(locale => ['jadense-in-zotero.ftl', 'jadense-item-management.ftl', 'jadense-item-management-tools.ftl'].map(file => `${locale}/${file}`)),
-  _locales: ['en/messages.json', 'zh/messages.json'],
+  locale: Object.keys(languages).flatMap(locale => ['jadense-in-zotero.ftl', 'jadense-item-management.ftl', 'jadense-item-management-tools.ftl'].map(file => `${locale}/${file}`)),
+  _locales: Object.values(languages).map(({ manifest }) => `${manifest}/messages.json`),
   icons: ['jadense-16.svg', 'jadense-20.svg', 'jadense-logo.svg'],
 }
 for (const [directory, names] of Object.entries(staticResources)) {
@@ -167,6 +180,14 @@ await build({
 })
 
 await build({
+  entryPoints: [path.join(projectRoot, 'src/i18n/catalogs.ts')],
+  outfile: path.join(buildDir, 'content/ui-catalogs.js'),
+  globalName: 'JadenseWindowLocales',
+  bundle: true, format: 'iife', target: 'firefox140', legalComments: 'none',
+})
+
+await build({
+  windowCatalogs: true,
   entryPoints: [path.join(projectRoot, "src/zotero/preferences-page.ts")],
   outfile: path.join(buildDir, "content/preferences.js"),
   bundle: true,
@@ -177,6 +198,7 @@ await build({
 })
 
 await build({
+  windowCatalogs: true,
   entryPoints: [path.join(projectRoot, "src/zotero/manager-page.ts")],
   outfile: path.join(buildDir, "content/manager.js"),
   bundle: true,
@@ -214,13 +236,14 @@ for (const [pageName, styles] of [
   ['pdf-bookmarks', ['manager.css', 'ui.css', 'status.css', 'pdf-bookmarks.css']],
 ]) {
   await build({
+    windowCatalogs: true,
     entryPoints: [path.join(projectRoot, `src/zotero/${pageName}-page.ts`)],
     outfile: path.join(buildDir, `content/${pageName}.js`),
     bundle: true, format: 'iife', target: 'firefox140', sourcemap: false, legalComments: 'none',
   })
   const htmlPath = path.join(buildDir, `content/${pageName}.xhtml`)
   let html = await readFile(htmlPath, 'utf8')
-  for (const fileName of [...styles, `${pageName}.js`]) {
+  for (const fileName of [...styles, 'ui-catalogs.js', `${pageName}.js`]) {
     const revision = sha256(await readFile(path.join(buildDir, 'content', fileName))).slice(0, 12)
     html = html.replace(`"${fileName}"`, `"${fileName}?v=${revision}"`)
   }
@@ -228,7 +251,7 @@ for (const [pageName, styles] of [
 }
 const managerHtmlPath = path.join(buildDir, "content/manager.xhtml")
 let managerHtml = await readFile(managerHtmlPath, "utf8")
-for (const fileName of ["manager.css", "ui.css", "chat.css", "analysis.css", "classification.css", "settings.css", "onboarding.css", "onboarding-preview.css", "manager.js"]) {
+for (const fileName of ["manager.css", "ui.css", "chat.css", "analysis.css", "classification.css", "settings.css", "onboarding.css", "onboarding-preview.css", "ui-catalogs.js", "manager.js"]) {
   const revision = sha256(await readFile(path.join(buildDir, "content", fileName))).slice(0, 12)
   managerHtml = managerHtml.replace(`"${fileName}"`, `"${fileName}?v=${revision}"`)
 }

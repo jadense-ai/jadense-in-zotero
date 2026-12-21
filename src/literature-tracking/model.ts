@@ -14,7 +14,7 @@ export type ReviewData = { version: 1; overview: string; relevance: { interestIn
 export type PaperReview = { text: string; reviewData?: ReviewData; score?: RelevanceScore }
 export type Candidate = { paper: Paper; decision: 'pending' | 'accepted' | 'rejected' | 'failed'; review: 'off' | 'pending' | 'complete' | 'failed' | 'unavailable'; text?: string; reviewData?: ReviewData; score?: RelevanceScore; error?: string; imports: Receipt[] }
 export type SourceStatus = { id: SourceID; received: number; processed: number; total?: number; truncated: boolean; error?: string }
-export type Run = { mode: 'generic' | 'jadense'; sourceStatus?: SourceStatus[]; id: string; started: string; profile: Profile; account: string; source: 'manual' | 'automatic' | 'demo'; status: 'running' | 'complete' | 'partial' | 'stopped' | 'interrupted' | 'failed'; stage: string; current?: string; keywords: string[]; from: string; to: string; total: number; candidates: Candidate[]; warnings: string[] }
+export type Run = { outputLanguage?: import('@/chat/translation-languages').TargetLanguage; mode: 'generic' | 'jadense'; sourceStatus?: SourceStatus[]; id: string; started: string; profile: Profile; account: string; source: 'manual' | 'automatic' | 'demo'; status: 'running' | 'complete' | 'partial' | 'stopped' | 'interrupted' | 'failed'; stage: string; current?: string; keywords: string[]; from: string; to: string; total: number; candidates: Candidate[]; warnings: string[] }
 export type SavedState = { version: 2; profile: Profile; runs: Run[]; schedule: { day: string }; cache: Record<string, string>; imports: Record<string, Receipt> }
 const positive = (value: unknown, fallback: number) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback
 const DEFAULT_DAYS = 3, DEFAULT_LIMIT = 30
@@ -63,7 +63,7 @@ export function range(profile: Profile, now: Date) {
   if (!profile.customDates) return { from: new Date(now.getTime() - profile.days * 86400000).toISOString(), to: now.toISOString() }
   const from = new Date(`${profile.from}T00:00:00`), end = new Date(`${profile.to}T00:00:00`)
   end.setDate(end.getDate() + 1); end.setMilliseconds(-1)
-  if (!Number.isFinite(from.getTime()) || !Number.isFinite(end.getTime()) || from > end) throw new Error(t('请选择有效的起止日期', 'Choose a valid date range'))
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(end.getTime()) || from > end) throw new Error(t('model.choose-a-valid-date-range'))
   return { from: from.toISOString(), to: end.toISOString() }
 }
 export const localDay = (now: Date) => `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`

@@ -6,7 +6,8 @@ import { ONBOARDING_FEATURES, renderOnboardingPreview, type OnboardingFeature, t
 import { createXiaoyuPortrait } from "./onboarding-xiaoyu"
 import type { ZoteroLike } from "./runtime"
 import { observeTelemetryEnabled, readTelemetryEnabled, saveTelemetryEnabled } from "./telemetry-state"
-import { uiText } from "./ui-preferences"
+import { getUiLocale, uiText } from "./ui-preferences"
+import { openHelpLink, REPOSITORY_URL } from './manager-help'
 
 export const QUICK_START_SHOWN_PREF_KEY = "extensions.jadenseInZotero.quickStartShown"
 export const ONBOARDING_PROGRESS_PREF_KEY = "extensions.jadenseInZotero.onboardingProgress"
@@ -34,9 +35,9 @@ export type ManagerQuickStartActions = {
 const TOTAL_STEPS = 5
 const stages: readonly Stage[] = ["welcome", "intro", "choose", "configure", "community-completed", "community-skipped", "completed", "skipped"]
 const featureGroups = [
-  ["reading", "阅读与翻译", "Reading & translation"],
-  ["research", "问答与解析", "Ask & analyze"],
-  ["library", "整理与发现", "Organize & discover"],
+  ["reading", "manager-quick-start.reading-translation"],
+  ["research", "manager-quick-start.ask-analyze"],
+  ["library", "manager-quick-start.organize-discover"],
 ] as const
 const translationFeatures = {
   selection: ["selection-translation", "outline-translation"],
@@ -47,7 +48,7 @@ const engineFeatures = {
   layout: ["bilingual-pdf"],
 } as const satisfies Record<Engine, readonly OnboardingFeatureId[]>
 const groupNumber = "455214858"
-const text = (pair: readonly [string, string]) => uiText(pair[0], pair[1])
+const text = uiText
 const initialProgress = (): Progress => ({ version: 2, stage: "welcome", features: [] })
 const finalized = (stage: Stage) => stage === "completed" || stage === "skipped"
 const community = (stage: Stage) => stage === "community-completed" || stage === "community-skipped"
@@ -151,7 +152,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       else if (index === step) segment.dataset.state = "current"
       track.append(segment)
     }
-    const caption = element("span", "jdx-onboarding-step-label", uiText("第 " + step + " / " + TOTAL_STEPS + " 步", "Step " + step + " of " + TOTAL_STEPS))
+    const caption = element("span", "jdx-onboarding-step-label", uiText('manager-quick-start.progress', { step, total: TOTAL_STEPS }))
     wrap.append(track, caption)
     return wrap
   }
@@ -177,7 +178,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     panel.append(controls)
   }
   function skipButton() {
-    return button("skip", uiText("我先自己逛逛", "Explore on my own"), requestSkip, "ghost")
+    return button("skip", uiText('manager-quick-start.explore-on-my-own'), requestSkip, "ghost")
   }
   function focusPanel() {
     panel.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true })
@@ -209,11 +210,11 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     if (content) content.dataset.onboardingActive = String(!banner.hidden)
     banner.dataset.onboardingStep = progress.stage
     if (banner.hidden) return
-    banner.setAttribute("aria-label", uiText("入门教学进度", "Getting started progress"))
+    banner.setAttribute("aria-label", uiText('manager-quick-start.getting-started-progress'))
     banner.append(
-      element("span", "jdx-onboarding-progress-label", uiText("小玉在等你 · 配好后点右侧继续引导", "Xiaoyu is waiting · Continue once your settings are saved")),
-      button("resume", uiText("回到引导", "Back to guide"), resume, "primary"),
-      button("banner-skip", uiText("先不配了", "Skip"), requestSkip, "ghost"),
+      element("span", "jdx-onboarding-progress-label", uiText('manager-quick-start.xiaoyu-is-waiting-continue-once-your-settings')),
+      button("resume", uiText('manager-quick-start.back-to-guide'), resume, "primary"),
+      button("banner-skip", uiText('manager-quick-start.skip'), requestSkip, "ghost"),
     )
   }
   function requestSkip() {
@@ -269,7 +270,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     hide()
     try { actions.openSettings(target) } catch {
       settingsTarget = undefined
-      setMessage(uiText("设置页刚刚没打开，你可以先点左侧齿轮进入设置。", "Settings couldn’t open right now. You can open Settings from the sidebar gear icon."))
+      setMessage(uiText('manager-quick-start.settings-couldn-t-open-right-now-you'))
       show()
     }
   }
@@ -303,13 +304,10 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     const stage = element("div", "jdx-onboarding-body jdx-onboarding-welcome")
     const art = element("div", "jdx-onboarding-welcome-art")
     art.append(createXiaoyuPortrait(document, "hero"))
-    const title = element("h2", "jdx-onboarding-welcome-title", uiText("你好，我是小玉", "Hi, I’m Xiaoyu"))
+    const title = element("h2", "jdx-onboarding-welcome-title", uiText('manager-quick-start.hi-i-m-xiaoyu'))
     title.id = "jadense-quick-start-title"
     title.tabIndex = -1
-    const lead = element("p", "jdx-onboarding-welcome-lead", uiText(
-      "我是住在你 Zotero 里的读论文搭子。看外文卡壳、双栏排版太挤、图表公式一时看不懂，或者文库越攒越乱时，都可以随时叫我。",
-      "I’m your reading companion inside Zotero. Whenever a dense paper, tricky figure, unfamiliar term, or growing library slows you down, I’m right here.",
-    ))
+    const lead = element("p", "jdx-onboarding-welcome-lead", uiText('manager-quick-start.i-m-your-reading-companion-inside-zotero'))
     const notice = element("section", "jdx-onboarding-welcome-notice")
     notice.setAttribute("aria-labelledby", "jadense-onboarding-pricing-title")
     const noticeHead = element("div", "jdx-onboarding-welcome-notice-head")
@@ -319,75 +317,56 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
       "m9 12 2 2 4-4",
     ], 15, "1.9"))
-    const noticeTitle = element("h3", "jdx-onboarding-welcome-notice-title", uiText(
-      "先跟你说清楚费用的事，用着更放心",
-      "A quick note on pricing before we start",
-    ))
+    const noticeTitle = element("h3", "jdx-onboarding-welcome-notice-title", uiText('manager-quick-start.a-quick-note-on-pricing-before-we'))
     noticeTitle.id = "jadense-onboarding-pricing-title"
     noticeHead.append(noticeIcon, noticeTitle)
     const noticeList = element("ul", "jdx-onboarding-welcome-notice-list")
-    const noticeItems: ReadonlyArray<ReadonlyArray<{ text: string; strong?: boolean }>> = [
-      [
-        { text: uiText("插件功能本身不收费", "The plugin itself is free"), strong: true },
-        { text: uiText("，装好就能安心用。", "—install it and use its features at no cost.") },
-      ],
-      [
-        { text: uiText("涉及 AI 的功能，你可以自行接入 AI", "For AI features, you can connect your own AI"), strong: true },
-        { text: uiText("，插件并没有强制收费。", "—the plugin never requires you to pay.") },
-      ],
-      [
-        { text: uiText("攻玉也提供多模型聚合 API", "Jadense also offers a multi-model API"), strong: true },
-        { text: uiText("，登录攻玉账号就能付费使用；", "—sign in to a Jadense account for paid use; ") },
-        { text: uiText("不登录攻玉账号也完全不影响插件功能完整性", "staying signed out won’t limit any plugin features"), strong: true },
-        { text: uiText("。", ".") },
-      ],
+    const noticeItems = [
+      [uiText('welcome.free'), uiText('welcome.read')],
+      [uiText('welcome.provider'), uiText('welcome.provider-cost')],
+      [uiText('welcome.account'), uiText('welcome.account-cost')],
     ]
-    for (const segments of noticeItems) {
+    for (const [heading, detail] of noticeItems) {
       const item = element("li", "jdx-onboarding-welcome-notice-item")
       const mark = element("span", "jdx-onboarding-welcome-notice-mark")
       mark.setAttribute("aria-hidden", "true")
       mark.append(svgIcon(["M20 6 9 17l-5-5"], 14, "2.2"))
       const copy = element("span", "jdx-onboarding-welcome-notice-copy")
-      for (const segment of segments) {
-        copy.append(segment.strong ? element("strong", "", segment.text) : document.createTextNode(segment.text))
-      }
+      copy.append(element('strong', '', heading), detail)
       item.append(mark, copy)
       noticeList.append(item)
     }
     notice.append(noticeHead, noticeList)
-    const note = element("p", "jdx-onboarding-welcome-note", uiText(
-      "别急，我们慢慢看。接下来一两分钟，我先带你逛逛能帮上什么忙，再只准备你用得上的部分，其余的都可以先放着。",
-      "No rush—we’ll take it one step at a time. First I’ll show you what I can help with, then we’ll only set up what you plan to use.",
-    ))
+    const note = element("p", "jdx-onboarding-welcome-note", uiText('manager-quick-start.no-rush-we-ll-take-it-one'))
     stage.append(art, title, lead, notice, note)
     panel.append(header, stage)
     footer(
-      button("start-tour", uiText("好呀，带我看看", "Show me around"), () => transition("intro"), "primary"),
+      button("start-tour", uiText('manager-quick-start.show-me-around'), () => transition("intro"), "primary"),
       skipButton(),
     )
   }
 
   function renderCatalog(intro: boolean) {
     heading(
-      intro ? uiText("先逛逛我能帮上哪些忙", "See what I can help with") : uiText("先挑几样最想用的吧", "Pick what you’d like to try first"),
+      intro ? uiText('manager-quick-start.see-what-i-can-help-with') : uiText('manager-quick-start.pick-what-you-d-like-to-try'),
       intro
-        ? uiText("别急，鼠标移过去就能在左边看到真实效果。遇到顺手的功能，顺便把右侧开关打开就行，待会只配你挑中的这几样。", "Take your time—hover or focus any item to preview it on the left. Toggle on whatever looks handy, and we’ll only set up your picks.")
-        : uiText("不用一次全选，挑眼下最用得上的就行；暂时不选也没关系，下一步我会按你的选择列出需要准备什么。", "No need to pick everything now—just check what helps today. Skipping them all is fine too; next I’ll list only what your choices need."),
+        ? uiText('manager-quick-start.take-your-time-hover-or-focus-any')
+        : uiText('manager-quick-start.no-need-to-pick-everything-now-just'),
       intro ? 2 : 3,
     )
     const catalog = element("div", intro ? "jdx-onboarding-catalog jdx-onboarding-catalog-with-preview" : "jdx-onboarding-catalog")
     const list = element(intro ? "section" : "div", "jdx-onboarding-feature-list")
-    if (intro) list.setAttribute("aria-label", uiText("功能列表", "Features"))
+    if (intro) list.setAttribute("aria-label", uiText('manager-quick-start.features'))
     const count = element("span", "jdx-onboarding-count")
     count.setAttribute("role", "status")
     const updateCount = () => {
       count.textContent = progress.features.length
-        ? uiText("已挑 " + progress.features.length + " 项", progress.features.length + " picked")
-        : uiText("还没挑选，随时可开", "None picked yet")
+        ? uiText('manager-quick-start.picked', { count: progress.features.length })
+        : uiText('manager-quick-start.none-picked-yet')
     }
     const preview = element("aside", "jdx-onboarding-preview-pane")
     preview.tabIndex = 0
-    preview.setAttribute("aria-label", uiText("功能效果预览", "Feature preview"))
+    preview.setAttribute("aria-label", uiText('manager-quick-start.feature-preview'))
     const showPreview = (feature: OnboardingFeature) => {
       if (!intro || preview.dataset.onboardingPreview === feature.id) return
       lastPreview = feature
@@ -397,9 +376,9 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       list.querySelector("[data-preview-current]")?.removeAttribute("data-preview-current")
       list.querySelector('[data-onboarding-feature="' + feature.id + '"]')?.closest("label")?.setAttribute("data-preview-current", "")
     }
-    for (const [group, zh, en] of featureGroups) {
+    for (const [group, label] of featureGroups) {
       const section = element("section", "jdx-onboarding-feature-group")
-      section.append(element(intro ? "h4" : "h3", "", uiText(zh, en)))
+      section.append(element(intro ? "h4" : "h3", "", uiText(label)))
       for (const feature of ONBOARDING_FEATURES.filter(candidate => candidate.group === group)) {
         const card = element("label", "jdx-onboarding-feature")
         const copy = element("span", "jdx-onboarding-feature-copy")
@@ -464,16 +443,16 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       catalog.append(preview, list)
       showPreview(lastPreview)
       footer(
-        button("back-welcome", uiText("上一步", "Back"), () => transition("welcome")),
-        button("start-setup", uiText("下一步，确认功能", "Next: confirm picks"), () => transition("choose"), "primary"),
+        button("back-welcome", uiText('manager-quick-start.back'), () => transition("welcome")),
+        button("start-setup", uiText('manager-quick-start.next-confirm-picks'), () => transition("choose"), "primary"),
         count,
         skipButton(),
       )
     } else {
       catalog.append(list)
       footer(
-        button("back-intro", uiText("上一步", "Back"), () => transition("intro")),
-        button("continue-to-setup", uiText("看看要准备什么", "See what to set up"), () => transition("configure"), "primary"),
+        button("back-intro", uiText('manager-quick-start.back'), () => transition("intro")),
+        button("continue-to-setup", uiText('manager-quick-start.see-what-to-set-up'), () => transition("configure"), "primary"),
         count,
         skipButton(),
       )
@@ -482,7 +461,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
   }
 
   function readSetup(read: () => SetupStatus): SetupStatus {
-    try { return read() } catch { return { ready: false, issue: uiText("刚刚没读到这项配置，可以点开设置看一眼。", "Couldn’t read this setting right now—check it in Settings.") } }
+    try { return read() } catch { return { ready: false, issue: uiText('manager-quick-start.couldn-t-read-this-setting-right-now') } }
   }
   async function inspectEngine(engine: Engine) {
     if (checks.has(engine)) return
@@ -493,7 +472,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       const result = await actions.checkEngine(engine, controller.signal)
       if (!controller.signal.aborted) engineStatus.set(engine, result)
     } catch {
-      if (!controller.signal.aborted) engineStatus.set(engine, { ready: false, issue: uiText("这次没确认到安装结果，可以到引擎设置里再看看。", "Couldn’t verify the installation. Check it in engine settings.") })
+      if (!controller.signal.aborted) engineStatus.set(engine, { ready: false, issue: uiText('manager-quick-start.couldn-t-verify-the-installation-check-it') })
     } finally {
       if (checks.get(engine) === controller) checks.delete(engine)
       if (!disposed && !controller.signal.aborted && panel.open && !confirmingSkip && progress.stage === "configure") refresh()
@@ -503,7 +482,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
   function renderSetup() {
     const selected = ONBOARDING_FEATURES.filter(feature => progress.features.includes(feature.id))
     const includes = (...ids: OnboardingFeatureId[]) => ids.some(id => progress.features.includes(id))
-    const names = (ids: readonly OnboardingFeatureId[]) => selected.filter(feature => ids.includes(feature.id)).map(feature => text(feature.label)).join(uiText("、", ", "))
+    const names = (ids: readonly OnboardingFeatureId[]) => selected.filter(feature => ids.includes(feature.id)).map(feature => text(feature.label)).join(uiText('manager-quick-start.symbol-2'))
     const pending: string[] = []
     const taskList = element("div", "jdx-onboarding-tasks")
     const task = (key: string, title: string, uses: string, state: SetupStatus) => {
@@ -515,11 +494,11 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
       const titleRow = element("div", "jdx-onboarding-task-heading")
       titleRow.append(element("h3", "", title))
       const marker = element("span", "jdx-onboarding-task-state", state.ready
-        ? uiText("已就绪", "Ready")
-        : state.pending ? uiText("待检测", "Not checked") : uiText("待准备", "To set up"))
+        ? uiText('feature-settings.ready')
+        : state.pending ? uiText('manager-quick-start.not-checked') : uiText('manager-quick-start.to-set-up'))
       titleRow.append(marker)
       row.append(titleRow)
-      if (uses) row.append(element("p", "jdx-onboarding-task-uses", uiText("用于：", "Used by: ") + uses))
+      if (uses) row.append(element("p", "jdx-onboarding-task-uses", uiText('manager-quick-start.used-by') + uses))
       if (state.issue) row.append(element("p", "jdx-onboarding-task-detail", state.issue))
       taskList.append(row)
       return row
@@ -538,62 +517,62 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     const models = needed.length ? actions.getModels(needed, includes("figure-explanation")) : []
     for (const scope of scopes) {
       const method = translation.get(scope)
-      const label = scope === "selection" ? uiText("选文翻译方式", "Selection translation") : uiText("整篇对照翻译方式", "Document translation")
+      const label = scope === "selection" ? uiText('manager-quick-start.selection-translation') : uiText('manager-quick-start.document-translation')
       const model = models.find(candidate => candidate.id === "translation")
       const ready = method === "machine" || (method === "ai" && model?.status.ready === true)
-      const issue = method === "machine" ? uiText("已切到免密钥翻译接口，打开 PDF 就能直接用。", "Using your saved keyless translation service—ready right away.")
-        : method === "local" ? uiText("当前选的是本机 LibreTranslate，记得先启动本地服务哦。", "LibreTranslate is selected—start your local service before translating.")
-        : ready ? uiText("已配好 AI 翻译模型，既能翻译也能顺手解释术语。", "Your AI translation model is ready for translations and term notes.")
-        : uiText("想省事可以直接切到免密钥 Bing，点一下就能用；想让 AI 讲术语再配模型也不迟。", "Switch to keyless Bing for instant use, or set up an AI model below for term explanations.")
+      const issue = method === "machine" ? uiText('manager-quick-start.using-your-saved-keyless-translation-service-ready')
+        : method === "local" ? uiText('manager-quick-start.libretranslate-is-selected-start-your-local-service')
+        : ready ? uiText('manager-quick-start.your-ai-translation-model-is-ready-for')
+        : uiText('manager-quick-start.switch-to-keyless-bing-for-instant-use')
       const row = task(scope, label, names(translationFeatures[scope]), { ready, issue })
       if (method === "ai" && !ready) {
-        rowActions(row, button("use-keyless-" + scope, uiText("一键切到免密钥翻译（Bing）", "Use keyless translation (Bing)"), () => afterSettingsWrite(actions.useKeylessTranslation(scope), saved => {
-          if (saved) setMessage(uiText("好啦，已保存 Bing 免密钥翻译接口。", "All set—Bing keyless translation saved."), "success")
-          else setMessage(uiText("刚才没保存成功，麻烦再点一次试试。", "Couldn’t save that change. Please try again."))
-        })), button("configure-ai-" + scope, uiText("我想配 AI 翻译", "Set up AI translation"), () => {
+        rowActions(row, button("use-keyless-" + scope, uiText('manager-quick-start.use-keyless-translation-bing'), () => afterSettingsWrite(actions.useKeylessTranslation(scope), saved => {
+          if (saved) setMessage(uiText('manager-quick-start.all-set-bing-keyless-translation-saved'), "success")
+          else setMessage(uiText('manager-quick-start.couldn-t-save-that-change-please-try'))
+        })), button("configure-ai-" + scope, uiText('manager-quick-start.set-up-ai-translation'), () => {
           taskList.querySelector<HTMLButtonElement>('[data-onboarding-action="open-ai"]')?.focus()
-        }), openButton(scope, uiText("翻译设置", "Translation settings")))
-      } else rowActions(row, openButton(scope, uiText("翻译设置", "Translation settings")))
+        }), openButton(scope, uiText('manager-quick-start.translation-settings')))
+      } else rowActions(row, openButton(scope, uiText('manager-quick-start.translation-settings')))
     }
     const connected = includes("literature-sync") || models.some(model => !model.status.ready) ? readSetup(actions.getConnection) : undefined
     if (models.length) {
-      const row = task("models", uiText("AI 接口与模型", "AI provider & models"),
+      const row = task("models", uiText('manager-quick-start.ai-provider-models'),
         names(["paper-chat", "figure-explanation", "paper-analysis", "classification", ...scopes.filter(scope => translation.get(scope) === "ai").flatMap(scope => translationFeatures[scope])]),
         { ready: models.every(model => model.status.ready) })
       if (models.some(model => !model.status.ready)) {
-        row.append(element("p", "jdx-onboarding-task-detail", uiText("用自己的 API（BYOK）或者连接攻玉账号都可以，选好模型后我就能陪你聊论文、看图表了。", "Bring your own API key (BYOK) or connect your Jadense account, then pick the models below.")))
-        const providers = [openButton("ai", uiText("去配 BYOK", "Set up BYOK"))]
-        if (!includes("literature-sync") && !connected?.ready) providers.push(openButton("connection", uiText("连接攻玉账号", "Connect Jadense")))
+        row.append(element("p", "jdx-onboarding-task-detail", uiText('manager-quick-start.bring-your-own-api-key-byok-or')))
+        const providers = [openButton("ai", uiText('manager-quick-start.set-up-byok'))]
+        if (!includes("literature-sync") && !connected?.ready) providers.push(openButton("connection", uiText('manager-quick-start.connect-jadense')))
         rowActions(row, ...providers)
       }
-      const modelNames = { chat: uiText("对话模型", "Chat model"), translation: uiText("翻译模型", "Translation model"), analysis: uiText("解析模型", "Analysis model") }
+      const modelNames = { chat: uiText('manager-quick-start.chat-model'), translation: uiText('manager-quick-start.translation-model'), analysis: uiText('manager-quick-start.analysis-model') }
       const modelList = element("ul", "jdx-onboarding-models")
       for (const model of models) {
         const item = element("li")
         item.append(element("strong", "", modelNames[model.id]),
-          element("span", "", model.status.issue || (model.status.ready ? uiText("已就绪", "Ready") : uiText("还没选模型", "Not chosen yet"))))
-        if (!model.status.ready) rowActions(item, openButton(model.id, uiText("去选" + modelNames[model.id], "Choose " + modelNames[model.id].toLowerCase())))
+          element("span", "", model.status.issue || (model.status.ready ? uiText('feature-settings.ready') : uiText('manager-quick-start.not-chosen-yet'))))
+        if (!model.status.ready) rowActions(item, openButton(model.id, uiText('manager-quick-start.choose', { model: modelNames[model.id] })))
         modelList.append(item)
       }
       row.append(modelList)
-      if (includes("figure-explanation")) row.append(element("p", "jdx-onboarding-task-detail", uiText("小提醒：图表解读需要选一个支持看图（图片输入）的对话模型。", "Tip: Figure explanations need a chat model that supports image input.")))
+      if (includes("figure-explanation")) row.append(element("p", "jdx-onboarding-task-detail", uiText('manager-quick-start.tip-figure-explanations-need-a-chat-model')))
     }
     if (includes("literature-sync") && connected) {
-      const row = task("connection", uiText("连接攻玉账号", "Connect Jadense"), names(["literature-sync"]), connected)
-      if (!connected.ready) rowActions(row, openButton("connection", uiText("前往浏览器授权", "Authorize account")))
+      const row = task("connection", uiText('manager-quick-start.connect-jadense'), names(["literature-sync"]), connected)
+      if (!connected.ready) rowActions(row, openButton("connection", uiText('manager-quick-start.authorize-account')))
     }
     const engines = (["ocr", "layout"] as const).filter(engine => includes(...engineFeatures[engine]))
     for (const engine of engines) {
       const state = engineStatus.get(engine) ?? readSetup(() => actions.getEngine(engine))
-      const label = engine === "ocr" ? uiText("扫描件识别（OCR）", "Scanned document OCR") : uiText("PDF 版面解析引擎", "PDF layout engine")
+      const label = engine === "ocr" ? uiText('manager-quick-start.scanned-document-ocr') : uiText('manager-quick-start.pdf-layout-engine')
       const row = task(engine, label, names(engineFeatures[engine]), state)
-      const check = button("check-" + engine, checks.has(engine) ? uiText("正在检测…", "Checking…") : uiText("检测是否就绪", "Check setup"), () => { void inspectEngine(engine) })
+      const check = button("check-" + engine, checks.has(engine) ? uiText('manager-quick-start.checking') : uiText('manager-quick-start.check-setup'), () => { void inspectEngine(engine) })
       check.disabled = checks.has(engine)
-      rowActions(row, openButton(engine, uiText("打开引擎设置", "Open engine settings")), check)
-      if (engine === "layout") row.append(element("p", "jdx-onboarding-task-detail", uiText("装好一次就能本地复用；PDF 对照翻译遇到扫描页时会自动保留原页。", "Once ready, it runs locally. Scanned pages stay as-is in parallel PDFs.")))
+      rowActions(row, openButton(engine, uiText('manager-quick-start.open-engine-settings')), check)
+      if (engine === "layout") row.append(element("p", "jdx-onboarding-task-detail", uiText('manager-quick-start.once-ready-it-runs-locally-scanned-pages')))
     }
     if (engines.length) {
-      const control = button("offline-help", uiText("网络慢？查看离线包导入说明", "Slow network? Offline package guide"), () => {
+      const control = button("offline-help", uiText('manager-quick-start.slow-network-offline-package-guide'), () => {
         offlineHelp = !offlineHelp
         refresh()
       })
@@ -608,32 +587,32 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     }
     if (includes("frontier-radar")) {
       const state = readSetup(actions.getRadarModel)
-      const row = task("radar", uiText("发现前沿模型", "Frontier Radar model"), names(["frontier-radar"]), state)
+      const row = task("radar", uiText('manager-quick-start.frontier-radar-model'), names(["frontier-radar"]), state)
       if (!state.ready) {
-        row.append(element("p", "jdx-onboarding-task-detail", uiText("实时追踪新论文需要选一个文本模型；还没配也没关系，随时可以先去跑一遍离线演示体验效果。", "Live tracking uses a text model, or you can try the built-in offline demo first without setting up a model.")))
-        rowActions(row, openButton("radar", uiText("选择发现前沿模型", "Choose Frontier Radar model")))
+        row.append(element("p", "jdx-onboarding-task-detail", uiText('manager-quick-start.live-tracking-uses-a-text-model-or')))
+        rowActions(row, openButton("radar", uiText('manager-quick-start.choose-frontier-radar-model')))
       }
     }
 
     const noTasks = !taskList.childElementCount
     heading(
       noTasks || !pending.length
-        ? uiText("都准备妥当啦，随时能开工", "All set—ready whenever you are")
-        : uiText("别急，我们一项项慢慢配", "Take your time—here’s what to set up"),
+        ? uiText('manager-quick-start.all-set-ready-whenever-you-are')
+        : uiText('manager-quick-start.take-your-time-here-s-what-to'),
       noTasks
-        ? uiText("你挑的功能不需要额外准备什么，现在去 Zotero 打开一篇 PDF 就能直接上手。", "Nothing extra to configure here—open any PDF in Zotero and jump right in.")
+        ? uiText('manager-quick-start.nothing-extra-to-configure-here-open-any')
         : pending.length
-          ? uiText("这里只列了你刚才选中的功能需要的部分。暂时不想折腾也没关系，随时可以先开始用，以后需要再回来补上。", "Only what your chosen features need is listed here. No rush—start using Jadense now and finish any step later.")
-          : uiText("你选中的功能都已经准备好了，可以放心往下看啦。", "Everything your chosen features need is already configured."),
+          ? uiText('manager-quick-start.only-what-your-chosen-features-need-is')
+          : uiText('manager-quick-start.everything-your-chosen-features-need-is-already'),
       4,
     )
 
     const page = body()
     if (taskList.childElementCount) page.append(taskList)
     if (message) status(page, message, messageKind)
-    if (pending.length) page.append(element("p", "jdx-onboarding-pending", uiText("现在跳过也没关系，之后可随时补上：", "You can always finish these later: ") + pending.join(uiText("、", ", "))))
+    if (pending.length) page.append(element("p", "jdx-onboarding-pending", uiText('manager-quick-start.you-can-always-finish-these-later') + pending.join(uiText('manager-quick-start.symbol-2'))))
     const next = element("section", "jdx-onboarding-next")
-    next.append(element("h3", "", uiText("一会儿打开 Zotero，可以这样试试", "Easy first steps in Zotero")))
+    next.append(element("h3", "", uiText('manager-quick-start.easy-first-steps-in-zotero')))
     if (selected.length) {
       const list = element("ul")
       for (const feature of selected) {
@@ -642,26 +621,27 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
         list.append(line)
       }
       next.append(list)
-    } else next.append(element("p", "", uiText("先在 Zotero 里随便打开一篇 PDF，点一下阅读器工具栏上的「简阅模式」，感受一下清爽的单栏阅读吧。", "Open any PDF in Zotero and click Reading mode in the toolbar to try a cleaner reading view.")))
+    } else next.append(element("p", "", uiText('manager-quick-start.open-any-pdf-in-zotero-and-click')))
     page.append(next)
     footer(
-      button("back-choose", uiText("上一步", "Back"), () => transition("choose")),
-      button("finish", pending.length ? uiText("先放着，下一步", "Set up later, continue") : uiText("准备好了，继续", "Continue"), () => finish(false), "primary"),
+      button("back-choose", uiText('manager-quick-start.back'), () => transition("choose")),
+      button("finish", pending.length ? uiText('manager-quick-start.set-up-later-continue') : uiText('manager-quick-start.continue'), () => finish(false), "primary"),
       skipButton(),
     )
   }
 
   function renderCommunity() {
     const skipped = progress.stage === "community-skipped"
+    const useQQ = getUiLocale() === 'zh-CN'
     if (!communitySeen) {
       communitySeen = true
       try { actions.noteCommunitySeen() } catch { /* 社区操作仍可使用。 */ }
     }
     heading(
-      skipped ? uiText("没关系，随时欢迎再来找我", "No worries—I’m here anytime") : uiText("好啦，我都介绍完啦", "You’re all set, happy reading!"),
+      skipped ? uiText('manager-quick-start.no-worries-i-m-here-anytime') : uiText('manager-quick-start.you-re-all-set-happy-reading'),
       skipped
-        ? uiText("以后想重新逛逛引导，随时可以从顶部「帮助 → 入门教学」叫我出来。用着有问题也欢迎来 QQ 群聊聊，或者去 GitHub 点颗 Star 支持开源。", "Reopen this guide anytime from Help → Interactive tutorial. Drop by our QQ group anytime, or leave a Star on GitHub if Jadense helps.")
-        : uiText("平时用着顺不顺手、遇到什么小问题，或者有好点子想聊，都欢迎来 QQ 群找大家一起交流。如果小玉真的帮上了忙，也欢迎到 GitHub 点一颗 Star。", "If you run into a snag, want to swap tips, or have ideas to share, join our QQ group anytime. If Xiaoyu helps your research, a GitHub Star helps a lot."),
+        ? uiText('manager-quick-start.reopen-this-guide-anytime-from-help-interactive')
+        : uiText(useQQ ? 'manager-quick-start.if-you-run-into-a-snag-want' : 'support.community'),
       skipped ? undefined : 5,
       createXiaoyuPortrait(document, "compact"),
     )
@@ -669,18 +649,21 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     const qq = element("div", "jdx-onboarding-community")
     const qqCopy = element("div", "jdx-onboarding-community-info")
     qqCopy.append(
-      element("span", "jdx-onboarding-community-label", uiText("用户交流 QQ 群", "Community QQ group")),
-      element("strong", "", groupNumber),
+      element("span", "jdx-onboarding-community-label", uiText(useQQ ? 'manager-quick-start.community-qq-group' : 'support.help')),
+      element("strong", "", useQQ ? groupNumber : 'GitHub Issues'),
     )
     const qqActions = element("div", "jdx-onboarding-community-actions")
     qqActions.append(
-      button("copy-qq", uiText("复制群号", "Copy group number"), () => {
+      useQQ ? button("copy-qq", uiText('manager-quick-start.copy-group-number'), () => {
         void copyTextToClipboard(zotero, groupNumber).then(copied => {
-          if (!disposed && community(progress.stage)) setMessage(copied ? uiText("已复制群号，去 QQ 粘贴搜索就行啦。", "Group number copied.") : uiText("没能自动复制，麻烦手动选中群号复制一下。", "Copy the group number manually."), copied ? "success" : "error")
+          if (!disposed && community(progress.stage)) setMessage(copied ? uiText('manager-quick-start.group-number-copied') : uiText('manager-quick-start.copy-the-group-number-manually'), copied ? "success" : "error")
         })
+      }) : button("open-issues", uiText('support.issues'), () => {
+        try { openHelpLink(zotero, REPOSITORY_URL + '/issues') }
+        catch { setMessage(uiText('manager-quick-start.could-not-open-the-browser-try-again')) }
       }),
-      button("open-star", uiText("去 GitHub 点 Star", "Star on GitHub"), () => {
-        try { actions.openStar() } catch { setMessage(uiText("暂时没能打开浏览器，稍后再试试吧。", "Could not open the browser. Try again later.")) }
+      button("open-star", uiText('manager-quick-start.star-on-github'), () => {
+        try { actions.openStar() } catch { setMessage(uiText('manager-quick-start.could-not-open-the-browser-try-again')) }
       }),
     )
     qq.append(qqCopy, qqActions)
@@ -690,12 +673,9 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     telemetry.dataset.onboardingTelemetry = "true"
     const telemetryRow = element("div", "jdx-onboarding-telemetry-row")
     const telemetryCopy = element("div", "jdx-onboarding-telemetry-copy")
-    const telemetryTitle = element("h3", "", uiText("加入产品改进计划（可选）", "Join Product Improvement Program (optional)"))
+    const telemetryTitle = element("h3", "", uiText('manager-quick-start.join-product-improvement-program-optional'))
     telemetryTitle.id = "jadense-onboarding-telemetry-title"
-    const telemetryDesc = element("p", "", uiText(
-      "默认关闭。开启后仅向攻玉发送匿名功能使用次数、版本环境与脱敏错误码，绝不采集论文内容、提问或译文、API 密钥、本机路径及账号信息；之后可随时在「设置 → 常规」关闭。",
-      "Off by default. When enabled, sends only anonymous feature counts, environment versions, and sanitized error codes to Jadense—never papers, prompts, translations, API keys, file paths, or account details. Change anytime in Settings → General.",
-    ))
+    const telemetryDesc = element("p", "", uiText('manager-quick-start.off-by-default-when-enabled-sends-only'))
     telemetryDesc.id = "jadense-onboarding-telemetry-desc"
     telemetryCopy.append(telemetryTitle, telemetryDesc)
 
@@ -719,7 +699,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     const syncTelemetry = (enabled: boolean) => {
       telemetrySwitch.setAttribute("aria-checked", String(enabled))
       telemetry.dataset.telemetryEnabled = String(enabled)
-      switchState.textContent = enabled ? uiText("已加入", "Joined") : uiText("未加入", "Off")
+      switchState.textContent = enabled ? uiText('manager-quick-start.joined') : uiText('manager-quick-start.off')
     }
     telemetrySwitch.addEventListener("click", () => {
       const next = !readTelemetryEnabled(zotero)
@@ -729,13 +709,13 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
         syncTelemetry(actual)
         if (!saved) {
           telemetryStatus.dataset.kind = "error"
-          telemetryStatus.textContent = uiText("刚才没保存成功，麻烦再点一次试试。", "Couldn’t save that change. Please try again.")
+          telemetryStatus.textContent = uiText('manager-quick-start.couldn-t-save-that-change-please-try')
           return
         }
         telemetryStatus.dataset.kind = "success"
         telemetryStatus.textContent = actual
-          ? uiText("已加入产品改进计划，感谢支持。之后随时可在「设置 → 常规」关闭。", "Joined the Product Improvement Program. You can turn it off anytime in Settings → General.")
-          : uiText("已关闭产品改进计划，本地匿名 ID 已清除。", "Product Improvement Program turned off and local anonymous ID cleared.")
+          ? uiText('manager-quick-start.joined-the-product-improvement-program-you-can')
+          : uiText('manager-quick-start.product-improvement-program-turned-off-and-local')
       })
     })
     stopTelemetryObserver?.()
@@ -746,7 +726,7 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     page.append(telemetry)
 
     if (message) status(page, message, messageKind)
-    footer(button("close-community", uiText("开始用攻玉", "Start using Jadense"), closeCommunity, "primary"))
+    footer(button("close-community", uiText('manager-quick-start.start-using-jadense'), closeCommunity, "primary"))
   }
 
   function render() {
@@ -759,12 +739,12 @@ export function wireManagerQuickStart(document: Document, host: ZoteroLike | nul
     renderBanner()
     if (confirmingSkip) {
       heading(
-        uiText("先自己摸索吗？", "Explore on your own for now?"),
-        uiText("完全没问题。以后随时可以从顶部「帮助 → 入门教学」叫我出来，或在设置里按需调整。", "Totally fine. Reopen this guide anytime from Help → Interactive tutorial, or adjust anything in Settings later."),
+        uiText('manager-quick-start.explore-on-your-own-for-now'),
+        uiText('manager-quick-start.totally-fine-reopen-this-guide-anytime-from'),
       )
       footer(
-        button("continue", uiText("继续跟着逛逛", "Keep going"), resume, "primary"),
-        button("confirm-skip", uiText("是的，先自己逛", "Yes, explore on my own"), () => finish(true)),
+        button("continue", uiText('manager-quick-start.keep-going'), resume, "primary"),
+        button("confirm-skip", uiText('manager-quick-start.yes-explore-on-my-own'), () => finish(true)),
       )
     } else if (community(progress.stage)) renderCommunity()
     else if (progress.stage === "welcome") renderWelcome()

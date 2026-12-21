@@ -101,7 +101,7 @@ export async function persistCredential(host: Host, credential: AccountCredentia
   const { chrome, manager } = loginPlatform(host)
   const Crypto = host.getMainWindow?.()?.crypto ?? globalThis.crypto
   const prefs = settingsPrefs(host)
-  if (!manager || !chrome || !prefs?.writable(ACCOUNT_TOKEN_PREF)) throw new Error(uiText('无法访问 Zotero 密码管理器，请解锁后重试。', 'Unlock the Zotero password manager and try again.'))
+  if (!manager || !chrome || !prefs?.writable(ACCOUNT_TOKEN_PREF)) throw new Error(uiText('account-credential.unlock-the-zotero-password-manager-and-try'))
   const pointer = POINTER + credential.mode + ':' + Crypto.randomUUID()
   const { nsLoginInfo } = chrome.importESModule('resource://gre/modules/LoginInfo.sys.mjs') as { nsLoginInfo: new () => Login }
   const login = new nsLoginInfo()
@@ -109,9 +109,9 @@ export async function persistCredential(host: Host, credential: AccountCredentia
   login.init(LOGIN_ORIGIN, null, LOGIN_REALM, pointer, serialized, '', '')
   await manager.addLoginAsync(login)
   try {
-    if (loginFor(manager, pointer)?.password !== serialized) throw new Error(uiText('未能验证保存的账号凭据。', 'Could not verify the saved account credential.'))
+    if (loginFor(manager, pointer)?.password !== serialized) throw new Error(uiText('account-credential.could-not-verify-the-saved-account-credential'))
     const stored = prefs.get(ACCOUNT_TOKEN_PREF)
-    if (!stillCurrent() || credentialPointer(host) !== expected) throw new Error(uiText('连接操作已被替换。', 'The connection changed.'))
+    if (!stillCurrent() || credentialPointer(host) !== expected) throw new Error(uiText('account-credential.the-connection-changed'))
     await prefs.compareAndSet(ACCOUNT_TOKEN_PREF, stored, pointer)
     host.__jadenseAccountCredential = JSON.stringify({ pointer, credential })
   } catch (error) {

@@ -1,5 +1,6 @@
 /** 阅读器翻译语言的共同词表；工具条、句级浮窗和请求运行时只保存语言代码。 */
-import { getUiLocale, uiText } from "@/zotero/ui-preferences"
+import { getUiLocale, type UiLocale } from "@/i18n/locale"
+import { uiText } from "@/i18n/messages"
 export type TranslationLanguages = {
   sourceLanguage: string
   targetLanguage: string
@@ -45,12 +46,30 @@ export const TRANSLATION_LANGUAGES = [
   { value: "ur", label: "乌尔都语" },
 ] as const
 
-function languageCode(value: unknown, allowAuto: boolean): string | undefined {
+export type TargetLanguage = typeof TRANSLATION_LANGUAGES[number]['value']
+
+export function targetLanguage(value: unknown): TargetLanguage | undefined {
   if (typeof value !== "string") return undefined
   const code = value.trim().replaceAll("_", "-").toLowerCase()
-  if (allowAuto && code === "auto") return "auto"
   const canonical = code === "zh" || code === "zh-hans" ? "zh-cn" : code === "zh-hant" ? "zh-tw" : code
   return TRANSLATION_LANGUAGES.find(({ value }) => value.toLowerCase() === canonical)?.value
+}
+
+function languageCode(value: unknown, allowAuto: boolean) {
+  if (allowAuto && typeof value === 'string' && value.trim().toLowerCase() === 'auto') return 'auto'
+  return targetLanguage(value)
+}
+
+export function interfaceLanguage(locale: UiLocale = getUiLocale()): TargetLanguage {
+  return targetLanguage(locale) ?? targetLanguage(locale.split('-')[0]) ?? 'en'
+}
+
+/** Persist codes and allow only supported languages in model instructions. */
+export function modelLanguageName(value: unknown): string {
+  const code = targetLanguage(value) ?? 'zh-CN'
+  if (code === 'zh-CN') return 'Simplified Chinese'
+  if (code === 'zh-TW') return 'Traditional Chinese'
+  return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
 }
 
 /** 可选偏好逐字段降级；未知附加字段不会阻断翻译，目标语言不使用自动识别。 */
@@ -74,12 +93,16 @@ export function translationLanguageLabel(code: string): string {
   return value === "auto" ? "自动识别" : TRANSLATION_LANGUAGES.find((language) => language.value === value)?.label ?? code.trim()
 }
 
-/** 仅界面使用本地化语言名；请求提示词继续使用稳定的 translationLanguageLabel。 */
+/** Early selection histories stored a Chinese display name instead of a code. */
 export function translationLanguageDisplayLabel(code: string): string {
-  if (code === "auto") return uiText("自动识别", "Auto-detect")
-  if (getUiLocale() === "zh-CN") return translationLanguageLabel(code)
+  if (code === "auto" || code === '自动识别') return uiText('translation-languages.auto-detect')
+  const normalized = targetLanguage(code) ?? TRANSLATION_LANGUAGES.find(entry => entry.label === code)?.value
+  if (!normalized) return code
+  if (normalized === 'zh-CN') return uiText('languages.simplified')
+  if (normalized === 'zh-TW') return uiText('languages.traditional')
+  if (getUiLocale() === "zh-CN") return translationLanguageLabel(normalized)
   try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(languageCode(code, false) ?? code) ?? code
+    return new Intl.DisplayNames([getUiLocale()], { type: "language" }).of(normalized) ?? code
   } catch {
     return code
   }

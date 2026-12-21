@@ -15,7 +15,7 @@ describe("native Zotero preferences", () => {
       await registerPreferencesPane({ PreferencePanes: { register } } as ZoteroLike, { pluginID: 'fixture', rootURI: 'jar:file:///plugin/' })
       expect(register).toHaveBeenCalledWith(expect.objectContaining({
         src: 'jar:file:///plugin/content/preferences.xhtml?v=same-version-rebuild',
-        scripts: ['jar:file:///plugin/content/preferences.js?v=same-version-rebuild'],
+        scripts: ['jar:file:///plugin/content/ui-catalogs.js?v=same-version-rebuild', 'jar:file:///plugin/content/preferences.js?v=same-version-rebuild'],
         stylesheets: ['jar:file:///plugin/content/preferences.css?v=same-version-rebuild'],
       }))
     } finally { vi.unstubAllGlobals() }
@@ -40,7 +40,7 @@ describe("native Zotero preferences", () => {
       label: "Jadense in Zotero",
       image: "jar:file:///plugin/content/icons/logo-padded.png",
       src: "jar:file:///plugin/content/preferences.xhtml",
-      scripts: ["jar:file:///plugin/content/preferences.js"],
+      scripts: ["jar:file:///plugin/content/ui-catalogs.js", "jar:file:///plugin/content/preferences.js"],
       stylesheets: ["jar:file:///plugin/content/preferences.css"],
     })
   })

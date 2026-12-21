@@ -6,14 +6,14 @@ export function wirePreferencesNavigation(root: HTMLElement) {
   const doc = root.ownerDocument
   const panels = Array.from(root.querySelectorAll<HTMLElement>('.jdx-pref-grid > [data-settings-section]'))
   const labels: Record<string, string> = {
-    general: uiText('常规', 'General'), features: uiText('功能配置', 'Feature settings'),
-    ocr: uiText('外置依赖配置', 'External dependencies'), jadense: uiText('连接攻玉', 'Connect Jadense'), byok: 'BYOK',
-    subscription: uiText('订阅接入', 'Subscriptions'),
+    general: uiText('connection-display.general'), features: uiText('connection-display.feature-settings'),
+    ocr: uiText('ocr-settings.external-dependencies'), jadense: uiText('connection-display.connect-jadense'), byok: 'BYOK',
+    subscription: uiText('settings-navigation.subscriptions'),
   }
   const nav = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div')
   nav.className = 'jdx-pref-tabs'
   nav.setAttribute('role', 'tablist')
-  nav.setAttribute('aria-label', uiText('设置', 'Settings'))
+  nav.setAttribute('aria-label', uiText('settings-navigation.settings'))
   const buttons = panels.map(panel => {
     const key = panel.dataset.settingsSection!
     const button = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement
@@ -70,7 +70,7 @@ export function wireSettingsNavigation(root: HTMLElement, selector: string, init
   const make = (tag: string) => doc.createElementNS('http://www.w3.org/1999/xhtml', tag) as HTMLElement
   const shell = make('div'), nav = make('nav'), detail = make('div')
   shell.className = 'jdx-settings-layout'; nav.className = 'jdx-settings-directory'; detail.className = 'jdx-settings-detail'
-  nav.setAttribute('aria-label', uiText('配置分类', 'Settings categories'))
+  nav.setAttribute('aria-label', uiText('settings-navigation.settings-categories'))
   root.insertBefore(shell, panels[0] || null); shell.append(nav, detail)
   const buttons = panels.map((panel, index) => {
     const key = panel.dataset.settingsTask || panel.dataset.externalDependency || String(index)

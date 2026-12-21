@@ -46,13 +46,13 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     panel.setAttribute('aria-busy', String(blocked))
     previous.disabled = blocked || cursors.length <= 1
     next.disabled = blocked || !nextCursor
-    el('jdx-history-page').textContent = uiText(`第 ${cursors.length} 页`, `Page ${cursors.length}`)
+    el('jdx-history-page').textContent = uiText('chat-history-ui.page', { length: cursors.length })
     const count = items.filter(item => selected.has(item.id)).length
     pageChoice.checked = count > 0 && count === items.length
     pageChoice.indeterminate = count > 0 && count < items.length
     pageChoice.disabled = blocked || items.length === 0
     bulk.hidden = selected.size === 0
-    el('jdx-history-selected').textContent = uiText(`已选 ${selected.size} 项`, `${selected.size} selected`)
+    el('jdx-history-selected').textContent = uiText('chat-history-ui.selected', { size: selected.size })
     const states = [...selected.values()]
     archive.disabled = blocked || !states.includes(false)
     restore.disabled = blocked || !states.includes(true)
@@ -85,7 +85,7 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     const check = create('input')
     check.type = 'checkbox'
     check.checked = selected.has(item.id)
-    check.setAttribute('aria-label', uiText(`选择“${item.title}”`, `Select “${item.title}”`))
+    check.setAttribute('aria-label', uiText('chat-history-ui.select', { title: item.title }))
     const open = create('button', 'jdx-history-open'), title = create('span', 'jdx-history-row-title')
     open.type = 'button'
     open.dataset.action = 'open'
@@ -99,20 +99,20 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     const meta = create('span', 'jdx-history-meta')
     const updatedAt = new Date(item.updatedAt)
     const labels = [!Number.isNaN(updatedAt.valueOf()) ? date.format(updatedAt) : '',
-      uiText(`${item.messageCount} 条消息`, `${item.messageCount} ${item.messageCount === 1 ? 'message' : 'messages'}`),
-      item.archivedAt ? uiText('已归档', 'Archived') : item.pinnedAt ? uiText('已置顶', 'Pinned') : '']
+      uiText(item.messageCount === 1 ? 'chat-history-ui.message' : 'chat-history-ui.messages', { messageCount: item.messageCount }),
+      item.archivedAt ? uiText('chat-history-ui.archived') : item.pinnedAt ? uiText('chat-history-ui.pinned') : '']
     for (const label of labels.filter(Boolean)) { const span = create('span'); span.textContent = label; meta.append(span) }
     open.append(meta)
     const actions = create('div', 'jdx-history-actions')
     if (!item.archivedAt) {
-      const pin = actionButton('pin', item.pinnedAt ? uiText('取消置顶', 'Unpin') : uiText('置顶', 'Pin'))
+      const pin = actionButton('pin', item.pinnedAt ? uiText('chat-history-ui.unpin') : uiText('chat-history-ui.pin'))
       pin.setAttribute('aria-pressed', String(Boolean(item.pinnedAt)))
       actions.append(pin)
     }
-    const remove = actionButton('remove', uiText('删除对话', 'Delete conversation'))
+    const remove = actionButton('remove', uiText('chat-history-ui.delete-conversation'))
     remove.disabled = item.id === context.generatingSession()
-    actions.append(actionButton('archive', item.archivedAt ? uiText('还原', 'Restore') : uiText('归档', 'Archive'), item.archivedAt ? restoreIcon : icons.archive),
-      actionButton('rename', uiText('编辑标题', 'Edit title')), remove)
+    actions.append(actionButton('archive', item.archivedAt ? uiText('chat-history-ui.restore') : uiText('chat-history-ui.archive'), item.archivedAt ? restoreIcon : icons.archive),
+      actionButton('rename', uiText('chat-history-ui.edit-title')), remove)
     li.append(check, open, actions)
     return li
   }
@@ -127,9 +127,9 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
       ;(target ?? list.querySelector<HTMLElement>('[data-action="open"]') ?? search).focus({ preventScroll: true })
     }
     empty.hidden = items.length > 0
-    empty.textContent = search.value.trim() ? uiText('未找到匹配的对话', 'No matching conversations')
-      : scope === 'archived' ? uiText('暂无已归档对话', 'No archived conversations')
-        : scope === 'pinned' ? uiText('暂无已置顶对话', 'No pinned conversations') : uiText('暂无对话', 'No conversations yet')
+    empty.textContent = search.value.trim() ? uiText('chat-history-ui.no-matching-conversations')
+      : scope === 'archived' ? uiText('chat-history-ui.no-archived-conversations')
+        : scope === 'pinned' ? uiText('chat-history-ui.no-pinned-conversations') : uiText('chat-history-ui.no-conversations-yet')
   }
   async function refresh(resetScroll = false) {
     request?.abort()
@@ -157,7 +157,7 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     } catch {
       if (!current.signal.aborted && !disposed) {
         items = []; nextCursor = null; list.replaceChildren(); empty.hidden = true
-        feedback(uiText('无法读取本地对话。请重试。', 'Could not read local conversations. Please retry.'), true, true)
+        feedback(uiText('chat-history-ui.could-not-read-local-conversations-please-retry'), true, true)
       }
     } finally {
       if (!disposed && request === current) { loading = false; list.setAttribute('aria-busy', 'false'); updateControls() }
@@ -181,7 +181,7 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
       feedback(success)
       await refresh()
     } catch {
-      if (!disposed) feedback(uiText('未能保存更改。请重试该操作。', 'Could not save the change. Please try the action again.'), true)
+      if (!disposed) feedback(uiText('chat-history-ui.could-not-save-the-change-please-try'), true)
     } finally {
       if (!disposed) { mutating = false; updateControls() }
     }
@@ -190,26 +190,26 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     const ids = [...selected].filter(([, archived]) => archived !== value).map(([id]) => id)
     if (!ids.length || loading) return
     void change(() => context.history.setArchived(ids, value), value
-      ? uiText(`已归档 ${ids.length} 个对话`, `Archived ${ids.length} conversations`)
-      : uiText(`已还原 ${ids.length} 个对话`, `Restored ${ids.length} conversations`), true)
+      ? uiText('chat-history-ui.archived-conversations', { length: ids.length })
+      : uiText('chat-history-ui.restored-conversations', { length: ids.length }), true)
   }
   function checkGenerating(id: string) {
     if (id !== context.generatingSession()) return false
-    feedback(uiText('此对话正在生成，结束后可删除。', 'This conversation can be deleted when its reply is finished.'), true)
+    feedback(uiText('chat-history-ui.this-conversation-can-be-deleted-when-its'), true)
     return true
   }
   function beginEdit(item: Summary, action: 'remove' | 'rename') {
     if (action === 'remove' && checkGenerating(item.id)) return
     editing = { id: item.id, title: item.title, action }
     const deleting = action === 'remove', note = el('jdx-history-edit-note')
-    el('jdx-history-edit-title').textContent = deleting ? uiText('删除本地对话？', 'Delete local conversation?') : uiText('编辑标题', 'Edit title')
+    el('jdx-history-edit-title').textContent = deleting ? uiText('chat-history-ui.delete-local-conversation') : uiText('chat-history-ui.edit-title')
     note.hidden = !deleting
-    note.textContent = deleting ? uiText(`“${item.title}”及其中的消息将永久删除。`, `“${item.title}” and its messages will be permanently deleted.`) : ''
+    note.textContent = deleting ? uiText('chat-history-ui.and-its-messages-will-be-permanently-deleted', { title: item.title }) : ''
     titleInput.hidden = deleting
     titleInput.value = item.title
     confirmButton.dataset.danger = String(deleting)
     confirmButton.disabled = false
-    confirmButton.textContent = deleting ? uiText('删除', 'Delete') : uiText('保存', 'Save')
+    confirmButton.textContent = deleting ? uiText('chat-history-ui.delete') : uiText('chat-history-ui.save')
     editor.showModal()
     if (deleting) el('jdx-history-cancel').focus()
     else { titleInput.focus(); titleInput.select() }
@@ -224,8 +224,8 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     if (action === 'rename' && !title) return
     editor.close()
     if (action === 'remove') {
-      if (!checkGenerating(id)) void change(async () => { await context.history.remove([id]); selected.delete(id) }, uiText('对话已删除', 'Conversation deleted'))
-    } else void change(() => context.history.rename(id, title), uiText('标题已更新', 'Title updated'))
+      if (!checkGenerating(id)) void change(async () => { await context.history.remove([id]); selected.delete(id) }, uiText('chat-history-ui.conversation-deleted'))
+    } else void change(() => context.history.rename(id, title), uiText('chat-history-ui.title-updated'))
   }
   list.addEventListener('click', event => {
     const target = (event.target as Element).closest<HTMLElement>('button, input')
@@ -241,10 +241,10 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
       const invoking = context
       void Promise.resolve().then(() => invoking.onOpen(item.id, item.matchedMessageId ?? undefined))
         .then(() => { if (!disposed && invoking === context) doc.defaultView?.close() })
-        .catch(() => { if (!disposed && invoking === context) feedback(uiText('无法打开对话，请从工作台或阅读器重新进入对话管理。', 'Could not open this conversation. Reopen the manager from the workbench or reader.'), true) })
+        .catch(() => { if (!disposed && invoking === context) feedback(uiText('chat-history-ui.could-not-open-this-conversation-reopen-the'), true) })
     } else if (action === 'rename' || action === 'remove') beginEdit(item, action)
-    else if (action === 'pin') void change(() => context.history.setPinned([item.id], !item.pinnedAt), item.pinnedAt ? uiText('已取消置顶', 'Unpinned') : uiText('已置顶', 'Pinned'))
-    else if (action === 'archive') void change(() => context.history.setArchived([item.id], !item.archivedAt), item.archivedAt ? uiText('对话已还原', 'Conversation restored') : uiText('对话已归档', 'Conversation archived'))
+    else if (action === 'pin') void change(() => context.history.setPinned([item.id], !item.pinnedAt), item.pinnedAt ? uiText('chat-history-ui.unpinned') : uiText('chat-history-ui.pinned'))
+    else if (action === 'archive') void change(() => context.history.setArchived([item.id], !item.archivedAt), item.archivedAt ? uiText('chat-history-ui.conversation-restored') : uiText('chat-history-ui.conversation-archived'))
   })
   pageChoice.onchange = () => {
     for (const item of items) {
@@ -263,7 +263,7 @@ export function mountChatHistory(doc: Document, initialContext: ChatHistoryConte
     clearTimeout(searchTimer)
     request?.abort()
     selected.clear(); cursors = [null]; nextCursor = null; loading = true; updateControls()
-    list.replaceChildren(); empty.hidden = true; feedback(uiText('正在搜索…', 'Searching…'))
+    list.replaceChildren(); empty.hidden = true; feedback(uiText('chat-history-ui.searching'))
     searchTimer = setTimeout(() => { feedback(); void refresh(true) }, 150)
   }
   tabs.forEach((tab, index) => {

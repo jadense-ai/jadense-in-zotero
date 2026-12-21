@@ -16,7 +16,7 @@ export function createByokThinkingEditor(host: HTMLElement): ByokThinkingEditor 
   const make = <T extends HTMLElement>(tag: string) => doc.createElementNS(XHTML, tag) as T
   const label = make<HTMLSpanElement>('span')
   label.className = 'jdx-pref-field-label'
-  label.textContent = uiText('思考档位', 'Thinking efforts')
+  label.textContent = uiText('byok-thinking-editor.thinking-efforts')
   const trigger = make<HTMLButtonElement>('button')
   trigger.type = 'button'
   trigger.className = 'jdx-byok-thinking-trigger'
@@ -35,30 +35,30 @@ export function createByokThinkingEditor(host: HTMLElement): ByokThinkingEditor 
   const search = make<HTMLInputElement>('input')
   search.type = 'search'
   search.autocomplete = 'off'
-  search.placeholder = uiText('搜索思考档位…', 'Search thinking efforts…')
+  search.placeholder = uiText('byok-thinking-editor.search-thinking-efforts')
   search.setAttribute('aria-label', search.placeholder)
   const choices = make<HTMLDivElement>('div')
   choices.className = 'jdx-byok-thinking-options'
   choices.setAttribute('role', 'group')
-  choices.setAttribute('aria-label', uiText('可选思考档位', 'Available thinking efforts'))
+  choices.setAttribute('aria-label', uiText('byok-thinking-editor.available-thinking-efforts'))
   const addRow = make<HTMLDivElement>('div')
   addRow.className = 'jdx-byok-thinking-add'
   const customInput = make<HTMLInputElement>('input')
   customInput.type = 'text'
   customInput.autocomplete = 'off'
-  customInput.placeholder = uiText('添加自定义档位', 'Add a custom effort')
+  customInput.placeholder = uiText('byok-thinking-editor.add-a-custom-effort')
   customInput.setAttribute('aria-label', customInput.placeholder)
   const add = make<HTMLButtonElement>('button')
   add.type = 'button'
-  add.textContent = uiText('添加', 'Add')
+  add.textContent = uiText('byok-thinking-editor.add')
   addRow.append(customInput, add)
   const reset = make<HTMLButtonElement>('button')
   reset.type = 'button'
   reset.className = 'jdx-byok-thinking-reset'
-  reset.textContent = uiText('恢复默认：low、medium、high', 'Restore default: low, medium, high')
+  reset.textContent = uiText('byok-thinking-editor.restore-default-low-medium-high')
   const hint = make<HTMLParagraphElement>('p')
   hint.className = 'jdx-pref-card-note'
-  hint.textContent = uiText('不自定义时使用 low、medium、high；请求档位仍在功能模型选择器中设置。', 'Without customization, low, medium, and high are available. Choose the request effort in the feature model selector.')
+  hint.textContent = uiText('byok-thinking-editor.without-customization-low-medium-and-high-are')
   popup.append(search, choices, addRow, reset)
   host.classList.add('jdx-byok-thinking-editor')
   control.append(trigger, popup)
@@ -73,8 +73,8 @@ export function createByokThinkingEditor(host: HTMLElement): ByokThinkingEditor 
   }
   const render = () => {
     const values = orderedValues()
-    const summary = values.length ? `${values.join(', ')}${customized ? '' : uiText('（默认）', ' (default)')}`
-      : uiText('未选档位（保存后恢复默认）', 'No efforts selected (saving restores defaults)')
+    const summary = values.length ? `${values.join(', ')}${customized ? '' : uiText('byok-thinking-editor.default')}`
+      : uiText('byok-thinking-editor.no-efforts-selected-saving-restores-defaults')
     triggerValue.textContent = summary
     trigger.title = summary
     trigger.setAttribute('aria-label', `${label.textContent}: ${summary}`)
@@ -84,7 +84,7 @@ export function createByokThinkingEditor(host: HTMLElement): ByokThinkingEditor 
     if (!matched.length) {
       const empty = make<HTMLParagraphElement>('p')
       empty.className = 'jdx-byok-thinking-empty'
-      empty.textContent = uiText('无匹配档位，可在下方直接添加自定义档位。', 'No matching efforts. Add a custom one below.')
+      empty.textContent = uiText('byok-thinking-editor.no-matching-efforts-add-a-custom-one')
       choices.replaceChildren(empty)
       return
     }

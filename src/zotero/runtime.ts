@@ -109,9 +109,10 @@ type SyncMappingState = {
 }
 
 export type ZoteroLike = {
+  launchURL?: (url: string) => void
   version?: string
   locale?: string
-  __jadenseInZoteroUiLocale?: "zh-CN" | "en-US"
+  __jadenseInZoteroUiLocale?: import("@/i18n/locale").UiLocale
   __jadenseFavoriteFoldersRefresh?: { baseUrl: string; token: string; request: Promise<FavoriteFoldersRefreshResult> }
   __jadenseFavoriteFoldersRuntime?: ReturnType<typeof createFavoriteFoldersRuntime>
   __jadenseModelCatalogCache?: { identity: string; catalog?: JadenseChatModelCatalog; fetchedAt?: number; failedAt?: number; pending?: Promise<void> }
@@ -312,7 +313,7 @@ export function updateScopedAccountPreference<T>(
   update: (raw: unknown) => { value?: string | boolean; result: T },
 ): T | Promise<T> {
   const prefs = settingsPrefs(zotero)
-  if (!prefs) throw new Error(uiText('无法读取本机设置。', 'Local settings are unavailable.'))
+  if (!prefs) throw new Error(uiText('runtime.local-settings-are-unavailable'))
   const owner = accountDataOwner(zotero)
   const connection = readConnection(zotero)
   const guards = [PREF_TOKEN, PREF_BASE_URL].map(key => ({ key, value: prefs.get(key) }))
@@ -320,12 +321,12 @@ export function updateScopedAccountPreference<T>(
     const current = readConnection(zotero)
     if (accountDataOwner(zotero) !== owner || current.token !== connection.token || current.baseUrl !== connection.baseUrl
       || guards.some(({ key, value }) => prefs.get(key) !== value)) {
-      throw new Error(uiText('账号连接已更改，请重试。', 'The connected account changed. Try again.'))
+      throw new Error(uiText('runtime.the-connected-account-changed-try-again'))
     }
     const raw = prefs.get(key)
     const { value, result } = update(scopedAccountValue(raw, owner))
     if (value === undefined) return result
-    if (!prefs.writable(key)) throw new Error(uiText('无法保存本机设置，请重试。', 'Could not save local settings. Try again.'))
+    if (!prefs.writable(key)) throw new Error(uiText('runtime.could-not-save-local-settings-try-again'))
     const scoped = owner ? SCOPED_ACCOUNT_PREF + JSON.stringify([owner, value]) : value
     const write = prefs.compareAndSet(key, raw, scoped, false, guards)
     return write ? Promise.resolve(write).then(() => result, error => {
@@ -433,15 +434,15 @@ function sourceIdentityKey(source: unknown, id: unknown) {
 function assertClient(zotero: ZoteroLike) {
   const storage = settingsStorageStatus(zotero)
   if (storage !== 'ready' && storage !== 'uninitialized') {
-    throw new Error(uiText('配置库暂时不可用，请在设置中重试。', 'Settings storage is unavailable. Retry in settings.'))
+    throw new Error(uiText('runtime.settings-storage-is-unavailable-retry-in-settings'))
   }
   const { baseUrl, token } = readConnection(zotero)
-  if (!token) throw new Error(uiText("请先在「连接攻玉」中连接账号。", "Connect your account in Connect Jadense first."))
+  if (!token) throw new Error(uiText('ai-client.connect-your-account-in-connect-jadense-first'))
   const win = zotero.getMainWindow?.()
   const network = win?.fetch ? win.fetch.bind(win) : globalThis.fetch.bind(globalThis)
   const check = () => {
     const current = readConnection(zotero)
-    if (current.baseUrl !== baseUrl || current.token !== token) throw new Error(uiText('账号连接已更改，请重新选择本次操作。', 'The connected account changed. Start this action again.'))
+    if (current.baseUrl !== baseUrl || current.token !== token) throw new Error(uiText('runtime.the-connected-account-changed-start-this-action'))
   }
   const fetchImpl: typeof fetch = async (input, init) => {
     check()
@@ -665,7 +666,7 @@ async function collectSelectedCollectionItems(zotero: ZoteroLike, collections = 
   skipped: CollectionSkippedEntry[]
   subcollectionCount: number
 }> {
-  if (collections.length === 0) throw new Error(uiText("请先在 Zotero 中选中分类再上传。", "Select a Zotero collection before uploading."))
+  if (collections.length === 0) throw new Error(uiText('runtime.select-a-zotero-collection-before-uploading'))
 
   const entriesByKey = new Map<string, CollectionItemEntry>()
   const skippedByKey = new Map<string, CollectionSkippedEntry>()
@@ -1127,7 +1128,7 @@ async function uploadPdfForEntry(input: {
   const connection = readConnection(input.zotero)
   const identity = readAccountCredential(input.zotero, connection.baseUrl)?.identity
   const scopeKey = pdfUploadScope(uploadOwner(connection, identity), input.importItem.clientItemId, input.folderId)
-  if (!attempts.lock(scopeKey)) return { status: "failed", error: uiText("该条目正在另一个窗口上传，请等待当前请求完成。", "This item is uploading in another window. Wait for the current request.") }
+  if (!attempts.lock(scopeKey)) return { status: "failed", error: uiText('runtime.this-item-is-uploading-in-another-window') }
   try {
     const previous = attempts.get(scopeKey)
     const attachment = await findFirstPdfAttachment(input.zotero, input.entry.item)
@@ -1155,7 +1156,7 @@ async function uploadPdfForEntry(input: {
     })
     const delivered = result.insertedFolderIds.includes(input.folderId) || result.backfilledFolderIds?.includes(input.folderId)
     if (!delivered && !result.skippedFolderIds.includes(input.folderId) && !result.conflicts?.length) {
-      throw new Error(uiText("攻玉未返回目标收藏夹的关联回执，重试将继续原请求。", "Jadense did not return the target folder receipt. Retry continues the original request."))
+      throw new Error(uiText('runtime.jadense-did-not-return-the-target-folder'))
     }
     attempts.finish(scopeKey)
     await attempts.flush()
@@ -1164,20 +1165,20 @@ async function uploadPdfForEntry(input: {
     if (!delivered) {
       return { status: "failed", error: "当前收藏夹已有同名或相同文献，已拒绝重复导入。",assetFileId:result.assetFileId ?? undefined,retryAssociationOnly:false }
     }
-    return { status: "uploaded", result, ...(!attempts.persistent ? {warning:uiText("上传已完成，本机恢复记录未保存。", "Upload completed; local recovery state was not saved.")} : {}) }
+    return { status: "uploaded", result, ...(!attempts.persistent ? {warning:uiText('runtime.upload-completed-local-recovery-state-was-not')} : {}) }
   } catch (error) {
     if (error instanceof JadenseApiError && error.code === "ASSET_FILE_DELETED_BY_USER") {
       attempts.finish(scopeKey)
-      return {status:"failed",error:uiText("已保存的 PDF 已被删除，请再次上传原 PDF。", "The saved PDF was deleted. Upload the original PDF again.")}
+      return {status:"failed",error:uiText('runtime.the-saved-pdf-was-deleted-upload-the')}
     }
     const message = errorMessage(error)
     return {
       status: "failed",
       assetFileId: attempts.get(scopeKey)?.assetFileId,
       retryAssociationOnly: attempts.get(scopeKey)?.retryAssociationOnly,
-      ...(!attempts.persistent ? {warning:uiText("恢复状态仅保留在当前运行中，请暂勿退出 Zotero。", "Recovery state is retained only in this session. Keep Zotero open.")} : {}),
+      ...(!attempts.persistent ? {warning:uiText('runtime.recovery-state-is-retained-only-in-this')} : {}),
       error: error instanceof JadenseApiError && error.code === "insufficient_scope"
-        ? uiText("请在「连接攻玉」中授权收藏夹写入权限以继续上传 PDF。", "Authorize favorites access in Connect Jadense to upload PDFs.")
+        ? uiText('runtime.authorize-favorites-access-in-connect-jadense-to')
         : message,
     }
   } finally { await attempts.flush(); attempts.unlock(scopeKey) }
@@ -1352,8 +1353,8 @@ export async function listFavoriteFoldersForConnection(
 ) {
   const baseUrl = normalizeBaseUrl(input.baseUrl)
   const token = input.token.trim()
-  if (!baseUrl) throw new Error(uiText("请填写攻玉 Webapp 地址。", "Enter the Jadense web app URL."))
-  if (!token) throw new Error(uiText("请先连接攻玉账号再加载收藏夹。", "Connect your Jadense account before loading folders."))
+  if (!baseUrl) throw new Error(uiText('runtime.enter-the-jadense-web-app-url'))
+  if (!token) throw new Error(uiText('runtime.connect-your-jadense-account-before-loading-folders'))
   return new JadenseApiClient({ baseUrl, token, fetchImpl }).listFavoriteFolders(signal)
 }
 
@@ -1512,7 +1513,7 @@ function refreshFavoriteFoldersCacheOwned(zotero: ZoteroLike, fetchImpl?: typeof
       folders: [],
       selectedFolderId: connection.defaultFolderId,
       fetchedAt: readFavoriteFoldersCache(zotero)?.fetchedAt ?? "",
-      message: uiText("请先连接攻玉账号再加载收藏夹。", "Connect your Jadense account before loading folders."),
+      message: uiText('runtime.connect-your-jadense-account-before-loading-folders'),
     })
   }
 
@@ -1524,7 +1525,7 @@ function refreshFavoriteFoldersCacheOwned(zotero: ZoteroLike, fetchImpl?: typeof
       }, fetchImpl, signal)
       const current = readConnection(zotero)
       if (signal?.aborted || getFavoriteFoldersRefresh(zotero)?.request !== request
-        || current.token !== connection.token || current.baseUrl !== connection.baseUrl) throw new Error(uiText('账号连接已更改。', 'The connected account changed.'))
+        || current.token !== connection.token || current.baseUrl !== connection.baseUrl) throw new Error(uiText('runtime.the-connected-account-changed'))
       const folders = result.folders.map(toFavoriteFolderOption)
       const selectedFolderId = resolveSelectedFavoriteFolderId({
         folders,
@@ -1545,7 +1546,7 @@ function refreshFavoriteFoldersCacheOwned(zotero: ZoteroLike, fetchImpl?: typeof
         folders,
         selectedFolderId,
         fetchedAt,
-        message: uiText(`已加载 ${folders.length} 个收藏夹。`, `Loaded ${folders.length} favorite folders.`),
+        message: uiText('runtime.loaded-favorite-folders', { length: folders.length }),
       }
     } catch (error) {
       const cached = readFavoriteFoldersCache(zotero)
@@ -1556,7 +1557,7 @@ function refreshFavoriteFoldersCacheOwned(zotero: ZoteroLike, fetchImpl?: typeof
         folders: cached?.folders ?? [],
         selectedFolderId: connection.defaultFolderId,
         fetchedAt: cached?.fetchedAt ?? "",
-        message: error instanceof Error ? error.message : uiText("收藏夹加载失败。", "Could not load favorite folders."),
+        message: error instanceof Error ? error.message : uiText('runtime.could-not-load-favorite-folders'),
       }
     }
   }).finally(() => {
@@ -1572,11 +1573,11 @@ export async function pushSelectedItemsToJadense(
 ) {
   const client = assertClient(zotero)
   const folderId = options.folderId?.trim() || prefString(zotero, PREF_DEFAULT_FOLDER_ID)
-  if (!folderId) throw new Error(uiText("未设置默认攻玉收藏夹。", "No default Jadense folder is selected."))
+  if (!folderId) throw new Error(uiText('runtime.no-default-jadense-folder-is-selected'))
 
   const entries = selectedEntries(options.selectedItems ?? zotero.getActiveZoteroPane?.()?.getSelectedItems?.() ?? [])
   const items = entries.map((entry) => zoteroItemToJadenseImportItem(entry.snapshot))
-  if (items.length === 0) throw new Error(uiText("未选中可上传的 Zotero 条目。", "No uploadable Zotero items are selected."))
+  if (items.length === 0) throw new Error(uiText('runtime.no-uploadable-zotero-items-are-selected'))
 
   const startedAt = Date.now()
   let imported: Awaited<ReturnType<typeof importEntriesWithPdf>>
@@ -1664,7 +1665,7 @@ export async function pushSelectedCollectionToJadense(
 ) {
   const client = assertClient(zotero)
   const folderId = options.folderId?.trim() || prefString(zotero, PREF_DEFAULT_FOLDER_ID)
-  if (!folderId) throw new Error(uiText("未设置默认攻玉收藏夹。", "No default Jadense folder is selected."))
+  if (!folderId) throw new Error(uiText('runtime.no-default-jadense-folder-is-selected'))
 
   const collected = await collectSelectedCollectionItems(zotero, options.selectedCollections)
   const localSkippedItems: ZoteroCollectionUploadItemResult[] = collected.skipped.map((item) => ({
@@ -1762,7 +1763,7 @@ export async function pushSelectedCollectionToJadense(
 export async function pullFavoriteFolderToZotero(zotero: ZoteroLike) {
   const client = assertClient(zotero)
   const folderId = prefString(zotero, PREF_DEFAULT_FOLDER_ID)
-  if (!folderId) throw new Error(uiText("未设置默认攻玉收藏夹。", "No default Jadense folder is selected."))
+  if (!folderId) throw new Error(uiText('runtime.no-default-jadense-folder-is-selected'))
 
   const payload = await client.listFavoriteItems(folderId)
   client.checkAccount()

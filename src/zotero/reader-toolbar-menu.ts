@@ -68,7 +68,7 @@ export function bindReaderActionMenu(group: HTMLElement, actions: HTMLElement, t
   const outside = (event: Event) => {
     if (open && !actions.contains(event.target as Node) && !toggle.contains(event.target as Node)) close()
   }
-  toggle.title = uiText("阅读操作", "Reading actions")
+  toggle.title = uiText('reader-toolbar-menu.reading-actions')
   toggle.setAttribute("aria-label", toggle.title)
   toggle.setAttribute("aria-haspopup", "menu")
   toggle.setAttribute("aria-expanded", "false")

@@ -80,7 +80,7 @@ export class ItemStyleLibrary {
 
   async review(win: Window): Promise<StyleReview | undefined> {
     const text = await this.files.pickLocal(win, {
-      title: uiText('选择 CSL 样式文件', 'Choose a CSL style file'), label: 'CSL', extension: 'csl', maxBytes: 2 * 1024 * 1024,
+      title: uiText('exports-styles.choose-a-csl-style-file'), label: 'CSL', extension: 'csl', maxBytes: 2 * 1024 * 1024,
     })
     if (text === undefined) return
     const info = parseStyle(text, this.parser(win))

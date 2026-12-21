@@ -49,20 +49,20 @@ export function createSimpleReadingAppearance(host: ZoteroLike, changed: () => v
     scale: () => value / 100,
     mount(container: HTMLElement) {
       const doc = container.ownerDocument, root = element(doc, 'div', 'jdx-simple-font')
-      const label = element(doc, 'label', 'jdx-simple-font-label', uiText('文字大小', 'Text size'))
+      const label = element(doc, 'label', 'jdx-simple-font-label', uiText('simple-reading-appearance.text-size'))
       const output = element(doc, 'output', 'jdx-simple-font-value'), range = element(doc, 'input')
       range.type = 'range'; range.min = '80'; range.max = '200'; range.step = '10'
-      range.dataset.simpleReadingFontScale = ''; range.setAttribute('aria-label', uiText('简阅文字大小', 'Reading text size'))
+      range.dataset.simpleReadingFontScale = ''; range.setAttribute('aria-label', uiText('simple-reading-appearance.reading-text-size'))
       const controls = element(doc, 'div', 'jdx-simple-font-actions')
       const smaller = action(doc, '−', () => save(value - 10)), larger = action(doc, '+', () => save(value + 10))
       const reset = action(doc, '100%', () => save(100))
-      for (const [button, title] of [[smaller, uiText('减小文字', 'Decrease text size')], [larger, uiText('增大文字', 'Increase text size')], [reset, uiText('恢复默认文字大小', 'Reset text size')]] as const) {
+      for (const [button, title] of [[smaller, uiText('simple-reading-appearance.decrease-text-size')], [larger, uiText('simple-reading-appearance.increase-text-size')], [reset, uiText('simple-reading-appearance.reset-text-size')]] as const) {
         button.title = title; button.setAttribute('aria-label', title)
       }
       const render = () => { range.value = String(value); range.setAttribute('aria-valuetext', `${value}%`); output.textContent = `${value}%`; smaller.disabled = value <= 80; larger.disabled = value >= 200; reset.disabled = value === 100 }
       range.addEventListener('input', () => save(Number(range.value)))
       label.append(output); controls.append(smaller, reset, larger)
-      root.append(label, range, controls, element(doc, 'p', 'jdx-simple-font-help', uiText('仅调整简阅内容，原 PDF 保持不变。', 'Adjusts reading content; the original PDF stays unchanged.')))
+      root.append(label, range, controls, element(doc, 'p', 'jdx-simple-font-help', uiText('simple-reading-appearance.adjusts-reading-content-the-original-pdf-stays')))
       container.append(root); views.add(render); render()
       return () => { views.delete(render); root.remove() }
     },

@@ -24,6 +24,8 @@ import { allSubscriptionPrefKeys } from './subscription-credential'
 /** 原生设置后备入口：共享功能模型偏好，并独立管理攻玉连接与 BYOK 目录。 */
 import { getUiLocale, initializeUiLocale, observeDisplayLanguage, observeTheme, readDisplayLanguage, readTheme, saveDisplayLanguage, saveTheme, uiText, wireReadingPreferences } from "./ui-preferences"
 import { wireTelemetrySettings } from "./telemetry-settings-ui"
+import { UI_LANGUAGES } from "@/i18n/locale"
+import { localizeStaticContent } from "./manager-localization"
 import {
   favoriteFolderOptionLabel,
   readCollectionUploadIncludePdfDefault,
@@ -66,6 +68,7 @@ import {
 import { JadenseApiClient, type JadenseChatModelCatalog } from "@/jadense/api"
 import { bindModelSelectToast, buildFeatureModelSelectOptions, configureFeatureModelThinking, shouldRefreshModelCatalog } from "./ai-model-select"
 import { rememberModelCatalog } from "./model-catalog"
+import { byokProviderLabel, mountProviderPresets, newProvider } from './ui/byok-presets'
 import { createJdxSelect, type JdxSelect } from "./custom-select"
 import {
   applyStrings,
@@ -171,7 +174,7 @@ function element<T extends HTMLElement>(id: string) {
 
 function readElements(): PreferenceElements {
   const strings = selectPreferencesStrings(getUiLocale())
-  const labels = { chat: strings.featureChatLabel, translation: uiText("翻译模型", "Translation model"), fullTranslation: uiText("对照翻译", "Bilingual PDF translation"), analysis: strings.featureAnalysisLabel, figure: strings.featureFigureLabel }
+  const labels = { chat: strings.featureChatLabel, translation: uiText('manager-quick-start.translation-model'), fullTranslation: uiText('preferences.bilingual-pdf-translation'), analysis: strings.featureAnalysisLabel, figure: strings.featureFigureLabel }
   return {
     featureModels: Object.fromEntries(AI_FEATURES.map(feature => [feature, createModelSelect(element(`jadense-in-zotero-feature-${feature}-model`), { ariaLabel: labels[feature] })])) as Record<AiFeature, JdxSelect>,
     autoFollowChatModel: element<HTMLInputElement>(IDS.autoFollowChatModel),
@@ -321,7 +324,7 @@ function updateByokEndpoint(elements: PreferenceElements) {
   const baseUrl = elements.byokBaseUrl.value.trim()
   elements.byokEndpoint.textContent = baseUrl
     ? byokEndpoint(currentByokProtocol(elements), baseUrl)
-    : uiText("填写基础地址后显示请求地址", "Enter a base URL to preview the request URL")
+    : uiText('manager.enter-a-base-url-to-preview-the')
 }
 
 function createHtmlElement<T extends HTMLElement>(tagName: string) {
@@ -338,18 +341,18 @@ function renderByokProviderList(target: HTMLElement, providers: ByokProvider[], 
     const head = createHtmlElement("span")
     head.className = "jdx-byok-provider-head"
     const name = createHtmlElement("strong")
-    name.textContent = provider.name
+    name.textContent = byokProviderLabel(provider)
     head.append(name)
     const count = allModels.filter((model) => model.providerId === provider.id).length
     const incomplete = !provider.baseUrl.trim() || !provider.apiKey.trim()
     if (incomplete || count > 0) {
       const badge = createHtmlElement("span")
       badge.className = "jdx-byok-provider-badge"
-      badge.textContent = incomplete ? uiText("待配置", "Setup") : String(count)
+      badge.textContent = incomplete ? uiText('manager.setup') : String(count)
       head.append(badge)
     }
     const meta = createHtmlElement("small")
-    const countText = uiText(`${count} 个模型`, `${count} ${count === 1 ? "model" : "models"}`)
+    const countText = uiText(count === 1 ? 'manager.model-2' : 'manager.models', { count })
     meta.textContent = `${formatByokProtocolLabel(provider.protocol)} · ${countText}`
     button.append(head, meta)
     return button
@@ -364,7 +367,7 @@ function renderByokModelList(target: HTMLElement, models: ByokModel[], activeMod
     }
     const empty = createHtmlElement<HTMLParagraphElement>("p")
     empty.className = "jdx-byok-empty-state"
-    empty.textContent = uiText("尚未添加模型；点击上方「添加模型」开始配置。", "No models added yet. Choose Add model above to create one.")
+    empty.textContent = uiText('manager.no-models-added-yet-choose-add-model')
     target.replaceChildren(empty)
     return
   }
@@ -404,7 +407,7 @@ function renderFeatureModels(elements: PreferenceElements) {
   elements.autoFollowChatModel.checked = autoFollow
   for (const feature of AI_FEATURES) {
     const selection = effectiveFeatureModelSelection(Zotero, feature)
-    elements.featureModels[feature].setOptions(buildFeatureModelSelectOptions(Zotero, featureModelCatalog, selection, !getUiLocale()?.toLowerCase().startsWith("zh")), featureModelSelectionKey(selection))
+    elements.featureModels[feature].setOptions(buildFeatureModelSelectOptions(Zotero, featureModelCatalog, selection), featureModelSelectionKey(selection))
     elements.featureModels[feature].setDisabled(featureFollowsChat(Zotero, feature))
     configureFeatureModelThinking(elements.featureModels[feature], Zotero, feature, featureModelCatalog)
   }
@@ -460,7 +463,7 @@ function renderByokConfig(elements: PreferenceElements, strings: PreferencesStri
     mode = null
   }
   renderByokProviderList(elements.byokProviderSelect, settings.providers, settings.models, provider.id)
-  elements.byokProviderName.value = provider.name
+  elements.byokProviderName.value = byokProviderLabel(provider)
   elements.byokProtocol.setOptions(BYOK_PROTOCOL_OPTIONS, provider.protocol)
   elements.byokBaseUrl.value = provider.baseUrl
   elements.byokKeyInput.value = provider.apiKey
@@ -479,7 +482,7 @@ function renderByokConfig(elements: PreferenceElements, strings: PreferencesStri
   elements.byokContextWindow.value = mode?.kind === "edit" && model?.contextWindow ? String(model.contextWindow) : ""
   elements.byokMaxOutputTokens.value = String(mode?.kind === "edit" ? model?.maxOutputTokens ?? 96_000 : 96_000)
   elements.byokThinkingLevels.setValues(mode?.kind === "edit" ? model?.thinkingEfforts : undefined)
-  elements.byokModelEditor.setAttribute("aria-label", mode?.kind === "new" ? uiText("添加模型", "Add model") : strings.byokModelEditorTitle)
+  elements.byokModelEditor.setAttribute("aria-label", mode?.kind === "new" ? uiText('connection-display.add-model') : strings.byokModelEditorTitle)
   placeByokModelEditor(elements.byokModelEditor, elements.byokModelSelect, mode)
   elements.byokModelDelete.hidden = mode?.kind !== "edit"
   elements.byokModelDelete.disabled = !model
@@ -493,7 +496,7 @@ function byokProviderDraft(elements: PreferenceElements): ByokProvider {
   const stored = settings.providers.find((provider) => provider.id === settings.activeProviderId) ?? settings.providers[0]
   return {
     id: stored.id,
-    name: elements.byokProviderName.value.trim() || uiText("自定义提供商", "Custom provider"),
+    name: elements.byokProviderName.value.trim() || uiText('manager.custom-provider'),
     protocol: currentByokProtocol(elements),
     baseUrl: elements.byokBaseUrl.value,
     apiKey: elements.byokKeyInput.value.trim() || stored.apiKey,
@@ -509,7 +512,7 @@ function byokModelDraft(elements: PreferenceElements, modelId = ""): ByokModel {
   return {
     id: stored?.id ?? createByokId("byok-model"),
     providerId: settings.activeProviderId,
-    name: elements.byokModelName.value.trim() || elements.byokModel.value.trim() || uiText("未命名模型", "Untitled model"),
+    name: elements.byokModelName.value.trim() || elements.byokModel.value.trim() || uiText('manager.untitled-model'),
     model: elements.byokModel.value,
     ...(Number.isSafeInteger(contextWindow) && contextWindow > 0 ? { contextWindow } : {}),
     ...(Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? { maxOutputTokens } : {}),
@@ -582,7 +585,7 @@ export function initJadensePreferencesPage() {
     diagnostics()?.record('preferences', 'initialization_error', error)
     const status = createHtmlElement('p')
     status.className = 'jdx-pref-status'; status.setAttribute('role', 'status'); status.dataset.kind = 'error'
-    status.textContent = uiText('设置未能完整载入，请关闭此窗口后重新打开。', 'Settings could not finish loading. Close this window and open it again.')
+    status.textContent = uiText('preferences.settings-could-not-finish-loading-close-this')
     root.prepend(status)
   }
 }
@@ -594,12 +597,12 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
   root.setAttribute("lang", getUiLocale())
   const strings = selectPreferencesStrings(getUiLocale())
   applyStrings(root, strings)
-  if (!getUiLocale().toLowerCase().startsWith("zh")) for (const node of Array.from(root.querySelectorAll<HTMLElement>("[data-ui-en]"))) node.textContent = node.dataset.uiEn || node.textContent
+  localizeStaticContent(root)
   const navigation = wirePreferencesNavigation(root)
   own(navigation.destroy)
   const language = createJdxSelect(element("jadense-in-zotero-display-language"), { ariaLabel: strings.displayLanguageLabel })
   own(() => language.destroy())
-  const languageOptions = [{ value: "system", label: strings.followZotero }, { value: "zh-CN", label: "简体中文" }, { value: "en-US", label: "English" }]
+  const languageOptions = [{ value: "system", label: strings.followZotero }, ...UI_LANGUAGES]
   const stopLanguage = observeDisplayLanguage(Zotero, value => language.setOptions(languageOptions, value))
   own(stopLanguage)
   const theme = createJdxSelect(element("jadense-in-zotero-theme"), { ariaLabel: strings.themeLabel })
@@ -769,10 +772,10 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
       ? strings.autoFollowChatModelEnabled
       : strings.autoFollowChatModelDisabled, "success")
   })
-  const providerChanged = () => setStatus(elements.byokProviderStatus, uiText("尚未保存。点击「保存提供商」应用修改。", "Unsaved. Choose Save provider to apply your edits."))
+  const providerChanged = () => setStatus(elements.byokProviderStatus, uiText('manager.unsaved-choose-save-provider-to-apply-your'))
   for (const field of [elements.byokProviderName, elements.byokBaseUrl, elements.byokKeyInput]) field.addEventListener("input", providerChanged)
   elements.byokModelEditor.addEventListener("input", () => {
-    setStatus(elements.byokStatus, uiText("尚未保存。点击「保存模型」应用修改。", "Unsaved. Choose Save model to apply your edits."))
+    setStatus(elements.byokStatus, uiText('manager.unsaved-choose-save-model-to-apply-your'))
   })
   elements.byokProtocol.onChange((value) => {
     if (!BYOK_PROTOCOL_OPTIONS.some((option) => option.value === value)) return
@@ -831,17 +834,16 @@ function mountJadensePreferencesPage(root: HTMLElement, own: (stop: () => void) 
     try { await selectByokModel(Zotero, modelId); renderByokConfig(elements, strings) }
     catch { setStatus(elements.byokStatus, strings.preferenceSaveFailed, "error") }
   })
-  elements.byokProviderNew.addEventListener("click", async () => {
+  const addProvider = async (template?: Parameters<typeof newProvider>[1]) => {
     setByokModelEditorMode(elements.byokModelEditor, null)
     try {
-      await saveByokProvider(Zotero, {
-        id: createByokId("byok-provider"), name: strings.byokNewProviderName,
-        protocol: "openai-chat-completions", baseUrl: "", apiKey: "",
-      })
+      await saveByokProvider(Zotero, newProvider(createByokId("byok-provider"), template))
       renderByokConfig(elements, strings)
       setStatus(elements.byokProviderStatus, strings.byokProviderAdded, "success")
     } catch { setStatus(elements.byokProviderStatus, strings.preferenceSaveFailed, "error") }
-  })
+  }
+  elements.byokProviderNew.addEventListener('click', () => void addProvider())
+  own(mountProviderPresets(elements.byokProviderSelect, addProvider))
   elements.byokProviderDelete.addEventListener("click", async () => {
     setByokModelEditorMode(elements.byokModelEditor, null)
     try {

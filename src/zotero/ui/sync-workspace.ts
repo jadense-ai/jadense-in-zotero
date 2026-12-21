@@ -158,8 +158,8 @@ export function buildFavoriteFolderSelectOptions(
 ): JdxSelectOption[] {
   const emptyLabel = placeholder
     ?? (folders.length > 0
-      ? uiText("选择攻玉收藏夹", "Choose a Jadense folder")
-      : uiText("尚未加载攻玉收藏夹", "Jadense folders not loaded"))
+      ? uiText('sync-workspace.choose-a-jadense-folder')
+      : uiText('sync-workspace.jadense-folders-not-loaded'))
   const options: JdxSelectOption[] = [{ value: "", label: emptyLabel }]
   for (const folder of folders) {
     const pathLabel = formatFavoriteFolderPath(folder)
@@ -167,15 +167,15 @@ export function buildFavoriteFolderSelectOptions(
       value: folder.id,
       label: pathLabel || folder.name,
       meta: folder.isDefault
-        ? uiText("默认", "Default")
-        : uiText(`${formatNumber(folder.itemCount)} 篇`, `${formatNumber(folder.itemCount)} items`),
+        ? uiText('ui-preferences.default')
+        : uiText('sync-workspace.items', { value: formatNumber(folder.itemCount) }),
       ...(pathLabel && pathLabel !== folder.name ? { description: folder.name } : {}),
     })
   }
   if (selectedId && !folders.some(folder => folder.id === selectedId)) {
     options.push({
       value: selectedId,
-      label: uiText(`已保存的收藏夹（${selectedId}）`, `Saved folder (${selectedId})`),
+      label: uiText('sync-workspace.saved-folder', { selectedId }),
     })
   }
   return options
@@ -191,8 +191,8 @@ function buildZoteroCollectionSelectOptions(
     {
       value: "",
       label: collections.length > 0
-        ? uiText("选择 Zotero 分类", "Choose a Zotero collection")
-        : uiText("未读取到 Zotero 分类", "No Zotero collections found"),
+        ? uiText('sync-workspace.choose-a-zotero-collection')
+        : uiText('sync-workspace.no-zotero-collections-found'),
     },
     ...collections.map((item) => ({
       value: item.storageKey,
@@ -204,8 +204,8 @@ function buildZoteroCollectionSelectOptions(
     options.push({
       value: selectedKey,
       label: fallbackLabel
-        ? `${fallbackLabel}（${uiText("本地已移除", "Missing locally")}）`
-        : uiText(`已保存分类（${selectedKey}）`, `Saved collection (${selectedKey})`),
+        ? `${fallbackLabel}（${uiText('sync-workspace.missing-locally')}）`
+        : uiText('sync-workspace.saved-collection', { selectedKey }),
     })
   }
   return options
@@ -298,15 +298,15 @@ export function createSyncWorkspaceController(
 
   const zoteroSelect: JdxSelect | null = zoteroSelectEl
     ? createJdxSelect(zoteroSelectEl, {
-      ariaLabel: uiText("来源 Zotero 分类", "Source Zotero collection"),
-      searchPlaceholder: uiText("搜索 Zotero 分类…", "Search Zotero collections…"),
+      ariaLabel: uiText('sync-workspace.source-zotero-collection'),
+      searchPlaceholder: uiText('sync-workspace.search-zotero-collections'),
     })
     : null
 
   const jadenseSelect: JdxSelect | null = jadenseSelectEl
     ? createJdxSelect(jadenseSelectEl, {
-      ariaLabel: uiText("目标攻玉收藏夹", "Destination Jadense folder"),
-      searchPlaceholder: uiText("搜索攻玉收藏夹…", "Search Jadense folders…"),
+      ariaLabel: uiText('sync-workspace.destination-jadense-folder'),
+      searchPlaceholder: uiText('manager.search-jadense-folders'),
     })
     : null
 
@@ -347,10 +347,7 @@ export function createSyncWorkspaceController(
         : undefined
       if (conflict) {
         const targetName = conflict.jadenseFolderPath || conflict.jadenseFolderName
-        editorNote.textContent = uiText(
-          `该 Zotero 分类已绑定到「${targetName}」，保存后将更新原连接。`,
-          `This Zotero collection is already linked to “${targetName}”. Saving updates the existing link.`,
-        )
+        editorNote.textContent = uiText('sync-workspace.this-zotero-collection-is-already-linked-to', { targetName })
         editorNote.hidden = false
       } else {
         editorNote.textContent = ""
@@ -391,8 +388,8 @@ export function createSyncWorkspaceController(
         latestSnapshot.jadenseFolders,
         selectedJadense,
         latestSnapshot.jadenseFolders.length > 0
-          ? uiText("选择目标攻玉收藏夹", "Choose destination Jadense folder")
-          : uiText("请先连接攻玉并刷新收藏夹", "Connect Jadense and refresh folders first"),
+          ? uiText('sync-workspace.choose-destination-jadense-folder')
+          : uiText('sync-workspace.connect-jadense-and-refresh-folders-first'),
       ),
       selectedJadense,
     )
@@ -415,8 +412,8 @@ export function createSyncWorkspaceController(
     }
     if (editorTitle) {
       editorTitle.textContent = mode.kind === "edit"
-        ? uiText("编辑收藏夹连接", "Edit folder connection")
-        : uiText("新建收藏夹连接", "Add folder connection")
+        ? uiText('sync-workspace.edit-folder-connection')
+        : uiText('sync-workspace.add-folder-connection')
     }
     const defaultZotero = editingLink
       ? zoteroCollectionStorageKey(editingLink.zoteroLibraryID, editingLink.zoteroCollectionKey)
@@ -475,46 +472,37 @@ export function createSyncWorkspaceController(
     const warningCount = healths.filter(entry => entry.health.status !== "ready").length
 
     if (metricLinks && metricLinksNote) {
-      metricLinks.textContent = uiText(`${formatNumber(snapshot.links.length)} 组`, `${formatNumber(snapshot.links.length)}`)
+      metricLinks.textContent = uiText('sync-workspace.symbol', { value: formatNumber(snapshot.links.length) })
       metricLinks.dataset.tone = snapshot.links.length > 0 ? "normal" : "muted"
       if (snapshot.links.length === 0) {
-        metricLinksNote.textContent = uiText("绑定常用分类后可一键同步", "Link collections for one-click sync")
+        metricLinksNote.textContent = uiText('sync-workspace.link-collections-for-one-click-sync')
       } else if (warningCount > 0) {
-        metricLinksNote.textContent = uiText(
-          `${formatNumber(warningCount)} 组需检查来源或目标`,
-          `${formatNumber(warningCount)} need attention`,
-        )
+        metricLinksNote.textContent = uiText('sync-workspace.need-attention', { value: formatNumber(warningCount) })
       } else if (snapshot.totalPendingPdfCount > 0) {
-        metricLinksNote.textContent = uiText(
-          `${formatNumber(snapshot.totalPendingPdfCount)} 份 PDF 待续传关联`,
-          `${formatNumber(snapshot.totalPendingPdfCount)} PDFs awaiting association`,
-        )
+        metricLinksNote.textContent = uiText('sync-workspace.pdfs-awaiting-association', { value: formatNumber(snapshot.totalPendingPdfCount) })
       } else {
-        metricLinksNote.textContent = uiText("全部连接状态正常", "All links ready")
+        metricLinksNote.textContent = uiText('sync-workspace.all-links-ready')
       }
     }
 
     if (metricFolders && metricFoldersNote) {
       if (snapshot.foldersLoading) {
-        metricFolders.textContent = uiText("刷新中…", "Refreshing…")
+        metricFolders.textContent = uiText('sync-workspace.refreshing')
         metricFolders.dataset.tone = "muted"
-        metricFoldersNote.textContent = uiText("正在同步攻玉收藏夹目录", "Syncing Jadense folders")
+        metricFoldersNote.textContent = uiText('sync-workspace.syncing-jadense-folders')
       } else if (snapshot.foldersLoaded) {
-        metricFolders.textContent = uiText(`${formatNumber(snapshot.jadenseFolders.length)} 个`, `${formatNumber(snapshot.jadenseFolders.length)}`)
+        metricFolders.textContent = uiText('sync-workspace.symbol-2', { value: formatNumber(snapshot.jadenseFolders.length) })
         metricFolders.dataset.tone = "normal"
         const totalPapers = snapshot.jadenseFolders.reduce((sum, folder) => sum + (folder.itemCount || 0), 0)
-        metricFoldersNote.textContent = uiText(
-          `共含 ${formatNumber(totalPapers)} 篇收藏文献`,
-          `${formatNumber(totalPapers)} saved papers total`,
-        )
+        metricFoldersNote.textContent = uiText('sync-workspace.saved-papers-total', { value: formatNumber(totalPapers) })
       } else if (!connected) {
         metricFolders.textContent = "—"
         metricFolders.dataset.tone = "muted"
-        metricFoldersNote.textContent = uiText("连接攻玉后自动加载", "Loads after connecting Jadense")
+        metricFoldersNote.textContent = uiText('sync-workspace.loads-after-connecting-jadense')
       } else {
         metricFolders.textContent = "—"
         metricFolders.dataset.tone = "muted"
-        metricFoldersNote.textContent = uiText("点击「刷新收藏夹」同步列表", "Click Refresh folders to load")
+        metricFoldersNote.textContent = uiText('sync-workspace.click-refresh-folders-to-load')
       }
     }
 
@@ -525,27 +513,27 @@ export function createSyncWorkspaceController(
       const label = matchedDefault
         ? formatFavoriteFolderPath(matchedDefault) || matchedDefault.name
         : snapshot.defaultFolderId
-          ? uiText("已保存收藏夹", "Saved folder")
-          : uiText("尚未选择", "Not selected")
+          ? uiText('account-connection.saved-folder')
+          : uiText('sync-panel.not-selected')
       metricDefault.textContent = label
       metricDefault.title = label
       metricDefault.dataset.tone = snapshot.defaultFolderId ? "normal" : "muted"
       metricDefaultNote.textContent = snapshot.defaultFolderId
         ? snapshot.includePdfDefault
-          ? uiText("快捷上传含可读 PDF", "Quick upload with readable PDFs")
-          : uiText("快捷上传仅同步题录", "Quick upload metadata only")
-        : uiText("在下方「快捷上传」中指定", "Select in Quick upload below")
+          ? uiText('sync-workspace.quick-upload-with-readable-pdfs')
+          : uiText('sync-workspace.quick-upload-metadata-only')
+        : uiText('sync-workspace.select-in-quick-upload-below')
     }
 
     if (metricLast && metricLastNote) {
       if (snapshot.activeRun) {
-        metricLast.textContent = uiText("正在同步…", "Syncing…")
+        metricLast.textContent = uiText('manager.syncing')
         metricLast.dataset.tone = "positive"
         const progress = snapshot.activeRun.total
           ? `${formatNumber(snapshot.activeRun.completed ?? 0)} / ${formatNumber(snapshot.activeRun.total)}`
           : ""
         metricLastNote.textContent = [progress, snapshot.activeRun.currentTitle || snapshot.activeRun.message].filter(Boolean).join(" · ")
-          || uiText("请保持当前窗口打开", "Keep this window open")
+          || uiText('sync-workspace.keep-this-window-open')
         return
       }
       const mostRecentLinkSync = snapshot.links
@@ -560,22 +548,19 @@ export function createSyncWorkspaceController(
         const summary = mostRecentLinkSync.lastSync
         const freshness = formatFreshness(summary.syncedAt)
         metricLast.textContent = summary.status === "error"
-          ? uiText("上次同步失败", "Last sync failed")
+          ? uiText('sync-workspace.last-sync-failed')
           : summary.status === "partial"
-            ? uiText("部分完成", "Partially synced")
-            : uiText("上次同步成功", "Last sync succeeded")
+            ? uiText('sync-workspace.partially-synced')
+            : uiText('sync-workspace.last-sync-succeeded')
         metricLast.dataset.tone = summary.status === "error" ? "error" : summary.status === "partial" ? "warning" : "positive"
         metricLastNote.textContent = [
           freshness,
-          uiText(
-            `导入 ${formatNumber(summary.importedCount)} · 跳过 ${formatNumber(summary.skippedCount)}`,
-            `Imported ${formatNumber(summary.importedCount)} · Skipped ${formatNumber(summary.skippedCount)}`,
-          ),
+          uiText('sync-workspace.imported-skipped', { value: formatNumber(summary.importedCount), value2: formatNumber(summary.skippedCount) }),
         ].filter(Boolean).join(" · ")
       } else {
-        metricLast.textContent = uiText("尚未同步", "Not synced yet")
+        metricLast.textContent = uiText('sync-workspace.not-synced-yet')
         metricLast.dataset.tone = "muted"
-        metricLastNote.textContent = uiText("单向同步不会修改 Zotero 原库", "One-way sync never modifies Zotero")
+        metricLastNote.textContent = uiText('sync-workspace.one-way-sync-never-modifies-zotero')
       }
     }
   }
@@ -590,36 +575,24 @@ export function createSyncWorkspaceController(
     authBanner.hidden = false
     if (state === "invalid") {
       authBanner.dataset.tone = "error"
-      authTitle.textContent = uiText("攻玉账号授权已失效", "Jadense authorization expired")
-      authDesc.textContent = uiText(
-        `站点 ${snapshot.hostLabel} 已拒绝当前设备凭据，文献同步已暂停。请前往「设置 → 连接攻玉」重新授权，已保存的收藏夹连接会保留。`,
-        `Credentials for ${snapshot.hostLabel} are no longer valid. Literature sync is paused—reconnect in Settings → Connect Jadense without losing your saved folder links.`,
-      )
-      openConnectionBtn.textContent = uiText("前往重新连接", "Reconnect Jadense")
+      authTitle.textContent = uiText('connection-panel.jadense-authorization-expired')
+      authDesc.textContent = uiText('sync-workspace.credentials-for-are-no-longer-valid-literature', { hostLabel: snapshot.hostLabel })
+      openConnectionBtn.textContent = uiText('sync-workspace.reconnect-jadense')
     } else if (state === "locked") {
       authBanner.dataset.tone = "warning"
-      authTitle.textContent = uiText("已保存的攻玉账号待解锁", "Saved Jadense account is locked")
-      authDesc.textContent = uiText(
-        "请先解锁 Zotero 密码管理器，再前往「设置 → 连接攻玉」恢复账号后即可继续同步。",
-        "Unlock Zotero's password manager and restore your saved account in Settings → Connect Jadense to sync.",
-      )
-      openConnectionBtn.textContent = uiText("前往恢复连接", "Restore connection")
+      authTitle.textContent = uiText('connection-panel.saved-jadense-account-is-locked')
+      authDesc.textContent = uiText('sync-workspace.unlock-zotero-s-password-manager-and-restore')
+      openConnectionBtn.textContent = uiText('sync-workspace.restore-connection')
     } else if (state === "pending") {
       authBanner.dataset.tone = "pending"
-      authTitle.textContent = uiText("正在等待浏览器确认授权", "Waiting for browser authorization")
-      authDesc.textContent = uiText(
-        "在系统浏览器完成授权后，本页面会自动加载攻玉收藏夹并启用同步操作。",
-        "Once confirmed in your browser, your Jadense folders will load here automatically.",
-      )
-      openConnectionBtn.textContent = uiText("查看连接状态", "View connection")
+      authTitle.textContent = uiText('sync-workspace.waiting-for-browser-authorization')
+      authDesc.textContent = uiText('sync-workspace.once-confirmed-in-your-browser-your-jadense')
+      openConnectionBtn.textContent = uiText('sync-workspace.view-connection')
     } else {
       authBanner.dataset.tone = "info"
-      authTitle.textContent = uiText("尚未连接攻玉学术账号", "Jadense account not connected")
-      authDesc.textContent = uiText(
-        "先在「设置 → 连接攻玉」完成浏览器授权，即可加载攻玉收藏夹并将 Zotero 文献单向同步至网页端。",
-        "Authorize your account in Settings → Connect Jadense to load your folders and start one-way literature sync.",
-      )
-      openConnectionBtn.textContent = uiText("前往连接攻玉", "Connect Jadense")
+      authTitle.textContent = uiText('sync-workspace.jadense-account-not-connected')
+      authDesc.textContent = uiText('sync-workspace.authorize-your-account-in-settings-connect-jadense')
+      openConnectionBtn.textContent = uiText('sync-workspace.connect-jadense')
     }
     openConnectionBtn.disabled = Boolean(snapshot.hostUnavailable)
   }
@@ -680,10 +653,7 @@ export function createSyncWorkspaceController(
         if (connected && currentCollection && targetFolder) {
           emptyBindCurrentBtn.hidden = false
           emptyBindCurrentBtn.disabled = busy
-          emptyBindCurrentBtn.textContent = uiText(
-            `一键绑定「${currentCollection.name}」→「${targetFolder.name}」`,
-            `Quick link “${currentCollection.name}” → “${targetFolder.name}”`,
-          )
+          emptyBindCurrentBtn.textContent = uiText('sync-workspace.quick-link', { name: currentCollection.name, name2: targetFolder.name })
         } else {
           emptyBindCurrentBtn.hidden = true
         }
@@ -756,29 +726,26 @@ export function createSyncWorkspaceController(
 
       const pdfBadge = el(doc, "span", "jdx-sync-chip")
       pdfBadge.dataset.kind = link.includePdf ? "pdf" : "meta-only"
-      pdfBadge.textContent = link.includePdf ? uiText("含 PDF", "With PDFs") : uiText("仅题录", "Metadata only")
+      pdfBadge.textContent = link.includePdf ? uiText('sync-workspace.with-pdfs') : uiText('manager.metadata-only')
       metaRow.append(pdfBadge)
 
       if (health.status === "missing-source") {
         const alertChip = el(doc, "span", "jdx-sync-chip jdx-sync-chip-warning")
-        alertChip.textContent = uiText("Zotero 分类已移除", "Zotero collection missing")
+        alertChip.textContent = uiText('sync-workspace.zotero-collection-missing')
         metaRow.append(alertChip)
       } else if (health.status === "missing-target") {
         const alertChip = el(doc, "span", "jdx-sync-chip jdx-sync-chip-warning")
-        alertChip.textContent = uiText("攻玉收藏夹已移除", "Jadense folder missing")
+        alertChip.textContent = uiText('sync-workspace.jadense-folder-missing')
         metaRow.append(alertChip)
       } else if (health.status === "missing-both") {
         const alertChip = el(doc, "span", "jdx-sync-chip jdx-sync-chip-error")
-        alertChip.textContent = uiText("来源与目标均不可用", "Source & target missing")
+        alertChip.textContent = uiText('sync-workspace.source-target-missing')
         metaRow.append(alertChip)
       }
 
       if (health.pendingPdfCount > 0) {
         const pendingChip = el(doc, "span", "jdx-sync-chip jdx-sync-chip-warning")
-        pendingChip.textContent = uiText(
-          `${formatNumber(health.pendingPdfCount)} 份 PDF 待关联`,
-          `${formatNumber(health.pendingPdfCount)} PDFs awaiting association`,
-        )
+        pendingChip.textContent = uiText('sync-workspace.pdfs-awaiting-association-2', { value: formatNumber(health.pendingPdfCount) })
         metaRow.append(pendingChip)
       }
 
@@ -789,7 +756,7 @@ export function createSyncWorkspaceController(
           ? `${formatNumber(active.completed ?? 0)}/${formatNumber(active.total)}`
           : ""
         statusText.textContent = [
-          uiText("正在同步", "Syncing"),
+          uiText('sync-workspace.syncing'),
           counter,
           active.currentTitle,
         ].filter(Boolean).join(" · ")
@@ -798,32 +765,26 @@ export function createSyncWorkspaceController(
         const freshness = formatFreshness(link.lastSync.syncedAt)
         if (link.lastSync.status === "error") {
           statusText.textContent = [
-            freshness ? uiText(`失败于 ${freshness}`, `Failed ${freshness}`) : uiText("上次失败", "Last failed"),
+            freshness ? uiText('sync-workspace.failed', { freshness }) : uiText('sync-workspace.last-failed'),
             link.lastSync.error,
           ].filter(Boolean).join(" · ")
           statusText.dataset.tone = "error"
         } else {
           const parts = [
-            freshness ? uiText(`同步于 ${freshness}`, `Synced ${freshness}`) : uiText("已同步", "Synced"),
-            uiText(
-              `导入 ${formatNumber(link.lastSync.importedCount)} / 跳过 ${formatNumber(link.lastSync.skippedCount)}`,
-              `Imported ${formatNumber(link.lastSync.importedCount)} / Skipped ${formatNumber(link.lastSync.skippedCount)}`,
-            ),
+            freshness ? uiText('sync-workspace.synced', { freshness }) : uiText('onboarding-library-examples.synced'),
+            uiText('sync-workspace.imported-skipped-2', { value: formatNumber(link.lastSync.importedCount), value2: formatNumber(link.lastSync.skippedCount) }),
           ]
           if (link.lastSync.pdfUploadedCount > 0) {
-            parts.push(uiText(`PDF ${formatNumber(link.lastSync.pdfUploadedCount)}`, `PDFs ${formatNumber(link.lastSync.pdfUploadedCount)}`))
+            parts.push(uiText('sync-workspace.pdfs', { value: formatNumber(link.lastSync.pdfUploadedCount) }))
           }
           if (link.lastSync.failedCount > 0 || link.lastSync.pdfFailedCount > 0) {
-            parts.push(uiText(
-              `失败 ${formatNumber(Math.max(link.lastSync.failedCount, link.lastSync.pdfFailedCount))}`,
-              `Failed ${formatNumber(Math.max(link.lastSync.failedCount, link.lastSync.pdfFailedCount))}`,
-            ))
+            parts.push(uiText('sync-workspace.failed-2', { value: formatNumber(Math.max(link.lastSync.failedCount, link.lastSync.pdfFailedCount)) }))
             statusText.dataset.tone = "warning"
           }
           statusText.textContent = parts.join(" · ")
         }
       } else {
-        statusText.textContent = uiText("尚未同步", "Not synced yet")
+        statusText.textContent = uiText('sync-workspace.not-synced-yet')
       }
       metaRow.append(statusText)
       main.append(bridge, metaRow)
@@ -844,25 +805,25 @@ export function createSyncWorkspaceController(
       const canSyncRow = !busy && connected && health.status === "ready"
       const syncBtn = makeBtn(
         "sync",
-        isRowSyncing ? uiText("同步中…", "Syncing…") : uiText("同步", "Sync"),
+        isRowSyncing ? uiText('sync-workspace.syncing-2') : uiText('sync-workspace.sync'),
         "jdx-sync-row-primary",
         !canSyncRow,
-        uiText(`将「${sourcePath}」单向同步至「${targetPath}」`, `Sync “${sourcePath}” to “${targetPath}”`),
+        uiText('sync-workspace.sync-to', { sourcePath, targetPath }),
       )
       const previewBtn = makeBtn(
         "preview",
-        uiText("预览", "Preview"),
+        uiText('sync-workspace.preview'),
         undefined,
         busy || health.status === "missing-source" || health.status === "missing-both",
-        uiText("预览该分类可上传条目与 PDF 数量", "Preview uploadable items and PDFs in this collection"),
+        uiText('sync-workspace.preview-uploadable-items-and-pdfs-in-this'),
       )
-      const editBtn = makeBtn("edit", uiText("编辑", "Edit"), undefined, busy)
+      const editBtn = makeBtn("edit", uiText('chat-quick-commands-ui.edit-2'), undefined, busy)
       const openBtn = el(doc, "button", "jdx-sync-row-btn jdx-sync-row-open")
       openBtn.type = "button"
       openBtn.dataset.linkAction = "open"
       openBtn.dataset.linkId = link.id
       openBtn.disabled = Boolean(snapshot.hostUnavailable)
-      openBtn.title = uiText(`在攻玉网页端打开「${targetPath}」`, `Open “${targetPath}” on Jadense`)
+      openBtn.title = uiText('sync-workspace.open-on-jadense', { targetPath })
       openBtn.setAttribute("aria-label", openBtn.title)
       openBtn.append(createSvgIcon(doc, ICON_EXTERNAL, 13, "jdx-sync-svg"))
 
@@ -952,7 +913,7 @@ export function createSyncWorkspaceController(
       main.append(title, path)
       const badge = el(doc, "span", "jdx-sync-chip")
       badge.dataset.kind = item.hasPdf ? "pdf" : "meta-only"
-      badge.textContent = item.hasPdf ? uiText("含 PDF", "PDF") : uiText("仅题录", "Metadata")
+      badge.textContent = item.hasPdf ? uiText('onboarding-library-examples.pdf') : uiText('onboarding-library-examples.metadata')
       row.append(main, badge)
       return row
     }))
@@ -960,8 +921,8 @@ export function createSyncWorkspaceController(
     if (items.length > INITIAL_VISIBLE_RESULT_ITEMS) {
       resultToggleAllBtn.hidden = false
       resultToggleAllBtn.textContent = resultExpanded
-        ? uiText("收起条目明细", "Show fewer items")
-        : uiText(`展开全部 ${formatNumber(items.length)} 条文献`, `Show all ${formatNumber(items.length)} items`)
+        ? uiText('sync-workspace.show-fewer-items')
+        : uiText('sync-workspace.show-all-items', { value: formatNumber(items.length) })
     } else {
       resultToggleAllBtn.hidden = true
     }
@@ -986,7 +947,7 @@ export function createSyncWorkspaceController(
 
       const main = el(doc, "div", "jdx-sync-result-row-main")
       const title = el(doc, "span", "jdx-sync-result-row-title")
-      title.textContent = item.title || uiText("未命名文献", "Untitled paper")
+      title.textContent = item.title || uiText('sync-workspace.untitled-paper')
       title.title = title.textContent
       main.append(title)
 
@@ -1008,27 +969,27 @@ export function createSyncWorkspaceController(
       const metaBadge = el(doc, "span", "jdx-sync-chip")
       if (isPending) {
         metaBadge.classList.add("jdx-sync-chip-warning")
-        metaBadge.textContent = uiText("待关联", "Awaiting association")
+        metaBadge.textContent = uiText('sync-workspace.awaiting-association')
       } else if (item.metadataStatus === "failed") {
         metaBadge.classList.add("jdx-sync-chip-error")
-        metaBadge.textContent = uiText("失败", "Failed")
+        metaBadge.textContent = uiText('document-results.failed')
       } else if (item.metadataStatus === "imported") {
         metaBadge.dataset.kind = "pdf"
-        metaBadge.textContent = uiText("已导入", "Imported")
+        metaBadge.textContent = uiText('sync-workspace.imported')
       } else {
         metaBadge.dataset.kind = "meta-only"
-        metaBadge.textContent = uiText("已跳过", "Skipped")
+        metaBadge.textContent = uiText('sync-workspace.skipped')
       }
       badges.append(metaBadge)
 
       if (item.pdf.status === "uploaded") {
         const pdfBadge = el(doc, "span", "jdx-sync-chip")
         pdfBadge.dataset.kind = "pdf"
-        pdfBadge.textContent = uiText("PDF 已传", "PDF uploaded")
+        pdfBadge.textContent = uiText('sync-workspace.pdf-uploaded')
         badges.append(pdfBadge)
       } else if (item.pdf.status === "failed" && !isPending) {
         const pdfBadge = el(doc, "span", "jdx-sync-chip jdx-sync-chip-error")
-        pdfBadge.textContent = uiText("PDF 失败", "PDF failed")
+        pdfBadge.textContent = uiText('sync-workspace.pdf-failed')
         badges.append(pdfBadge)
       }
 
@@ -1039,8 +1000,8 @@ export function createSyncWorkspaceController(
     if (sorted.length > INITIAL_VISIBLE_RESULT_ITEMS) {
       resultToggleAllBtn.hidden = false
       resultToggleAllBtn.textContent = resultExpanded
-        ? uiText("收起条目明细", "Show fewer items")
-        : uiText(`展开全部 ${formatNumber(sorted.length)} 条明细`, `Show all ${formatNumber(sorted.length)} items`)
+        ? uiText('sync-workspace.show-fewer-items')
+        : uiText('sync-workspace.show-all-items-2', { value: formatNumber(sorted.length) })
     } else {
       resultToggleAllBtn.hidden = true
     }
@@ -1055,7 +1016,7 @@ export function createSyncWorkspaceController(
     lastRenderedUpload = null
     resultExpanded = false
     const route = [meta.sourceLabel, meta.targetLabel].filter(Boolean).join(" → ")
-    setResultHeader("pending", meta.title || uiText("正在同步…", "Syncing…"), route || message, {
+    setResultHeader("pending", meta.title || uiText('manager.syncing'), route || message, {
       targetFolderId: meta.targetFolderId,
     })
     if (resultProgress && resultProgressFill && resultProgressText) {
@@ -1093,7 +1054,7 @@ export function createSyncWorkspaceController(
     resultExpanded = false
     const now = meta.timestamp || new Date().toISOString()
     const route = [meta.sourceLabel || preview.collectionName, meta.targetLabel].filter(Boolean).join(" → ")
-    setResultHeader("success", meta.title || uiText("分类预览结果", "Collection preview"), route, {
+    setResultHeader("success", meta.title || uiText('manager.collection-preview'), route, {
       timestamp: now,
       targetFolderId: meta.targetFolderId,
     })
@@ -1101,21 +1062,21 @@ export function createSyncWorkspaceController(
     if (resultPendingNote) { resultPendingNote.hidden = true; resultPendingNote.textContent = "" }
     if (resultPills) {
       resultPills.replaceChildren(
-        makePill(uiText("可上传条目", "Uploadable"), preview.totalCount, preview.totalCount > 0 ? "positive" : "neutral"),
-        makePill(uiText("含可读 PDF", "With PDF"), preview.pdfCount, "neutral"),
-        ...(preview.subcollectionCount > 0 ? [makePill(uiText("子分类", "Subcollections"), preview.subcollectionCount, "neutral")] : []),
-        ...(preview.skippedCount > 0 ? [makePill(uiText("预先跳过", "Skipped"), preview.skippedCount, "warning")] : []),
+        makePill(uiText('sync-workspace.uploadable'), preview.totalCount, preview.totalCount > 0 ? "positive" : "neutral"),
+        makePill(uiText('sync-workspace.with-pdf'), preview.pdfCount, "neutral"),
+        ...(preview.subcollectionCount > 0 ? [makePill(uiText('sync-workspace.subcollections'), preview.subcollectionCount, "neutral")] : []),
+        ...(preview.skippedCount > 0 ? [makePill(uiText('sync-workspace.skipped-2'), preview.skippedCount, "warning")] : []),
       )
     }
     renderPreviewItems()
     if (resultRawDetails) resultRawDetails.open = false
     if (migrationStatus) {
       migrationStatus.textContent = [
-        uiText(`收藏夹：${preview.collectionName}`, `Collection: ${preview.collectionName}`),
-        uiText(`可上传条目：${formatNumber(preview.totalCount)}`, `Uploadable items: ${formatNumber(preview.totalCount)}`),
-        uiText(`含 PDF 条目：${formatNumber(preview.pdfCount)}`, `Items with PDF: ${formatNumber(preview.pdfCount)}`),
-        ...(preview.subcollectionCount > 0 ? [uiText(`包含子分类：${formatNumber(preview.subcollectionCount)}`, `Subcollections: ${formatNumber(preview.subcollectionCount)}`)] : []),
-        uiText(`预先跳过：${formatNumber(preview.skippedCount)}`, `Skipped beforehand: ${formatNumber(preview.skippedCount)}`),
+        uiText('sync-workspace.collection', { collectionName: preview.collectionName }),
+        uiText('sync-workspace.uploadable-items', { value: formatNumber(preview.totalCount) }),
+        uiText('sync-workspace.items-with-pdf', { value: formatNumber(preview.pdfCount) }),
+        ...(preview.subcollectionCount > 0 ? [uiText('sync-workspace.subcollections-2', { value: formatNumber(preview.subcollectionCount) })] : []),
+        uiText('sync-workspace.skipped-beforehand', { value: formatNumber(preview.skippedCount) }),
       ].join("\n")
       migrationStatus.dataset.kind = "success"
     }
@@ -1141,7 +1102,7 @@ export function createSyncWorkspaceController(
         : "success"
 
     const route = [meta.sourceLabel, meta.targetLabel].filter(Boolean).join(" → ")
-    setResultHeader(tone, meta.title || uiText("同步结果", "Sync result"), route, {
+    setResultHeader(tone, meta.title || uiText('sync-workspace.sync-result'), route, {
       timestamp: now,
       targetFolderId: meta.targetFolderId,
     })
@@ -1149,14 +1110,14 @@ export function createSyncWorkspaceController(
     if (resultProgress) resultProgress.hidden = true
     if (resultPills) {
       const pills: HTMLElement[] = [
-        makePill(uiText("元数据导入", "Imported"), importedCount, importedCount > 0 ? "positive" : "neutral"),
-        makePill(uiText("元数据跳过", "Skipped"), skippedCount, "neutral"),
-        ...(failedCount > 0 ? [makePill(uiText("元数据失败", "Failed"), failedCount, "error")] : []),
+        makePill(uiText('sync-workspace.imported-2'), importedCount, importedCount > 0 ? "positive" : "neutral"),
+        makePill(uiText('sync-workspace.skipped-3'), skippedCount, "neutral"),
+        ...(failedCount > 0 ? [makePill(uiText('sync-workspace.failed-3'), failedCount, "error")] : []),
         ...(pdfUploadedCount > 0 || pdfFailedCount > 0 || pdfSkippedCount > 0
-          ? [makePill(uiText("PDF 上传", "PDFs uploaded"), pdfUploadedCount, pdfUploadedCount > 0 ? "positive" : "neutral")]
+          ? [makePill(uiText('sync-workspace.pdfs-uploaded'), pdfUploadedCount, pdfUploadedCount > 0 ? "positive" : "neutral")]
           : []),
-        ...(pdfFailedCount > 0 ? [makePill(uiText("PDF 失败", "PDFs failed"), pdfFailedCount, "error")] : []),
-        ...(pendingCount > 0 ? [makePill(uiText("PDF 待关联", "Awaiting association"), pendingCount, "warning")] : []),
+        ...(pdfFailedCount > 0 ? [makePill(uiText('sync-result.pdfs-failed'), pdfFailedCount, "error")] : []),
+        ...(pendingCount > 0 ? [makePill(uiText('sync-workspace.awaiting-association-2'), pendingCount, "warning")] : []),
       ]
       resultPills.replaceChildren(...pills)
     }
@@ -1164,10 +1125,7 @@ export function createSyncWorkspaceController(
     if (resultPendingNote) {
       if (pendingCount > 0) {
         resultPendingNote.hidden = false
-        resultPendingNote.textContent = uiText(
-          `有 ${formatNumber(pendingCount)} 份 PDF 文件已安全保存至攻玉但尚未完成收藏关联；再次点击同步即可直接续传关联，无需重复上传原文件。`,
-          `${formatNumber(pendingCount)} PDFs are saved on Jadense awaiting folder association. Sync again to finish associating without re-uploading bytes.`,
-        )
+        resultPendingNote.textContent = uiText('sync-workspace.pdfs-are-saved-on-jadense-awaiting-folder', { value: formatNumber(pendingCount) })
       } else {
         resultPendingNote.hidden = true
         resultPendingNote.textContent = ""
@@ -1185,15 +1143,12 @@ export function createSyncWorkspaceController(
     latestResultSummary = {
       syncedAt: now,
       label: hasErrors
-        ? (importedCount > 0 || pdfUploadedCount > 0 ? uiText("部分完成", "Partially synced") : uiText("同步失败", "Sync failed"))
-        : uiText("同步完成", "Sync complete"),
+        ? (importedCount > 0 || pdfUploadedCount > 0 ? uiText('sync-workspace.partially-synced') : uiText('sync-workspace.sync-failed'))
+        : uiText('sync-workspace.sync-complete'),
       tone: hasErrors ? (importedCount > 0 ? "warning" : "error") : "positive",
       note: [
         formatFreshness(now),
-        uiText(
-          `导入 ${formatNumber(importedCount)} · 跳过 ${formatNumber(skippedCount)}${pdfUploadedCount > 0 ? ` · PDF ${formatNumber(pdfUploadedCount)}` : ""}`,
-          `Imported ${formatNumber(importedCount)} · Skipped ${formatNumber(skippedCount)}${pdfUploadedCount > 0 ? ` · PDFs ${formatNumber(pdfUploadedCount)}` : ""}`,
-        ),
+        uiText('sync-workspace.imported-skipped-3', { formatNumber: formatNumber(importedCount), formatNumber2: formatNumber(skippedCount), value: pdfUploadedCount > 0 ? uiText('sync-workspace.pdfs-2', { formatNumber: formatNumber(pdfUploadedCount) }) : "" }),
       ].filter(Boolean).join(" · "),
     }
     if (latestSnapshot) renderOverview(latestSnapshot)
@@ -1205,7 +1160,7 @@ export function createSyncWorkspaceController(
     resultExpanded = false
     const now = meta.timestamp || new Date().toISOString()
     const route = [meta.sourceLabel, meta.targetLabel].filter(Boolean).join(" → ")
-    setResultHeader("error", meta.title || uiText("同步未完成", "Sync failed"), route || message, {
+    setResultHeader("error", meta.title || uiText('sync-workspace.sync-failed-2'), route || message, {
       timestamp: now,
       targetFolderId: meta.targetFolderId,
     })

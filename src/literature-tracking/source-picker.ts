@@ -1,8 +1,9 @@
 /** 档案专用多选：主题化浮层、可搜索来源和可访问的介绍卡片；只更新草稿。 */
+import { UI_LANGUAGES } from '@/i18n/locale'
+import { formatMessage } from '@/i18n/messages'
 import { createChevron } from '@/zotero/ui/chevron'
 import { uiText as t } from '@/zotero/ui-preferences'
 import { sources, sourceGroups, sourceInfo, type SourceID, type SourceInfo } from './sources'
-const localize=(pair: readonly [string,string])=>t(pair[0],pair[1])
 const el=<K extends keyof HTMLElementTagNameMap>(d: Document,k: K,c='',text='')=>{const e=d.createElementNS('http://www.w3.org/1999/xhtml',k) as HTMLElementTagNameMap[K];e.className=c;e.textContent=text;return e}
 const btn=(d: Document,text: string,action: ()=>void,c='')=>{const b=el(d,'button',c,text);b.type='button';b.addEventListener('click',action);return b}
 export function sourceIcon(doc: Document, source: SourceInfo) {
@@ -15,24 +16,30 @@ export function sourceIcon(doc: Document, source: SourceInfo) {
   return icon
 }
 export function filterSources(catalog: SourceInfo[],query: string) {
-  const q=query.trim().toLocaleLowerCase()
-  return catalog.filter(s=>[s.id,s.name,...s.fields,...s.description,...sourceGroups[s.group]].join(' ').toLocaleLowerCase().includes(q))
+  const q = query.trim().normalize('NFKC').toLowerCase()
+  if (!q) return catalog.slice()
+  // Keep a search useful when a user switches languages or pastes a field from another window.
+  return catalog.filter(source => {
+    const terms = [source.fields, source.description, source.types, sourceGroups[source.group]]
+    const labels = UI_LANGUAGES.flatMap(({ value }) => terms.map(id => formatMessage(value, id)))
+    return [source.id, source.name, ...labels].join(' ').normalize('NFKC').toLowerCase().includes(q)
+  })
 }
 /** 浮层挂到所属 modal dialog 内，避免被 top layer 隔离或控件的滚动区域裁切。 */
 export function createSourcePicker(doc: Document,dialog: HTMLDialogElement,initial: SourceID[],changed: (ids: SourceID[])=>void,catalog: SourceInfo[]=sources) {
-  const root=el(doc,'div','lt-source-picker'),label=el(doc,'div','lt-source-label',t('检索来源','Literature sources')),trigger=btn(doc,'',()=>toggle(!opened),'lt-source-trigger')
+  const root=el(doc,'div','lt-source-picker'),label=el(doc,'div','lt-source-label',t('source-picker.literature-sources')),trigger=btn(doc,'',()=>toggle(!opened),'lt-source-trigger')
   const uid=`lt-sources-${Math.random().toString(36).slice(2)}`;label.id=`${uid}-label`;trigger.setAttribute('aria-labelledby',label.id);trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',uid);trigger.setAttribute('aria-haspopup','dialog')
-  const popup=el(doc,'div','lt-source-popup');popup.id=uid;popup.hidden=true;popup.setAttribute('role','dialog');popup.setAttribute('aria-label',t('选择文献源','Choose literature sources'))
-  const top=el(doc,'div','lt-source-top'),search=el(doc,'input','lt-source-search');search.type='search';search.placeholder=t('搜索名称或研究领域…','Search names or research fields…');search.setAttribute('aria-label',search.placeholder)
+  const popup=el(doc,'div','lt-source-popup');popup.id=uid;popup.hidden=true;popup.setAttribute('role','dialog');popup.setAttribute('aria-label',t('source-picker.choose-literature-sources'))
+  const top=el(doc,'div','lt-source-top'),search=el(doc,'input','lt-source-search');search.type='search';search.placeholder=t('source-picker.search-names-or-research-fields');search.setAttribute('aria-label',search.placeholder)
   const tools=el(doc,'div','lt-source-tools'),tabs=el(doc,'div','lt-source-tabs'),list=el(doc,'div','lt-source-list'),footer=el(doc,'div','lt-source-footer'),count=el(doc,'span')
   const selected=new Set(initial)
   let onlySelected=false,opened=false,hoverTimer: ReturnType<typeof setTimeout>|undefined,hideTimer: ReturnType<typeof setTimeout>|undefined,anchor: HTMLElement|undefined
   const card=el(doc,'div','lt-source-card');card.hidden=true;card.id=`${uid}-info`;card.setAttribute('role','tooltip')
-  const all=btn(doc,t('全部','All'),()=>{onlySelected=false;renderList()}),chosen=btn(doc,t('已选','Selected'),()=>{onlySelected=true;renderList()})
+  const all=btn(doc,t('source-picker.all'),()=>{onlySelected=false;renderList()}),chosen=btn(doc,t('source-picker.selected'),()=>{onlySelected=true;renderList()})
   const visible=()=>filterSources(catalog,search.value).filter(s=>!onlySelected||selected.has(s.id))
   const notify=()=>{changed([...selected]);renderSummary();renderList()}
-  tabs.append(all,chosen);tools.append(tabs,btn(doc,t('选择当前结果','Select results'),()=>{visible().forEach(s=>selected.add(s.id));notify()}),btn(doc,t('清空','Clear'),()=>{selected.clear();notify()}))
-  top.append(search,tools);footer.append(count,btn(doc,t('完成','Done'),()=>toggle(false),'lt-source-done'));popup.append(top,list,footer)
+  tabs.append(all,chosen);tools.append(tabs,btn(doc,t('source-picker.select-results'),()=>{visible().forEach(s=>selected.add(s.id));notify()}),btn(doc,t('source-picker.clear'),()=>{selected.clear();notify()}))
+  top.append(search,tools);footer.append(count,btn(doc,t('source-picker.done'),()=>toggle(false),'lt-source-done'));popup.append(top,list,footer)
   root.append(label,trigger);dialog.append(popup,card)
   // Gecko chrome 的 modal 内固定浮层可能收到 wheel 却不执行默认滚动；只接管列表的纵向滚轮。
   list.addEventListener('wheel',event=>{
@@ -58,7 +65,7 @@ export function createSourcePicker(doc: Document,dialog: HTMLDialogElement,initi
     clearTimeout(hoverTimer);clearTimeout(hideTimer)
     const open=()=>{anchor?.removeAttribute('aria-describedby');anchor=node;node.setAttribute('aria-describedby',card.id)
       const heading=el(doc,'div','lt-source-card-heading');heading.append(sourceIcon(doc,s),el(doc,'strong','',s.name))
-      card.replaceChildren(heading,el(doc,'p','',localize(s.description)),el(doc,'div','lt-source-card-fields',localize(s.fields)),el(doc,'div','lt-muted',localize(s.types)),el(doc,'p','lt-source-access',localize(s.availability)));card.hidden=false;placeCard()}
+      card.replaceChildren(heading,el(doc,'p','',t(s.description)),el(doc,'div','lt-source-card-fields',t(s.fields)),el(doc,'div','lt-muted',t(s.types)),el(doc,'p','lt-source-access',t(s.availability)));card.hidden=false;placeCard()}
     if(immediate)open();else hoverTimer=setTimeout(open,300)
   }
   const attach=(node: HTMLElement,s: SourceInfo)=>{node.addEventListener('mouseenter',()=>show(s,node));node.addEventListener('mouseleave',laterHide);node.addEventListener('focus',()=>show(s,node,true));node.addEventListener('blur',laterHide)}
@@ -67,11 +74,11 @@ export function createSourcePicker(doc: Document,dialog: HTMLDialogElement,initi
     const selectedSources=catalog.filter(s=>selected.has(s.id));trigger.replaceChildren()
     const summary=el(doc,'span','lt-source-summary')
     for(const s of selectedSources.slice(0,2)){const chip=el(doc,'span','lt-source-chip');chip.append(sourceIcon(doc,s),el(doc,'span','',s.name));attach(chip,s);summary.append(chip)}
-    if(selectedSources.length>2)summary.append(el(doc,'span','lt-source-more',t(`另 ${selectedSources.length-2} 个`,`+${selectedSources.length-2} more`)))
-    if(!selectedSources.length)summary.append(el(doc,'span','lt-muted',t('选择文献源','Choose sources')))
-    const selectionCount=el(doc,'span','lt-source-count',t(`${selected.size} 个已选`,`${selected.size} selected`));selectionCount.id=`${uid}-count`;trigger.setAttribute('aria-describedby',selectionCount.id)
+    if(selectedSources.length>2)summary.append(el(doc,'span','lt-source-more',t('source-picker.more', { value: selectedSources.length-2 })))
+    if(!selectedSources.length)summary.append(el(doc,'span','lt-muted',t('source-picker.choose-sources')))
+    const selectionCount=el(doc,'span','lt-source-count',t('source-picker.selected-2', { size: selected.size }));selectionCount.id=`${uid}-count`;trigger.setAttribute('aria-describedby',selectionCount.id)
     trigger.append(summary,selectionCount,createChevron(doc,'lt-source-chevron'))
-    count.textContent=t(`已选 ${selected.size} / ${catalog.length} 个来源`,`${selected.size} / ${catalog.length} sources selected`)
+    count.textContent=t('source-picker.sources-selected', { size: selected.size, length: catalog.length })
   }
   function renderList(){
     const focused=doc.activeElement as HTMLElement|null,focusID=focused?.dataset.sourceId
@@ -79,17 +86,17 @@ export function createSourcePicker(doc: Document,dialog: HTMLDialogElement,initi
     const rows=visible()
     for(let group=0;group<sourceGroups.length;group++){
       const members=rows.filter(s=>s.group===group);if(!members.length)continue
-      list.append(el(doc,'div','lt-source-group',localize(sourceGroups[group])))
+      list.append(el(doc,'div','lt-source-group',t(sourceGroups[group])))
       for(const s of members){
         const row=el(doc,'div','lt-source-row'),option=btn(doc,'',()=>{if(selected.has(s.id))selected.delete(s.id);else selected.add(s.id);notify()},'lt-source-option')
         option.dataset.sourceId=s.id;option.setAttribute('role','checkbox');option.setAttribute('aria-checked',String(selected.has(s.id)))
-        const content=el(doc,'span','lt-source-option-copy');content.append(el(doc,'span','lt-source-name',s.name),el(doc,'span','lt-source-hint',localize(s.fields)))
+        const content=el(doc,'span','lt-source-option-copy');content.append(el(doc,'span','lt-source-name',s.name),el(doc,'span','lt-source-hint',t(s.fields)))
         const tick=el(doc,'span','lt-source-check',selected.has(s.id)?'✓':'');tick.setAttribute('aria-hidden','true');option.append(sourceIcon(doc,s),content,tick);attach(option,s)
-        const info=btn(doc,'i',()=>show(s,info,true),'lt-source-info');info.setAttribute('aria-label',t(`关于 ${s.name}`,`About ${s.name}`));attach(info,s)
+        const info=btn(doc,'i',()=>show(s,info,true),'lt-source-info');info.setAttribute('aria-label',t('source-picker.about', { name: s.name }));attach(info,s)
         row.append(option,info);list.append(row)
       }
     }
-    if(!rows.length)list.append(el(doc,'div','lt-source-empty',t('没有匹配的文献源','No matching sources')))
+    if(!rows.length)list.append(el(doc,'div','lt-source-empty',t('source-picker.no-matching-sources')))
     if(focusID)Array.from(list.querySelectorAll<HTMLElement>('[data-source-id]')).find(node=>node.dataset.sourceId===focusID)?.focus({preventScroll:true})
     position()
   }

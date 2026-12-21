@@ -3,7 +3,7 @@ import { element as el, button } from './dialog'
 import { uiText as t } from '@/zotero/ui-preferences'
 
 export function createActionMenu(doc: Document, items: HTMLButtonElement[]) {
-  const root = el(doc, 'div', 'lt-menu-anchor'), toggle = button(doc, t('更多', 'More'), () => setOpen(popup.hidden)), popup = el(doc, 'div', 'lt-action-menu')
+  const root = el(doc, 'div', 'lt-menu-anchor'), toggle = button(doc, t('action-menu.more'), () => setOpen(popup.hidden)), popup = el(doc, 'div', 'lt-action-menu')
   toggle.setAttribute('aria-label', toggle.textContent!); toggle.setAttribute('aria-haspopup', 'menu'); toggle.setAttribute('aria-expanded', 'false')
   toggle.title=toggle.textContent!;toggle.textContent = ''; const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');svg.setAttribute('focusable','false')
   for (const x of [5, 12, 19]) { const c = doc.createElementNS(svg.namespaceURI, 'circle'); c.setAttribute('cx', String(x)); c.setAttribute('cy', '12'); c.setAttribute('r', '1.5'); svg.append(c) }

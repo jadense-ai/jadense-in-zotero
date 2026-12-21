@@ -174,7 +174,7 @@ export async function searchSources(input: SearchInput) {
   const ids: SourceID[]=[...new Set<SourceID>(input.sources??['arxiv'])],statuses: SourceStatus[]=ids.map(id=>({id,received:0,processed:0,truncated:false}))
   const states=ids.map((id,i)=>({id,status:statuses[i],iterator:pages(id,input,statuses[i]),buffer:[] as Paper[],done:false}))
   const unique: Paper[]=[],keys=new Map<string,Paper>();let successful=false
-  for(const s of states)if(!sourceInfo(s.id)){s.done=true;s.status.error=t('来源暂不支持', 'Source unavailable')}
+  for(const s of states)if(!sourceInfo(s.id)){s.done=true;s.status.error=t('source-search.source-unavailable')}
   while(unique.length<input.limit&&states.some(s=>!s.done||s.buffer.length)&&(states.some(s=>s.buffer.length)||!input.deadline||Date.now()<input.deadline)){
     // 各来源内部保持顺序和限流，跨来源读取并发；候选去重和持久化回调仍串行。
     await Promise.allSettled(states.filter(s=>!s.buffer.length&&!s.done&&(!input.deadline||Date.now()<input.deadline)).map(async s=>{
@@ -204,5 +204,5 @@ export async function searchSources(input: SearchInput) {
   }
   for(const s of states){if(!s.done||s.buffer.length)s.status.truncated=true;await s.iterator.return(undefined)}
   input.onStatus?.(statuses.map(s=>({...s})));await input.onPage([],unique.length)
-  if(!successful&&states.length)throw new Error(t('所有文献源均未完成检索', 'All sources failed'))
+  if(!successful&&states.length)throw new Error(t('source-search.all-sources-failed'))
 }

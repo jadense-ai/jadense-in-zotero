@@ -135,8 +135,8 @@ export class ItemExportTranslators {
 
   async review(win: Window): Promise<ConverterReview | undefined> {
     const raw = await this.files.pickLocal(win, {
-      title: uiText('选择本地导出转换器', 'Choose a local export translator'),
-      label: uiText('Zotero 转换器', 'Zotero translator'), extension: 'js',
+      title: uiText('exports-translators.choose-a-local-export-translator'),
+      label: uiText('exports-translators.zotero-translator'), extension: 'js',
     })
     if (raw === undefined) return
     const source = parseConverter(raw)

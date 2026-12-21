@@ -1,5 +1,6 @@
 /** 多视图共享运行时的行为回归；全部使用合成附件、Prefs 和本地模型 stub。 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AI_LANGUAGE_PREF, answerInstruction } from './language-settings'
 import { ChatRuntime } from './chat-runtime'
 import { addLocalChatSources, appendLocalChatMessage, createLocalChatSession, readLocalChatState, selectLocalChatSession } from '@/chat/local-chat-store'
 import { saveByokModel, saveByokProvider, saveFeatureModelSelection } from './ai-settings'
@@ -48,6 +49,23 @@ function harness(idleTimeoutMs?: number) {
 }
 
 describe('shared Reader Chat lifecycle', () => {
+  it('routes language choices to chat and figures without rewriting history or isolated requests', async () => {
+    const { host, runtime, fetch } = harness()
+    const session = createLocalChatSession(runtime.preferences)
+    const prompt = 'Sample question ΔT'
+    for (const [feature, language] of [['chat', 'ko'], ['figure', 'ja']] as const) {
+      host.Prefs!.set(AI_LANGUAGE_PREF, language, true)
+      await runtime.send({ sessionID: session.id, prompt, feature })
+      const payload = JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))
+      expect(JSON.stringify(payload.messages)).toContain(answerInstruction(host, true))
+      const messages = readLocalChatState(runtime.preferences).sessions[0].messages
+      expect(messages.filter(message => message.role === 'user').at(-1)?.text).toBe(prompt)
+    }
+    await runtime.send({ sessionID: session.id, prompt, prepare: async () => ({ requestText: 'fixture-isolated', isolated: true }) })
+    const payload = JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))
+    expect(payload.messages.at(-1).content).toBe('fixture-isolated')
+  })
+
   it('sends manifest + Reader page hint first, saves cited evidence, and strips prior IDs on follow-up', async () => {
     const { host, runtime, fetch } = harness()
     host.Prefs!.set(CHAT_EVIDENCE_PREF_KEY, true)

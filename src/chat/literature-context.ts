@@ -32,8 +32,7 @@ export function planLiteratureContext(messages: readonly TextChatMessage[], ques
   const current = chatMessagesCost(messages.slice(-1))
   const free = capacity.input - fixed - current
   if (capacity.maximum && free < 0) {
-    throw Object.assign(new Error(uiText('当前问题和来源清单超过模型输入容量，请缩短问题或减少关联来源。',
-      'The question and source list exceed this model’s input capacity. Shorten the question or link fewer sources.')),
+    throw Object.assign(new Error(uiText('literature-context.the-question-and-source-list-exceed-this')),
     { code: 'AI_INPUT_CONTEXT_LIMIT' })
   }
   // 小窗口优先保障正文，有空间时保留一张页图和对应的工具消息。

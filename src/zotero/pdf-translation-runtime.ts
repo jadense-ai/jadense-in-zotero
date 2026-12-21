@@ -24,37 +24,37 @@ const isWindows = (host: ZoteroLike) => (host.getMainWindow?.()?.navigator.platf
 /** 安装失败按阶段给出恢复入口；仅使用固定类别，不回显下载地址或代理凭据。 */
 function installationFailure(stage: string, category = '') {
   const stages: Record<string, string> = {
-    msvc: uiText('准备 Microsoft C++ 运行库', 'Preparing the Microsoft C++ runtime'),
-    uv: uiText('下载安装工具 uv', 'Downloading the uv installer'),
-    download: uiText('下载完整 PDF 引擎包', 'Downloading the complete PDF engine'),
-    dependencies: uiText('安装 Python 和引擎依赖', 'Installing Python and engine dependencies'),
-    imports: uiText('加载引擎依赖', 'Loading engine dependencies'),
-    extract: uiText('解压 PDF 引擎', 'Extracting the PDF engine'),
-    verify: uiText('校验安装包', 'Verifying the installation package'),
-    check: uiText('检测模型、字体和 PDF 渲染', 'Checking models, fonts and PDF rendering'),
-    environment: uiText('检查安装环境', 'Checking the installation environment'),
+    msvc: uiText('pdf-translation-runtime.preparing-the-microsoft-c-runtime'),
+    uv: uiText('pdf-translation-runtime.downloading-the-uv-installer'),
+    download: uiText('pdf-translation-runtime.downloading-the-complete-pdf-engine'),
+    dependencies: uiText('pdf-translation-runtime.installing-python-and-engine-dependencies'),
+    imports: uiText('pdf-translation-runtime.loading-engine-dependencies'),
+    extract: uiText('pdf-translation-runtime.extracting-the-pdf-engine'),
+    verify: uiText('pdf-translation-runtime.verifying-the-installation-package'),
+    check: uiText('pdf-translation-runtime.checking-models-fonts-and-pdf-rendering'),
+    environment: uiText('pdf-translation-runtime.checking-the-installation-environment'),
   }
-  if (category.startsWith('NATIVE_')) return uiText('PDF 原生依赖检测失败，请检查 install.log 中的模块和 DLL 路径。', 'PDF native dependency check failed. Check the module and DLL paths in install.log.') + ' ' + category
+  if (category.startsWith('NATIVE_')) return uiText('pdf-translation-runtime.pdf-native-dependency-check-failed-check-the') + ' ' + category
   const causes: Record<string, string> = {
-    MSVC_MISSING: uiText('请将微软官方对应架构的 vc_redist 安装程序放在离线 ZIP 旁，再次导入。', 'Place the matching Microsoft vc_redist installer beside the ZIP and import again.'),
-    MSVC_TOO_OLD: uiText('请更新 Microsoft C++ 运行库后重试。', 'Update the Microsoft C++ runtime and retry.'),
-    ADMIN_CANCELLED: uiText('已取消 Windows 授权。可再次准备，或请管理员安装运行库。', 'Windows authorization was cancelled. Retry or ask your administrator to install the runtime.'),
-    RESTART_REQUIRED: uiText('Windows 要求重启，请重启后继续。', 'Restart Windows and resume setup.'),
-    MSVC_INSTALL_FAILED: uiText('Microsoft C++ 运行库安装未完成，请检查安装日志或联系管理员。', 'Microsoft C++ runtime setup failed. Inspect the installer log or contact your administrator.'),
-    MSVC_SIGNATURE_INVALID: uiText('运行库签名或产品不匹配，请从微软重新获取。', 'Runtime signature or product mismatch. Obtain the installer from Microsoft.'),
-    proxy: uiText('请检查安装器代理地址、HTTP 端口及代理认证。', 'Check the installer proxy address, HTTP port and authentication.'),
-    tls: uiText('安全连接或证书校验失败，请检查系统时间及单位证书配置。', 'The secure connection or certificate check failed. Check system time and managed certificates.'),
-    dns: uiText('无法解析下载站地址，请检查网络和 DNS。', 'The download host could not be resolved. Check the network and DNS.'),
-    connect: uiText('无法连接下载站或代理，请检查网络和代理是否可用。', 'Cannot connect to the download host or proxy. Check network and proxy access.'),
-    timeout: uiText('下载超时，请检查网络后重试。', 'The download timed out. Check the network and retry.'),
-    http: uiText('下载站拒绝请求或文件不可用。', 'The download was rejected or the file is unavailable.'),
-    integrity: uiText('安装包校验失败，请重新获取与插件匹配的官方包。', 'Package verification failed. Download the matching official package again.'),
-    permission: uiText('无法写入安装目录。请检查磁盘空间，并在 Windows 安全中心 → 保护历史记录中查看是否拦截了 Zotero、PowerShell 或引擎 Python；若启用了受控文件夹访问，可在该页面允许被拦程序。', 'Cannot write to the installation directory. Check disk space and Windows Security → Protection history for Zotero, PowerShell or engine Python blocks; if Controlled folder access is enabled, allow the blocked app there.'),
-    disk: uiText('读写安装文件失败，请检查磁盘空间和目录权限。', 'Cannot read or write installation files. Check disk space and permissions.'),
+    MSVC_MISSING: uiText('pdf-translation-runtime.place-the-matching-microsoft-vc-redist-installer'),
+    MSVC_TOO_OLD: uiText('pdf-translation-runtime.update-the-microsoft-c-runtime-and-retry'),
+    ADMIN_CANCELLED: uiText('pdf-translation-runtime.windows-authorization-was-cancelled-retry-or-ask'),
+    RESTART_REQUIRED: uiText('pdf-translation-runtime.restart-windows-and-resume-setup'),
+    MSVC_INSTALL_FAILED: uiText('pdf-translation-runtime.microsoft-c-runtime-setup-failed-inspect-the'),
+    MSVC_SIGNATURE_INVALID: uiText('pdf-translation-runtime.runtime-signature-or-product-mismatch-obtain-the'),
+    proxy: uiText('pdf-translation-runtime.check-the-installer-proxy-address-http-port'),
+    tls: uiText('pdf-translation-runtime.the-secure-connection-or-certificate-check-failed'),
+    dns: uiText('pdf-translation-runtime.the-download-host-could-not-be-resolved'),
+    connect: uiText('pdf-translation-runtime.cannot-connect-to-the-download-host-or'),
+    timeout: uiText('pdf-translation-runtime.the-download-timed-out-check-the-network'),
+    http: uiText('pdf-translation-runtime.the-download-was-rejected-or-the-file'),
+    integrity: uiText('pdf-translation-runtime.package-verification-failed-download-the-matching-official'),
+    permission: uiText('pdf-translation-runtime.cannot-write-to-the-installation-directory-check'),
+    disk: uiText('pdf-translation-runtime.cannot-read-or-write-installation-files-check'),
   }
-  return (stages[stage] ?? uiText('准备 PDF 引擎', 'Preparing the PDF engine')) + uiText('失败。', ' failed. ')
-    + (causes[category] ?? uiText('请重试，并查看安装目录中的 install.log。', 'Retry and inspect install.log in the installation directory.'))
-    + uiText(' Windows x64 可在设置 → 外置依赖配置中导入官方离线包，无需预装 Python 或 uv。安装与环境说明见“GitHub 下载与手动安装指南”。', ' On Windows x64, import the official offline package in Settings → External dependencies; Python and uv need not be preinstalled. See “GitHub downloads and manual installation” for environment setup.')
+  return (stages[stage] ?? uiText('pdf-translation-runtime.preparing-the-pdf-engine')) + uiText('pdf-translation-runtime.failed')
+    + (causes[category] ?? uiText('pdf-translation-runtime.retry-and-inspect-install-log-in-the'))
+    + uiText('pdf-translation-runtime.on-windows-x64-import-the-official-offline')
 }
 
 export function parsePDFMessage(line: string): Record<string, unknown> | null {
@@ -148,7 +148,7 @@ async function processRun(host: ZoteroLike, command: string, args: string[], sig
           installationStage = 'check'
           continue
         }
-        if (message.type === 'error') throw Object.assign(new Error(message.category === 'incomplete' ? uiText(`翻译已暂停：补译后仍有 ${Number(message.missing) || 1} 个文段未完成，已保留成功译文。`, `Translation paused: ${Number(message.missing) || 1} passages remain incomplete after repair. Successful translations were retained.`) : String(message.message ?? 'PDF translation failed')), { code: typeof message.code === 'string' ? message.code : message.category === 'incomplete' ? 'OUTPUT_FAILED' : 'PDF_ENGINE_FAILED' })
+        if (message.type === 'error') throw Object.assign(new Error(message.category === 'incomplete' ? uiText('pdf-translation-runtime.translation-paused-passages-remain-incomplete-after-repair', { value: Number(message.missing) || 1 }) : String(message.message ?? 'PDF translation failed')), { code: typeof message.code === 'string' ? message.code : message.category === 'incomplete' ? 'OUTPUT_FAILED' : 'PDF_ENGINE_FAILED' })
         if (message.type === 'complete') complete = true
         if (message.type !== 'translate') { await onMessage(message); continue }
         const operation = Promise.resolve().then(() => onMessage(message)).then(reply => {
@@ -164,12 +164,12 @@ async function processRun(host: ZoteroLike, command: string, args: string[], sig
     if (dispatchError) throw dispatchError
     await Promise.race([Promise.all(pending), termination])
     if (dispatchError) throw dispatchError
-    const result = await limited(process.wait(), 120_000, uiText('PDF 引擎退出超时，请重试。', 'PDF engine exit timed out. Retry.'))
+    const result = await limited(process.wait(), 120_000, uiText('pdf-translation-runtime.pdf-engine-exit-timed-out-retry'))
     // 等待 stderr EOF 后再构造错误；避免快速退出时丢失最后一段安装日志。
-    await limited(drain, 30_000, uiText('PDF 引擎日志管道未结束，请重试。', 'PDF engine output pipe did not close. Retry.'))
+    await limited(drain, 30_000, uiText('pdf-translation-runtime.pdf-engine-output-pipe-did-not-close'))
     checkCancelled(signal)
-    if (timedOut) throw Object.assign(new Error(finishSignal?.aborted ? uiText('保存已完成译文超时，已保留最近成果和译文缓存。', 'Saving translations timed out. The latest PDF and cached translations were retained.') : uiText('PDF 翻译阶段超时，稍后自动恢复。', 'PDF translation stage timed out; recovery will resume automatically.')), { code: 'PDF_ENGINE_FAILED' })
-    if (result.exitCode !== 0 || (initial && !complete)) throw Object.assign(new Error(!initial ? installationFailure(installationStage, installationCategory) : uiText('PDF 引擎中断，稍后自动复用检查点继续。', 'PDF engine interrupted; saved checkpoints will resume automatically.')), { code: initial ? 'PDF_ENGINE_FAILED' : 'PDF_INSTALL_FAILED', category: installationCategory })
+    if (timedOut) throw Object.assign(new Error(finishSignal?.aborted ? uiText('pdf-translation-runtime.saving-translations-timed-out-the-latest-pdf') : uiText('pdf-translation-runtime.pdf-translation-stage-timed-out-recovery-will')), { code: 'PDF_ENGINE_FAILED' })
+    if (result.exitCode !== 0 || (initial && !complete)) throw Object.assign(new Error(!initial ? installationFailure(installationStage, installationCategory) : uiText('pdf-translation-runtime.pdf-engine-interrupted-saved-checkpoints-will-resume')), { code: initial ? 'PDF_ENGINE_FAILED' : 'PDF_INSTALL_FAILED', category: installationCategory })
   } catch (error) { kill(); throw error } finally {
     clearInterval(timer); signal.removeEventListener('abort', kill)
     if (finishTimer) clearTimeout(finishTimer)
@@ -204,7 +204,7 @@ export async function checkPDFEngine(host: ZoteroLike, signal: AbortSignal, prog
     const { IOUtils: io, PathUtils: paths } = pdfPlatform()
     const portable = paths.join(root, 'runtime', 'python', ...(isWindows(host) ? ['python.exe'] : ['bin', 'python3']))
     const legacy = paths.join(root, '.venv', isWindows(host) ? 'Scripts' : 'bin', isWindows(host) ? 'python.exe' : 'python')
-    if (!await io.exists(portable) && !await io.exists(legacy)) throw new Error(uiText('尚未安装 PDF 引擎。请点击准备或导入离线包；手动安装请使用下方目录。', 'PDF engine is not installed. Prepare or import an offline package, or install manually in the directory below.'))
+    if (!await io.exists(portable) && !await io.exists(legacy)) throw new Error(uiText('pdf-translation-runtime.pdf-engine-is-not-installed-prepare-or'))
     await runPDFWorker(host, { operation: 'check' }, signal, async message => progress(String(message.stage ?? 'check'), message), undefined, root)
   }
   catch (error) {
@@ -247,7 +247,7 @@ export async function preparePDFEngine(host: ZoteroLike, signal: AbortSignal, pr
   }
   // 本地包可先验收离线导入；公开附件验证前不将普通用户导向不存在的下载地址。
   const bundled = isWindows(host) && Boolean(catalog[target]) && (Boolean(archive) || catalog[target]?.published === true)
-  if (archive && !bundled) throw new Error(uiText('此平台尚无已验证离线包，请按安装指南手动安装后检测。', 'No verified offline package for this platform. Follow the manual installation guide and check the engine.'))
+  if (archive && !bundled) throw new Error(uiText('pdf-translation-runtime.no-verified-offline-package-for-this-platform'))
   await processRun(host, isWindows(host) ? paths.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : '/bin/sh',
     isWindows(host) ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', paths.join(root, bundled ? 'install-bundle.ps1' : 'install.ps1'), root, ...(archive ? [archive] : [])] : [paths.join(root, 'install.sh'), root], signal, async message => progress(String(message.stage ?? 'dependencies'), message), undefined, undefined, undefined, root)
   if (bundled) {

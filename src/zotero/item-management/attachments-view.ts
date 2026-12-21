@@ -22,31 +22,31 @@ type Choice = { kind: 'parent'; ref: ItemRef } | { kind: 'new'; candidateID?: st
 type Confirmation = { kind: 'lookup'; row: AttachmentPreview; alternative?: boolean } | { kind: 'apply'; row: AttachmentPreview; choice: Choice }
 
 const matchText = (evidence: AttachmentMatchEvidence) => ({
-  doi: 'DOI', title: uiText('题名', 'Title'), filename: uiText('文件名', 'Filename'), 'similar-title': uiText('近似题名', 'Similar title'),
+  doi: 'DOI', title: uiText('lineage.title'), filename: uiText('attachments-view.filename'), 'similar-title': uiText('attachments-view.similar-title'),
 })[evidence]
 const receiptStatusText = (status: AttachmentReceipt['status']) => ({
-  pending: uiText('处理待核对', 'Write needs review'), applied: uiText('已应用', 'Applied'),
-  'undo-pending': uiText('撤销待核对', 'Undo needs review'), undone: uiText('已撤销', 'Undone'),
-  verify: uiText('待核对', 'Needs review'), reviewed: uiText('已核对', 'Reviewed'), failed: uiText('未应用', 'Not applied'),
+  pending: uiText('attachments-view.write-needs-review'), applied: uiText('classification-ui.applied'),
+  'undo-pending': uiText('attachments-view.undo-needs-review'), undone: uiText('item-management.undone'),
+  verify: uiText('onboarding-research-examples.needs-review'), reviewed: uiText('attachments-view.reviewed'), failed: uiText('attachments-view.not-applied'),
 })[status]
 const failureText = (error: unknown) => (error as { code?: string })?.code === 'ZOTERO_SYNC_LIMIT' && error instanceof Error ? error.message : ({
-  'attachment-preview-expired': uiText('条目、权限或预览已变化。请重新预览。', 'The item, permissions, or preview changed. Preview the files again.'),
-  'attachment-parent-exists': uiText('同库已有同一条目。请重新预览并选择已有父条目。', 'This item already exists in the library. Preview again and select the existing item.'),
-  'attachment-file-changed': uiText('PDF 已变化。请重新预览文件。', 'The PDF changed. Preview the file again.'),
-  'attachment-copy-exists': uiText('目标条目已经附有同一文件。', 'The target already has an identical attachment.'),
-  'attachment-receipts-unavailable': uiText('附件回执无法保存。仍可预览文件。', 'Attachment receipts are unavailable. You can still preview files.'),
-  'attachment-review-required': uiText('相关操作有待核对的回执。请先查看附件回执。', 'A related operation needs review. Check attachment receipts first.'),
-  'attachment-undo-conflict': uiText('附件或父条目已变化，无法安全撤销。', 'The attachment or parent changed. This operation cannot be safely undone.'),
-  'attachment-file-picker-unavailable': uiText('无法打开 Zotero 文件夹选择器。', 'Could not open the Zotero folder picker.'),
-  'interrupted-write': uiText('写入结果待核对。请打开 Zotero 查看附件和父条目。', 'Check the attachment and parent in Zotero to verify the result.'),
-  'interrupted-undo': uiText('撤销结果待核对。请检查 Zotero 中的条目。', 'Check the items in Zotero to verify the undo result.'),
-  cancelled: uiText('操作已停止。', 'The operation was stopped.'),
+  'attachment-preview-expired': uiText('attachments-view.the-item-permissions-or-preview-changed-preview'),
+  'attachment-parent-exists': uiText('attachments-view.this-item-already-exists-in-the-library'),
+  'attachment-file-changed': uiText('attachments-view.the-pdf-changed-preview-the-file-again'),
+  'attachment-copy-exists': uiText('attachments-view.the-target-already-has-an-identical-attachment'),
+  'attachment-receipts-unavailable': uiText('attachments-view.attachment-receipts-are-unavailable-you-can-still'),
+  'attachment-review-required': uiText('attachments-view.a-related-operation-needs-review-check-attachment'),
+  'attachment-undo-conflict': uiText('attachments-view.the-attachment-or-parent-changed-this-operation'),
+  'attachment-file-picker-unavailable': uiText('attachments-view.could-not-open-the-zotero-folder-picker'),
+  'interrupted-write': uiText('attachments-view.check-the-attachment-and-parent-in-zotero'),
+  'interrupted-undo': uiText('attachments-view.check-the-items-in-zotero-to-verify'),
+  cancelled: uiText('attachments-view.the-operation-was-stopped'),
 })[error instanceof Error ? error.message : typeof error === 'string' ? error : ''] ??
-  uiText('附件操作未能完成。请查看回执或重新预览。', 'The attachment operation could not finish. Check receipts or preview again.')
+  uiText('attachments-view.the-attachment-operation-could-not-finish-check')
 
 export function mountAttachmentManagement(root: HTMLElement, options: MountOptions) {
   const doc = root.ownerDocument
-  const title = element(doc, 'h2', '', uiText('PDF 与附件', 'PDFs and attachments'))
+  const title = element(doc, 'h2', '', uiText('attachments-view.pdfs-and-attachments'))
   const tabs = element(doc, 'div', 'jdx-att-tabs')
   const panel = element(doc, 'section', 'jdx-att-panel')
   const bar = element(doc, 'div', 'jdx-manager-actions jdx-att-actions')
@@ -82,9 +82,9 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
 
   const tabKeys: Tab[] = ['standalone', 'folder', 'receipts']
   const tabButtons = [
-    element(doc, 'button', '', uiText('独立 PDF', 'Standalone PDFs')),
-    element(doc, 'button', '', uiText('本地文件夹', 'Local folder')),
-    element(doc, 'button', '', uiText('附件回执', 'Attachment receipts')),
+    element(doc, 'button', '', uiText('attachments-view.standalone-pdfs')),
+    element(doc, 'button', '', uiText('attachments-view.local-folder')),
+    element(doc, 'button', '', uiText('attachments-view.attachment-receipts')),
   ]
   const panelID = `${root.id || 'item-management-attachments'}-content`
   panel.id = panelID
@@ -140,8 +140,8 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
       previews.standalone = rows
       hasPreviewedStandalone = true
       if (rows[0]) viewed.add(rows[0])
-      status = uiText(`已预览 ${rows.length} 个 PDF。`, `${rows.length} PDFs checked.`)
-    }, uiText('正在读取 PDF 首页…', 'Reading the first pages…'))
+      status = uiText('attachments-view.pdfs-checked', { length: rows.length })
+    }, uiText('attachments-view.reading-the-first-pages'))
   }
 
   function previewFolder() {
@@ -149,7 +149,7 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
     run(async signal => {
       const frozen = options.items().map(ref => ({ ...ref }))
       if (!frozen.length) {
-        status = uiText('请先选中文献，并刷新文献条目选区。', 'Select bibliographic items and refresh the item selection first.')
+        status = uiText('attachments-view.select-bibliographic-items-and-refresh-the-item')
         return
       }
       const selected = await choosePDFFolder(doc.defaultView ?? options.sourceWindow)
@@ -160,8 +160,8 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
       folder = selected
       hasPreviewedFolder = true
       if (rows[0]) viewed.add(rows[0])
-      status = rows.length ? uiText(`已预览 ${rows.length} 个本地 PDF。`, `${rows.length} local PDFs checked.`) : ''
-    }, uiText('正在匹配 PDF…', 'Matching PDFs…'))
+      status = rows.length ? uiText('attachments-view.local-pdfs-checked', { length: rows.length }) : ''
+    }, uiText('attachments-view.matching-pdfs'))
   }
 
   function confirm(action: Confirmation) {
@@ -178,7 +178,7 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
         choices.delete(row)
         const result = await service.lookupRecognition(row, { alternative: action.alternative }, signal)
         lookups.set(row, result)
-        status = uiText(`找到 ${result.candidates.length} 条书目候选。`, `${result.candidates.length} bibliographic candidates found.`)
+        status = uiText('attachments-view.bibliographic-candidates-found', { length: result.candidates.length })
         return
       }
       const { choice } = action
@@ -187,9 +187,9 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
         : choice.kind === 'parent' && await service.applyFolder(row, choice.ref, signal)
       if (result) {
         if (result.status === 'applied' || result.status === 'verify') results.set(row, result)
-        status = result.status === 'applied' ? uiText('附件操作已记录。', 'The attachment operation was recorded.') : failureText(result.reason)
+        status = result.status === 'applied' ? uiText('attachments-view.the-attachment-operation-was-recorded') : failureText(result.reason)
       }
-    }, action.kind === 'lookup' ? uiText('正在查找书目…', 'Finding metadata…') : uiText('正在应用附件操作…', 'Applying the attachment operation…'))
+    }, action.kind === 'lookup' ? uiText('attachments-view.finding-metadata') : uiText('attachments-view.applying-the-attachment-operation'))
   }
 
   function choiceControl(row: AttachmentPreview, choice: Choice, text: string, detail: string, disabled = false) {
@@ -225,18 +225,17 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
       const query = service.describeRecognition(row, { alternative: action.alternative })
       if (!query) return
       const sent = query.kind === 'doi' ? query.doi : [query.title, query.firstAuthor, query.year].filter(Boolean).join(' · ')
-      detail = uiText(`将使用 ${query.providers.map(providerText).join('、')} 查找 ${sent}。PDF 内容和路径留在本机。`,
-        `Look up ${sent} using ${query.providers.map(providerText).join(', ')}. The PDF and its path stay on this device.`)
+      detail = uiText('attachments-view.look-up-using-the-pdf-and', { value: query.providers.map(providerText).join(uiText('common.separator')), sent })
     } else detail = !row.ref
-      ? uiText('将 PDF 复制为所选条目的本地附件。原文件保留；其他设备可用性由 Zotero 文件同步和账号配额决定。', 'Copy the PDF as a local attachment to the selected item. The original file is kept; availability on other devices depends on Zotero file sync and account quota.')
+      ? uiText('attachments-view.copy-the-pdf-as-a-local-attachment')
       : action.choice.kind === 'new'
-        ? uiText('将新建父条目并挂接现有 PDF。附件所在收藏夹会保留到父条目。', 'Create a parent item and attach this PDF. The parent inherits the attachment’s collections.')
-        : uiText('将独立 PDF 挂到所选条目。附件所在收藏夹也会添加到父条目。', 'Attach the standalone PDF to the selected item. Its collections will also be added to the parent.')
+        ? uiText('attachments-view.create-a-parent-item-and-attach-this')
+        : uiText('attachments-view.attach-the-standalone-pdf-to-the-selected')
     section.append(element(doc, 'p', '', detail))
     const actions = element(doc, 'div', 'jdx-manager-actions')
-    actions.append(button(action.kind === 'lookup' ? uiText('确认查找', 'Confirm lookup') : uiText('确认应用', 'Confirm change'),
+    actions.append(button(action.kind === 'lookup' ? uiText('attachments-view.confirm-lookup') : uiText('attachments-view.confirm-change'),
       () => complete(action), { key: 'pdf-confirm', primary: true }),
-    button(uiText('取消', 'Cancel'), () => { confirmation = undefined; render(`apply:${row.id}`) }, { key: 'cancel-confirm' }))
+    button(uiText('dialog.cancel'), () => { confirmation = undefined; render(`apply:${row.id}`) }, { key: 'cancel-confirm' }))
     section.append(actions)
     return section
   }
@@ -249,16 +248,16 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
     heading.dataset.attControl = `file:${row.id}`
     const result = results.get(row)
     heading.append(element(doc, 'span', 'jdx-im-note', result ? receiptStatusText(result.status) :
-      row.matches.length ? uiText(`${row.matches.length} 个本地候选`, `${row.matches.length} local matches`) : ''))
+      row.matches.length ? uiText('attachments-view.local-matches', { length: row.matches.length }) : ''))
     item.append(heading)
     const body = element(doc, 'div', 'jdx-att-row-body')
     item.append(body)
     if (!row.evidence) {
-      body.append(element(doc, 'p', 'jdx-im-note', uiText('此 PDF 无法读取、已挂接或已不可用。', 'This PDF is unreadable, already attached, or unavailable.')))
+      body.append(element(doc, 'p', 'jdx-im-note', uiText('attachments-view.this-pdf-is-unreadable-already-attached-or')))
       return item
     }
     const evidence = row.evidence
-    const sources = { metadata: uiText('PDF 元数据', 'PDF metadata'), 'first-page': uiText('首页', 'First page'), filename: uiText('文件名', 'Filename') }
+    const sources = { metadata: uiText('attachments-view.pdf-metadata'), 'first-page': uiText('attachments-view.first-page'), filename: uiText('attachments-view.filename') }
     const details = [evidence.title, evidence.firstAuthor, evidence.year, ...evidence.dois].filter(Boolean)
     const origin = element(doc, 'p', 'jdx-im-note', [sources[evidence.titleSource], ...details].join(' · '))
     origin.dataset.attEvidenceSource = evidence.titleSource
@@ -266,28 +265,28 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
     if (evidence.firstPageTitle && evidence.firstPageTitle !== evidence.title) {
       body.append(element(doc, 'p', 'jdx-im-note', [sources['first-page'], evidence.firstPageTitle].join(' · ')))
     }
-    if (row.problem === 'read-error') body.append(element(doc, 'p', 'jdx-im-note', uiText('首页文字不可用，当前证据仅来自文件名。', 'First-page text is unavailable. This preview uses the filename.')))
+    if (row.problem === 'read-error') body.append(element(doc, 'p', 'jdx-im-note', uiText('attachments-view.first-page-text-is-unavailable-this-preview')))
     if (result) {
-      if (result.operation === 'copy' && result.status === 'applied') body.append(element(doc, 'p', 'jdx-im-note', uiText('本地附件已保存。云端上传状态请查看 Zotero 同步；配额不足不会撤销本地文件。', 'The local attachment is saved. Check Zotero sync for cloud upload status; quota errors do not remove the local file.')))
-      body.append(button(uiText('查看回执', 'View receipt'), () => selectTab(2), { key: `receipt:${row.id}` }))
+      if (result.operation === 'copy' && result.status === 'applied') body.append(element(doc, 'p', 'jdx-im-note', uiText('attachments-view.the-local-attachment-is-saved-check-zotero')))
+      body.append(button(uiText('attachments-view.view-receipt'), () => selectTab(2), { key: `receipt:${row.id}` }))
       return item
     }
     const locked = !row.canWrite || !service.storageAvailable
     if (row.matches.length) {
-      body.append(element(doc, 'h3', '', uiText('已有条目', 'Existing items')))
+      body.append(element(doc, 'h3', '', uiText('attachments-view.existing-items')))
       const matchGroup = element(doc, 'div', 'jdx-att-choices')
       for (const match of row.matches) {
-        const reasons = [...match.evidence.map(matchText), match.conflict ? uiText('证据有冲突', 'Conflicting evidence') : '',
-          match.editable ? '' : uiText('只读', 'Read-only')].filter(Boolean).join(' · ')
+        const reasons = [...match.evidence.map(matchText), match.conflict ? uiText('attachments-view.conflicting-evidence') : '',
+          match.editable ? '' : uiText('favorite-dialog.read-only')].filter(Boolean).join(' · ')
         matchGroup.append(choiceControl(row, { kind: 'parent', ref: match.ref }, match.title, reasons, locked || !match.editable))
       }
       body.append(matchGroup)
     }
     if (row.ref) {
       const finder = element(doc, 'div', 'jdx-manager-actions')
-      finder.append(button(uiText('查找书目', 'Find metadata'), () => confirm({ kind: 'lookup', row }),
+      finder.append(button(uiText('attachments-view.find-metadata'), () => confirm({ kind: 'lookup', row }),
         { key: `lookup:${row.id}`, disabled: Boolean(controller || !service.describeRecognition(row)) }))
-      if (evidence.dois.length === 1 && evidence.title) finder.append(button(uiText('按题名查找', 'Search by title'),
+      if (evidence.dois.length === 1 && evidence.title) finder.append(button(uiText('attachments-view.search-by-title'),
         () => confirm({ kind: 'lookup', row, alternative: true }), { key: `title-lookup:${row.id}`, disabled: Boolean(controller) }))
       body.append(finder)
       const remote = lookups.get(row)
@@ -295,7 +294,7 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
         body.append(element(doc, 'p', 'jdx-im-note', remote.statuses.map(entry =>
           [providerText(entry.provider), stageText(entry.stage), lookupText(entry.status, entry.stage)].join(' · ')).join(' | ')))
       }
-      if (remote?.candidates.length) body.append(element(doc, 'h3', '', uiText('书目候选', 'Bibliographic candidates')))
+      if (remote?.candidates.length) body.append(element(doc, 'h3', '', uiText('attachments-view.bibliographic-candidates')))
       const remoteGroup = element(doc, 'div', 'jdx-att-choices')
       for (const match of remote?.candidates ?? []) {
         const record = match.candidate
@@ -305,17 +304,17 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
         remoteGroup.append(choiceControl(row, { kind: 'new', candidateID: record.id }, record.title, reasons, locked))
       }
       if (evidence.title) remoteGroup.append(choiceControl(row, { kind: 'new' },
-        uiText('使用本地题名新建条目', 'Create an item from the local title'), evidence.title, locked))
+        uiText('attachments-view.create-an-item-from-the-local-title'), evidence.title, locked))
       body.append(remoteGroup)
     }
     const selected = choices.get(row)
     if (row.ref || row.matches.length) {
       const actions = element(doc, 'div', 'jdx-manager-actions')
-      actions.append(button(row.ref ? uiText('应用所选操作', 'Apply selected action') : uiText('复制到所选条目', 'Copy to selected item'),
+      actions.append(button(row.ref ? uiText('attachments-view.apply-selected-action') : uiText('attachments-view.copy-to-selected-item'),
         () => { if (selected) confirm({ kind: 'apply', row, choice: selected }) },
         { key: `apply:${row.id}`, disabled: Boolean(controller || locked || !selected), primary: true }))
       body.append(actions)
-    } else body.append(element(doc, 'p', 'jdx-im-note', uiText('选区中没有匹配的条目。', 'No item in the selection matched this file.')))
+    } else body.append(element(doc, 'p', 'jdx-im-note', uiText('attachments-view.no-item-in-the-selection-matched-this')))
     const confirmSection = displayConfirmation(row)
     if (confirmSection) body.append(confirmSection)
     return item
@@ -324,25 +323,25 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
   function renderReceipt(receipt: AttachmentReceipt) {
     const entry = element(doc, 'article', 'jdx-att-receipt')
     const description = element(doc, 'div')
-    const operation = receipt.operation === 'copy' ? uiText('复制附件', 'Attachment copy') : receipt.operation === 'reparent'
-      ? uiText('挂接已有条目', 'Attach to existing item') : uiText('创建父条目', 'Parent created')
+    const operation = receipt.operation === 'copy' ? uiText('attachments-view.attachment-copy') : receipt.operation === 'reparent'
+      ? uiText('attachments-view.attach-to-existing-item') : uiText('attachments-view.parent-created')
     description.append(element(doc, 'h3', '', receipt.fileName), element(doc, 'p', 'jdx-im-note',
       [operation, receiptStatusText(receipt.status), new Date(receipt.createdAt).toLocaleString()].join(' · ')))
     if (receipt.reason) description.append(element(doc, 'p', 'jdx-im-note', failureText(receipt.reason)))
     const actions = element(doc, 'div', 'jdx-manager-actions')
-    if (receipt.parent) actions.append(button(uiText('打开父条目', 'Open parent item'), () => {
+    if (receipt.parent) actions.append(button(uiText('attachments-view.open-parent-item'), () => {
       run(() => host.openItem(receipt.parent!, options.sourceWindow), '')
     }, { key: `parent:${receipt.id}`, disabled: Boolean(controller) }))
     if (receipt.status === 'verify' && receipt.attachment) {
-      actions.append(button(uiText('定位附件', 'Locate attachment'), () => {
+      actions.append(button(uiText('attachments-view.locate-attachment'), () => {
         run(() => service.openAttachment(receipt.attachment!, options.sourceWindow), '')
       }, { key: `attachment:${receipt.id}`, disabled: Boolean(controller) }))
     }
-    if (receipt.status === 'applied') actions.append(button(uiText('撤销', 'Undo'), () => {
-      run(async signal => { await service.undo(receipt.id, signal); status = uiText('已撤销附件操作。', 'Attachment operation undone.') }, '')
+    if (receipt.status === 'applied') actions.append(button(uiText('attachments-view.undo'), () => {
+      run(async signal => { await service.undo(receipt.id, signal); status = uiText('attachments-view.attachment-operation-undone') }, '')
     }, { key: `undo:${receipt.id}`, disabled: Boolean(controller || !service.storageAvailable) }))
-    if (receipt.status === 'verify') actions.append(button(uiText('标记已核对', 'Mark reviewed'), () => {
-      run(async () => { await service.acknowledge(receipt.id); status = uiText('已标记为核对完成。', 'Receipt marked reviewed.') }, '')
+    if (receipt.status === 'verify') actions.append(button(uiText('attachments-view.mark-reviewed'), () => {
+      run(async () => { await service.acknowledge(receipt.id); status = uiText('attachments-view.receipt-marked-reviewed') }, '')
     }, { key: `review:${receipt.id}`, disabled: Boolean(controller || !service.storageAvailable) }))
     entry.append(description, actions)
     return entry
@@ -359,28 +358,28 @@ export function mountAttachmentManagement(root: HTMLElement, options: MountOptio
     }
     bar.replaceChildren()
     if (tab !== 'receipts') bar.append(tab === 'standalone'
-      ? button(uiText('预览独立 PDF', 'Preview standalone PDFs'), previewStandalone, { key: 'preview', disabled: Boolean(controller || !refs.length) })
-      : button(uiText('选择文件夹并预览', 'Choose folder and preview'), previewFolder, { key: 'folder', disabled: Boolean(controller) }))
-    if (controller) bar.append(button(uiText('停止', 'Stop'), () => controller?.abort(), { key: 'stop' }))
-    message.textContent = status || (!service.storageAvailable ? uiText('附件回执加载中或不可用。', 'Attachment receipts are loading or unavailable.') : '')
+      ? button(uiText('attachments-view.preview-standalone-pdfs'), previewStandalone, { key: 'preview', disabled: Boolean(controller || !refs.length) })
+      : button(uiText('attachments-view.choose-folder-and-preview'), previewFolder, { key: 'folder', disabled: Boolean(controller) }))
+    if (controller) bar.append(button(uiText('ui.stop'), () => controller?.abort(), { key: 'stop' }))
+    message.textContent = status || (!service.storageAvailable ? uiText('attachments-view.attachment-receipts-are-loading-or-unavailable') : '')
     panel.setAttribute('aria-busy', String(Boolean(controller)))
     panel.replaceChildren()
     if (tab === 'receipts') {
       const receipts = service.listReceipts()
       panel.append(...receipts.slice(0, limit).map(renderReceipt))
-      if (!receipts.length) panel.append(element(doc, 'p', 'jdx-im-note', uiText('暂无附件回执。', 'No attachment receipts yet.')))
-      if (receipts.length > limit) panel.append(button(uiText('显示更多', 'Show more'), () => { limit += 24; render() }, { key: 'more' }))
+      if (!receipts.length) panel.append(element(doc, 'p', 'jdx-im-note', uiText('attachments-view.no-attachment-receipts-yet')))
+      if (receipts.length > limit) panel.append(button(uiText('attachments-view.show-more'), () => { limit += 24; render() }, { key: 'more' }))
     } else {
       const rows = previews[tab]
       if (tab === 'folder' && folder) panel.append(element(doc, 'p', 'jdx-im-note jdx-att-path', folder))
       panel.append(...rows.slice(0, limit).map(renderPreview))
-      if (rows.length > limit) panel.append(button(uiText('显示更多', 'Show more'), () => { limit += 24; render() }, { key: 'more' }))
+      if (rows.length > limit) panel.append(button(uiText('attachments-view.show-more'), () => { limit += 24; render() }, { key: 'more' }))
       if (!rows.length) {
         const empty = tab === 'standalone' ? refs.length
-          ? hasPreviewedStandalone ? uiText('没有可预览的 PDF。', 'There are no PDFs to preview.') : uiText('预览会在本机读取 PDF 首页和文件名。', 'The preview reads PDF first pages and filenames locally.')
-          : uiText('请在 Zotero 中选择未挂接的 PDF，再打开附件整理。', 'In Zotero, select a standalone PDF and open attachment management again.')
-          : hasPreviewedFolder ? uiText('所选文件夹中没有 PDF。', 'The selected folder contains no PDFs.')
-            : uiText('使用文件名与首页证据匹配已选文献。复制时保留目录中的原文件。', 'Match selected items by filename and first-page evidence. Copies leave the source files in place.')
+          ? hasPreviewedStandalone ? uiText('attachments-view.there-are-no-pdfs-to-preview') : uiText('attachments-view.the-preview-reads-pdf-first-pages-and')
+          : uiText('attachments-view.in-zotero-select-a-standalone-pdf-and')
+          : hasPreviewedFolder ? uiText('attachments-view.the-selected-folder-contains-no-pdfs')
+            : uiText('attachments-view.match-selected-items-by-filename-and-first')
         panel.append(element(doc, 'p', 'jdx-im-note', empty))
       }
     }

@@ -25,7 +25,7 @@ function installPreviewHost() {
   try { saved = JSON.parse(sessionStorage.getItem(storageKey) || "{}") } catch { saved = {} }
   const preferences = { ...(saved.preferences || {}) }
   const requestedUiLanguage = new URLSearchParams(location.search).get("ui-language")
-  if (["zh-CN", "en-US", "system"].includes(requestedUiLanguage)) preferences["extensions.jadenseInZotero.displayLanguage"] = requestedUiLanguage
+  if (["zh-CN", "en-US", "zh-TW", "ja-JP", "ko-KR", "system"].includes(requestedUiLanguage)) preferences["extensions.jadenseInZotero.displayLanguage"] = requestedUiLanguage
   preferences["extensions.jadenseInZotero.baseUrl"] = location.origin
   const accountPointer = "jadense-login:v1:browser:preview-device"
   preferences["extensions.jadenseInZotero.token"] = accountPointer
@@ -486,6 +486,7 @@ const assets = new Map([
   ["/analysis.css", ["analysis.css", "text/css; charset=utf-8"]],
   ["/classification.css", ["classification.css", "text/css; charset=utf-8"]],
   ["/classification.js", ["classification.js", "text/javascript; charset=utf-8"]],
+  ["/ui-catalogs.js", ["ui-catalogs.js", "text/javascript; charset=utf-8"]],
   ["/manager.js", ["manager.js", "text/javascript; charset=utf-8"]],
   ["/manager.css", ["manager.css", "text/css; charset=utf-8"]],
   ["/chat.css", ["chat.css", "text/css; charset=utf-8"]],

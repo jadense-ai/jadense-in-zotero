@@ -1,0 +1,36 @@
+name: Bug report / 问题反馈
+description: Report a reproducible problem with the Zotero plugin. 反馈可复现的插件问题。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English · 简体中文 · 繁體中文 · 日本語 · 한국어
+
+        Use sample data. Remove keys, private papers, paths and account details. For security problems, use [private reporting](https://github.com/jadense-ai/jadense-in-zotero/blob/main/SECURITY.en.md).
+        请使用合成示例，移除密钥、私人文献、路径与账号信息。安全问题请[私下报告](https://github.com/jadense-ai/jadense-in-zotero/blob/main/SECURITY.md)。
+  - type: input
+    id: environment
+    attributes:
+      label: Plugin, Zotero, OS and architecture / 插件、Zotero、系统版本与架构
+      placeholder: 1.x, Zotero 10.x, macOS arm64
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Zotero, interface, AI and translation languages / 宿主、界面、AI 和翻译语言
+      description: Include a per-paper override if applicable. 若有单篇文献设置，请一并注明。
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce / 操作步骤
+      description: Identify the feature and service type. Omit private URLs. 请说明功能与服务类型，省略私人地址。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual behavior / 预期与实际结果
+      description: Include a sanitized error code if available. 如有错误码，请脱敏后提供。
+    validations:
+      required: true

@@ -135,7 +135,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   const doc = targetWindow.document
   const host = context.zotero
   initializeUiLocale(host)
-  doc.title = uiText('沿波讨源', 'Citation Lineage')
+  doc.title = uiText('lineage.citation-lineage')
   const stopTheme = observeTheme(host, doc.documentElement)
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') => {
@@ -226,7 +226,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   dragSpace.setAttribute('aria-hidden', 'true')
   const tabs = el('div', '', 'jdx-lineage-view-tabs')
   tabs.setAttribute('role', 'tablist')
-  tabs.setAttribute('aria-label', uiText('脉络视图', 'Lineage views'))
+  tabs.setAttribute('aria-label', uiText('lineage.lineage-views'))
 
   const windowControls = el('div', '', 'jdx-window-controls')
   windowControls.id = 'jadense-window-controls'
@@ -234,17 +234,17 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   const minBtn = el('button', '−')
   minBtn.id = 'jadense-window-minimize'
   minBtn.type = 'button'
-  minBtn.title = uiText('最小化', 'Minimize')
+  minBtn.title = uiText('lineage.minimize')
   minBtn.setAttribute('aria-label', minBtn.title)
   const maxBtn = el('button', '□')
   maxBtn.id = 'jadense-window-maximize'
   maxBtn.type = 'button'
-  maxBtn.title = uiText('最大化', 'Maximize')
+  maxBtn.title = uiText('lineage.maximize')
   maxBtn.setAttribute('aria-label', maxBtn.title)
   const closeBtn = el('button', '×')
   closeBtn.id = 'jadense-window-close'
   closeBtn.type = 'button'
-  closeBtn.title = uiText('关闭窗口', 'Close window')
+  closeBtn.title = uiText('lineage.close-window')
   closeBtn.setAttribute('aria-label', closeBtn.title)
   windowControls.append(minBtn, maxBtn, closeBtn)
 
@@ -255,10 +255,10 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   splitter.setAttribute('role', 'separator')
   splitter.setAttribute('aria-controls', 'lineage-inspector')
   splitter.tabIndex = 0
-  splitter.title = uiText('拖动调整侧栏宽度；双击重置', 'Drag to resize sidebar; double-click to reset')
+  splitter.title = uiText('lineage.drag-to-resize-sidebar-double-click-to')
   const details = el('aside', '', 'jdx-lineage-inspector')
   details.id = 'lineage-inspector'
-  details.setAttribute('aria-label', uiText('详情与脉络洞察', 'Details and insights'))
+  details.setAttribute('aria-label', uiText('lineage.details-and-insights'))
   const footer = el('footer', '', 'jdx-lineage-footer')
 
   const count = el('span', '', 'jdx-lineage-count')
@@ -268,7 +268,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   const canvas = el('canvas')
   canvas.dataset.lineageCanvas = ''
   canvas.tabIndex = 0
-  canvas.setAttribute('aria-label', uiText('引用脉络图；方向键选择文献，亦可切换至列表', 'Citation network; choose with arrow keys or switch to List'))
+  canvas.setAttribute('aria-label', uiText('lineage.citation-network-choose-with-arrow-keys-or'))
   const list = el('table', '', 'jdx-lineage-table')
   list.dataset.lineageList = ''
   const empty = el('div', '', 'jdx-lineage-empty')
@@ -295,12 +295,12 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   const searchWrap = el('div', '', 'jdx-lineage-search')
   const search = el('input')
   search.type = 'search'
-  search.placeholder = uiText('搜索题名、作者、DOI', 'Search title, author, DOI')
+  search.placeholder = uiText('lineage.search-title-author-doi')
   search.setAttribute('aria-label', search.placeholder)
   const searchClear = el('button', '', 'jdx-lineage-search-clear')
   searchClear.type = 'button'
   searchClear.hidden = true
-  searchClear.setAttribute('aria-label', uiText('清空搜索', 'Clear search'))
+  searchClear.setAttribute('aria-label', uiText('lineage.clear-search'))
   searchClear.append(makeSvg(doc, ICONS.close, 12))
   searchWrap.append(makeSvg(doc, ICONS.search, 14, 'jdx-lineage-search-icon'), search, searchClear)
 
@@ -315,7 +315,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   filterBadge.hidden = true
   filterTrigger.append(
     makeSvg(doc, ICONS.filter, 14),
-    el('span', uiText('筛选', 'Filters')),
+    el('span', uiText('lineage.filters')),
     filterBadge,
     createChevron(doc, 'jdx-lineage-filter-chevron', 'down', 14),
   )
@@ -324,25 +324,25 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   const filterPopover = el('div', '', 'jdx-lineage-filter-popover')
   filterPopover.id = 'lineage-filter-popover'
   filterPopover.setAttribute('role', 'dialog')
-  filterPopover.setAttribute('aria-label', uiText('筛选与视图选项', 'Filters & options'))
+  filterPopover.setAttribute('aria-label', uiText('lineage.filters-options'))
   filterPopover.dataset.lineageFilterPopover = ''
   filterPopover.hidden = true
 
   const popoverHead = el('div', '', 'jdx-lineage-popover-head')
   const popoverTitleWrap = el('div', '', 'jdx-lineage-popover-title-wrap')
   const popoverMatch = el('span', '', 'jdx-lineage-popover-count')
-  popoverTitleWrap.append(el('h2', uiText('筛选与视图选项', 'Filters & options')), popoverMatch)
-  const popoverReset = el('button', uiText('重置', 'Reset'), 'jdx-lineage-popover-reset')
+  popoverTitleWrap.append(el('h2', uiText('lineage.filters-options')), popoverMatch)
+  const popoverReset = el('button', uiText('lineage.reset'), 'jdx-lineage-popover-reset')
   popoverReset.type = 'button'
   popoverReset.dataset.lineageFilterReset = ''
   popoverHead.append(popoverTitleWrap, popoverReset)
 
   // 1) Library segmented control
   const libraryGroup = el('div', '', 'jdx-lineage-filter-group')
-  libraryGroup.append(el('span', uiText('入库状态', 'Library status'), 'jdx-lineage-filter-label'))
+  libraryGroup.append(el('span', uiText('lineage.library-status'), 'jdx-lineage-filter-label'))
   const librarySegmented = el('div', '', 'jdx-lineage-segmented')
   librarySegmented.setAttribute('role', 'group')
-  librarySegmented.setAttribute('aria-label', uiText('入库状态', 'Library status'))
+  librarySegmented.setAttribute('aria-label', uiText('lineage.library-status'))
   const libraryButtons = new Map<'' | 'in' | 'out', HTMLButtonElement>()
   for (const [value, zh, en] of [['', '全部', 'All'], ['in', '已入库', 'In library'], ['out', '未入库', 'Not in library']] as const) {
     const choice = el('button', uiText(zh, en))
@@ -360,19 +360,19 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
 
   // 2) Publication year presets & inputs
   const yearGroup = el('div', '', 'jdx-lineage-filter-group')
-  yearGroup.append(el('span', uiText('发表年份', 'Publication year'), 'jdx-lineage-filter-label'))
+  yearGroup.append(el('span', uiText('lineage.publication-year'), 'jdx-lineage-filter-label'))
   const yearPresetRow = el('div', '', 'jdx-lineage-preset-row')
   const yearRangeInputs = el('div', '', 'jdx-lineage-range-inputs')
   const minYear = el('input', '', 'jdx-lineage-number-input')
   minYear.type = 'number'
   minYear.inputMode = 'numeric'
-  minYear.placeholder = uiText('起始年份', 'From year')
+  minYear.placeholder = uiText('lineage.from-year')
   minYear.setAttribute('aria-label', minYear.placeholder)
   minYear.dataset.lineageMinYear = ''
   const maxYear = el('input', '', 'jdx-lineage-number-input')
   maxYear.type = 'number'
   maxYear.inputMode = 'numeric'
-  maxYear.placeholder = uiText('结束年份', 'To year')
+  maxYear.placeholder = uiText('lineage.to-year')
   maxYear.setAttribute('aria-label', maxYear.placeholder)
   maxYear.dataset.lineageMaxYear = ''
   yearRangeInputs.append(minYear, el('span', '–', 'jdx-lineage-range-sep'), maxYear)
@@ -380,11 +380,11 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
 
   // 3) Citation floor presets & input
   const citationGroup = el('div', '', 'jdx-lineage-filter-group')
-  citationGroup.append(el('span', uiText('最低被引次数', 'Minimum citations'), 'jdx-lineage-filter-label'))
+  citationGroup.append(el('span', uiText('lineage.minimum-citations'), 'jdx-lineage-filter-label'))
   const citationPresetRow = el('div', '', 'jdx-lineage-preset-row')
   const citationPresetButtons = new Map<string, HTMLButtonElement>()
   for (const floor of CITATION_PRESETS) {
-    const label = floor ? `≥ ${floor}` : uiText('不限', 'Any')
+    const label = floor ? `≥ ${floor}` : uiText('lineage.any')
     const choice = el('button', label, 'jdx-lineage-preset-btn')
     choice.type = 'button'
     choice.dataset.lineageCitationPreset = floor || 'any'
@@ -400,22 +400,22 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   citationFloor.type = 'number'
   citationFloor.min = '0'
   citationFloor.inputMode = 'numeric'
-  citationFloor.placeholder = uiText('输入自定义最低被引数', 'Custom minimum citations')
-  citationFloor.setAttribute('aria-label', uiText('最低被引次数', 'Minimum citations'))
+  citationFloor.placeholder = uiText('lineage.custom-minimum-citations')
+  citationFloor.setAttribute('aria-label', uiText('lineage.minimum-citations'))
   citationFloor.dataset.lineageCitationFloor = ''
   citationGroup.append(citationPresetRow, citationFloor)
 
   // 4) Research branch select (custom searchable JdxSelect)
   const branchGroup = el('div', '', 'jdx-lineage-filter-group')
   const branchLabelId = 'lineage-branch-filter-label'
-  const branchLabel = el('span', uiText('研究分支', 'Research branch'), 'jdx-lineage-filter-label')
+  const branchLabel = el('span', uiText('lineage.research-branch'), 'jdx-lineage-filter-label')
   branchLabel.id = branchLabelId
   const branchHost = el('div')
   branchHost.dataset.lineageBranchSelect = ''
   branchHost.setAttribute('aria-labelledby', branchLabelId)
   const branchSelect = createJdxSelect(branchHost, {
-    ariaLabel: uiText('研究分支', 'Research branch'),
-    searchPlaceholder: uiText('搜索主题分支…', 'Filter branches…'),
+    ariaLabel: uiText('lineage.research-branch'),
+    searchPlaceholder: uiText('lineage.filter-branches'),
   })
   branchSelect.onChange(value => {
     filters = { ...filters, branch: value }
@@ -576,7 +576,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   // Toolbar source & OpenAlex actions
   const toolbarActions = el('div', '', 'jdx-lineage-toolbar-actions')
   const selectButton = btn('读取选中', 'Use selected', () => { void load(selectedLineageIDs(host)) })
-  selectButton.title = uiText('读取当前 Zotero 选中的文献作为种子', 'Load currently selected Zotero items as seeds')
+  selectButton.title = uiText('lineage.load-currently-selected-zotero-items-as-seeds')
   const offline = btn('仅本地', 'Local only', () => { online = false; void load(ids) })
   offline.dataset.lineageLocal = ''
   const demoButton = btn('离线演示', 'Demo', () => {
@@ -587,7 +587,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     savedKey = ''
     pinned.clear()
     graph = demoGraph()
-    annotateBranches(graph, uiText('引用分支', 'Citation branch'))
+    annotateBranches(graph, uiText('lineage.citation-branch'))
     selection.clear()
     path = []
     layoutEpoch++
@@ -595,21 +595,15 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     render()
     announce('合成演示数据，未联网。', 'Synthetic demonstration data. No network used.')
   })
-  demoButton.title = uiText('加载 120 篇合成数据的离线演示', 'Load 120-work offline demonstration')
+  demoButton.title = uiText('lineage.load-120-work-offline-demonstration')
   demoButton.dataset.lineageDemo = ''
 
   const consent = btn('从 OpenAlex 扩展…', 'Extend OpenAlex…', () => {
     const seeds = graph.nodes.filter(n => n.seed)
     if (demo || !seeds.length) return
-    if (!targetWindow.confirm(uiText(
-      '继续后会向 OpenAlex 发送种子 DOI，并用 OpenAlex 作品 ID 查询参考及施引文献。不会发送 PDF 或笔记；题名匹配会单独询问。继续吗？',
-      'Send seed DOIs to OpenAlex and use OpenAlex work IDs to fetch references and citing works? PDFs and notes will not be sent, and title matching requires separate approval.',
-    ))) return
+    if (!targetWindow.confirm(uiText('lineage.send-seed-dois-to-openalex-and-use'))) return
     const missing = seeds.filter(n => !n.doi && !n.openalex)
-    titleAllowed = Boolean(missing.length && targetWindow.confirm(uiText(
-      `有 ${missing.length} 篇种子没有 DOI。允许另外发送其中最多前 10 篇的题名给 OpenAlex 查找元数据吗？取消将跳过这些种子。`,
-      `${missing.length} seeds have no DOI. Send the titles of up to 10 of these works to OpenAlex to match metadata? Cancel skips these seeds.`,
-    )))
+    titleAllowed = Boolean(missing.length && targetWindow.confirm(uiText('lineage.seeds-have-no-doi-send-the-titles', { length: missing.length })))
     online = true
     if (hasLineageCredential(host)) {
       try { savedKey = readLineageCredential(host) } catch { savedKey = '' }
@@ -627,16 +621,16 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   settingsDot.setAttribute('aria-hidden', 'true')
   openAlexSettingsButton.append(
     makeSvg(doc, ICONS.settings, 14),
-    el('span', uiText('OpenAlex 设置', 'OpenAlex')),
+    el('span', uiText('lineage.openalex')),
     settingsDot,
   )
-  openAlexSettingsButton.setAttribute('aria-label', uiText('OpenAlex 设置', 'OpenAlex settings'))
+  openAlexSettingsButton.setAttribute('aria-label', uiText('lineage.openalex-settings'))
   const syncKeyIndicator = () => {
     const configured = hasLineageCredential(host)
     openAlexSettingsButton.dataset.keyConfigured = String(configured)
     openAlexSettingsButton.title = configured
-      ? uiText('已配置 OpenAlex API Key；点击前往「设置 → 功能配置 → 沿波讨源」', 'OpenAlex API key configured. Open Settings → Feature settings → Citation Lineage.')
-      : uiText('配置 OpenAlex API Key、施引上限与申请指引（设置 → 功能配置 → 沿波讨源）', 'Configure OpenAlex API key, citation limit, and setup guide in Settings.')
+      ? uiText('lineage.openalex-api-key-configured-open-settings-feature')
+      : uiText('lineage.configure-openalex-api-key-citation-limit-and')
   }
   syncKeyIndicator()
   openAlexSettingsButton.addEventListener('click', () => {
@@ -693,16 +687,16 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     details.hidden = inspectorCollapsed
     splitter.hidden = inspectorCollapsed
     const label = inspectorCollapsed
-      ? uiText('展开侧栏', 'Expand sidebar')
-      : uiText('收起侧栏', 'Collapse sidebar')
+      ? uiText('lineage.expand-sidebar')
+      : uiText('lineage.collapse-sidebar')
     inspectorToggle.setAttribute('aria-expanded', String(!inspectorCollapsed))
     inspectorToggle.dataset.active = String(!inspectorCollapsed)
     inspectorToggle.title = label
     inspectorToggle.setAttribute('aria-label', label)
     splitter.setAttribute('aria-orientation', stacked ? 'horizontal' : 'vertical')
     splitter.setAttribute('aria-label', stacked
-      ? uiText('调整底部侧栏高度', 'Resize bottom sidebar height')
-      : uiText('调整详情侧栏宽度', 'Resize inspector sidebar width'))
+      ? uiText('lineage.resize-bottom-sidebar-height')
+      : uiText('lineage.resize-inspector-sidebar-width'))
     splitter.setAttribute('aria-valuemin', String(stacked ? MIN_INSPECTOR_HEIGHT : MIN_INSPECTOR_WIDTH))
     splitter.setAttribute('aria-valuemax', String(stacked ? maxH : maxW))
     splitter.setAttribute('aria-valuenow', String(stacked ? clampedH : clampedW))
@@ -805,7 +799,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     }
     lastBranchesKey = nextKey
     branchSelect.setOptions([
-      { value: '', label: uiText('所有分支', 'All branches'), meta: graph.nodes.length ? String(graph.nodes.length) : undefined },
+      { value: '', label: uiText('lineage.all-branches'), meta: graph.nodes.length ? String(graph.nodes.length) : undefined },
       ...choices.map(([name, n]) => ({ value: name, label: name, meta: String(n) })),
     ], filters.branch)
   }
@@ -849,18 +843,18 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     renderYearPresets()
     updateBranches()
     const total = visibleNodes().length
-    popoverMatch.textContent = uiText(`匹配 ${total} / ${graph.nodes.length} 篇`, `${total} / ${graph.nodes.length} works`)
+    popoverMatch.textContent = uiText('lineage.works', { total, length: graph.nodes.length })
     const chips = buildActiveFilterChips(filters, uiText)
     popoverReset.disabled = activeCount === 0 && !filters.search.trim()
     activeFilterBar.hidden = chips.length === 0
     activeFilterBar.replaceChildren()
     if (chips.length > 0) {
-      activeFilterBar.append(el('span', uiText(`显示 ${total} / ${graph.nodes.length} 篇`, `Showing ${total} of ${graph.nodes.length}`), 'jdx-lineage-match-pill'))
+      activeFilterBar.append(el('span', uiText('lineage.showing-of', { total, length: graph.nodes.length }), 'jdx-lineage-match-pill'))
       for (const chip of chips) {
         const chipBtn = el('button', '', 'jdx-lineage-chip')
         chipBtn.type = 'button'
         chipBtn.dataset.lineageFilterChip = chip.key
-        chipBtn.setAttribute('aria-label', uiText(`移除筛选：${chip.label}`, `Remove filter: ${chip.label}`))
+        chipBtn.setAttribute('aria-label', uiText('lineage.remove-filter', { label: chip.label }))
         chipBtn.append(el('span', chip.label), makeSvg(doc, ICONS.close, 11, 'jdx-lineage-chip-close'))
         chipBtn.addEventListener('click', () => {
           filters = clearFilterByKey(filters, chip.key)
@@ -872,7 +866,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
         })
         activeFilterBar.append(chipBtn)
       }
-      const clearAll = el('button', uiText('清空筛选', 'Clear all'), 'jdx-lineage-clear-all')
+      const clearAll = el('button', uiText('lineage.clear-all'), 'jdx-lineage-clear-all')
       clearAll.type = 'button'
       clearAll.dataset.lineageClearFilters = ''
       clearAll.addEventListener('click', resetAllFilters)
@@ -947,19 +941,19 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   // Floating canvas zoom controls
   const zoomDock = el('div', '', 'jdx-lineage-zoom-dock')
   zoomDock.setAttribute('role', 'group')
-  zoomDock.setAttribute('aria-label', uiText('画布缩放', 'Canvas zoom'))
+  zoomDock.setAttribute('aria-label', uiText('lineage.canvas-zoom'))
   const zoomOutBtn = el('button')
   zoomOutBtn.type = 'button'
-  zoomOutBtn.setAttribute('aria-label', uiText('缩小', 'Zoom out'))
-  zoomOutBtn.title = uiText('缩小 (-)', 'Zoom out (-)')
+  zoomOutBtn.setAttribute('aria-label', uiText('lineage.zoom-out'))
+  zoomOutBtn.title = uiText('lineage.zoom-out-2')
   zoomOutBtn.append(makeSvg(doc, ICONS.minus, 14))
-  const zoomFitBtn = el('button', uiText('适应', 'Fit'))
+  const zoomFitBtn = el('button', uiText('lineage.fit'))
   zoomFitBtn.type = 'button'
-  zoomFitBtn.title = uiText('适应视图 (0)', 'Fit view (0)')
+  zoomFitBtn.title = uiText('lineage.fit-view-0')
   const zoomInBtn = el('button')
   zoomInBtn.type = 'button'
-  zoomInBtn.setAttribute('aria-label', uiText('放大', 'Zoom in'))
-  zoomInBtn.title = uiText('放大 (+)', 'Zoom in (+)')
+  zoomInBtn.setAttribute('aria-label', uiText('lineage.zoom-in'))
+  zoomInBtn.title = uiText('lineage.zoom-in-2')
   zoomInBtn.append(makeSvg(doc, ICONS.plus, 14))
   zoomDock.append(zoomOutBtn, zoomFitBtn, zoomInBtn)
 
@@ -1282,7 +1276,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       let lastScreenX = -Infinity
       if (timelineLayout.hasUnknownYear) {
         const ux = timelineLayout.unknownYearX * zoom + dx
-        const unknownLabel = uiText('年份未知', 'Unknown')
+        const unknownLabel = uiText('lineage.unknown')
         const uw = ctx.measureText(unknownLabel).width
         if (ux + uw / 2 > 8 && ux - uw / 2 < width - 8) {
           ctx.fillText(unknownLabel, Math.max(8, ux - uw / 2), 16)
@@ -1391,7 +1385,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       cell.append(trigger)
       labels.append(cell)
     }
-    const branchTh = el('th', uiText('分支', 'Branch'), 'jdx-lineage-th-static')
+    const branchTh = el('th', uiText('lineage.branch'), 'jdx-lineage-th-static')
     branchTh.scope = 'col'
     labels.append(branchTh)
     head.append(labels)
@@ -1415,11 +1409,11 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
 
       const meta = el('div', '', 'jdx-lineage-row-meta')
       if (node.seed) {
-        const tag = el('span', uiText('种子', 'Seed'), 'jdx-lineage-tag')
+        const tag = el('span', uiText('lineage.seed'), 'jdx-lineage-tag')
         tag.dataset.tone = 'accent'
         meta.append(tag)
       }
-      if (node.itemID) meta.append(el('span', uiText('已入库', 'In library'), 'jdx-lineage-tag'))
+      if (node.itemID) meta.append(el('span', uiText('lineage.in-library'), 'jdx-lineage-tag'))
       if (node.oaURL || node.pdfUrl) meta.append(el('span', 'OA', 'jdx-lineage-tag'))
       if (node.authors.length) {
         const authorPreview = node.authors.slice(0, 2).join(', ') + (node.authors.length > 2 ? ' et al.' : '')
@@ -1471,12 +1465,12 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       const detailBlock = el('div', '', 'jdx-lineage-panel-block')
       const badges = el('div', '', 'jdx-lineage-badges')
       if (node.seed) {
-        const seedTag = el('span', uiText('种子文献', 'Seed work'), 'jdx-lineage-tag')
+        const seedTag = el('span', uiText('lineage.seed-work'), 'jdx-lineage-tag')
         seedTag.dataset.tone = 'accent'
         badges.append(seedTag)
       }
-      badges.append(el('span', node.itemID ? uiText('已入库', 'In library') : uiText('未入库', 'Not in library'), 'jdx-lineage-tag'))
-      if (node.oaURL || node.pdfUrl) badges.append(el('span', uiText('开放获取', 'Open access'), 'jdx-lineage-tag'))
+      badges.append(el('span', node.itemID ? uiText('lineage.in-library') : uiText('lineage.not-in-library'), 'jdx-lineage-tag'))
+      if (node.oaURL || node.pdfUrl) badges.append(el('span', uiText('paper-card.open-access'), 'jdx-lineage-tag'))
       if (node.topic || node.branch) {
         const topicTag = el('span', (node.topic || node.branch)!, 'jdx-lineage-tag')
         topicTag.title = (node.topic || node.branch)!
@@ -1487,7 +1481,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       const metaParts = [
         node.authors.slice(0, 4).join(', ') + (node.authors.length > 4 ? ' et al.' : ''),
         node.year ? String(node.year) : '',
-        node.citedBy !== undefined ? uiText(`被引 ${node.citedBy}`, `${node.citedBy} citations`) : '',
+        node.citedBy !== undefined ? uiText('lineage.citations-2', { citedBy: node.citedBy }) : '',
       ].filter(Boolean)
       if (metaParts.length) detailBlock.append(el('p', metaParts.join(' · '), 'jdx-lineage-meta-line'))
       if (node.doi) detailBlock.append(el('p', `DOI: ${node.doi}`, 'jdx-lineage-doi'))
@@ -1526,7 +1520,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
           download.type = 'checkbox'
           if (importable.some(work => work.pdfUrl)) {
             const label = el('label', '', 'jdx-lineage-checkbox-row')
-            label.append(download, el('span', uiText('下载开放获取 PDF（会联网）', 'Download open-access PDFs (uses network)')))
+            label.append(download, el('span', uiText('lineage.download-open-access-pdfs-uses-network')))
             detailBlock.append(label)
           }
           const importButton = btn(
@@ -1572,16 +1566,13 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       details.append(detailBlock)
     } else if (graph.nodes.length) {
       const tipBlock = el('div', '', 'jdx-lineage-panel-block')
-      tipBlock.append(el('p', uiText(
-        '点击图中节点或列表条目查看详情。按住 Shift 拖动空白可框选多篇；选中两篇后可寻找引用链。',
-        'Select a node or table row for details. Hold Shift and drag to box-select; pick two works to trace a citation chain.',
-      ), 'jdx-lineage-hint'))
+      tipBlock.append(el('p', uiText('lineage.select-a-node-or-table-row-for'), 'jdx-lineage-hint'))
       details.append(tipBlock)
     }
 
     if (!graph.nodes.length) return
     const insightBlock = el('div', '', 'jdx-lineage-panel-block')
-    insightBlock.append(el('h2', uiText('脉络洞察', 'Insights')))
+    insightBlock.append(el('h2', uiText('lineage.insights')))
 
     const branches = new Map<string, Work[]>()
     for (const work of graph.nodes) {
@@ -1594,7 +1585,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     }
     const topicOrder = [...new Set(graph.nodes.flatMap(n => (n.topic || n.branch) ? [(n.topic || n.branch)!] : []))]
     if (branches.size) {
-      insightBlock.append(el('h3', uiText('主题分支', 'Topic branches')))
+      insightBlock.append(el('h3', uiText('lineage.topic-branches')))
       const pillWrap = el('div', '', 'jdx-lineage-branch-pills')
       for (const [topic, group] of [...branches].sort((a, b) => b[1].length - a[1].length).slice(0, 8)) {
         const representative = group.find(work => work.seed) ?? group[0]
@@ -1632,7 +1623,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
         rowBtn.type = 'button'
         rowBtn.title = item.title
         rowBtn.append(el('span', item.title, 'jdx-lineage-insight-title'))
-        const sub = [item.year ? String(item.year) : '', item.citedBy !== undefined ? uiText(`被引 ${item.citedBy}`, `${item.citedBy} cites`) : ''].filter(Boolean).join(' · ')
+        const sub = [item.year ? String(item.year) : '', item.citedBy !== undefined ? uiText('lineage.cites', { citedBy: item.citedBy }) : ''].filter(Boolean).join(' · ')
         if (sub) rowBtn.append(el('span', sub, 'jdx-lineage-insight-meta'))
         rowBtn.addEventListener('click', () => setPick(item, false))
         groupList.append(rowBtn)
@@ -1650,11 +1641,11 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     iconBox.append(makeSvg(doc, ICONS.network, 22))
     const filteredOut = graph.nodes.length > 0
     const heading = el('p', filteredOut
-      ? uiText('没有文献符合当前筛选条件', 'No works match the active filters')
-      : uiText('从 Zotero 选中文献开始探索脉络', 'Select items in Zotero to explore their citation lineage'), 'jdx-lineage-empty-title')
+      ? uiText('lineage.no-works-match-the-active-filters')
+      : uiText('lineage.select-items-in-zotero-to-explore-their'), 'jdx-lineage-empty-title')
     const desc = el('p', filteredOut
-      ? uiText('尝试放宽年份、被引门槛或研究分支条件，即可重新查看隐藏文献。', 'Relax the year, citation, or branch filters to bring matching works back into view.')
-      : uiText('读取本地文库中的种子文献和已提取参考文献，或直接打开 120 篇合成数据的离线演示。', 'Load selected library items and extracted references offline, or try the 120-work offline demo.'), 'jdx-lineage-empty-desc')
+      ? uiText('lineage.relax-the-year-citation-or-branch-filters')
+      : uiText('lineage.load-selected-library-items-and-extracted-references'), 'jdx-lineage-empty-desc')
     const emptyActions = el('div', '', 'jdx-lineage-empty-actions')
     if (filteredOut) {
       emptyActions.append(btn('清空筛选条件', 'Clear filters', resetAllFilters, 'jdx-lineage-btn jdx-lineage-btn-primary'))
@@ -1673,7 +1664,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     const total = visible.length
     const visibleIds = new Set(visible.map(n => n.id))
     const citationsCount = graph.edges.filter(e => e.kind === 'cites' && visibleIds.has(e.source) && visibleIds.has(e.target)).length
-    count.textContent = uiText(`${total} 篇 · ${citationsCount} 条引用`, `${total} works · ${citationsCount} citations`)
+    count.textContent = uiText('lineage.works-citations', { total, citationsCount })
     renderEmptyState(total)
     canvas.hidden = !total || mode === 'list'
     if (canvas.hidden) {
@@ -1711,7 +1702,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       if (request !== op || disposed) return
       graph = result
       addSimilarity(graph)
-      annotateBranches(graph, uiText('引用分支', 'Citation branch'))
+      annotateBranches(graph, uiText('lineage.citation-branch'))
       layoutEpoch++
       fit()
       render()
@@ -1766,7 +1757,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
       }
       if (request !== op || disposed) return
       addSimilarity(graph)
-      annotateBranches(graph, uiText('引用分支', 'Citation branch'))
+      annotateBranches(graph, uiText('lineage.citation-branch'))
       layoutEpoch++
       render()
       announce(
@@ -1836,9 +1827,9 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     const metaText = [
       authorPreview,
       hit.year ? String(hit.year) : '',
-      hit.citedBy !== undefined ? uiText(`被引 ${hit.citedBy}`, `${hit.citedBy} citations`) : '',
-      hit.seed ? uiText('种子', 'Seed') : '',
-      hit.itemID ? uiText('已入库', 'In library') : '',
+      hit.citedBy !== undefined ? uiText('lineage.citations-2', { citedBy: hit.citedBy }) : '',
+      hit.seed ? uiText('lineage.seed') : '',
+      hit.itemID ? uiText('lineage.in-library') : '',
     ].filter(Boolean).join(' · ')
     const children: HTMLElement[] = [el('span', hit.title, 'jdx-lineage-hover-title')]
     if (metaText) children.push(el('span', metaText, 'jdx-lineage-hover-meta'))
@@ -2034,7 +2025,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   sessionSelect.setAttribute('aria-hidden', 'true')
   sessionSelect.dataset.lineageSessions = ''
   const sessionHost = el('div', '', 'jdx-lineage-session-select')
-  const sessionJdx = createJdxSelect(sessionHost, { ariaLabel: uiText('恢复最近会话', 'Restore a recent session'), popupWidth: 260 })
+  const sessionJdx = createJdxSelect(sessionHost, { ariaLabel: uiText('lineage.restore-a-recent-session'), popupWidth: 260 })
 
   const getSessions = (): Saved[] => {
     try {
@@ -2048,12 +2039,12 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
 
   const sessionMenu = () => {
     const sessions = getSessions()
-    const blank = el('option', uiText('最近会话…', 'Recent sessions…'))
+    const blank = el('option', uiText('lineage.recent-sessions'))
     blank.value = ''
     sessionSelect.replaceChildren(blank)
-    const jdxOptions: JdxSelectOption[] = [{ value: '', label: uiText('最近会话…', 'Recent sessions…') }]
+    const jdxOptions: JdxSelectOption[] = [{ value: '', label: uiText('lineage.recent-sessions') }]
     sessions.forEach((row, index) => {
-      const seedTitle = row.graph.nodes.find(node => node.seed)?.title || uiText('未命名脉络', 'Untitled lineage')
+      const seedTitle = row.graph.nodes.find(node => node.seed)?.title || uiText('lineage.untitled-lineage')
       const text = `${seedTitle.slice(0, 48)} · ${row.savedAt.slice(0, 10)}`
       const choice = el('option', text)
       choice.value = String(index)
@@ -2140,7 +2131,7 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   // Export format selector (custom JdxSelect)
   let currentExportFormat: ExportFormat = 'csv'
   const exportHost = el('div', '', 'jdx-lineage-export-select')
-  const exportJdx = createJdxSelect(exportHost, { ariaLabel: uiText('导出格式', 'Export format'), popupWidth: 112 })
+  const exportJdx = createJdxSelect(exportHost, { ariaLabel: uiText('lineage.export-format'), popupWidth: 112 })
   exportJdx.setOptions(
     (['csv', 'json', 'graphml', 'svg', 'png'] as const).map(format => ({ value: format, label: format.toUpperCase() })),
     currentExportFormat,

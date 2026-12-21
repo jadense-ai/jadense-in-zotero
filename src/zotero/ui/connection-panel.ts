@@ -47,7 +47,7 @@ export type ConnectionPanelController = {
 
 function formatPointsNumber(value: number) {
   return Number.isFinite(value)
-    ? uiText(`${new Intl.NumberFormat(getUiLocale()).format(value)} 积分`, `${new Intl.NumberFormat(getUiLocale()).format(value)} pts`)
+    ? uiText('connection-panel.pts', { value: new Intl.NumberFormat(getUiLocale()).format(value) })
     : "—"
 }
 
@@ -164,21 +164,21 @@ export function createConnectionPanelController(
     if (titleEl) {
       if (isActiveConnected) {
         const displayTitle = profile?.displayName ?? profile?.userId
-          ?? (accountBusy ? uiText("正在同步账号信息…", "Syncing account details…") : uiText("已连接攻玉账号", "Connected Jadense account"))
+          ?? (accountBusy ? uiText('connection-panel.syncing-account-details') : uiText('connection-panel.connected-jadense-account'))
         titleEl.textContent = displayTitle
         if (profile?.userId) titleEl.title = profile.userId
         else titleEl.removeAttribute("title")
       } else if (view.state === "pending") {
-        titleEl.textContent = uiText("正在等待浏览器授权", "Waiting for browser authorization")
+        titleEl.textContent = uiText('connection-panel.waiting-for-browser-authorization')
         titleEl.removeAttribute("title")
       } else if (view.state === "locked") {
-        titleEl.textContent = uiText("已保存的攻玉账号待解锁", "Saved Jadense account is locked")
+        titleEl.textContent = uiText('connection-panel.saved-jadense-account-is-locked')
         titleEl.removeAttribute("title")
       } else if (view.state === "invalid") {
-        titleEl.textContent = uiText("攻玉账号授权已失效", "Jadense authorization expired")
+        titleEl.textContent = uiText('connection-panel.jadense-authorization-expired')
         titleEl.removeAttribute("title")
       } else {
-        titleEl.textContent = uiText("连接攻玉学术账号", "Connect Jadense account")
+        titleEl.textContent = uiText('connection-panel.connect-jadense-account')
         titleEl.removeAttribute("title")
       }
     }
@@ -193,12 +193,12 @@ export function createConnectionPanelController(
 
     if (statusBadge && statusText) {
       const statusMeta: Record<typeof view.state, { tone: string; label: string }> = {
-        disconnected: { tone: "idle", label: uiText("未连接", "Not connected") },
-        pending: { tone: "pending", label: uiText("等待确认", "Waiting") },
-        connected: { tone: "connected", label: uiText("已连接", "Connected") },
-        legacy: { tone: "warning", label: uiText("需要账号授权", "Authorization required") },
-        locked: { tone: "warning", label: uiText("密码库已锁定", "Vault locked") },
-        invalid: { tone: "error", label: uiText("授权已失效", "Expired") },
+        disconnected: { tone: "idle", label: uiText('connection-panel.not-connected') },
+        pending: { tone: "pending", label: uiText('connection-panel.waiting') },
+        connected: { tone: "connected", label: uiText('connection-display.connected') },
+        legacy: { tone: "warning", label: uiText('connection-panel.authorization-required') },
+        locked: { tone: "warning", label: uiText('connection-panel.vault-locked') },
+        invalid: { tone: "error", label: uiText('connection-panel.expired') },
       }
       const badge = statusMeta[view.state]
       statusBadge.dataset.tone = badge.tone
@@ -207,36 +207,24 @@ export function createConnectionPanelController(
 
     if (metaEl) {
       if (isActiveConnected) {
-        const authMethod = uiText("浏览器安全授权", "Browser sign-in")
+        const authMethod = uiText('connection-panel.browser-sign-in')
         const relative = updatedAt ? formatRelativeTime(updatedAt, getUiLocale()) : ""
         const freshness = accountBusy
-          ? uiText("正在刷新…", "Refreshing…")
+          ? uiText('connection-panel.refreshing')
           : relative
             ? relative === "刚刚"
               ? "刚刚更新"
-              : uiText(`更新于 ${relative}`, `Updated ${relative}`)
+              : uiText('connection-panel.updated', { relative })
             : ""
         metaEl.textContent = [authMethod, view.hostLabel, freshness].filter(Boolean).join(" · ")
       } else if (view.state === "pending") {
-        metaEl.textContent = uiText(
-          `目标站点：${view.hostLabel} · 浏览器确认后将自动返回本界面`,
-          `Target: ${view.hostLabel} · Returns here automatically once confirmed`,
-        )
+        metaEl.textContent = uiText('connection-panel.target-returns-here-automatically-once-confirmed', { hostLabel: view.hostLabel })
       } else if (view.state === "locked") {
-        metaEl.textContent = uiText(
-          "已在本机检测到账号连接记录，解锁 Zotero 主密码后即可恢复使用。",
-          "A saved connection was found on this computer. Unlock Zotero's primary password to restore it.",
-        )
+        metaEl.textContent = uiText('connection-panel.a-saved-connection-was-found-on-this')
       } else if (view.state === "invalid") {
-        metaEl.textContent = uiText(
-          `站点 ${view.hostLabel} 已拒绝当前设备凭据，攻玉 AI 与文献同步已暂停。`,
-          `Credentials for ${view.hostLabel} are no longer valid. Jadense AI and sync are paused.`,
-        )
+        metaEl.textContent = uiText('connection-panel.credentials-for-are-no-longer-valid-jadense', { hostLabel: view.hostLabel })
       } else {
-        metaEl.textContent = uiText(
-          "通过系统浏览器安全授权，在这台电脑启用攻玉内置 AI 与文献单向同步。",
-          "Authorize in your system browser to enable built-in Jadense AI and one-way literature sync on this computer.",
-        )
+        metaEl.textContent = uiText('connection-panel.authorize-in-your-system-browser-to-enable')
       }
     }
 
@@ -255,26 +243,17 @@ export function createConnectionPanelController(
       if (view.state === "pending") {
         callout.hidden = false
         callout.dataset.tone = "pending"
-        calloutText.textContent = uiText(
-          "已打开系统浏览器，请在攻玉页面登录并确认「授权此设备」。完成后这里会自动刷新，无需手动复制令牌。",
-          "Your browser is open. Sign in and confirm device authorization on Jadense—this page updates automatically without copying tokens.",
-        )
+        calloutText.textContent = uiText('connection-panel.your-browser-is-open-sign-in-and')
         calloutRetry.hidden = true
       } else if (view.state === "locked") {
         callout.hidden = false
         callout.dataset.tone = "warning"
-        calloutText.textContent = uiText(
-          "请先在 Zotero 中解锁密码管理器，再点击上方「读取已保存的账号」恢复连接。",
-          "Unlock the Zotero password manager first, then choose Restore saved account above.",
-        )
+        calloutText.textContent = uiText('connection-panel.unlock-the-zotero-password-manager-first-then')
         calloutRetry.hidden = true
       } else if (view.state === "invalid") {
         callout.hidden = false
         callout.dataset.tone = "error"
-        calloutText.textContent = uiText(
-          "当前设备授权可能已被撤销或过期。点击上方「重新连接账号」即可无缝恢复，本地对话与文献均会保留。",
-          "This device authorization was revoked or expired. Choose Reconnect account above to restore access without losing local data.",
-        )
+        calloutText.textContent = uiText('connection-panel.this-device-authorization-was-revoked-or-expired')
         calloutRetry.hidden = true
       } else if (fetchError) {
         callout.hidden = false
@@ -285,10 +264,7 @@ export function createConnectionPanelController(
       } else if (view.state === "legacy") {
         callout.hidden = false
         callout.dataset.tone = "warning"
-        calloutText.textContent = uiText(
-          "旧版连接需要重新授权。点击「改用账号授权」，在浏览器中确认后即可连接这台设备。",
-          "This connection needs authorization. Select Switch to account authorization and confirm in your browser to connect this device.",
-        )
+        calloutText.textContent = uiText('connection-panel.this-connection-needs-authorization-select-switch-to')
         calloutRetry.hidden = true
       } else {
         callout.hidden = true
@@ -307,15 +283,15 @@ export function createConnectionPanelController(
         if (metricPoints && metricPointsNote) {
           if (points) {
             metricPoints.textContent = formatPointsNumber(points.billing.balancePoints)
-            metricPointsNote.textContent = uiText("个人积分账户", "Personal balance")
+            metricPointsNote.textContent = uiText('connection-panel.personal-balance')
           } else if (accountBusy) {
-            metricPoints.textContent = uiText("加载中…", "Loading…")
-            metricPointsNote.textContent = uiText("正在查询可用余额", "Fetching balance")
+            metricPoints.textContent = uiText('connection-panel.loading')
+            metricPointsNote.textContent = uiText('connection-panel.fetching-balance')
           } else {
             metricPoints.textContent = "—"
             metricPointsNote.textContent = pointsError
-              ? uiText("暂时无法获取余额", "Balance unavailable")
-              : uiText("个人积分账户", "Personal balance")
+              ? uiText('connection-panel.balance-unavailable')
+              : uiText('connection-panel.personal-balance')
           }
         }
         if (metricCheckIn && metricCheckInNote) {
@@ -323,21 +299,18 @@ export function createConnectionPanelController(
             const { signedToday, currentStreakDays, todayReward } = points.checkIn
             const locale = getUiLocale()
             metricCheckIn.textContent = signedToday
-              ? uiText("今日已签到", "Checked in")
-              : uiText("今日未签到", "Not checked in")
+              ? uiText('connection-panel.checked-in')
+              : uiText('connection-panel.not-checked-in')
             metricCheckIn.dataset.emphasis = signedToday ? "positive" : "neutral"
-            metricCheckInNote.textContent = uiText(
-              `连续 ${currentStreakDays.toLocaleString(locale)} 天 · 今日 +${todayReward.grantedPoints.toLocaleString(locale)}`,
-              `${currentStreakDays.toLocaleString(locale)}-day streak · +${todayReward.grantedPoints.toLocaleString(locale)} today`,
-            )
+            metricCheckInNote.textContent = uiText('connection-panel.day-streak-today', { value: currentStreakDays.toLocaleString(locale), value2: todayReward.grantedPoints.toLocaleString(locale) })
           } else if (accountBusy) {
-            metricCheckIn.textContent = uiText("加载中…", "Loading…")
+            metricCheckIn.textContent = uiText('connection-panel.loading')
             delete metricCheckIn.dataset.emphasis
-            metricCheckInNote.textContent = uiText("正在查询签到状态", "Fetching check-in")
+            metricCheckInNote.textContent = uiText('connection-panel.fetching-check-in')
           } else {
             metricCheckIn.textContent = "—"
             delete metricCheckIn.dataset.emphasis
-            metricCheckInNote.textContent = uiText("每日签到可获额外积分", "Check in daily for bonus points")
+            metricCheckInNote.textContent = uiText('connection-panel.check-in-daily-for-bonus-points')
           }
         }
         if (metricModels && metricModelsNote) {

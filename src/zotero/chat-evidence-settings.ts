@@ -16,12 +16,12 @@ export function bindChatEvidenceToggle(root: HTMLElement, host: ZoteroLike) {
     const enabled = readChatEvidenceEnabled(host)
     button.setAttribute('aria-pressed', String(enabled))
     button.title = enabled
-      ? uiText('证据溯源已开启 · 后续回答附原文引用，点击定位 PDF 文段', 'Evidence tracing is on · Future answers cite passages you can open in the PDF')
-      : uiText('开启证据溯源 · 为关联 PDF 的关键论断附原文引用', 'Enable evidence tracing · Cite original passages for claims about linked PDFs')
+      ? uiText('chat-evidence-settings.evidence-tracing-is-on-future-answers-cite')
+      : uiText('chat-evidence-settings.enable-evidence-tracing-cite-original-passages-for')
   }
   const toggle = async () => {
     try { await settingsPrefs(host)?.update(CHAT_EVIDENCE_PREF_KEY, current => current !== true) }
-    catch { button.title = uiText('暂时无法保存证据溯源设置，请重试。', 'Could not save evidence tracing. Try again.'); return }
+    catch { button.title = uiText('chat-evidence-settings.could-not-save-evidence-tracing-try-again'); return }
     update()
   }
   button.addEventListener('click', toggle)

@@ -190,7 +190,7 @@ export async function persistSubscriptionCredential(
   const cryptoApi = host.getMainWindow?.()?.crypto ?? globalThis.crypto
   const prefs = settingsPrefs(host)
   if (!manager || !chrome || !prefs) {
-    throw new Error(uiText("无法访问 Zotero 密码管理器，请解锁后重试。", "Unlock the Zotero password manager and try again."))
+    throw new Error(uiText('account-credential.unlock-the-zotero-password-manager-and-try'))
   }
   const previous = expectedPointer ?? subscriptionCredentialPointer(host, provider)
   const pointer = `${POINTER_PREFIX}${provider}:${cryptoApi.randomUUID()}`
@@ -212,12 +212,12 @@ export async function persistSubscriptionCredential(
   const previousCache = cache.get(provider)
   try {
     if (loginFor(manager, pointer)?.password !== serialized) {
-      throw new Error(uiText("未能验证保存的订阅凭据。", "Could not verify the saved subscription credential."))
+      throw new Error(uiText('subscription-credential.could-not-verify-the-saved-subscription-credential'))
     }
     await prefs.update(subscriptionCredentialPrefKey(provider), current => {
       const saved = typeof current === "string" && isSubscriptionCredentialPointer(current, provider) ? current : ""
       if (stillCurrent && !stillCurrent() || saved !== previous) {
-        throw new Error(uiText("订阅连接操作已被替换。", "The subscription connection changed."))
+        throw new Error(uiText('subscription-credential.the-subscription-connection-changed'))
       }
       // 偏好提交后立即读取新账号的窗口可在安全存储校验后同步拿到新凭据。
       cache.set(provider, { pointer, credential })

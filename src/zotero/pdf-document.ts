@@ -123,18 +123,18 @@ export function isLiveDocumentReader(reader: { _iframeWindow?: { closed?: boolea
 }
 
 export function checkCancelled(signal?: AbortSignal) {
-  if (signal?.aborted) throw new DOMException(uiText("任务已暂停", "Task paused"), "AbortError")
+  if (signal?.aborted) throw new DOMException(uiText('pdf-document.task-paused'), "AbortError")
 }
 
 async function checkedItem(host: DocumentHost, identity: number | DocumentIdentity): Promise<Item> {
   const id = typeof identity === "number" ? identity : identity.itemID
   const item = await host.Items?.get?.(id) as Item | undefined
   if (!item || item.deleted || item.id !== id || !item.key || !Number.isInteger(item.libraryID) || !item.isPDFAttachment?.()) {
-    throw new Error(uiText("PDF 附件不可用。", "The PDF attachment is unavailable."))
+    throw new Error(uiText('pdf-document.the-pdf-attachment-is-unavailable'))
   }
   if (typeof identity !== "number" && (item.libraryID !== identity.libraryID || item.key !== identity.itemKey
     || (identity.modificationTime !== undefined && await item.attachmentModificationTime !== identity.modificationTime))) {
-    throw new Error(uiText("原 PDF 身份或文件版本已变化；请重新解析。历史仍可阅读。", "The PDF identity or version changed. Extract it again; saved history remains readable."))
+    throw new Error(uiText('pdf-document.the-pdf-identity-or-version-changed-extract'))
   }
   return item
 }
@@ -213,7 +213,7 @@ export function textPage(chars: Char[], pageIndex: number, pageLabel: string): D
     group.push(line); if (line.paragraphEnd) paragraph()
   }
   paragraph()
-  return { pageIndex, pageLabel, lines: ordered, paragraphs, ...(!lines.length ? { warning: uiText("无可提取文字（空白或扫描页）", "No extractable text (blank or scanned page)") } : {}) }
+  return { pageIndex, pageLabel, lines: ordered, paragraphs, ...(!lines.length ? { warning: uiText('pdf-document.no-extractable-text-blank-or-scanned-page') } : {}) }
 }
 
 export async function readTextDocument(host: DocumentHost, itemID: number, signal?: AbortSignal, onPage?: (page: DocumentPage, total: number) => void | Promise<void>, resumePages: readonly DocumentPage[] = []): Promise<PdfTextDocument> {
@@ -226,7 +226,7 @@ export async function readTextDocument(host: DocumentHost, itemID: number, signa
   const view = reader?._internalReader?._primaryView
   await view?.initializedPromise
   const pdf = view?._iframeWindow?.PDFViewerApplication?.pdfDocument
-  if (!pdf || !view) throw new Error(uiText("请打开 PDF 阅读器后重试。", "Open the PDF reader and try again."))
+  if (!pdf || !view) throw new Error(uiText('pdf-document.open-the-pdf-reader-and-try-again'))
   let labels: string[] | null = null
   try { labels = await pdf.getPageLabels?.() ?? null } catch { /* 页标签只用于展示。 */ }
   const pages: DocumentPage[] = []
@@ -244,7 +244,7 @@ export async function readTextDocument(host: DocumentHost, itemID: number, signa
       if (!Array.isArray(data?.chars)) throw new Error("missing page text")
       page = textPage(snapshotPDFChars(data.chars, view._iframeWindow), pageIndex, pageLabel)
       if (rectangle(data.viewBox)) page.viewBox = [...data.viewBox]
-    } catch { page = { pageIndex, pageLabel, lines: [], paragraphs: [], warning: uiText("本页文字读取失败", "Could not read this page") } }
+    } catch { page = { pageIndex, pageLabel, lines: [], paragraphs: [], warning: uiText('pdf-document.could-not-read-this-page') } }
     pages.push(page)
     checkCancelled(signal)
     await onPage?.(page, pdf.numPages)

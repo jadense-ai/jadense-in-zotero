@@ -43,7 +43,7 @@ export const TELEMETRY_OS_VALUES = ['windows', 'macos', 'linux', 'other'] as con
 export const TELEMETRY_ARCH_VALUES = ['x64', 'arm64', 'other', 'unknown'] as const
 export const TELEMETRY_OCR_ENGINES = ['local', 'jadense', 'cloud'] as const
 export const TELEMETRY_TRANSLATION_KINDS = ['ai', 'machine'] as const
-export const TELEMETRY_UI_LOCALES = ['zh-CN', 'en-US'] as const
+export const TELEMETRY_UI_LOCALES = ['zh-CN', 'en-US', 'zh-TW', 'ja-JP', 'ko-KR'] as const
 export const TELEMETRY_DISPLAY_THEMES = ['system', 'light', 'dark'] as const
 
 export type TelemetryFeature = (typeof TELEMETRY_FEATURES)[number]
@@ -223,7 +223,7 @@ export function sanitizeEnvironment(input: {
   selectionTranslationKind?: unknown
   documentTranslationKind?: unknown
 }): TelemetryEnvironment {
-  const uiLocale: TelemetryUiLocale = input.uiLocale === 'en-US' ? 'en-US' : 'zh-CN'
+  const uiLocale = TELEMETRY_UI_LOCALES.find(locale => locale === input.uiLocale) ?? 'zh-CN'
   const displayTheme: TelemetryDisplayTheme = input.displayTheme === 'light' || input.displayTheme === 'dark' ? input.displayTheme : 'system'
   const os: TelemetryOs = TELEMETRY_OS_VALUES.includes(input.os as TelemetryOs) ? input.os as TelemetryOs : normalizeOs(input.os)
   const arch: TelemetryArch = TELEMETRY_ARCH_VALUES.includes(input.arch as TelemetryArch) ? input.arch as TelemetryArch : normalizeArch(input.arch)

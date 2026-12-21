@@ -1,6 +1,6 @@
 /** 入门引导与引擎设置共用离线安装帮助；仅呈现已确认的公开渠道，不启动下载或安装。 */
 import type { ZoteroLike } from './runtime'
-import { RELEASES_URL, REPOSITORY_URL } from './manager-help'
+import { documentationURL, RELEASES_URL } from './manager-help'
 import { uiText } from './ui-preferences'
 
 /** GitHub 沿用工作台常量；网盘值来自公开分发配置及 2026-10-21 用户提供的百度新目录分享。 */
@@ -24,11 +24,8 @@ export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root
   }
   const element = make('section'); element.dataset.onboardingEngineHelp = ''
   element.className = 'jdx-settings-controls jdx-manager-settings-note jdx-pref-card-note'
-  const title = make('h4', options.title ?? uiText('下载并导入离线引擎', 'Download and import offline engines'))
-  const introduction = make('p', options.introduction ?? uiText(
-    '在线准备遇到网络或下载问题时，可从以下渠道下载完整离线套装，或匹配当前插件版本的 OCR、PDF 版面解析引擎 ZIP。',
-    'If online setup has network or download problems, use a channel below to get the complete offline kit, or OCR and PDF layout engine ZIP files matching your installed plugin.',
-  ))
+  const title = make('h4', options.title ?? uiText('onboarding-engine-help.download-and-import-offline-engines'))
+  const introduction = make('p', options.introduction ?? uiText('onboarding-engine-help.if-online-setup-has-network-or-download'))
   const channels = make('ul')
   const status = make('p'); status.setAttribute('role', 'status'); status.style.overflowWrap = 'anywhere'
   let disposed = false
@@ -43,38 +40,35 @@ export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root
         open.call(host, url)
         status.textContent = ''
       } catch {
-        status.textContent = uiText('无法打开浏览器，请复制链接访问：', 'Could not open the browser. Copy this link: ') + url
+        status.textContent = uiText('onboarding-engine-help.could-not-open-the-browser-copy-this') + url
       }
     })
     return anchor
   }
   for (const channel of ONBOARDING_ENGINE_DOWNLOADS) {
     const item = make('li'); item.dataset.engineDownloadChannel = channel.id
-    const label = channel.id === 'github' ? 'GitHub Releases' : channel.id === 'quark' ? uiText('夸克网盘', 'Quark Drive') : uiText('百度网盘', 'Baidu Netdisk')
+    const label = channel.id === 'github' ? 'GitHub Releases' : channel.id === 'quark' ? uiText('onboarding-engine-help.quark-drive') : uiText('onboarding-engine-help.baidu-netdisk')
     if (channel.url) {
       item.append(link(label, channel.url))
-      if (channel.code) item.append(make('span', uiText(` · 提取码：${channel.code}`, ` · Access code: ${channel.code}`)))
+      if (channel.code) item.append(make('span', uiText('onboarding-engine-help.access-code', { code: channel.code })))
       const address = make('span', channel.url); address.style.display = 'block'; address.style.overflowWrap = 'anywhere'; address.style.userSelect = 'text'
       item.append(address)
     } else {
-      item.textContent = label + uiText('：下载入口更新中，请先使用 GitHub 或夸克。', ': the download link is being updated. Use GitHub or Quark for now.')
+      item.textContent = label + uiText('onboarding-engine-help.the-download-link-is-being-updated-use')
     }
     channels.append(item)
   }
   const steps = make('ol')
   for (const text of [
-    uiText('下载匹配的完整引擎包。若下载了完整离线套装，先解压套装，找到所需引擎的 ZIP，然后保留该 ZIP 用于导入。', 'Download a matching engine package. If you downloaded the offline kit, extract it to find the ZIP for the engine you need, then keep that ZIP compressed for import.'),
-    uiText('进入「设置 → 外置依赖配置」，选择「OCR配置」或「版面解析引擎」，点击「导入离线包」并选择对应的引擎 ZIP。如需两个引擎，请分别导入。', 'Open External dependencies in Settings, choose OCR configuration or Layout parsing engine, then choose Import offline package and select its ZIP. If you need both engines, import them separately.'),
-    uiText('等待导入及自动检测完成。需要再次确认时，OCR 点击「重新检查」，版面解析引擎点击「检测已安装引擎」。所需引擎就绪后，回到入门引导继续。', 'Wait for import and automatic checks. To verify again, choose Check again for OCR or Check installed engine for the layout engine. Return to onboarding when the engine you need is ready.'),
+    uiText('onboarding-engine-help.download-a-matching-engine-package-if-you'),
+    uiText('onboarding-engine-help.open-external-dependencies-in-settings-choose-ocr'),
+    uiText('onboarding-engine-help.wait-for-import-and-automatic-checks-to'),
   ]) steps.append(make('li', text))
-  const platform = make('p', uiText(
-    '当前完整离线包适用于 Windows x64。其他系统请按安装指南准备兼容环境；不要使用不匹配的包。无需预装 Python。',
-    'Complete offline packages currently support Windows x64. On other systems, follow the installation guides for a compatible environment. Do not use a mismatched package. The complete packages need no preinstalled Python.',
-  ))
+  const platform = make('p', uiText('onboarding-engine-help.complete-offline-packages-currently-support-windows-x64'))
   const guides = make('div'); guides.className = 'jdx-manager-actions'
   guides.append(
-    link(uiText('OCR 安装指南', 'OCR installation guide'), `${REPOSITORY_URL}/blob/main/docs/local-ocr.md`),
-    link(uiText('PDF 版面解析引擎安装指南', 'PDF layout engine installation guide'), `${REPOSITORY_URL}/blob/main/docs/pdf-engine.md`),
+    link(uiText('onboarding-engine-help.ocr-installation-guide'), documentationURL('local-ocr')),
+    link(uiText('onboarding-engine-help.pdf-layout-engine-installation-guide'), documentationURL('pdf-engine')),
   )
   element.append(title, introduction, channels, steps, platform, guides, status)
   root.append(element)

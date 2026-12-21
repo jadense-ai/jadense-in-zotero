@@ -42,7 +42,7 @@ export function workToLineagePaper(work: Work): Paper {
   const validDoi = /^10\.\d{4,9}\/[^\s?#\u0000-\u001f]+$/.test(doi) ? doi : ''
   const alex = (work.openAlexId ?? work.openalex ?? work.id).match(/^(?:https:\/\/openalex\.org\/|openalex:)?(W[1-9]\d{0,19})$/i)?.[1].toUpperCase() ?? ''
   const title = boundedText(work.title, 5000)
-  if (!title || !(validDoi || alex)) throw new Error(uiText('缺少可核对的 DOI 或 OpenAlex ID，无法安全去重导入。', 'A verified DOI or OpenAlex ID is needed for duplicate-safe import.'))
+  if (!title || !(validDoi || alex)) throw new Error(uiText('lineage-actions.a-verified-doi-or-openalex-id-is'))
   const doiURL = validDoi ? 'https://doi.org/' + validDoi.split('/').map(encodeURIComponent).join('/') : ''
   const alexURL = alex ? 'https://openalex.org/' + alex : ''
   const published = Number.isInteger(work.year) && work.year! >= 1000 && work.year! <= 9999 ? String(work.year) : ''
@@ -63,17 +63,17 @@ function readPending(host: ZoteroLike): string[] {
   const raw = host.Prefs?.get(pendingPref, true)
   if (raw === undefined || raw === null || raw === '') return []
   const values: unknown = typeof raw === 'string' && raw.length < 200_000 ? JSON.parse(raw) : null
-  if (!Array.isArray(values) || !values.every(v => typeof v === 'string' && v.length < 3000)) throw new Error(uiText('导入记录不可读，未写入文库。', 'Import journal is unreadable; library unchanged.'))
+  if (!Array.isArray(values) || !values.every(v => typeof v === 'string' && v.length < 3000)) throw new Error(uiText('lineage-actions.import-journal-is-unreadable-library-unchanged'))
   return values
 }
 
 async function writeImport(host: ZoteroLike, work: Work, options: ImportOptions): Promise<Receipt> {
   const native = hostView(host)
   const collection = options.collectionID === undefined ? undefined : native.Collections?.get(options.collectionID)
-  if (options.collectionID !== undefined && !collection) throw new Error(uiText('找不到目标分类。', 'Destination collection is unavailable.'))
+  if (options.collectionID !== undefined && !collection) throw new Error(uiText('lineage-actions.destination-collection-is-unavailable'))
   const libraryID = options.libraryID ?? collection?.libraryID ?? native.Libraries?.userLibraryID
   if (!isID(libraryID) || !native.Libraries?.get(libraryID)?.editable || collection && collection.libraryID !== libraryID)
-    throw new Error(uiText('目标文库或分类不可写。', 'The destination library or collection is not writable.'))
+    throw new Error(uiText('lineage-actions.the-destination-library-or-collection-is-not'))
   const sameItem = isID(work.itemID) ? await native.Items?.get(work.itemID) : undefined
   if (sameItem && sameItem.libraryID === libraryID && !sameItem.deleted && !options.downloadPDF) {
     if (options.collectionID !== undefined) await addLineageItemsToCollection(host, [sameItem.id], options.collectionID)
@@ -105,21 +105,21 @@ export async function importLineageWork(host: ZoteroLike, work: Work, options: I
 
 async function writableItems(host: WriteHost, ids: readonly number[]) {
   const unique = [...new Set(ids)]
-  if (!unique.length || unique.length > 100 || !unique.every(isID)) throw new Error(uiText('请选择 1 到 100 篇文献。', 'Select between 1 and 100 papers.'))
+  if (!unique.length || unique.length > 100 || !unique.every(isID)) throw new Error(uiText('lineage-actions.select-between-1-and-100-papers'))
   const items = await Promise.all(unique.map(id => host.Items.get(id)))
   const libraryID = items[0]?.libraryID
   if (!isID(libraryID) || !host.Libraries.get(libraryID)?.editable ||
       !items.every(item => item && !item.deleted && item.libraryID === libraryID && item.isEditable?.() === true && item.isRegularItem?.() === true))
-    throw new Error(uiText('只能操作同一可写文库中的常规条目。', 'Choose regular items from the same writable library.'))
+    throw new Error(uiText('lineage-actions.choose-regular-items-from-the-same-writable'))
   return { libraryID, items: items as Item[] }
 }
 
 export async function associateLineageItems(zotero: ZoteroLike, ids: readonly number[]) {
   const host = hostView(zotero)
-  if (!host.DB) throw new Error(uiText('无法安全地保存关联。', 'Cannot safely save related items.'))
+  if (!host.DB) throw new Error(uiText('lineage-actions.cannot-safely-save-related-items'))
   return host.DB.executeTransaction(async () => {
     const { items } = await writableItems(host, ids)
-    if (items.length < 2 || items.length > 20) throw new Error(uiText('每次可互设关联 2 到 20 篇。', 'Select 2–20 papers to relate at a time.'))
+    if (items.length < 2 || items.length > 20) throw new Error(uiText('lineage-actions.select-2-20-papers-to-relate-at'))
     let changed = 0
     for (const item of items) {
       let dirty = false
@@ -132,11 +132,11 @@ export async function associateLineageItems(zotero: ZoteroLike, ids: readonly nu
 
 export async function addLineageItemsToCollection(zotero: ZoteroLike, ids: readonly number[], collectionID: number) {
   const host = hostView(zotero)
-  if (!isID(collectionID) || !host.DB) throw new Error(uiText('无法安全地添加到分类。', 'Cannot safely add items to a collection.'))
+  if (!isID(collectionID) || !host.DB) throw new Error(uiText('lineage-actions.cannot-safely-add-items-to-a-collection'))
   return host.DB.executeTransaction(async () => {
     const { libraryID, items } = await writableItems(host, ids)
     if (host.Collections.get(collectionID)?.libraryID !== libraryID)
-      throw new Error(uiText('目标分类不属于同一文库。', 'The target collection belongs to a different library.'))
+      throw new Error(uiText('lineage-actions.the-target-collection-belongs-to-a-different'))
     let count = 0
     for (const item of items) if (!item.getCollections().includes(collectionID)) {
       item.addToCollection(collectionID); await item.save(); count++
@@ -209,14 +209,14 @@ type ExportPlatform = { ChromeUtils: { importESModule(url: string): { FilePicker
 export async function saveLineageExport(win: Window, graph: Graph, format: Format, options: ExportOptions = {}, platform = win as unknown as ExportPlatform) {
   const { FilePicker } = platform.ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs')
   const picker = new FilePicker()
-  picker.init(win, uiText('导出引用脉络', 'Export citation lineage'), picker.modeSave)
+  picker.init(win, uiText('lineage-actions.export-citation-lineage'), picker.modeSave)
   picker.defaultString = 'jadense-lineage.' + format
   picker.defaultExtension = format; picker.appendFilter(format.toUpperCase(), '*.' + format)
   if (await picker.show() === picker.returnCancel) return false
   const tmpPath = picker.file + '.tmp'
   if (format !== 'png') await platform.IOUtils.writeUTF8(picker.file, exportLineageGraph(graph, format, options.positions), { tmpPath })
   else {
-    if (!options.canvas) throw new Error(uiText('请先切换到图形视图。', 'Switch to a graph view before exporting PNG.'))
+    if (!options.canvas) throw new Error(uiText('lineage-actions.switch-to-a-graph-view-before-exporting'))
     const canvas = options.canvas
     const output = win.document.createElement('canvas')
     const factor = Math.min(2, 4096 / Math.max(canvas.width, canvas.height))
@@ -253,11 +253,11 @@ export async function saveLineageSnapshot(zotero: ZoteroLike, seedItemID: number
   const ranked = (map: ReadonlyMap<string, number>) => graph.nodes.filter(n => !n.seed && map.has(n.id))
     .sort((a, b) => map.get(b.id)! - map.get(a.id)! || (b.citedBy ?? 0) - (a.citedBy ?? 0)).slice(0, 5)
   const section = (label: string, works: readonly Work[]) => works.length ? '<h3>' + label + '</h3><ul>' + entries(works) + '</ul>' : ''
-  const html = '<h2>' + uiText('沿波讨源：脉络快照', 'Citation Lineage snapshot') + '</h2><p>' +
-    uiText('文献 / 关系：', 'Papers / links: ') + graph.nodes.length + ' / ' + graph.edges.length + '</p>' +
-    section(uiText('种子文献', 'Seed papers'), seeds) +
-    section(uiText('奠基文献', 'Foundational works'), ranked(citations)) +
-    section(uiText('前沿后继', 'Subsequent research'), ranked(citers))
+  const html = '<h2>' + uiText('lineage-actions.citation-lineage-snapshot') + '</h2><p>' +
+    uiText('lineage-actions.papers-links') + graph.nodes.length + ' / ' + graph.edges.length + '</p>' +
+    section(uiText('lineage-actions.seed-papers'), seeds) +
+    section(uiText('lineage-actions.foundational-works'), ranked(citations)) +
+    section(uiText('lineage-actions.subsequent-research'), ranked(citers))
   note.setNote(html)
   await note.saveTx()
   if (canvas && host.Libraries.get(libraryID)?.filesEditable !== false && host.Attachments?.importEmbeddedImage) {
@@ -266,7 +266,7 @@ export async function saveLineageSnapshot(zotero: ZoteroLike, seedItemID: number
       const attachment = await host.Attachments.importEmbeddedImage({ blob, parentItemID: note.id })
       if (/^[A-Z0-9]{8}$/.test(attachment.key)) {
         note.setNote(html + '<p><img data-attachment-key="' + attachment.key + '" alt="' +
-          uiText('引用脉络图', 'Citation lineage graph') + '"></p>')
+          uiText('lineage-actions.citation-lineage-graph') + '"></p>')
         await note.saveTx()
       }
     } catch { /* Text notes still work in libraries or installations that cannot store an image. */ }

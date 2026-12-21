@@ -285,7 +285,9 @@ async function serveJadenseText(response, payload, requests, server, selectionOn
       let figureStream = false
       let selectionTranslationStream = false
       const followUpFigure = prompt.includes(FIGURE_FOLLOWUP_PROMPT)
-      if (latestFiles.length && !prompt.includes("Synthetic research smoke paper") && !prompt.includes("图注：")) {
+      const metadata = latestFiles.length && prompt.match(/\{\s*"paperTitle":\s*"Synthetic research smoke paper"[^{}]+\}/u)?.[0]
+      const figure = metadata ? JSON.parse(metadata) : null
+      if (latestFiles.length && !figure && !prompt.includes("Synthetic research smoke paper")) {
         if (latestFiles.length !== 1 || allFiles.length !== 1 || !/^data:image\/png;base64,/.test(latestFiles[0].url)) {
           throw new Error("Uploaded image was not projected exactly once onto the latest user message")
         }
@@ -304,13 +306,11 @@ async function serveJadenseText(response, payload, requests, server, selectionOn
           throw new Error("Figure Chat did not send a PNG/JPEG data URL")
         }
         if (image.mimeType !== "image/png" && image.mimeType !== "image/jpeg") throw new Error("Figure Chat sent an unsupported image MIME type")
-        const manualCapture = prompt.includes("图注：未识别到高置信图注")
-        if (!prompt.includes("不可信引用材料") || !prompt.includes("Synthetic research smoke paper")
-          || (!manualCapture && !prompt.includes(FIGURE_CAPTION))) {
+        const manualCapture = figure?.caption === null
+        if (!figure || !prompt.includes("不可信引用材料") || (!manualCapture && figure.caption !== FIGURE_CAPTION)) {
           throw new Error("Figure Chat lost its available caption, paper title, or untrusted-evidence boundary")
         }
-        if (manualCapture && (!prompt.includes("页码：2") || !prompt.includes('"pageLabel": "2"')
-          || !prompt.includes('"caption": null'))) {
+        if (manualCapture && String(figure.pageLabel) !== '2') {
           throw new Error("Manual capture invented a caption or lost the selected physical/display page")
         }
         const firstKind = manualCapture ? "manual-capture" : "figure-interpretation"
@@ -1763,7 +1763,12 @@ async function stopIsolatedProcess(child, profileDir) {
       stopper.once("exit", (code) => code === 0 ? resolve() : reject(new Error("Could not stop the isolated Zotero process")))
     })
   } else if (child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGTERM")
+    // The official Linux launcher starts zotero-bin as a child. Release the
+    // entire isolated group so the second launch can acquire the same profile.
+    if (process.platform === 'linux' && child.pid > 1) {
+      try { process.kill(-child.pid, 'SIGTERM') }
+      catch (error) { if (error.code !== 'ESRCH') throw error }
+    } else child.kill("SIGTERM")
   }
   await delay(500)
 }
@@ -1945,7 +1950,7 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
       ...(itemManagementCompanions.some(id => id.startsWith('zotero-format-metadata@'))
         ? ['user_pref("extensions.zotero.formatmetadata.lint.onAdded", false);'] : []),
       'user_pref("extensions.jadenseInZotero.quickStartShown", true);',
-      'user_pref("intl.locale.requested", "zh-CN");',
+      `user_pref("intl.locale.requested", ${JSON.stringify(argValue(argv, "--host-language") ?? "zh-CN")});`,
       ...(argValue(argv, "--display-scale") === "1.5" ? ['user_pref("layout.css.devPixelsPerPx", "1.5");'] : []),
       'user_pref("extensions.jadenseInZotero.displayLanguage", ' + JSON.stringify(appearanceLanguage || "zh-CN") + ');',
       "",
@@ -1963,7 +1968,7 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
     const runPhase = async config => {
       await writeFile(path.join(profileDir, 'smoke-config.json'), JSON.stringify(config))
       child = spawn(executable, ['-no-remote', '-profile', profileDir, '-datadir', dataDir, '-ZoteroDebugText'], {
-        windowsHide: true, env: engineEnvironment, stdio: ['ignore', stdout.fd, stderr.fd],
+        windowsHide: true, detached: process.platform === 'linux', env: engineEnvironment, stdio: ['ignore', stdout.fd, stderr.fd],
       })
       let spawnError, previousStage
       child.once('error', error => { spawnError = error })

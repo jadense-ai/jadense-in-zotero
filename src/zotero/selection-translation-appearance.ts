@@ -16,13 +16,13 @@ function normalizeSize(value: unknown): number {
 export function selectionTranslationAppearance(host: UiPreferenceHost, doc: Document, result: HTMLElement) {
   const element = doc.createElement('div'), label = doc.createElement('label'), size = doc.createElement('input')
   const value = doc.createElement('output'), reset = doc.createElement('button'), status = doc.createElement('p')
-  label.textContent = uiText('译文字号', 'Translation text size')
+  label.textContent = uiText('selection-translation-appearance.translation-text-size')
   size.type = 'range'; size.min = '80'; size.max = '200'; size.step = '10'
   size.id = `jdx-selection-translation-font-${++controlSequence}`
   size.setAttribute('data-jdx-selection-translation-font-size', '')
-  size.setAttribute('aria-label', uiText('译文字号', 'Translation text size'))
+  size.setAttribute('aria-label', uiText('selection-translation-appearance.translation-text-size'))
   value.setAttribute('for', size.id)
-  reset.type = 'button'; reset.textContent = uiText('恢复默认', 'Reset')
+  reset.type = 'button'; reset.textContent = uiText('selection-translation-appearance.reset')
   reset.setAttribute('data-jdx-selection-translation-font-reset', '')
   status.setAttribute('role', 'status'); status.setAttribute('data-jdx-selection-translation-font-status', '')
   status.className = 'jadense-translation-language-hint'; status.hidden = true
@@ -43,7 +43,7 @@ export function selectionTranslationAppearance(host: UiPreferenceHost, doc: Docu
     const prefs = settingsPrefs(host)
     afterSettingsWrite(prefs?.writable(FONT_PREF) ? trySettingsWrite(() => prefs.set(FONT_PREF, String(normalized), true)) : false, saved => {
       status.hidden = saved
-      status.textContent = saved ? '' : uiText('字号未能保存，当前窗口仍已生效。', 'Could not save text size. It still applies in this window.')
+      status.textContent = saved ? '' : uiText('selection-translation-appearance.could-not-save-text-size-it-still')
     })
   }
   size.addEventListener('input', () => change(size.value))

@@ -107,7 +107,7 @@ export class ItemExportFiles {
 
   async chooseDestination(win: Window, format: { label: string; extension: string }, filename?: string): Promise<Destination | undefined> {
     const picker = this.picker(win)
-    picker.init(win, uiText('选择导出文件', 'Choose an export file'), picker.modeSave)
+    picker.init(win, uiText('exports-files.choose-an-export-file'), picker.modeSave)
     picker.defaultExtension = format.extension
     picker.defaultString = filename ?? ('jadense-library' + (format.extension ? '.' + format.extension : ''))
     picker.appendFilter(format.label, format.extension ? '*.' + format.extension : '*')

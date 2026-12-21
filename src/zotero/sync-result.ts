@@ -2,7 +2,7 @@
 import { getUiLocale, uiText } from "./ui-preferences"
 
 function formatCountLine(zh: string, en: string, value: number) {
-  return `${uiText(zh, en)}${uiText("：", ": ")}${new Intl.NumberFormat(getUiLocale()).format(value)}`
+  return `${uiText(zh, en)}${uiText('sync-result.symbol')}${new Intl.NumberFormat(getUiLocale()).format(value)}`
 }
 
 function collectFailureLines(items: unknown): string[] {
@@ -10,24 +10,24 @@ function collectFailureLines(items: unknown): string[] {
   return items.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return []
     const item = raw as { title?: string; metadataStatus?: string; metadataError?: string; pdf?: { status?: string; error?: string } }
-    const title = item.title || uiText("文献", "Paper")
+    const title = item.title || uiText('classification-ui.paper')
     if (item.pdf?.status === "failed" && item.pdf.error) {
-      return [`${title}${uiText("：", ": ")}${item.pdf.error}`]
+      return [`${title}${uiText('sync-result.symbol')}${item.pdf.error}`]
     }
     if (item.metadataStatus === "failed" && item.metadataError) {
-      return [`${title}${uiText("：", ": ")}${item.metadataError}`]
+      return [`${title}${uiText('sync-result.symbol')}${item.metadataError}`]
     }
     return []
   }).slice(0, 3)
 }
 
 export function formatJadenseSyncResult(result: unknown) {
-  if (!result || typeof result !== "object") return String(result ?? uiText("完成", "Done"))
+  if (!result || typeof result !== "object") return String(result ?? uiText('source-picker.done'))
   const record = result as Record<string, unknown>
 
   if (typeof record.collectionName === "string") {
     return [
-      `${uiText("收藏夹：", "Collection: ")}${record.collectionName}`,
+      `${uiText('sync-result.collection')}${record.collectionName}`,
       ...([
         ["totalCount", "条目总数", "Total items"],
         ["importedCount", "元数据已导入", "Metadata imported"],
@@ -37,7 +37,7 @@ export function formatJadenseSyncResult(result: unknown) {
         ["pdfSkippedCount", "PDF 已跳过", "PDFs skipped"],
         ["pdfFailedCount", "PDF 失败", "PDFs failed"],
       ] as const).map(([key, zh, en]) => formatCountLine(zh, en, Number(record[key] ?? 0))),
-      ...(Number(record.pdfAssociationPendingCount) > 0 ? [uiText(`PDF 已保存，待关联：${record.pdfAssociationPendingCount}。再次上传将继续关联。`, `PDFs saved, awaiting association: ${record.pdfAssociationPendingCount}. Upload again to continue association.`)] : []),
+      ...(Number(record.pdfAssociationPendingCount) > 0 ? [uiText('sync-result.pdfs-saved-awaiting-association-upload-again-to', { pdfAssociationPendingCount: record.pdfAssociationPendingCount })] : []),
       ...collectFailureLines(record.items),
     ].join("\n")
   }
@@ -71,7 +71,7 @@ export function formatJadenseSyncResult(result: unknown) {
         ]
         : []),
       ...(Number(record.pdfAssociationPendingCount) > 0
-        ? [uiText(`PDF 已保存，待关联：${record.pdfAssociationPendingCount}。再次上传将继续关联。`, `PDFs saved, awaiting association: ${record.pdfAssociationPendingCount}. Upload again to continue association.`)]
+        ? [uiText('sync-result.pdfs-saved-awaiting-association-upload-again-to', { pdfAssociationPendingCount: record.pdfAssociationPendingCount })]
         : []),
       ...collectFailureLines(record.items),
     ].join("\n")

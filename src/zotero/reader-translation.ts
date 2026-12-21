@@ -8,7 +8,7 @@ import { literatureIdentity } from "./document-identity"
 import { ByokResponseError } from "@/chat/byok-chat"
 import { createTextModelClient, modelServiceAddress } from "./ai-client"
 import { buildTranslationPrompt, normalizeSelectionTranslation } from "@/chat/paper-analysis"
-import { normalizeTranslationLanguages, translationLanguageLabel } from "@/chat/translation-languages"
+import { normalizeTranslationLanguages } from "@/chat/translation-languages"
 import { JadenseApiError, jadenseModelSubscriptionErrorMessage } from "@/jadense/api"
 import {
   appendTranslationRecord,
@@ -36,20 +36,20 @@ function createId(prefix: string) {
 }
 
 function translationPreferences(zotero: ZoteroLike): TranslationPreferenceStore {
-  if (!zotero.Prefs) throw new Error(uiText("当前 Zotero 无法保存本地翻译历史。", "Zotero cannot save local translation history right now."))
+  if (!zotero.Prefs) throw new Error(uiText('reader-translation.zotero-cannot-save-local-translation-history-right'))
   return zotero.Prefs
 }
 
 function friendlyTranslationError(error: unknown) {
-  const message = error instanceof Error ? error.message : uiText("翻译生成失败，请稍后重试。", "Translation failed. Please try again.")
+  const message = error instanceof Error ? error.message : uiText('reader-translation.translation-failed-please-try-again')
   const subscriptionIssue = jadenseModelSubscriptionErrorMessage(error)
   if (subscriptionIssue) return subscriptionIssue
   if (error instanceof ByokResponseError && [401, 402, 403].includes(error.status)) return message
   if (error instanceof JadenseApiError && error.code?.toUpperCase() === "POINTS_INSUFFICIENT") {
-    return uiText("当前可用积分不足。请前往攻玉学术主页签到领积分或补充积分后重试。", "Insufficient points. Visit the Jadense academic homepage to check in or add points, then try again.")
+    return uiText('reader-translation.insufficient-points-visit-the-jadense-academic-homepage')
   }
   return error instanceof JadenseApiError && error.code?.toLowerCase() === "insufficient_scope"
-    ? uiText("当前连接缺少翻译所需的对话权限，请在「设置 → 连接攻玉」中重新授权。", "Translation requires Chat access. Authorize your connection again in Settings → Connect Jadense.")
+    ? uiText('reader-translation.translation-requires-chat-access-authorize-your-connection')
     : message
 }
 
@@ -62,7 +62,7 @@ export async function translateReaderSelection(input: {
   onTextDelta?: (text: string) => void
 }): Promise<TranslationRecord> {
   const selectedText = input.action.text?.trim() ?? ""
-  if (!selectedText) throw new Error(uiText("请先选中要翻译的文字。", "Select the text to translate first."))
+  if (!selectedText) throw new Error(uiText('reader-translation.select-the-text-to-translate-first'))
 
   // 新历史必须绑定可复核的物理附件身份，不能把读取失败伪装成只含 itemID 的旧记录。
   const source = await Promise.resolve(
@@ -74,7 +74,7 @@ export async function translateReaderSelection(input: {
   const configured = config.kind === 'ai' ? featureModelState(input.zotero, 'translation') : null
   if (configured && !configured.ready) throw new Error(configured.issue)
   if (!source || source.kind !== "file" || source.itemID !== input.action.itemID) {
-    throw new Error(uiText("无法确认当前 PDF 附件身份；本次翻译未发送，也不会写入历史。", "The current PDF attachment could not be verified. No translation request was sent and no history was saved."))
+    throw new Error(uiText('reader-translation.the-current-pdf-attachment-could-not-be'))
   }
   if (config.kind === 'ai') await refreshModelCatalog(input.zotero, 'translation', input.fetchImpl)
   const model = config.kind === 'ai' ? featureModelState(input.zotero, 'translation') : null
@@ -131,7 +131,7 @@ export async function translateReaderSelection(input: {
     recordTelemetryError(input.zotero, { feature: 'selection_translation', stage: 'translation', error, elapsedMs })
     throw requestError(friendlyTranslationError(error), error)
   }
-  if (!translatedText.trim()) throw new Error(uiText("AI 没有返回可显示的译文。", "The AI did not return a translation."))
+  if (!translatedText.trim()) throw new Error(uiText('reader-tools.the-ai-did-not-return-a-translation'))
 
   reportProgress(input.onProgress, { stage: 'saving', receivedCharacters: translatedText.length })
   const record = appendTranslationRecord(translationPreferences(input.zotero), {
@@ -150,8 +150,7 @@ export async function translateReaderSelection(input: {
     },
     result: {
       text: translatedText,
-      sourceLanguage: translationLanguageLabel(languages.sourceLanguage),
-      targetLanguage: translationLanguageLabel(languages.targetLanguage),
+      ...languages,
     },
   })
   recordStarInvitationUse(input.zotero)

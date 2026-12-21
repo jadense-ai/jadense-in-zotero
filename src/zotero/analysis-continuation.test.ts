@@ -2,6 +2,8 @@ import { browserAccount } from "../../test/browser-account"
 /** 真实运行时/runner/磁盘格式的故障注入；模型、PDF 和 Zotero 原生写入使用合成边界。 */
 import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('./model-catalog', async original => ({ ...await original<typeof import('./model-catalog')>(), refreshModelCatalog: async () => {} }))
+import { AI_LANGUAGE_PREF } from './language-settings'
+import { modelLanguageName } from '@/chat/translation-languages'
 import { AnalysisRuntime } from './analysis-runtime'
 import { AnalysisTaskStore, newAnalysisTask, type AnalysisTask } from './analysis-task-store'
 import { runIndependentPaperAnalysis } from './paper-analysis-runner'
@@ -259,6 +261,7 @@ it('separates cold/hot v3 checkpoints, cancels concurrent chunks, and resumes 40
     passages: Array.from({ length: 600 }, (_, i) => ({ id: `p${i}`, text: `Passage ${i} with detailed academic findings across pages. `.repeat(3), pageIndex: Math.floor(i / 20), pageLabel: String(Math.floor(i / 20) + 1), position: { pageIndex: Math.floor(i / 20), rects: [[10, 20, 400, 35]] }, sortIndex: String(i).padStart(5, '0') })),
     coverage: { pagesRead: 30, totalPages: 30, limited: false, pageNumbers: Array.from({ length: 30 }, (_, i) => i + 1), warnings: [] },
   }
+  f.host.Prefs.set(AI_LANGUAGE_PREF, 'ja')
   let activeChunks = 0
   const s1 = services()
   s1.readPdf.mockResolvedValue(longSnapshot)
@@ -267,10 +270,16 @@ it('separates cold/hot v3 checkpoints, cancels concurrent chunks, and resumes 40
   const pending = rt1.start(42)
   await vi.waitFor(() => expect(activeChunks).toBe(2))
   rt1.stop(42, 'user'); await pending
+  expect((await coldStore.list())[0]).toMatchObject({ outputLanguage: 'ja', inputPlan: { outputLanguage: 'ja' } })
+  f.host.Prefs.set(AI_LANGUAGE_PREF, 'ko')
   expect(snapshotWrites).toBe(1); expect(Math.max(...hotWrites)).toBeLessThan(20_000)
   expect(s1.send.mock.calls.every(([i]) => i.signal?.aborted)).toBe(true)
   s1.send.mockImplementation(async input => input.messages[0].text.startsWith('Combine ALL') ? '{"summary":"Final global summary","sections":[],"annotations":[]}' : '{"summary":"Chunk","sections":[],"annotations":[{"passageId":"p0","category":"claim","comment":"Note"}]}')
-  await rt1.start(42); expect(snapshotRemoved).toBe(true); await rt1.dispose()
+  await rt1.start(42)
+  expect(snapshotRemoved).toBe(true)
+  expect(rt1.records()[0]?.outputLanguage).toBe('ja')
+  for (const [request] of s1.send.mock.calls) expect(request.messages[0].text).toContain(modelLanguageName('ja'))
+  await rt1.dispose()
 
   const f2 = fixture(), s2 = services(), t2 = newAnalysisTask(42)
   Object.assign(t2, { account: 'synthetic-owner', configuration: 'synthetic-model', route: 'jadense', generation: 'pending', snapshot: pdf, stage: 'generating', inputPlan: { version: 3, inputTokens: 8000, outputTokens: 2000, prompts: [], results: [], level: 0, chunks: [0, 1].map(i => ({ index: i, ranges: [{ start: i, end: i }], pageStart: i + 1, pageEnd: i + 1, requestID: `c-${i}`, operationID: `c-${i}`, generation: 'complete' as const, summary: `Chunk ${i}`, sections: [{ category: 'claim' as const, summary: `E${i}` }], annotations: [] })) } })

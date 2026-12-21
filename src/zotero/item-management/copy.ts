@@ -1,111 +1,110 @@
+import type { MessageId } from '@/i18n/messages'
 import type { Finding, FindingCode, LookupStage, LookupState, ManagedField, MatchEvidence, ProviderID } from '../../item-management/model'
 import { uiText } from '../ui-preferences'
 import type { ItemWriteResult, ReceiptChange, WriteReason } from './receipts'
 
-type Translation = readonly [zh: string, en: string]
-
-const fields: Record<Finding['field'] | ReceiptChange['field'], Translation> = {
-  DOI: ['DOI', 'DOI'],
-  language: ['语言', 'Language'],
-  date: ['日期', 'Date'],
-  publicationTitle: ['刊名', 'Publication'],
-  proceedingsTitle: ['会议名称', 'Proceedings'],
-  volume: ['卷', 'Volume'],
-  issue: ['期', 'Issue'],
-  pages: ['页码', 'Pages'],
-  title: ['题名', 'Title'],
-  authors: ['作者', 'Authors'],
-  extra: ['其他', 'Extra'],
-  citationKey: ['引文键', 'Citation key'],
+const fields: Record<Finding['field'] | ReceiptChange['field'], MessageId> = {
+  DOI: 'items.fields.DOI',
+  language: 'items.fields.language',
+  date: 'items.fields.date',
+  publicationTitle: 'items.fields.publicationTitle',
+  proceedingsTitle: 'items.fields.proceedingsTitle',
+  volume: 'items.fields.volume',
+  issue: 'items.fields.issue',
+  pages: 'chat-timeline-ui.pages',
+  title: 'lineage.title',
+  authors: 'current-paper.authors',
+  extra: 'items.fields.extra',
+  citationKey: 'item-management.citation-key',
 }
-const reasons: Record<FindingCode, Translation> = {
-  'missing-title': ['缺少题名', 'Title missing'],
-  'missing-author': ['缺少作者', 'Author missing'],
-  'missing-field': ['字段未填写', 'Field empty'],
-  'doi-format': ['可清理 DOI 前缀或转义', 'DOI prefix or escaping can be cleaned up'],
-  'doi-short': ['可联网解析短 DOI', 'Short DOI can be resolved online'],
-  'doi-suspicious': ['DOI 格式可疑，请核对', 'Check the DOI format'],
-  'extra-doi': ['“其他”字段包含 DOI 线索', 'Extra contains a DOI clue'],
-  'extra-doi-conflict': ['“其他”字段里的 DOI 不一致，请核对', 'Review conflicting DOI values in Extra'],
-  'language-format': ['可规范语言代码', 'Language tag can be normalized'],
-  'language-unrecognized': ['请核对语言代码', 'Check the language tag'],
-  'proposal-conflict': ['建议值冲突，请选择一个', 'Choose one of the conflicting values'],
+const reasons: Record<FindingCode, MessageId> = {
+  'missing-title': 'items.reasons.missing-title',
+  'missing-author': 'items.reasons.missing-author',
+  'missing-field': 'items.reasons.missing-field',
+  'doi-format': 'items.reasons.doi-format',
+  'doi-short': 'items.reasons.doi-short',
+  'doi-suspicious': 'items.reasons.doi-suspicious',
+  'extra-doi': 'items.reasons.extra-doi',
+  'extra-doi-conflict': 'items.reasons.extra-doi-conflict',
+  'language-format': 'items.reasons.language-format',
+  'language-unrecognized': 'items.reasons.language-unrecognized',
+  'proposal-conflict': 'items.reasons.proposal-conflict',
 }
-const evidence: Record<MatchEvidence, Translation> = {
-  doi: ['DOI', 'DOI'], title: ['题名', 'Title'], author: ['作者', 'Author'], year: ['年份', 'Year'],
-  type: ['文献类型或版本', 'Item type or version'], publication: ['出版来源', 'Publication'],
-  'extra-doi': ['“其他”字段中的 DOI', 'DOI in Extra'], 'source-disagreement': ['来源间书目信息', 'Metadata across sources'],
-  'multiple-candidates': ['存在多个候选', 'Multiple candidates'],
+const evidence: Record<MatchEvidence, MessageId> = {
+  doi: 'items.fields.DOI', title: 'lineage.title', author: 'items.evidence.author', year: 'lineage.year',
+  type: 'items.evidence.type', publication: 'items.evidence.publication',
+  'extra-doi': 'items.evidence.extra-doi', 'source-disagreement': 'items.evidence.source-disagreement',
+  'multiple-candidates': 'items.evidence.multiple-candidates',
 }
-const stages: Record<LookupStage, Translation> = {
-  resolution: ['DOI 解析', 'DOI resolution'], record: ['单条记录', 'Record lookup'],
-  bibliographic: ['书目检索', 'Bibliographic search'], agency: ['注册机构', 'Registration agency'],
+const stages: Record<LookupStage, MessageId> = {
+  resolution: 'items.stages.resolution', record: 'items.stages.record',
+  bibliographic: 'items.stages.bibliographic', agency: 'items.stages.agency',
 }
-const states: Record<LookupState, Translation> = {
-  resolved: ['可解析', 'Resolved'], found: ['有记录', 'Record found'],
-  'not-found': ['此来源未收录', 'Not found at this source'], unverified: ['尚未核实', 'Unverified'],
-  'rate-limited': ['请求受限，可重试', 'Rate limited, retry available'], timeout: ['请求超时，可重试', 'Timed out, retry available'],
-  unavailable: ['服务暂不可用，可重试', 'Service unavailable, retry available'], 'invalid-response': ['响应格式不符，可重试', 'Unexpected response, retry available'],
+const states: Record<LookupState, MessageId> = {
+  resolved: 'items.states.resolved', found: 'items.states.found',
+  'not-found': 'items.states.not-found', unverified: 'items.states.unverified',
+  'rate-limited': 'items.states.rate-limited', timeout: 'items.states.timeout',
+  unavailable: 'items.states.unavailable', 'invalid-response': 'items.states.invalid-response',
 }
-const results: Record<ItemWriteResult['status'], Translation> = {
-  pending: ['写入结果待核对', 'Write outcome needs review'],
-  applied: ['已应用', 'Applied'], unchanged: ['无变更', 'No changes'], skipped: ['已跳过', 'Skipped'],
-  failed: ['失败', 'Failed'], review: ['写入结果待核对', 'Write outcome needs review'], reviewed: ['已核对结果', 'Outcome reviewed'],
-  cancelled: ['已取消', 'Cancelled'], repreview: ['待重新预览', 'Generate a new preview'],
+const results: Record<ItemWriteResult['status'], MessageId> = {
+  pending: 'items.results.pending',
+  applied: 'classification-ui.applied', unchanged: 'items.results.unchanged', skipped: 'sync-workspace.skipped',
+  failed: 'document-results.failed', review: 'items.results.pending', reviewed: 'items.results.reviewed',
+  cancelled: 'pdf-translation-settings.cancelled', repreview: 'items.results.repreview',
 }
-const writeReasons: Record<WriteReason, Translation> = {
-  missing: ['条目已删除或找不到', 'The item was removed or could not be found'],
-  'read-only': ['当前文库或条目只读', 'The library or item is read-only'],
-  'type-changed': ['条目类型已变化', 'The item type changed'],
-  'field-changed': ['目标字段已变化', 'A target field changed'],
-  'context-changed': ['用于匹配的书目信息已变化', 'Bibliographic information used for matching changed'],
-  'unsupported-field': ['条目类型不支持此字段', 'The item type does not support this field'],
-  'unsaved-edits': ['请先保存 Zotero 中的编辑', 'Save the changes in Zotero first'],
-  'save-failed': ['Zotero 未能保存条目', 'Zotero could not save the item'],
-  'sync-limit': ['字段超过 Zotero 同步上限（65,535 UTF-8 字节），请缩短后重试', 'A field exceeds Zotero’s sync limit (65,535 UTF-8 bytes). Shorten it and retry'],
-  'storage-unavailable': ['无法保存批次回执', 'The batch receipt could not be saved'],
-  unconfirmed: ['请打开条目核对当前值', 'Open the item to review its current values'],
-  cancelled: ['已停止处理剩余条目', 'The remaining items were cancelled'],
-  'citation-key-owner': ['当前引文键由其他插件管理或不可写', 'Citation keys are managed by another plugin or cannot be written'],
-  'citation-key-used': ['这个引文键已被同库的另一条文献使用', 'Another item in the library is already using this citation key'],
+const writeReasons: Record<WriteReason, MessageId> = {
+  missing: 'items.writeReasons.missing',
+  'read-only': 'items.writeReasons.read-only',
+  'type-changed': 'items.writeReasons.type-changed',
+  'field-changed': 'items.writeReasons.field-changed',
+  'context-changed': 'items.writeReasons.context-changed',
+  'unsupported-field': 'items.writeReasons.unsupported-field',
+  'unsaved-edits': 'items.writeReasons.unsaved-edits',
+  'save-failed': 'items.writeReasons.save-failed',
+  'sync-limit': 'items.writeReasons.sync-limit',
+  'storage-unavailable': 'items.writeReasons.storage-unavailable',
+  unconfirmed: 'items.writeReasons.unconfirmed',
+  cancelled: 'items.writeReasons.cancelled',
+  'citation-key-owner': 'items.writeReasons.citation-key-owner',
+  'citation-key-used': 'items.writeReasons.citation-key-used',
 }
-const types: Record<string, Translation> = {
-  journalArticle: ['期刊论文', 'Journal article'], conferencePaper: ['会议论文', 'Conference paper'],
-  preprint: ['预印本', 'Preprint'], report: ['报告', 'Report'], book: ['图书', 'Book'],
-  bookSection: ['图书章节', 'Book chapter'], thesis: ['学位论文', 'Thesis'],
-  dataset: ['数据集', 'Dataset'], webpage: ['网页', 'Web page'],
+const types: Record<string, MessageId> = {
+  journalArticle: 'items.types.journalArticle', conferencePaper: 'items.types.conferencePaper',
+  preprint: 'items.types.preprint', report: 'items.types.report', book: 'items.types.book',
+  bookSection: 'items.types.bookSection', thesis: 'items.types.thesis',
+  dataset: 'items.types.dataset', webpage: 'items.types.webpage',
 }
 
 export const selectFilters = () => [
-  { value: 'all', label: uiText('全部', 'All items') },
-  { value: 'changes', label: uiText('有建议', 'With suggestions') },
-  { value: 'review', label: uiText('需选择', 'Needs review') },
-  { value: 'failed', label: uiText('失败或跳过', 'Failed or skipped') },
+  { value: 'all', label: uiText('copy.all-items') },
+  { value: 'changes', label: uiText('copy.with-suggestions') },
+  { value: 'review', label: uiText('item-management.needs-review') },
+  { value: 'failed', label: uiText('copy.failed-or-skipped') },
 ]
-export const fieldText = (field: Finding['field'] | ReceiptChange['field']) => uiText(...fields[field])
+export const fieldText = (field: Finding['field'] | ReceiptChange['field']) => uiText(fields[field])
 export const findingText = ({ id, field }: Finding) => id === 'missing-field' || id === 'proposal-conflict'
-  ? `${fieldText(field)} · ${uiText(...reasons[id])}` : uiText(...reasons[id])
-export const stageText = (stage: LookupStage) => uiText(...stages[stage])
+  ? `${fieldText(field)} · ${uiText(reasons[id])}` : uiText(reasons[id])
+export const stageText = (stage: LookupStage) => uiText(stages[stage])
 export const lookupText = (state: LookupState, stage: LookupStage) => state === 'not-found' && stage === 'resolution'
-  ? uiText('解析服务未找到此 DOI', 'Resolution service could not find this DOI') : uiText(...states[state])
+  ? uiText('copy.resolution-service-could-not-find-this-doi') : uiText(states[state])
 export const lookupFailed = (value: LookupState) => ['rate-limited', 'timeout', 'unavailable', 'invalid-response'].includes(value)
-export const evidenceText = (value: MatchEvidence) => uiText(...evidence[value])
-export const resultText = (status: ItemWriteResult['status']) => uiText(...results[status])
-export const writeReasonText = (reason: WriteReason) => uiText(...writeReasons[reason])
-export const providerText = (value: ProviderID) => ({ doi: 'DOI Foundation', crossref: 'Crossref', datacite: 'DataCite', doaj: 'DOAJ', zotero: uiText('Zotero 搜索转换器', 'Zotero search translator') })[value]
-export const typeText = (value: string) => types[value] ? uiText(...types[value]) : value
-export const precisionText = (value: 'year' | 'month' | 'day') => ({ year: uiText('精确到年', 'Year precision'), month: uiText('精确到月', 'Month precision'), day: uiText('精确到日', 'Day precision') })[value]
-export const rawText = (value: string) => value || uiText('（空）', '(Empty)')
+export const evidenceText = (value: MatchEvidence) => uiText(evidence[value])
+export const resultText = (status: ItemWriteResult['status']) => uiText(results[status])
+export const writeReasonText = (reason: WriteReason) => uiText(writeReasons[reason])
+export const providerText = (value: ProviderID) => ({ doi: 'DOI Foundation', crossref: 'Crossref', datacite: 'DataCite', doaj: 'DOAJ', zotero: uiText('copy.zotero-search-translator') })[value]
+export const typeText = (value: string) => types[value] ? uiText(types[value]) : value
+export const precisionText = (value: 'year' | 'month' | 'day') => ({ year: uiText('copy.year-precision'), month: uiText('copy.month-precision'), day: uiText('copy.day-precision') })[value]
+export const rawText = (value: string) => value || uiText('copy.empty')
 
 export function changeSource(value: string) {
   return value.split('+').map(source => {
-    if (source === 'citation-key-v1') return uiText('引文键规则 v1', 'Citation key rule v1')
-    if (source in reasons) return uiText('本地检查', 'Local check')
+    if (source === 'citation-key-v1') return uiText('copy.citation-key-rule-v1')
+    if (source in reasons) return uiText('copy.local-check')
     if (['doi', 'crossref', 'datacite', 'zotero', 'doaj'].includes(source)) return providerText(source as ProviderID)
-    return uiText('候选数据', 'Candidate metadata')
+    return uiText('copy.candidate-metadata')
   }).join(' + ')
 }
 
 export function changeFieldText(field: ManagedField, before: string) {
-  return before ? uiText(`覆盖${fieldText(field)}`, `Replace ${fieldText(field)}`) : fieldText(field)
+  return before ? uiText('copy.replace', { value: fieldText(field) }) : fieldText(field)
 }

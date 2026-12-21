@@ -1,10 +1,10 @@
 # 快速入门
 
-[返回 README](../README.md) · [安装指南](installation.md) · [完整图文手册](usage-guide.md) · [常见问题](faq.md)
+[返回 README](../README.zh-CN.md) · [安装指南](installation.md) · [完整图文手册](usage-guide.md) · [常见问题](faq.md)
 
 完成 [安装指南](installation.md) 后，按本页步骤可在几分钟内跑通首次翻译、论文提问与对话管理。如尚未熟悉 Zotero 本身，可先阅读 [Zotero 入门指南](zotero-guide.md)。
 
-> 提示：本文部分配图沿用历史版本演示数据，按钮名称与路径以当前 **v0.8.4** 界面为准。
+> 提示：本文部分配图沿用历史版本演示数据，按钮名称与路径以当前 **v2.0.0** 界面为准。
 
 ## 1. 先了解核心能力与阅读模式
 
@@ -41,6 +41,10 @@ Jadense in Zotero 嵌入 Zotero 桌面端阅读器与独立工作台，围绕一
 ### 第二步：打开工作台
 
 在 Zotero 顶部菜单点击 **工具 → Jadense → 打开攻玉工作台**（或点击 PDF 阅读器工具栏上的插件图标）。首次打开会显示交互式入门教学，可按步骤引导完成配置，也可先关闭再手动设置。
+
+**语言设置** 在「设置 → 常规」分别选择显示语言、AI 输出语言和默认翻译目标语言。显示语言重启后生效。已有论文沿用自己的翻译方向。AI 跟随提问时，文献解析和定时评价采用界面语言。请在接入服务前了解[数据去向](privacy.md)。
+
+[English](quick-start.en.md) · [繁體中文](quick-start.zh-TW.md) · [日本語](quick-start.ja.md) · [한국어](quick-start.ko.md)
 
 ### 第三步：选择一种翻译 / AI 接入方式
 

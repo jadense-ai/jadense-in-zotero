@@ -29,14 +29,14 @@ export async function readDocument(host: ZoteroLike, itemID: number, signal: Abo
       return await readEngineDocument(host, itemID, signal, progress)
     } catch (error) {
       checkCancelled(signal)
-      warning = uiText('OCR 增强不可用，已使用传统文字层提取。可前往 OCR 配置重新检查。', 'OCR enhancement is unavailable; extracted the text layer instead. Check OCR configuration.')
+      warning = uiText('document-extraction.ocr-enhancement-is-unavailable-extracted-the-text')
       if (error instanceof CloudOCRError) warning += ` (${error.code})`
       progress(warning)
     }
   }
-  const document = await readTextDocument(host as unknown as DocumentHost, itemID, signal, (page, total) => progress(uiText(`正在提取文字：${page.pageIndex + 1} / ${total} 页`, `Extracting text: ${page.pageIndex + 1} / ${total} pages`)))
+  const document = await readTextDocument(host as unknown as DocumentHost, itemID, signal, (page, total) => progress(uiText('document-extraction.extracting-text-pages', { value: page.pageIndex + 1, total })))
   for (const page of document.pages) if (!page.paragraphs.some(paragraph => paragraph.text.trim())) {
-    page.warning = [page.warning, uiText('此页没有可读文字层，扫描内容需要 OCR。', 'This page has no readable text layer; scanned content needs OCR.')].filter(Boolean).join('\n')
+    page.warning = [page.warning, uiText('document-extraction.this-page-has-no-readable-text-layer')].filter(Boolean).join('\n')
   }
   if (warning && document.pages[0]) document.pages[0].warning = [document.pages[0].warning, warning].filter(Boolean).join('\n')
   return document

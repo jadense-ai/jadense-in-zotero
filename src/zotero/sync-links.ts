@@ -139,9 +139,9 @@ function libraryDisplayName(raw: unknown, libraryID: string | number, userLibrar
     }
   }
   if (userLibraryID !== undefined && String(libraryID) === String(userLibraryID)) {
-    return uiText("我的文库", "My Library")
+    return uiText('sync-links.my-library')
   }
-  return uiText(`文库 ${String(libraryID)}`, `Library ${String(libraryID)}`)
+  return uiText('sync-links.library', { value: String(libraryID) })
 }
 
 async function listZoteroLibraries(zotero: ZoteroLike): Promise<Array<{ libraryID: string | number; name: string; isUser: boolean }>> {
@@ -373,7 +373,7 @@ function sanitizeSyncLink(raw: unknown): CollectionSyncLink | null {
   return {
     id,
     zoteroLibraryID,
-    zoteroLibraryName: nonEmptyText(record.zoteroLibraryName) || uiText("我的文库", "My Library"),
+    zoteroLibraryName: nonEmptyText(record.zoteroLibraryName) || uiText('sync-links.my-library'),
     zoteroCollectionKey,
     zoteroCollectionID: idValue(record.zoteroCollectionID),
     zoteroCollectionName,
@@ -431,8 +431,8 @@ function changeCollectionSyncLinks<T>(zotero: ZoteroLike, change: (links: Collec
 export function upsertCollectionSyncLink(zotero: ZoteroLike, draft: CollectionSyncLinkDraft) {
   const zoteroCollectionKey = draft.zoteroCollectionKey.trim()
   const jadenseFolderId = draft.jadenseFolderId.trim()
-  if (!zoteroCollectionKey) throw new Error(uiText("请选择来源 Zotero 分类。", "Choose a source Zotero collection."))
-  if (!jadenseFolderId) throw new Error(uiText("请选择目标攻玉收藏夹。", "Choose a destination Jadense folder."))
+  if (!zoteroCollectionKey) throw new Error(uiText('sync-links.choose-a-source-zotero-collection'))
+  if (!jadenseFolderId) throw new Error(uiText('sync-links.choose-a-destination-jadense-folder'))
 
   const targetStorageKey = zoteroCollectionStorageKey(draft.zoteroLibraryID, zoteroCollectionKey)
   const now = new Date().toISOString()
@@ -441,7 +441,7 @@ export function upsertCollectionSyncLink(zotero: ZoteroLike, draft: CollectionSy
   const draftId = draft.id
   const payload = {
     zoteroLibraryID: draft.zoteroLibraryID,
-    zoteroLibraryName: draft.zoteroLibraryName.trim() || uiText("我的文库", "My Library"),
+    zoteroLibraryName: draft.zoteroLibraryName.trim() || uiText('sync-links.my-library'),
     zoteroCollectionKey,
     zoteroCollectionID: draft.zoteroCollectionID ?? null,
     zoteroCollectionName: draft.zoteroCollectionName.trim() || zoteroCollectionKey,
@@ -454,7 +454,7 @@ export function upsertCollectionSyncLink(zotero: ZoteroLike, draft: CollectionSy
   }
   return changeCollectionSyncLinks(zotero, existingLinks => {
     const byId = draftId ? existingLinks.find(link => link.id === draftId) : undefined
-    if (draftId && !byId) throw new Error(uiText("正在编辑的绑定已删除。", "The binding you were editing was removed."))
+    if (draftId && !byId) throw new Error(uiText('sync-links.the-binding-you-were-editing-was-removed'))
     const matched = byId ?? existingLinks.find(link =>
       zoteroCollectionStorageKey(link.zoteroLibraryID, link.zoteroCollectionKey) === targetStorageKey,
     )

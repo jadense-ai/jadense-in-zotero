@@ -6,12 +6,12 @@ export function todayRun(rows: Run[], now: Date) {
 }
 export function runDate(started: string) {
   const date = new Date(started)
-  return Number.isFinite(date.getTime()) ? date.toLocaleString(getUiLocale(), { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : t('日期未记录', 'Date unavailable')
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(getUiLocale(), { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : t('presentation.date-unavailable')
 }
 export function statusLabel(status: Run['status']) {
-  return { running: t('运行中', 'Running'), complete: t('已完成', 'Completed'), partial: t('部分完成', 'Partially completed'), stopped: t('已停止', 'Stopped'), interrupted: t('已中断', 'Interrupted'), failed: t('运行失败', 'Failed') }[status]
+  return { running: t('presentation.running'), complete: t('presentation.completed'), partial: t('presentation.partially-completed'), stopped: t('arxiv.stopped'), interrupted: t('presentation.interrupted'), failed: t('presentation.failed') }[status]
 }
 export function paperDate(paper: Paper) {
   const submitted = paper.dateKind === 'submitted' || !paper.origins
-  return { label: paper.dateKind === 'indexed' ? t('收录时间', 'Indexed') : submitted ? t('提交时间', 'Submitted') : t('发表时间', 'Published'), value: paper.published?.slice(0, paper.datePrecision === 'year' ? 4 : paper.datePrecision === 'month' ? 7 : 10) || t('日期未提供', 'Date unavailable') }
+  return { label: paper.dateKind === 'indexed' ? t('presentation.indexed') : submitted ? t('presentation.submitted') : t('presentation.published'), value: paper.published?.slice(0, paper.datePrecision === 'year' ? 4 : paper.datePrecision === 'month' ? 7 : 10) || t('presentation.date-unavailable-2') }
 }

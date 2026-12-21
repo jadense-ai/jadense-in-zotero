@@ -42,7 +42,7 @@ Open-source (Apache-2.0), local-first Zotero desktop workbench that works immedi
 
 - Existing plugin implementation across `content/*.css`, `content/*.xhtml`, `src/zotero/`, and `src/literature-tracking/`.
 - Local browser verification harness (`scripts/preview-research.mjs`, `scripts/preview-classification.mjs`) and Zotero isolated-profile smoke scripts (`scripts/smoke-research.mjs`, `scripts/smoke-installed-xpi.mjs`).
-- Existing design specification in `DESIGN.md` and user documentation in `README.md`, `README.en.md`, and `docs/`.
+- Existing design specification in `DESIGN.md` and user documentation in `README.md`, its Chinese, Japanese and Korean editions, and `docs/`.
 
 ## Product Principles
 

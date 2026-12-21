@@ -116,7 +116,7 @@ export class JadenseApiError extends Error {
 export function jadenseModelSubscriptionErrorMessage(error: unknown): string | null {
   if (!(error instanceof JadenseApiError)) return null
   if (!["AI_MODEL_SELECTION_PLAN_REQUIRED", "AI_USER_ROUTE_PLAN_REQUIRED"].includes(error.code?.toUpperCase() ?? "")) return null
-  return uiText("当前订阅不支持所选模型。请在「设置 → 功能配置」更换可用模型，或升级订阅后重试。充值积分不会解除此限制。", "Your subscription does not include this model. Choose an available model in Settings → Feature settings, or upgrade your subscription and retry. Buying points does not remove this restriction.")
+  return uiText('api.your-subscription-does-not-include-this-model')
 }
 
 function nonEmptyText(value: unknown) {
@@ -132,7 +132,7 @@ function finiteNumber(value: unknown) {
 }
 
 function invalidPayload(endpoint: string) {
-  return new Error(uiText(`攻玉${endpoint}响应格式无效，请稍后重试。`, `The Jadense ${endpoint} response is invalid. Please try again later.`))
+  return new Error(uiText('api.the-jadense-response-is-invalid-please-try', { endpoint }))
 }
 
 function parseProfile(value: unknown): JadenseProfile {
@@ -141,7 +141,7 @@ function parseProfile(value: unknown): JadenseProfile {
   const userId = nonEmptyText(profile?.userId)
   const code = nonEmptyText(subscription?.code)
   const label = nonEmptyText(subscription?.label)
-  if (!profile || !userId || (!code && !label)) throw invalidPayload(uiText("账号资料", "account profile"))
+  if (!profile || !userId || (!code && !label)) throw invalidPayload(uiText('api.account-profile'))
   return {
     userId,
     displayName: nonEmptyText(profile.displayName),
@@ -168,7 +168,7 @@ function parsePointsStatus(value: unknown): JadensePointsStatus {
     !root || !billing || !checkIn || !todayReward
     || balancePoints === null
     || typeof signedToday !== "boolean" || currentStreakDays === null || grantedPoints === null
-  ) throw invalidPayload(uiText("积分状态", "points status"))
+  ) throw invalidPayload(uiText('api.points-status'))
   return {
     billing: { sourceKind, balancePoints },
     checkIn: { signedToday, currentStreakDays, todayReward: { grantedPoints } },
@@ -181,7 +181,7 @@ function parsePointsCheckIn(value: unknown): JadensePointsCheckInResult {
   const balanceAfter = finiteNumber(result?.balanceAfter)
   const grantedPoints = finiteNumber(result?.grantedPoints)
   if (!result || typeof alreadyCheckedIn !== "boolean" || balanceAfter === null || grantedPoints === null) {
-    throw invalidPayload(uiText("签到", "check-in"))
+    throw invalidPayload(uiText('api.check-in'))
   }
   return { alreadyCheckedIn, balanceAfter, grantedPoints }
 }
@@ -247,7 +247,7 @@ function parseChatModelOption(value: unknown): JadenseChatModelOption | null {
 /** 模型目录是可选展示数据：丢弃不认识的行和附加字段，只要求顶层 options 可枚举。 */
 export function parseJadenseChatModelCatalog(value: unknown): JadenseChatModelCatalog {
   const root = objectValue(value)
-  if (!root || !Array.isArray(root.options)) throw invalidPayload(uiText("模型目录", "model catalog"))
+  if (!root || !Array.isArray(root.options)) throw invalidPayload(uiText('api.model-catalog'))
   return {
     options: root.options.flatMap(option => parseChatModelOption(option) ?? []),
     defaultSelection: parseChatSelection(root.defaultSelection),
@@ -255,7 +255,7 @@ export function parseJadenseChatModelCatalog(value: unknown): JadenseChatModelCa
   }
 }
 
-export async function readJadenseApiError(response: Response, fallback = uiText("攻玉请求失败", "The Jadense request failed"), showPlainText = false) {
+export async function readJadenseApiError(response: Response, fallback = uiText('api.the-jadense-request-failed'), showPlainText = false) {
   let readFailed = false
   const body = await response.text().catch(() => { readFailed = true; return "" })
   let issue: RequestIssue = requestIssue({ requestId: response.headers?.get?.("x-request-id"), executionId: response.headers?.get?.("x-execution-id"), diagnosticId: response.headers?.get?.("x-diagnostic-id") }, { stage: "http" })
@@ -276,18 +276,18 @@ export async function readJadenseApiError(response: Response, fallback = uiText(
   }
   if (showPlainText && !message) {
     const reason = readFailed
-      ? uiText('响应正文读取失败，无法取得服务端错误详情。', 'The response body could not be read; server error details are unavailable.')
+      ? uiText('api.the-response-body-could-not-be-read')
       : !body.trim()
-        ? uiText('响应正文为空，服务端未提供错误详情。', 'The response body is empty; the server provided no error details.')
+        ? uiText('api.the-response-body-is-empty-the-server')
         : /<\s*(?:!doctype|html|head|body)\b/iu.test(body)
-          ? uiText('服务器返回了 HTML 错误页，未提供可显示的业务错误详情。', 'The server returned an HTML error page without displayable application error details.')
-          : uiText('响应中没有可显示的错误详情。', 'The response contains no displayable error details.')
+          ? uiText('api.the-server-returned-an-html-error-page')
+          : uiText('api.the-response-contains-no-displayable-error-details')
     message = `${fallback}（${response.status}）：${reason}`
   }
   if (showPlainText) {
     // 只展示有限字符的关联 ID，不读取认证头、Cookie 或请求正文。
     const requestID = response.headers?.get?.('x-request-id')
-    if (requestID && /^[a-z\d_.:-]{1,128}$/iu.test(requestID)) message += uiText(` 请求 ID：${requestID}`, ` Request ID: ${requestID}`)
+    if (requestID && /^[a-z\d_.:-]{1,128}$/iu.test(requestID)) message += uiText('api.request-id', { requestID })
   }
   return new JadenseApiError({
     ...issue,
@@ -377,8 +377,8 @@ export class JadenseApiClient {
     try {
       return await Promise.race([
         this.requestJson<T>(`/api/extension/zotero/ai/${path}`, { method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: controller.signal, credentials: 'omit', redirect: 'error' }),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(uiText('攻玉请求超时，未自动重发，请检查任务状态。', 'Jadense request timed out and was not replayed. Check task status.'))); abort() }, body === undefined ? 15000 : 180000) }),
-        new Promise<never>((_, reject) => { canceled = () => reject(new Error(uiText('已停止等待，云端请求可能继续处理和计费。', 'Stopped waiting; the cloud request may continue processing and billing.'))); controller.signal.addEventListener('abort', canceled, { once: true }); if (controller.signal.aborted) canceled() }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(uiText('api.jadense-request-timed-out-and-was-not'))); abort() }, body === undefined ? 15000 : 180000) }),
+        new Promise<never>((_, reject) => { canceled = () => reject(new Error(uiText('api.stopped-waiting-the-cloud-request-may-continue'))); controller.signal.addEventListener('abort', canceled, { once: true }); if (controller.signal.aborted) canceled() }),
       ])
     } catch (error) {
       const operationId = body && typeof body === 'object' && 'operationId' in body ? body.operationId : null
@@ -387,10 +387,10 @@ export class JadenseApiClient {
         (!(error instanceof JadenseApiError) || error.status >= 500 || error.code === 'SPECIALIZED_OPERATION_ALREADY_SUBMITTED')) {
         const status = await this.getZoteroOcrOperation(operationId, signal).catch(() => null)
         const message = status?.billingStatus === 'reconciliation_required'
-          ? uiText('费用待管理员核对；未重新提交。', 'Billing awaits administrator review; the request was not replayed.')
+          ? uiText('api.billing-awaits-administrator-review-the-request-was')
           : status?.status === 'completed'
-            ? uiText('原操作已完成，请优先使用本地缓存；未重新提交。', 'The original operation completed. Use the local cache; the request was not replayed.')
-            : uiText('原操作尚未确认完成，请查询状态或联系管理员；未重新提交。', 'The original operation is not confirmed complete. Check status or contact an administrator; the request was not replayed.')
+            ? uiText('api.the-original-operation-completed-use-the-local')
+            : uiText('api.the-original-operation-is-not-confirmed-complete')
         throw new JadenseApiError({ status: error instanceof JadenseApiError ? error.status : 503,
           code: error instanceof JadenseApiError ? error.code ?? 'SPECIALIZED_RESULT_UNCERTAIN' : 'SPECIALIZED_RESULT_UNCERTAIN',
           body: JSON.stringify({ operationId, status: status?.status ?? 'unknown' }), message })
@@ -447,25 +447,25 @@ export class JadenseApiClient {
   }
 
   async getCurrentProfile(signal?: AbortSignal) {
-    return parseProfile(await this.requestJson<unknown>("/api/extension/profile/me", { signal }, uiText("账号资料", "account profile")))
+    return parseProfile(await this.requestJson<unknown>("/api/extension/profile/me", { signal }, uiText('api.account-profile')))
   }
 
   async getPointsStatus(signal?: AbortSignal) {
-    return parsePointsStatus(await this.requestJson<unknown>("/api/extension/points/status", { signal }, uiText("积分状态", "points status")))
+    return parsePointsStatus(await this.requestJson<unknown>("/api/extension/points/status", { signal }, uiText('api.points-status')))
   }
 
   async checkInPoints(signal?: AbortSignal) {
     return parsePointsCheckIn(await this.requestJson<unknown>("/api/extension/points/check-in", {
       method: "POST",
       signal,
-    }, uiText("签到", "check-in")))
+    }, uiText('api.check-in')))
   }
 
   async getChatModels(signal?: AbortSignal) {
     return parseJadenseChatModelCatalog(await this.requestJson<unknown>(
       "/api/extension/chat/models",
       { signal },
-      uiText("模型目录", "model catalog"),
+      uiText('api.model-catalog'),
     ))
   }
 
@@ -515,9 +515,9 @@ export class JadenseApiClient {
         return await Promise.race([
           this.requestJson<unknown>("/api/extension/favorite/import-page-pdf", { method: "POST", body, signal: controller.signal }),
           new Promise<never>((_, reject) => {
-            stop = () => reject(controller.signal.reason ?? new Error(uiText("已停止等待上传，重试将继续原请求。", "Stopped waiting for upload. Retry continues the original request.")))
+            stop = () => reject(controller.signal.reason ?? new Error(uiText('api.stopped-waiting-for-upload-retry-continues-the')))
             controller.signal.addEventListener("abort", stop, { once: true })
-            timer = setTimeout(() => controller.abort(new Error(uiText("上传等待超时，重试将继续原请求。", "Upload timed out. Retry continues the original request."))), timeout)
+            timer = setTimeout(() => controller.abort(new Error(uiText('api.upload-timed-out-retry-continues-the-original'))), timeout)
           }),
         ])
       } catch (error) {
@@ -532,7 +532,7 @@ export class JadenseApiClient {
       const assetFileId = nonEmptyText(row?.assetFileId)
       if (assetFileId) { try { input.onSavedFile?.(assetFileId, true) } catch { /* 最终回执仍可继续消费。 */ } }
       // 缺少回执不能证明是否已写入；禁止因此继续上传另一份字节。
-      if (!row || !Array.isArray(row.insertedFolderIds) || !Array.isArray(row.skippedFolderIds)) throw invalidPayload(uiText("PDF 上传", "PDF upload"))
+      if (!row || !Array.isArray(row.insertedFolderIds) || !Array.isArray(row.skippedFolderIds)) throw invalidPayload(uiText('api.pdf-upload'))
       return { ...row, insertedFolderIds: row.insertedFolderIds.filter((id): id is string => typeof id === "string"),
         skippedFolderIds: row.skippedFolderIds.filter((id): id is string => typeof id === "string"),
         backfilledFolderIds: Array.isArray(row.backfilledFolderIds) ? row.backfilledFolderIds.filter((id): id is string => typeof id === "string") : undefined,
@@ -544,9 +544,9 @@ export class JadenseApiClient {
       const preflight = objectValue(await request(JSON.stringify({ allowReuse: true, sha256, size: input.file?.size,
         assetFileId: input.assetFileId, filename: input.filename, requestId, folderIds: input.folderIds, metadata: input.item.metadata }), 60000))
       if (preflight?.reused === true) return result(preflight.result)
-      if (preflight?.reused !== false || input.assetFileId) throw invalidPayload(uiText("PDF 上传预检", "PDF upload preparation"))
+      if (preflight?.reused !== false || input.assetFileId) throw invalidPayload(uiText('api.pdf-upload-preparation'))
     }
-    if (!input.file) throw new Error(uiText("原 PDF 不可读取，请重新选择附件。", "The original PDF cannot be read. Select the attachment again."))
+    if (!input.file) throw new Error(uiText('api.the-original-pdf-cannot-be-read-select'))
     notifyStage("uploading")
     const form = this.formDataFactory()
     form.set("requestId",requestId)

@@ -8,10 +8,12 @@ import type { PaperAnalysisRecord, PaperAnalysisSource } from '@/chat/paper-anal
 import type { RequestIssue } from '@/chat/request-feedback'
 import type { PdfAnalysisSnapshot, AnalysisAnnotationLedger } from './reader-tools'
 import { uiText } from './ui-preferences'
+import type { TargetLanguage } from '@/chat/translation-languages'
 import type { AnalysisInputPlan } from './analysis-input'
 import { expiredTaskIDs } from './task-retention'
 
 export type AnalysisTask = {
+  outputLanguage?: TargetLanguage
   version: 1; id: string; itemID: number; createdAt: string
   status: 'queued' | 'running' | 'waiting' | 'paused' | 'needs_action' | 'complete' | 'abandoned'
   stage: 'preparing' | 'generating' | 'annotations' | 'complete'
@@ -63,8 +65,8 @@ function isValidSnapshot(value: unknown): value is PdfAnalysisSnapshot {
     && Boolean(candidate.coverage && typeof candidate.coverage === 'object')
 }
 
-export function newAnalysisTask(itemID: number): AnalysisTask {
-  return { version: 1, id: crypto.randomUUID(), itemID, createdAt: new Date().toISOString(), status: 'queued', stage: 'preparing',
+export function newAnalysisTask(itemID: number, outputLanguage?: TargetLanguage): AnalysisTask {
+  return { version: 1, outputLanguage, id: crypto.randomUUID(), itemID, createdAt: new Date().toISOString(), status: 'queued', stage: 'preparing',
     requestID: crypto.randomUUID(), generation: 'new', annotations: {} }
 }
 
@@ -225,5 +227,5 @@ export class AnalysisTaskStore {
 
 export class AnalysisStorageError extends Error {
   readonly code = 'ANALYSIS_STORAGE'
-  constructor() { super(uiText('解析进度尚未保存；正在保留结果并重试本地保存。', 'Analysis progress is not saved; retaining results and retrying local storage.')) }
+  constructor() { super(uiText('analysis-task-store.analysis-progress-is-not-saved-retaining-results')) }
 }

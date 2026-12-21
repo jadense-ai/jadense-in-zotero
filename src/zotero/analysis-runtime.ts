@@ -1,4 +1,5 @@
 import { settingsPrefs } from "./settings-store"
+import { outputLanguage } from "./language-settings"
 /** 解析任务归插件所有：持久检查点驱动恢复，视图仅订阅；关闭窗口不终止任务。 */
 import type { PaperAnalysisRecord } from '@/chat/paper-analysis-history'
 import { hasUsablePaperAnalysis, parsePaperAnalysis } from '@/chat/paper-analysis'
@@ -27,38 +28,20 @@ type RuntimeOptions = { store?: TaskStoreContract; context?: (signal: AbortSigna
 
 function issueMessage(issue: ReturnType<typeof requestIssue>) {
   if (issue.code === 'ANALYSIS_STORAGE') return new AnalysisStorageError().message
-  if (issue.code === 'ANALYSIS_OUTPUT_INCOMPLETE') return uiText(
-    '解析内容仍不完整，已保留进度。可检查模型输出上限后继续解析。（ANALYSIS_OUTPUT_INCOMPLETE）',
-    'Analysis is still incomplete. Progress was saved. Check the model output limit before continuing. (ANALYSIS_OUTPUT_INCOMPLETE)',
-  )
-  if (issue.code === 'ANALYSIS_NO_TEXT') return uiText(
-    '模型持续思考 5 分钟仍未返回正文，已停止等待；检查点已保留。请调整思考档位或更换模型后继续解析。继续会发起新请求，可能产生费用。',
-    'The model reasoned for 5 minutes without returning text, so waiting stopped. The checkpoint is retained. Adjust thinking effort or switch models before continuing. Continuing starts a new request and may incur charges.',
-  )
-  if (issue.code === 'ANALYSIS_TIMEOUT') return uiText(
-    '本次模型操作已超过等待时限，已停止等待；检查点已保留。继续会发起新请求，可能产生费用。',
-    'This model operation exceeded its time limit and was stopped. The checkpoint is retained. Continuing starts a new request and may incur charges.',
-  )
-  if (issue.code === 'REASONING_ONLY') return uiText(
-    '模型只返回了思考，没有返回正文，已停止等待；检查点已保留。请调整思考档位或更换模型后继续解析。继续会发起新请求，可能产生费用。',
-    'The model returned reasoning but no text, so waiting stopped. The checkpoint is retained. Adjust thinking effort or switch models before continuing. Continuing starts a new request and may incur charges.',
-  )
-  if (issue.code === 'EMPTY_OUTPUT') return uiText(
-    '模型没有返回正文，已停止等待；检查点已保留。请调整模型设置后继续解析。继续会发起新请求，可能产生费用。',
-    'The model returned no text, so waiting stopped. The checkpoint is retained. Adjust the model settings before continuing. Continuing starts a new request and may incur charges.',
-  )
-  if (issue.code === 'STREAM_PARSE_FAILED') return uiText(
-    '服务返回的流式响应格式异常，无法解析流事件；已完成进度已保留，可稍后继续或更换模型。',
-    'The service returned an unreadable stream event. Retained progress was kept; continue later or switch models.',
-  )
-  if (issue.code === 'CONFIG_CHANGED') return uiText('模型或账号配置已变更，解析已暂停；已完成内容保留，点击「继续解析」可使用当前配置继续。', 'The model or account configuration changed. Analysis is paused; completed work is retained. Select Continue analysis to resume with the current settings.')
-  if (issue.code === 'ANALYSIS_SOURCE_CHANGED') return uiText('原 PDF 已更改或不可用；已保存解析仍可阅读。', 'The source PDF changed or is unavailable. Saved analysis remains readable.')
-  if (issue.code === 'ANALYSIS_PERMISSION') return uiText('当前文库不可编辑；恢复权限后可继续补写批注。', 'The library is not editable. Restore permission to continue saving annotations.')
+  if (issue.code === 'ANALYSIS_OUTPUT_INCOMPLETE') return uiText('analysis-runtime.analysis-is-still-incomplete-progress-was-saved')
+  if (issue.code === 'ANALYSIS_NO_TEXT') return uiText('analysis-runtime.the-model-reasoned-for-5-minutes-without')
+  if (issue.code === 'ANALYSIS_TIMEOUT') return uiText('analysis-runtime.this-model-operation-exceeded-its-time-limit')
+  if (issue.code === 'REASONING_ONLY') return uiText('analysis-runtime.the-model-returned-reasoning-but-no-text')
+  if (issue.code === 'EMPTY_OUTPUT') return uiText('analysis-runtime.the-model-returned-no-text-so-waiting')
+  if (issue.code === 'STREAM_PARSE_FAILED') return uiText('analysis-runtime.the-service-returned-an-unreadable-stream-event')
+  if (issue.code === 'CONFIG_CHANGED') return uiText('analysis-runtime.the-model-or-account-configuration-changed-analysis')
+  if (issue.code === 'ANALYSIS_SOURCE_CHANGED') return uiText('analysis-runtime.the-source-pdf-changed-or-is-unavailable')
+  if (issue.code === 'ANALYSIS_PERMISSION') return uiText('analysis-runtime.the-library-is-not-editable-restore-permission')
   if (issue.status === 400 && issue.code === 'invalid_value') {
-    return uiText('模型拒绝了文献解析请求 (invalid_value, 400)。调整解析模型设置后，可点击「继续解析」或「重新解析」。', 'The model rejected the analysis request (invalid_value, 400). Adjust the analysis model settings, then continue or reanalyze.')
+    return uiText('analysis-runtime.the-model-rejected-the-analysis-request-invalid')
   }
-  if (issue.status) return requestIssueSummary(issue, uiText('文献解析请求失败', 'Analysis request failed'))
-  return uiText('解析尚未完成，已保留进度；可继续任务或检查设置。', 'Analysis is unfinished and progress is retained. Continue the task or check settings.') + (issue.code ? ` (${issue.code})` : '')
+  if (issue.status) return requestIssueSummary(issue, uiText('analysis-runtime.analysis-request-failed'))
+  return uiText('analysis-runtime.analysis-is-unfinished-and-progress-is-retained') + (issue.code ? ` (${issue.code})` : '')
 }
 /** 完成回调与冷启动共用状态投影；阅读范围等可选提示不改变执行状态。 */
 function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | 'resumable' | 'retrying' | 'error' | 'message'> {
@@ -66,13 +49,13 @@ function analysisViewState(task: AnalysisTask): Pick<AnalysisRunView, 'busy' | '
   return {
     busy: task.status === 'running', resumable: task.status !== 'complete', retrying: task.status === 'waiting',
     error: task.status === 'needs_action' || task.status === 'complete' && Boolean(deliveryError),
-    message: task.status === 'complete' ? deliveryError || uiText('解析完成，总结与笔记已保存。', 'Analysis complete. Summary and notes saved.')
+    message: task.status === 'complete' ? deliveryError || uiText('analysis-runtime.analysis-complete-summary-and-notes-saved')
       : task.status === 'paused' && task.pauseReason === 'configuration'
-        ? uiText('模型或账号配置已变更，解析已暂停；已完成内容保留，点击「继续解析」可使用当前配置继续。', 'The model or account configuration changed. Analysis is paused; completed work is retained. Select Continue analysis to resume with the current settings.')
-      : task.status === 'paused' ? uiText('解析已暂停，继续将复用已完成内容。', 'Analysis paused. Continue to reuse completed work.')
-      : task.status === 'waiting' && task.repair && !deliveryError ? uiText('已保留进度，正在等待自动补齐缺失内容。', 'Progress saved. Waiting to retry the missing parts automatically.')
-      : task.status === 'waiting' ? deliveryError || (task.issue ? issueMessage(task.issue) : uiText('正在等待恢复；已完成内容保留，无需重新解析。', 'Waiting to recover; completed work is retained.'))
-      : task.status === 'needs_action' ? deliveryError || issueMessage(task.issue ?? {}) : uiText('正在准备文献解析…', 'Preparing analysis…'),
+        ? uiText('analysis-runtime.the-model-or-account-configuration-changed-analysis')
+      : task.status === 'paused' ? uiText('analysis-runtime.analysis-paused-continue-to-reuse-completed-work')
+      : task.status === 'waiting' && task.repair && !deliveryError ? uiText('analysis-runtime.progress-saved-waiting-to-retry-the-missing')
+      : task.status === 'waiting' ? deliveryError || (task.issue ? issueMessage(task.issue) : uiText('analysis-runtime.waiting-to-recover-completed-work-is-retained'))
+      : task.status === 'needs_action' ? deliveryError || issueMessage(task.issue ?? {}) : uiText('analysis-runtime.preparing-analysis'),
   }
 }
 
@@ -308,7 +291,7 @@ export class AnalysisRuntime {
     if (view) {
       this.clearActivity(itemID)
       view.retrying = false
-      view.message = uiText('已暂停，保留已收到的内容。', 'Paused; received content is retained.')
+      view.message = uiText('analysis-runtime.paused-received-content-is-retained')
       view.resumable = true
       this.emit()
     }
@@ -343,7 +326,7 @@ export class AnalysisRuntime {
     const operation = (async () => {
     try {
       await this.ready
-      const task = this.taskFor(itemID) ?? newAnalysisTask(itemID)
+      const task = this.taskFor(itemID) ?? newAnalysisTask(itemID, outputLanguage(this.host))
       this.tasks.set(task.id, task)
       if (controller.signal.aborted) {
         task.pauseReason = controller.signal.reason === 'shutdown' || controller.signal.reason === 'configuration' ? controller.signal.reason : 'user'
@@ -390,7 +373,7 @@ export class AnalysisRuntime {
     try {
       // 完整模型结果后的工作仅使用本地来源与批注，不依赖账号网络或当前模型。
       if (task.generation !== 'complete') {
-        const context = await analysisStage(signal, uiText('检查解析配置', 'Checking analysis configuration'), 30_000,
+        const context = await analysisStage(signal, uiText('analysis-runtime.checking-analysis-configuration'), 30_000,
           child => this.options.context?.(child) ?? analysisContext(this.host, this.network(), child))
         const configurations = context.acceptableConfigurations ?? [context.configuration]
         const accounts = context.acceptableAccounts ?? [context.account]
@@ -418,7 +401,7 @@ export class AnalysisRuntime {
       if (!(await this.save(task))) throw new AnalysisStorageError()
       signal.throwIfAborted()
       if (!task.snapshot && !task.sourcePreview) {
-        const source = await analysisStage(signal, uiText('准备文献', 'Preparing document'), 120_000,
+        const source = await analysisStage(signal, uiText('analysis-runtime.preparing-document'), 120_000,
           () => collectSourceForItem(this.host, task.itemID, { includeText: false }))
         signal.throwIfAborted()
         if (source?.kind === 'file') {
@@ -432,7 +415,7 @@ export class AnalysisRuntime {
         // 参考文献初始化失败也只影响引用页，核心总结继续。
         try {
           const jobs = documentJobs(this.host)
-          view.references = { running: true, message: uiText('正在读取参考文献…', 'Reading references…') }
+          view.references = { running: true, message: uiText('analysis-runtime.reading-references') }
           void jobs.start('references', task.itemID, false, { signal }).then(reference => {
             task.referenceTaskID = reference.id; view.referenceTaskID = reference.id
             if (task.record) {
@@ -441,9 +424,9 @@ export class AnalysisRuntime {
             }
             void this.save(task)
             if (signal.aborted) jobs.pause(reference.id)
-          }).catch(() => { view.references = { running: false, error: uiText('参考文献暂不可用，解析继续。', 'References unavailable; analysis continues.') } })
+          }).catch(() => { view.references = { running: false, error: uiText('analysis-runtime.references-unavailable-analysis-continues') } })
             .finally(() => { if (view.references) view.references.running = false; this.emit() })
-        } catch { view.references = { running: false, error: uiText('参考文献暂不可用，解析继续。', 'References unavailable; analysis continues.') } }
+        } catch { view.references = { running: false, error: uiText('analysis-runtime.references-unavailable-analysis-continues') } }
       }
       const result = await this.run({
         zotero: this.host,
@@ -484,8 +467,8 @@ export class AnalysisRuntime {
         if (!result.historySaved || result.historyError) task.storageWarning = true
         task.deliveryError = result.historyError || result.annotationError
           || (result.annotations.failed || result.annotations.unprocessed
-            ? uiText('原生批注未能全部写入；解析笔记已保留，可展开查看和复制。', 'Some native annotations could not be written. Expand the retained analysis notes to review or copy them.')
-            : !result.historySaved ? uiText('解析内容已保留，请查看结果提示。', 'Analysis retained; review the result notices.') : undefined)
+            ? uiText('analysis-runtime.some-native-annotations-could-not-be-written')
+            : !result.historySaved ? uiText('analysis-runtime.analysis-retained-review-the-result-notices') : undefined)
       }
       if (task.status === 'complete') delete task.snapshot
     } catch (error) {

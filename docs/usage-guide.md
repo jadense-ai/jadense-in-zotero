@@ -1,8 +1,12 @@
 # Jadense in Zotero 完整图文手册
 
-[返回 README](../README.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [Zotero 入门](zotero-guide.md) · [常见问题](faq.md)
+[English](usage-guide.en.md) · [繁體中文](quick-start.zh-TW.md) · [日本語](quick-start.ja.md) · [한국어](quick-start.ko.md) · [隐私与数据使用](privacy.md)
 
-本手册按使用流程整理 **Jadense in Zotero v0.8.4** 的完整配置与操作方法；各版本历史变动请查看 [CHANGELOG.md](../CHANGELOG.md)。
+从 v2.0.0 起，可在「设置 → 常规」分别指定界面语言、AI 输出语言与默认翻译目标语言。界面语言在重启 Zotero 后生效，跟随提问的 AI 在无提问时采用界面语言。单篇文献保存的翻译方向优先。BYOK 可从 OpenAI、Anthropic、Google Gemini 或 DeepSeek 预设新建独立连接，也可以自定义地址。核对服务地址后再填密钥。
+
+[返回 README](../README.zh-CN.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [Zotero 入门](zotero-guide.md) · [常见问题](faq.md)
+
+本手册按使用流程整理 **Jadense in Zotero v2.0.0** 的完整配置与操作方法；各版本历史变动请查看 [CHANGELOG.md](../CHANGELOG.md)。
 
 > 配图说明：部分截图沿用历史版本与合成示例数据，仅用于标示界面位置；图中的示例 URL、模型 ID 与模拟译文并非推荐配置，实际请替换为真实服务信息。
 
@@ -52,9 +56,9 @@
 
 ### 1.1 下载与安装 `.xpi`
 
-1. 前往 [v0.8.4 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4) 下载 `jadense-in-zotero-v0.8.4.xpi`（请勿下载底部的 `Source code` 压缩包）。
+1. 前往 [v2.0.0 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v2.0.0) 下载 `jadense-in-zotero-v2.0.0.xpi`（请勿下载底部的 `Source code` 压缩包）。
 2. 打开 Zotero 桌面端 **工具 → 插件**，点击右上角齿轮图标选择 **从文件安装插件…**，选中 `.xpi` 文件并按提示重启。
-3. 完整环境核对、更新与卸载步骤见 [安装指南](installation.md)；旧 `.com` 插件 ID 升级注意事项见 [README 升级说明](../README.md#upgrade)。
+3. 完整环境核对、更新与卸载步骤见 [安装指南](installation.md)；旧 `.com` 插件 ID 升级注意事项见 [README 升级说明](../README.zh-CN.md#upgrade)。
 
 <a id="windows-x64-zip-离线安装"></a>
 <a id="windows-x64-zip-offline-installation"></a>
@@ -63,9 +67,9 @@
 
 Windows x64 完整离线套装包含同版本 `.xpi`、PDF 版面解析引擎 ZIP、本机 OCR 引擎 ZIP 及图文版 [PDF 详细安装指南](<jadense-in-zotero 离线安装详细流程.pdf>)。可在联网电脑下载后拷贝至目标电脑离线安装两种引擎，无需预装系统 Python / uv 或管理员权限；建议预留约 **6 GiB** 磁盘空间。
 
-1. 下载 [v0.8.4 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v0.8.4/jadense-in-zotero-v0.8.4-windows-x64-offline.zip)，**仅解压最外层 ZIP** 到本地文件夹。
+1. 下载 [v2.0.0 Windows x64 完整离线套装](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0-windows-x64-offline.zip)，**仅解压最外层 ZIP** 到本地文件夹。
 2. 保留目录中的两个引擎 ZIP（`jadense-pdf-engine-*.zip` 与 `jadense-ocr-engine-*.zip`）原样，**不要再次解压**，也不要跨版本混用。
-3. 在 Zotero **工具 → 插件 → 齿轮 → 从文件安装插件…** 安装解压目录中的 `jadense-in-zotero-v0.8.4.xpi` 并重启 Zotero。
+3. 在 Zotero **工具 → 插件 → 齿轮 → 从文件安装插件…** 安装解压目录中的 `jadense-in-zotero-v2.0.0.xpi` 并重启 Zotero。
 4. 打开工作台 **设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包**，选择 `jadense-pdf-engine-*.zip`，等待自动检测通过并显示 **PDF 翻译引擎已就绪**。
 5. 切到 **设置 → 外置依赖配置 → OCR配置 → 本机 OCR → 导入离线包**，选择 `jadense-ocr-engine-*.zip`，等待校验通过并显示 **已就绪**。（两项引擎相互独立，可按需只装其一；选文公式增强所用的额外 `CodeFormulaV2` 模型仍需首次联网下载。）
 
@@ -78,7 +82,7 @@ Windows x64 完整离线套装包含同版本 `.xpi`、PDF 版面解析引擎 ZI
 - **写入被拦截或安全软件阻断**：打开 **Windows 安全中心 → 病毒和威胁防护 → 保护历史记录** 查看拦截对象。若「受控文件夹访问」拦截了 Zotero、PowerShell 或引擎 Python，可在 **勒索软件防护 → 允许应用通过受控文件夹访问** 添加对应程序后重试导入。
 - **缺少 Microsoft Visual C++ 运行库或路径过深**：确认系统已安装 x64 运行库；缺失时从 [Microsoft 官方地址](https://aka.ms/vs/17/release/vc_redist.x64.exe) 下载并在有权限的情况下安装（仅补装系统运行库可能需要管理员权限）。若运行库已存在但自定义 Zotero profile 路径极深导致 DLL 加载失败，请先用较短路径的隔离 profile 复测，再按 Zotero 官方流程迁移 profile。
 
-**English summary (Windows x64 offline ZIP & troubleshooting):** Extract only the outer `jadense-in-zotero-v0.8.4-windows-x64-offline.zip`, install the included `.xpi` via **Tools → Plugins → gear icon → Install Plugin From File…**, restart Zotero, and import `jadense-pdf-engine-*.zip` and `jadense-ocr-engine-*.zip` separately (still compressed) under **Settings → External dependencies**. No system Python/uv or admin rights are required. If PowerShell or profile writes are blocked, check `Get-ExecutionPolicy -List`, Windows Event Viewer (`AppLocker` / `CodeIntegrity`), and **Windows Security → Protection history** (Controlled folder access). If a missing VC++ runtime or deep-path DLL error occurs, verify or install the [official Microsoft x64 VC++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and retry on a shorter profile path if needed.
+**English summary (Windows x64 offline ZIP & troubleshooting):** Extract only the outer `jadense-in-zotero-v2.0.0-windows-x64-offline.zip`, install the included `.xpi` via **Tools → Plugins → gear icon → Install Plugin From File…**, restart Zotero, and import `jadense-pdf-engine-*.zip` and `jadense-ocr-engine-*.zip` separately (still compressed) under **Settings → External dependencies**. No system Python/uv or admin rights are required. If PowerShell or profile writes are blocked, check `Get-ExecutionPolicy -List`, Windows Event Viewer (`AppLocker` / `CodeIntegrity`), and **Windows Security → Protection history** (Controlled folder access). If a missing VC++ runtime or deep-path DLL error occurs, verify or install the [official Microsoft x64 VC++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and retry on a shorter profile path if needed.
 
 <a id="open-workbench"></a>
 <a id="release-062"></a>
@@ -411,7 +415,9 @@ BYOK（Bring Your Own Key）直接向你配置的模型服务商发送请求，�
 ### 6.1 语言、主题、字号与快捷键
 
 - **设置 → 常规**（与 Zotero 原生设置页同步）：
-  - **显示语言**：跟随 Zotero / 简体中文 / English，保存后重启 Zotero 生效。
+  - **显示语言**可跟随 Zotero，或选择简体中文、繁體中文、English、日本語、한국어。保存后重启 Zotero 生效。
+  - **AI 输出语言**可跟随界面、跟随提问或固定为指定语言。没有提问的任务在跟随提问时使用界面语言。
+  - **默认翻译目标语言**可跟随 Zotero 或固定为指定语言。单篇文献保存的翻译方向优先。
   - **主题设置**：跟随 Zotero / 浅色 / 深色，即时应用于全部插件界面。
   - **界面字号**：**80%–200%** 缩放滑块即时生效，可随时恢复 100%。
   - **产品改进计划**：默认关闭。开启后仅发送匿名功能使用次数与结果、量化耗时、版本环境、引擎与接入类别及脱敏错误码，不包含论文内容、提问、译文、凭据、路径或账号身份。可展开查看本地生成的完整上报样本；关闭会清除匿名安装 ID。

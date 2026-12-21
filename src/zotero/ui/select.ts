@@ -253,12 +253,12 @@ export function createJdxSelect(host: HTMLElement, input: {
     const priceRow = (label: string, value?: number) => {
       const row = htmlElement(doc, "div"); row.className = "jdx-model-detail-price"
       const name = htmlElement(doc, "span"), amount = htmlElement(doc, "span")
-      name.textContent = label; amount.textContent = value === undefined || !Number.isFinite(value) || value < 0 ? uiText("暂无价格", "Price unavailable") : value === 0 ? uiText("免费", "Free") : `${value.toFixed(2)}x`
+      name.textContent = label; amount.textContent = value === undefined || !Number.isFinite(value) || value < 0 ? uiText('select.price-unavailable') : value === 0 ? uiText('select.free') : `${value.toFixed(2)}x`
       row.append(name, amount); detail.append(row)
     }
-    priceRow(uiText("原消费倍率", "Original consumption multiplier"), option.priceDetail.base)
-    priceRow(uiText("当前消费倍率", "Current consumption multiplier"), option.priceDetail.current)
-    const note = htmlElement(doc, "p"); note.textContent = uiText("用于模型间比较估算，实际消耗按请求用量结算。", "For model comparison. Actual consumption is settled from request usage."); detail.append(note)
+    priceRow(uiText('select.original-consumption-multiplier'), option.priceDetail.base)
+    priceRow(uiText('select.current-consumption-multiplier'), option.priceDetail.current)
+    const note = htmlElement(doc, "p"); note.textContent = uiText('select.for-model-comparison-actual-consumption-is-settled'); detail.append(note)
     detail.hidden = false
     anchor.setAttribute("aria-describedby", detail.id)
     positionDetail()
@@ -312,27 +312,27 @@ export function createJdxSelect(host: HTMLElement, input: {
       else modelPanel.querySelector<HTMLButtonElement>(".jdx-model-heading")?.focus({ preventScroll: true })
     }
     if (modelView === "list") {
-      const back = button(uiText("返回思考设置", "Back to thinking settings"), () => switchView("model"))
+      const back = button(uiText('select.back-to-thinking-settings'), () => switchView("model"))
       back.replaceChildren(createChevron(doc, "", "left", 16)); header.append(back)
-      const title = htmlElement(doc, "span"); title.textContent = uiText("模型列表", "Models"); header.append(title)
+      const title = htmlElement(doc, "span"); title.textContent = uiText('select.models'); header.append(title)
       modelPanel.append(header); return
     }
     const icon = htmlElement(doc, "span")
     icon.append(createOptionIcon(doc, "M6 6h12v12H6zM9 9h6v6H9z"))
     const selected = state.options.find(option => option.value === state.value)
     const selectedIsRoute = state.value.startsWith("route:")
-    const heading = button(uiText("选择模型", "Choose a model"), () => switchView("list"))
+    const heading = button(uiText('select.choose-a-model'), () => switchView("list"))
     heading.className = "jdx-model-heading"
     if (modelView === "model") {
       const title = htmlElement(doc, "span"); title.className = "jdx-model-heading-effort"
       title.append(doc.createTextNode(selectedIsRoute ? "Auto" : modelControl.label), createChevron(doc, "", "right", 14))
       const name = htmlElement(doc, "span"); name.className = "jdx-model-heading-name"
-      name.textContent = selectedIsRoute ? uiText("选择模型", "Choose a model") : selected?.label ?? uiText("选择模型", "Choose a model")
+      name.textContent = selectedIsRoute ? uiText('select.choose-a-model') : selected?.label ?? uiText('select.choose-a-model')
       heading.replaceChildren(title, name)
       heading.addEventListener("mouseenter", () => showDetail(selected, heading))
       heading.addEventListener("focus", () => showDetail(selected, heading))
     }
-    const auto = button(uiText("自动", "Auto"), () => modelControl?.onCommit?.("auto"))
+    const auto = button(uiText('select.auto'), () => modelControl?.onCommit?.("auto"))
     auto.disabled = selectedIsRoute || !modelControl.onCommit || state.disabled
     auto.setAttribute("aria-pressed", String(modelControl.value === "auto"))
     header.append(icon, heading, auto); modelPanel.append(header)
@@ -364,7 +364,7 @@ export function createJdxSelect(host: HTMLElement, input: {
       fill.style.setProperty("--thinking-particle-duration", index < 0 ? "6s" : `${12 / (1 + percent / 20)}s`)
     }
     paintRange(index)
-    range.setAttribute("aria-label", uiText("思考档位", "Thinking effort")); range.setAttribute("aria-valuetext", modelControl.label)
+    range.setAttribute("aria-label", uiText('select.thinking-effort')); range.setAttribute("aria-valuetext", modelControl.label)
     range.disabled = selectedIsRoute || !modelControl.onCommit || modelControl.levels.length < 2 || state.disabled
     const signature = modelControl
     let gesture: "pointer" | "keyboard" | null = null
@@ -416,9 +416,9 @@ export function createJdxSelect(host: HTMLElement, input: {
     sourcePriceBadge.title = selected?.sourcePriceLabel ?? ""
     trigger.title = selected?.label ?? ""
     if (selected?.sourcePriceLabel) trigger.title += ` · ${selected.sourcePriceLabel}`
-    if (!effortBadge.hidden) trigger.title += ` · ${uiText("思考", "Thinking")}: ${modelControl!.label}`
+    if (!effortBadge.hidden) trigger.title += ` · ${uiText('select.thinking')}: ${modelControl!.label}`
     valueLabel.dataset.placeholder = String(state.value === "")
-    if (input.ariaLabel) trigger.setAttribute("aria-label", `${input.ariaLabel}${uiText("：", ": ")}${trigger.title || uiText("未选择", "Not selected")}`)
+    if (input.ariaLabel) trigger.setAttribute("aria-label", `${input.ariaLabel}${uiText('sync-result.symbol')}${trigger.title || uiText('select.not-selected')}`)
     trigger.disabled = state.disabled
     trigger.setAttribute("aria-expanded", String(state.open))
     search?.setAttribute("aria-expanded", String(state.open))
@@ -432,7 +432,7 @@ export function createJdxSelect(host: HTMLElement, input: {
     if (options.length === 0) {
       const empty = htmlElement(doc, "li")
       empty.className = "jdx-select-empty"
-      empty.textContent = state.query ? uiText("没有匹配的选项", "No matching options") : "—"
+      empty.textContent = state.query ? uiText('select.no-matching-options') : "—"
       list.append(empty)
       return
     }
@@ -450,6 +450,7 @@ export function createJdxSelect(host: HTMLElement, input: {
       row.className = "jdx-select-option"
       row.id = optionId(index)
       row.setAttribute("role", "option")
+      row.dataset.value = option.value
       row.setAttribute("aria-selected", String(option.value === state.value))
       row.setAttribute("aria-disabled", String(option.disabled === true))
       if (option.disabled || modelControl) row.tabIndex = 0
@@ -725,7 +726,7 @@ export function createJdxSelect(host: HTMLElement, input: {
       popup.id = `${hostId}-model-dialog`
       trigger.setAttribute("aria-controls", popup.id)
       popup.setAttribute("role", "dialog")
-      popup.setAttribute("aria-label", uiText("模型与思考设置", "Model and thinking settings"))
+      popup.setAttribute("aria-label", uiText('select.model-and-thinking-settings'))
       renderTrigger(); renderModelPanel()
       if (restoreRangeFocus) modelPanel.querySelector<HTMLInputElement>("input[type=range]")?.focus()
       if (state.open) { renderOptions(); positionPopup() }

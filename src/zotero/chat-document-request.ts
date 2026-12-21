@@ -49,7 +49,7 @@ export async function prepareDocumentRequest(input: {
   if (!last) return { messages: [], sources }
   // 当前用户指令不可静默截短；只对已知模型做本地容量提示，目录故障不能成为新准入条件。
   if (capacity.maximum && documentTokenCost(JSON.stringify(last.text)) + imageBudget + 64 > capacity.input) {
-    throw Object.assign(new Error(uiText('当前消息超过所选模型的输入容量，请缩短指令或把长正文作为文件附加。', 'The current message exceeds this model’s input capacity. Shorten the instruction or attach the long text as a file.')), { code: 'AI_INPUT_CONTEXT_LIMIT' })
+    throw Object.assign(new Error(uiText('chat-document-request.the-current-message-exceeds-this-model-s')), { code: 'AI_INPUT_CONTEXT_LIMIT' })
   }
   const historyCost = documentBudgetCost(weight)
   // 可选来源过多时只裁减本轮附加正文，不改变保存的选区和元数据。

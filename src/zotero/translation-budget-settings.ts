@@ -14,12 +14,12 @@ export function wireReadingBudgetSettings(host: ZoteroLike, root: HTMLElement, m
   for (const mode of modes) {
     const row = element(doc, 'div', 'jdx-feature-model-row jdx-reading-budget-row'), label = element(doc, 'label'), input = element(doc, 'input'), help = element(doc, 'p', 'jdx-manager-settings-note jdx-pref-card-note')
     const title = element(doc, 'span', 'jdx-reading-budget-label')
-    title.textContent = mode === 'pdf' ? uiText('对照翻译上下文', 'PDF translation context') : uiText('简阅翻译上下文', 'Reading translation context')
+    title.textContent = mode === 'pdf' ? uiText('translation-budget-settings.pdf-translation-context') : uiText('translation-budget-settings.reading-translation-context')
     input.type = 'number'; input.min = '1'; input.step = '1'; input.dataset.readingBudget = mode; input.style.cssText = 'display:block;width:100%;box-sizing:border-box;min-width:0'
     help.style.cssText = 'white-space:normal;font-size:12px;line-height:1.6'; label.append(title, input); row.append(label, help); container.append(row)
     input.addEventListener('change', async () => {
       try { await saveReadingTranslationBudget(host, mode, input.value ? Number(input.value) : undefined); sync() }
-      catch { sync(); help.textContent = uiText('预算设置未能保存，请重试。', 'Could not save the budget. Retry.') }
+      catch { sync(); help.textContent = uiText('translation-budget-settings.could-not-save-the-budget-retry') }
     })
     inputs.set(mode, { input, help })
   }
@@ -27,17 +27,17 @@ export function wireReadingBudgetSettings(host: ZoteroLike, root: HTMLElement, m
   summary.append(summaryLabel, summaryValue, summaryHint); container.prepend(summary); root.append(container)
   const sync = () => {
     const service = readTranslationInterface(host, 'document')
-    summaryLabel.textContent = service.kind === 'machine' ? uiText('当前服务', 'Current service') : uiText('翻译模型', 'Translation model')
+    summaryLabel.textContent = service.kind === 'machine' ? uiText('translation-budget-settings.current-service') : uiText('manager-quick-start.translation-model')
     summaryValue.textContent = service.kind === 'machine' ? machineServices[service.service].name : featureModelDescription(host, 'translation')
-    summaryHint.textContent = uiText('免费接口：设置 → 功能配置 → 对照翻译', 'Free services: Settings → Features → Bilingual PDF translation')
+    summaryHint.textContent = uiText('translation-budget-settings.free-services-settings-features-bilingual-pdf-translation')
     for (const [mode, { input, help }] of inputs) {
       input.disabled = service.kind === 'machine'
       const budget = readingTranslationBudget(host, mode)
       if (doc.activeElement !== input) input.value = budget.automatic ? '' : String(budget.contextWindow)
-      input.placeholder = uiText(`自动 · ${budget.contextWindow.toLocaleString()} tokens`, `Automatic · ${budget.contextWindow.toLocaleString()} tokens`)
+      input.placeholder = uiText('translation-budget-settings.automatic-tokens', { value: budget.contextWindow.toLocaleString() })
       if (budget.maximum) input.max = String(budget.maximum); else input.removeAttribute('max')
-      help.textContent = uiText('留空自动跟随模型；填写数字可减小使用上限。包含提示、原文与译文空间，下次新任务生效。', 'Leave blank to follow the model automatically, or enter a smaller cap. Includes prompt, source and output space; applies to new tasks.') + ' ' +
-        (budget.maximum ? uiText(`模型上限：${budget.maximum.toLocaleString()} tokens。`, `Model limit: ${budget.maximum.toLocaleString()} tokens.`) : uiText('模型容量暂不可用，使用兼容预算。', 'Model capacity is unavailable; using a compatibility budget.'))
+      help.textContent = uiText('translation-budget-settings.leave-blank-to-follow-the-model-automatically') + ' ' +
+        (budget.maximum ? uiText('translation-budget-settings.model-limit-tokens', { value: budget.maximum.toLocaleString() }) : uiText('translation-budget-settings.model-capacity-is-unavailable-using-a-compatibility'))
     }
   }
   let disposed = false

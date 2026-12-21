@@ -102,7 +102,7 @@ class OutlineControl {
     this.button = this.toolbarButton(BUTTON, readerTranslationIcon(doc))
     this.button.addEventListener('click', this.onClick)
     this.editButton = this.toolbarButton(EDIT, createActionIcon(doc, 'edit'))
-    this.editButton.title = uiText('编辑大纲译文', 'Edit outline translation')
+    this.editButton.title = uiText('reader-outline-editor.edit-outline-translation')
     this.editButton.setAttribute('aria-label', this.editButton.title)
     this.editButton.setAttribute('aria-haspopup', 'dialog')
     this.editButton.addEventListener('click', this.onEdit)
@@ -201,13 +201,13 @@ class OutlineControl {
       }
       if (snapshot) this.applyTitles(snapshot)
       this.setVisible(this.editButton, Boolean(hasTitles && this.translations && !this.busy && this.translations.titles.length === snapshot?.nodes.length))
-      let label = uiText('翻译大纲', 'Translate outline')
-      if (this.busy) label = uiText('正在翻译大纲…', 'Translating outline…')
-      else if (!snapshot) label = uiText('正在读取大纲…', 'Loading outline…')
-      else if (!hasTitles) label = uiText('此 PDF 没有大纲', 'This PDF has no outline')
-      else if (this.failed) label = uiText('大纲翻译失败，点击重试', 'Outline translation failed. Try again.')
+      let label = uiText('reader-outline-translation.translate-outline')
+      if (this.busy) label = uiText('reader-outline-translation.translating-outline')
+      else if (!snapshot) label = uiText('reader-outline-translation.loading-outline')
+      else if (!hasTitles) label = uiText('reader-outline-translation.this-pdf-has-no-outline')
+      else if (this.failed) label = uiText('reader-outline-translation.outline-translation-failed-try-again')
       else if (this.translations) {
-        label = this.preferTranslation ? uiText('显示原文大纲', 'Show original outline') : uiText('显示译文大纲', 'Show translated outline')
+        label = this.preferTranslation ? uiText('reader-outline-translation.show-original-outline') : uiText('reader-outline-translation.show-translated-outline')
       }
       this.button.title = label
       this.button.setAttribute('aria-label', label)

@@ -149,7 +149,7 @@ export function literatureManifest(sources: readonly ChatSource[]): LiteratureSo
         : undefined
     return {
       source_id: `S${index + 1}`,
-      title: title.slice(0, 500) || uiText('未命名来源', 'Untitled source'),
+      title: title.slice(0, 500) || uiText('literature-tools.untitled-source'),
       type,
       ...(pageCount && pageCount > 0 ? { page_count: pageCount } : {}),
       ...(pageIndex !== undefined && pageIndex >= 0 ? { current_page: pageIndex + 1 } : {}),
@@ -331,36 +331,36 @@ function compactTitle(title: string, maxLength = 44) {
 }
 
 export function formatToolTraceLabel(name: LiteratureToolName | string, sourceTitle: string, args: Record<string, unknown>) {
-  const title = compactTitle(sourceTitle || uiText('未命名来源', 'Untitled source'))
-  if (name === 'inspect_source') return uiText(`查看来源《${title}》`, `Inspect “${title}”`)
+  const title = compactTitle(sourceTitle || uiText('literature-tools.untitled-source'))
+  if (name === 'inspect_source') return uiText('literature-tools.inspect', { title })
   if (name === 'search_source') {
     const query = typeof args.query === 'string' ? compactTitle(args.query, 32) : ''
     return query
-      ? uiText(`检索《${title}》：“${query}”`, `Search “${title}”: “${query}”`)
-      : uiText(`检索《${title}》`, `Search “${title}”`)
+      ? uiText('literature-tools.search', { title, query })
+      : uiText('literature-tools.search-2', { title })
   }
   if (name === 'render_pdf_page') {
     const page = typeof args.page === 'number' ? args.page : ''
     return page
-      ? uiText(`查看《${title}》第 ${page} 页图像`, `Render page ${page} of “${title}”`)
-      : uiText(`查看《${title}》页图`, `Render page image of “${title}”`)
+      ? uiText('literature-tools.render-page-of', { title, page })
+      : uiText('literature-tools.render-page-image-of', { title })
   }
   if (name === 'read_source') {
     const page = readPageLabel(args)
-    if (page?.kind === 'cursor') return uiText(`续读《${title}》第 ${page.text} 页`, `Continue reading p. ${page.text} of “${title}”`)
-    if (page) return uiText(`读取《${title}》第 ${page.text} 页`, `Read p. ${page.text} of “${title}”`)
-    return uiText(`读取《${title}》`, `Read “${title}”`)
+    if (page?.kind === 'cursor') return uiText('literature-tools.continue-reading-p-of', { title, text: page.text })
+    if (page) return uiText('literature-tools.read-p-of', { title, text: page.text })
+    return uiText('literature-tools.read', { title })
   }
-  return uiText(`工具调用：${name}`, `Tool call: ${name}`)
+  return uiText('literature-tools.tool-call', { name })
 }
 
 export function formatToolStatus(name: LiteratureToolName, sourceTitle: string, args: Record<string, unknown>) {
-  if (name === 'inspect_source') return uiText(`正在查看《${sourceTitle}》`, `Inspecting “${sourceTitle}”`)
-  if (name === 'search_source') return uiText(`正在《${sourceTitle}》中检索`, `Searching “${sourceTitle}”`)
-  if (name === 'render_pdf_page') return uiText(`正在读取《${sourceTitle}》第 ${args.page} 页图像`, `Reading page ${args.page} image of “${sourceTitle}”`)
+  if (name === 'inspect_source') return uiText('literature-tools.inspecting', { sourceTitle })
+  if (name === 'search_source') return uiText('literature-tools.searching', { sourceTitle })
+  if (name === 'render_pdf_page') return uiText('literature-tools.reading-page-image-of', { sourceTitle, page: args.page })
   const page = readPageLabel(args)
-  if (page?.kind === 'cursor') return uiText(`正在续读《${sourceTitle}》第 ${page.text} 页`, `Continuing page ${page.text} of “${sourceTitle}”`)
-  return page ? uiText(`正在读取《${sourceTitle}》第 ${page.text} 页`, `Reading page ${page.text} of “${sourceTitle}”`) : uiText(`正在读取《${sourceTitle}》`, `Reading “${sourceTitle}”`)
+  if (page?.kind === 'cursor') return uiText('literature-tools.continuing-page-of', { sourceTitle, text: page.text })
+  return page ? uiText('literature-tools.reading-page-of', { sourceTitle, text: page.text }) : uiText('literature-tools.reading', { sourceTitle })
 }
 
 export class LiteratureTurnBudget {
@@ -607,18 +607,18 @@ export function literatureCoverageNotice(
           .filter(page => !covered.has(page.pageIndex))
         : []
       const segments = [
-        value.complete.length ? uiText(`正文 ${pageRanges(value.complete)}`, `text ${pageRanges(value.complete)}`) : '',
-        value.partial.length ? uiText(`部分读取 ${pageRanges(value.partial)}`, `partial ${pageRanges(value.partial)}`) : '',
-        value.selection.length ? uiText(`选文 ${pageRanges(value.selection)}`, `selection ${pageRanges(value.selection)}`) : '',
-        value.image.length ? uiText(`页图 ${pageRanges(value.image)}`, `page images ${pageRanges(value.image)}`) : '',
-        searchedOnly.length ? uiText(`仅搜索 ${pageRanges(searchedOnly)}`, `searched only ${pageRanges(searchedOnly)}`) : '',
-        unread.length ? uiText(`未读正文 ${pageRanges(unread)}`, `unread text ${pageRanges(unread)}`) : '',
-      ].filter(Boolean).join(uiText('；', '; '))
+        value.complete.length ? uiText('literature-tools.text', { value: pageRanges(value.complete) }) : '',
+        value.partial.length ? uiText('literature-tools.partial', { value: pageRanges(value.partial) }) : '',
+        value.selection.length ? uiText('literature-tools.selection', { value: pageRanges(value.selection) }) : '',
+        value.image.length ? uiText('literature-tools.page-images', { value: pageRanges(value.image) }) : '',
+        searchedOnly.length ? uiText('literature-tools.searched-only', { value: pageRanges(searchedOnly) }) : '',
+        unread.length ? uiText('literature-tools.unread-text', { value: pageRanges(unread) }) : '',
+      ].filter(Boolean).join(uiText('literature-tools.symbol'))
       return segments ? [`《${value.title}》${segments}`] : []
     })
-  const head = uiText('本轮实际文献覆盖：', 'Literature coverage this turn:')
-  return [head, detail.join(uiText('；', '; ')) || uiText('尚未读取正文。', 'No body text was read.'), exhausted
-    ? uiText('本轮已达到查阅上限。可指定页码、图表或章节继续提问。', 'This turn reached a reading limit. Ask about a specific page, figure or section to continue.')
+  const head = uiText('literature-tools.literature-coverage-this-turn')
+  return [head, detail.join(uiText('literature-tools.symbol')) || uiText('literature-tools.no-body-text-was-read'), exhausted
+    ? uiText('literature-tools.this-turn-reached-a-reading-limit-ask')
     : ''].filter(Boolean).join(' ')
 }
 

@@ -70,7 +70,7 @@ function bumpConnectionEpoch(host: SubscriptionHost, provider: SubscriptionProvi
 }
 
 function connectionChangedError() {
-  return new SubscriptionAuthError(uiText("订阅连接已更改，请重试。", "The subscription connection changed. Try again."))
+  return new SubscriptionAuthError(uiText('subscription-auth.the-subscription-connection-changed-try-again'))
 }
 
 export type SubscriptionConnectionState = "disconnected" | "pending" | "connected" | "locked" | "expired"
@@ -201,7 +201,7 @@ async function ensureSubscriptionAccessTokenOwned(
   const pointer = subscriptionCredentialPointer(host, provider)
   if (!pointer) {
     throw new SubscriptionAuthError(
-      uiText("请先在「设置 → 订阅接入」中登录 GPT 订阅。", "Sign in to your GPT subscription in Settings → Subscriptions first."),
+      uiText('subscription-auth.sign-in-to-your-gpt-subscription-in'),
       401,
       true,
     )
@@ -209,7 +209,7 @@ async function ensureSubscriptionAccessTokenOwned(
   const credential = readSubscriptionCredential(host, provider)
   if (!credential) {
     throw new SubscriptionAuthError(
-      uiText("无法读取已保存的订阅凭据，请解锁 Zotero 密码管理器后重试。", "Saved subscription credentials are locked. Unlock the Zotero password manager and try again."),
+      uiText('subscription-auth.saved-subscription-credentials-are-locked-unlock-the'),
       401,
       false,
     )
@@ -238,7 +238,7 @@ async function ensureSubscriptionAccessTokenOwned(
           return { accessToken: credential.accessToken, accountId: credential.account.accountId }
         }
         throw new SubscriptionAuthError(
-          uiText("GPT 订阅令牌已过期且缺少刷新令牌，请在「设置 → 订阅接入」中重新登录。", "Your GPT subscription token expired and cannot be refreshed. Sign in again in Settings → Subscriptions."),
+          uiText('subscription-auth.your-gpt-subscription-token-expired-and-cannot'),
           401,
           true,
         )
@@ -406,7 +406,7 @@ async function runAuthorizeFlow(
       submitManualCallback: callback.submitManualCallback,
     })
     if (!host.launchURL) {
-      throw new Error(uiText("无法打开系统浏览器。", "The system browser is unavailable."))
+      throw new Error(uiText('account-authorization.the-system-browser-is-unavailable'))
     }
     host.launchURL(authUrl)
 
@@ -488,7 +488,7 @@ function authorizeSubscriptionOwned(
 
   const controller = new AbortController()
   const timer = setTimeout(() => {
-    controller.abort(new Error(uiText("订阅授权已超时，请重新发起登录。", "Subscription sign-in timed out. Start sign-in again.")))
+    controller.abort(new Error(uiText('subscription-auth.subscription-sign-in-timed-out-start-sign')))
   }, AUTHORIZATION_TIMEOUT_MS)
 
   const session: PendingAuthSession = {
@@ -497,7 +497,7 @@ function authorizeSubscriptionOwned(
     authUrl: "",
     listenerActive: false,
     submitManualCallback: () => {
-      throw new Error(uiText("正在准备授权链接，请稍后再试。", "Preparing authorization link, please wait."))
+      throw new Error(uiText('subscription-auth.preparing-authorization-link-please-wait'))
     },
   }
 
@@ -534,7 +534,7 @@ export function submitSubscriptionCallbackUrl(
   const typed = host as SubscriptionHost
   const session = typed.__jadenseSubscriptionAuth?.[provider]
   if (!session) {
-    throw new Error(uiText("当前没有等待中的订阅授权会话，请先点击登录按钮。", "No active sign-in session. Start sign-in first."))
+    throw new Error(uiText('subscription-auth.no-active-sign-in-session-start-sign'))
   }
   session.submitManualCallback(rawUrl)
 }
@@ -544,7 +544,7 @@ export function cancelSubscriptionAuthorization(host: ZoteroLike, provider: Subs
   const session = typed.__jadenseSubscriptionAuth?.[provider]
   if (!session) return
   delete typed.__jadenseSubscriptionAuth![provider]
-  session.controller.abort(new Error(uiText("订阅授权已取消。", "Subscription sign-in cancelled.")))
+  session.controller.abort(new Error(uiText('subscription-auth.subscription-sign-in-cancelled')))
   emitAuthListeners(typed)
 }
 

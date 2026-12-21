@@ -121,7 +121,7 @@ function authors(item: LocalItem) {
 }
 
 function metadataSource(item: LocalItem): ChatSource | null {
-  const title = field(item, "title") || uiText("未命名 Zotero 来源", "Untitled Zotero source")
+  const title = field(item, "title") || uiText('research-context.untitled-zotero-source')
   const abstract = field(item, "abstractNote")
   const doi = field(item, "DOI")
   return normalizeChatSources([{
@@ -181,15 +181,15 @@ async function attachmentSource(zotero: ResearchZotero, item: LocalItem, include
       const extracted = await item.attachmentText
       source.text = typeof extracted === "string" ? extracted.trim() : ""
       source.warning = source.text
-        ? uiText("使用 Zotero 可读文本；原始排版、图片与全文完整性未确认。", "Using text extracted by Zotero; layout, images, and full-text completeness have not been verified.")
-        : uiText("Zotero 未提供此附件的可读文本；仅保留来源引用。", "Zotero supplied no readable text for this attachment; only the source reference is retained.")
+        ? uiText('research-context.using-text-extracted-by-zotero-layout-images')
+        : uiText('research-context.zotero-supplied-no-readable-text-for-this')
     } else {
-      source.warning = uiText("此附件暂不支持文本提取；仅保留来源引用。", "Text extraction is unavailable for this attachment; only the source reference is retained.")
+      source.warning = uiText('research-context.text-extraction-is-unavailable-for-this-attachment')
     }
   } catch {
     signal?.throwIfAborted()
     // 原生错误可能含文件路径；不持久化或发送错误原文。
-    source.warning = uiText("附件文字提取失败，可能未下载、加密或不可读；仅保留来源引用。", "Attachment text extraction failed. The file may be missing, encrypted, or unreadable; only the source reference is retained.")
+    source.warning = uiText('research-context.attachment-text-extraction-failed-the-file-may')
   }
   return normalizeChatSources([source])[0] ?? null
 }
@@ -255,7 +255,7 @@ export async function collectChatSources(
           try {
             attachments = typeof item.getAttachments === "function" ? await item.getAttachments.call(item) : []
           } catch {
-            source.warning = uiText("无法读取此文献的附件列表；已保留元数据和摘要。", "Could not read the attachment list. Metadata and the abstract were retained.")
+            source.warning = uiText('research-context.could-not-read-the-attachment-list-metadata')
             continue
           }
           let pdfCount = 0
@@ -268,7 +268,7 @@ export async function collectChatSources(
             add(await collectAttachment(attachment))
             if (sources.length > MAX_CHAT_SOURCES) break
           }
-          if (!pdfCount) source.warning = uiText("此文献没有可关联的 PDF 附件；已保留元数据和摘要。", "This item has no PDF attachment to link. Metadata and the abstract were retained.")
+          if (!pdfCount) source.warning = uiText('research-context.this-item-has-no-pdf-attachment-to')
         }
       }
     } catch {

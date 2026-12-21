@@ -27,7 +27,7 @@ export function wireManagerTitlebar(document: Document) {
     const maximize = document.getElementById("jadense-window-maximize")!
     const refresh = () => {
       const maximized = win.windowState === win.STATE_MAXIMIZED
-      const label = maximized ? uiText("恢复窗口", "Restore window") : uiText("最大化", "Maximize")
+      const label = maximized ? uiText('manager-titlebar.restore-window') : uiText('lineage.maximize')
       maximize.setAttribute("aria-label", label); maximize.setAttribute("title", label)
       maximize.textContent = maximized ? "❐" : "□"
     }

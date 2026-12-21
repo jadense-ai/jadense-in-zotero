@@ -73,7 +73,7 @@ export async function saveByokCredential(host: ZoteroLike, providerId: string, k
     return reference
   } catch {
     // 登录服务异常可能包含调用参数；对 UI 和诊断只返回固定错误。
-    throw new Error(uiText('未能保存并验证 BYOK 密钥。请解锁 Zotero 密码管理器后重试。', 'Could not save and verify the BYOK key. Unlock the Zotero login manager and retry.'))
+    throw new Error(uiText('byok-credential.could-not-save-and-verify-the-byok'))
   }
 }
 

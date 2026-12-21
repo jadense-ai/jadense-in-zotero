@@ -8,7 +8,7 @@ export function query(keywords: string[], from: string, to: string) {
 }
 export function parseFeed(xml: string, parser: DOMParser) {
   const doc = parser.parseFromString(xml, 'application/xml')
-  if (doc.getElementsByTagName('parsererror').length) throw new Error(t('arXiv 返回内容无法解析', 'Invalid arXiv response'))
+  if (doc.getElementsByTagName('parsererror').length) throw new Error(t('arxiv.invalid-arxiv-response'))
   const text = (node: Element | Document, name: string) => node.getElementsByTagNameNS('*', name)[0]?.textContent?.trim().replace(/\s+/g, ' ') ?? ''
   const papers: Paper[] = []
   for (const node of Array.from(doc.getElementsByTagNameNS('*', 'entry'))) {
@@ -18,12 +18,12 @@ export function parseFeed(xml: string, parser: DOMParser) {
     papers.push({ id, version: full, title: text(node,'title'), authors: Array.from(node.getElementsByTagNameNS('*','author')).map(author => text(author,'name')), abstract: text(node,'summary'), published: text(node,'published'), updated: text(node,'updated'), journal: text(node,'journal_ref'), doi: text(node,'doi'), url: `https://arxiv.org/abs/${full}`, pdf: `https://arxiv.org/pdf/${full}` })
   }
   // arXiv 也可能用合法 Atom 表达错误，不能把它伪装成零结果。
-  if (doc.getElementsByTagNameNS('*','entry').length && !papers.length && /api\/errors/.test(xml)) throw new Error(t('arXiv 查询失败', 'arXiv query failed'))
+  if (doc.getElementsByTagNameNS('*','entry').length && !papers.length && /api\/errors/.test(xml)) throw new Error(t('arxiv.arxiv-query-failed'))
   return { total: Number(text(doc,'totalResults')) || papers.length, papers }
 }
 export function delay(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
-    const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(new Error(t('已停止', 'Stopped'))) }
+    const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(new Error(t('arxiv.stopped'))) }
     const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve() }, ms)
     signal.addEventListener('abort', abort, { once: true }); if (signal.aborted) abort()
   })

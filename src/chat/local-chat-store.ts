@@ -29,7 +29,7 @@ export function createLocalChatSession(
   return historyForPreferences(preferences).create(
     {
       id,
-      title: nonEmptyText(input.title, 80) || uiText('新对话', 'New conversation'),
+      title: nonEmptyText(input.title, 80) || uiText('local-chat-store.new-conversation'),
       createdAt: now,
       updatedAt: now,
       pinnedAt: null,

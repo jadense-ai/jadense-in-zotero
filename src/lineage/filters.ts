@@ -90,27 +90,27 @@ export function clearFilterByKey(filters: LineageFilterState, key: FilterChipKey
 
 export function buildActiveFilterChips(
   filters: LineageFilterState,
-  t: (zh: string, en: string) => string,
+  t: typeof import('@/i18n/messages').uiText,
 ): FilterChip[] {
   const chips: FilterChip[] = []
   const query = filters.search.trim()
   if (query) {
     const preview = query.length > 20 ? `${query.slice(0, 20)}…` : query
-    chips.push({ key: 'search', label: t(`搜索：${preview}`, `Search: ${preview}`) })
+    chips.push({ key: 'search', label: t('filters.search', { preview }) })
   }
-  if (filters.library === 'in') chips.push({ key: 'library', label: t('入库：已入库', 'Library: In library') })
-  else if (filters.library === 'out') chips.push({ key: 'library', label: t('入库：未入库', 'Library: Not in library') })
+  if (filters.library === 'in') chips.push({ key: 'library', label: t('filters.library-in-library') })
+  else if (filters.library === 'out') chips.push({ key: 'library', label: t('filters.library-not-in-library') })
   const min = filters.minYear.trim()
   const max = filters.maxYear.trim()
   if (min || max) {
     const span = min && max ? `${min}–${max}` : min ? `${min}+` : `≤ ${max}`
-    chips.push({ key: 'year', label: t(`年份：${span}`, `Year: ${span}`) })
+    chips.push({ key: 'year', label: t('filters.year', { span }) })
   }
   const floor = filters.citationFloor.trim()
-  if (floor) chips.push({ key: 'citationFloor', label: t(`被引 ≥ ${floor}`, `Citations ≥ ${floor}`) })
-  if (filters.branch) chips.push({ key: 'branch', label: t(`分支：${filters.branch}`, `Branch: ${filters.branch}`) })
-  if (filters.onlyOpen) chips.push({ key: 'onlyOpen', label: t('仅开放获取', 'Open access') })
-  if (filters.similar) chips.push({ key: 'similar', label: t('显示相似关系', 'Similarity edges') })
+  if (floor) chips.push({ key: 'citationFloor', label: t('filters.citations', { floor }) })
+  if (filters.branch) chips.push({ key: 'branch', label: t('filters.branch', { branch: filters.branch }) })
+  if (filters.onlyOpen) chips.push({ key: 'onlyOpen', label: t('filters.open-access') })
+  if (filters.similar) chips.push({ key: 'similar', label: t('filters.similarity-edges') })
   return chips
 }
 
@@ -129,22 +129,22 @@ export function computeYearPresets(nodes: readonly Work[], fallbackYear = new Da
   ]
 }
 
-export function openAlexErrorMessage(error: unknown, t: (zh: string, en: string) => string): string {
+export function openAlexErrorMessage(error: unknown, t: typeof import('@/i18n/messages').uiText): string {
   if (error instanceof OpenAlexError) {
     switch (error.kind) {
       case 'key-not-activated':
-        return t('OpenAlex API Key 尚未激活，请先完成账号邮箱验证（可在「OpenAlex 设置」查看申请指引）。', 'Your OpenAlex API key is not activated yet. Verify your OpenAlex account email first (see OpenAlex settings for the guide).')
+        return t('filters.your-openalex-api-key-is-not-activated')
       case 'key-invalid':
-        return t('OpenAlex API Key 无效或已失效，请在「OpenAlex 设置」检查或重新保存密钥。', 'Your OpenAlex API key was rejected. Check or update it in OpenAlex settings.')
+        return t('filters.your-openalex-api-key-was-rejected-check')
       case 'daily-budget':
-        return t('OpenAlex 今日请求额度已用尽。如尚未配置个人密钥，可在「OpenAlex 设置」免费申请并绑定以提升额度。', 'OpenAlex daily budget reached. Configure a free personal API key in OpenAlex settings for a higher daily limit.')
+        return t('filters.openalex-daily-budget-reached-configure-a-free')
       case 'rate-limited':
-        return t('OpenAlex 请求过于频繁，请稍后重试；配置个人 API Key 可减少限流。', 'OpenAlex rate limit reached. Retry shortly, or configure a personal API key in OpenAlex settings.')
+        return t('filters.openalex-rate-limit-reached-retry-shortly-or')
       case 'timeout':
-        return t('OpenAlex 响应超时，已加载的本地数据仍可使用。', 'OpenAlex timed out. Local data is still available.')
+        return t('filters.openalex-timed-out-local-data-is-still')
       default:
         break
     }
   }
-  return t('OpenAlex 获取未完成。已加载的本地数据仍可使用。', 'OpenAlex lookup did not finish. Local data is still available.')
+  return t('filters.openalex-lookup-did-not-finish-local-data')
 }

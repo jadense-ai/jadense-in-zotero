@@ -21,8 +21,7 @@ type Confirmation = { kind: 'lookup'; options: LookupOptions; version: number }
 const namespace = 'http://www.w3.org/1999/xhtml'
 const pageSize = 24
 const separator = ' · '
-const countLabel = (count: number, label: string) => `${count} ${label}${count === 1 ? '' : 's'}`
-const untitled = () => uiText('无题名', 'Untitled item')
+const untitled = () => uiText('item-management.untitled-item')
 const changeKey = (change: FieldChange) => JSON.stringify([change.id, change.before, change.after])
 const unsuccessful = (entry: ItemWriteResult) => !['applied', 'unchanged', 'reviewed'].includes(entry.status)
 
@@ -72,7 +71,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
   const stop = byId<HTMLButtonElement>('stop')
   const previous = byId<HTMLButtonElement>('previous')
   const next = byId<HTMLButtonElement>('next')
-  const filter = createJdxSelect(byId('filter'), { ariaLabel: uiText('筛选检查结果', 'Filter check results') })
+  const filter = createJdxSelect(byId('filter'), { ariaLabel: uiText('item-management.filter-check-results') })
   filter.setOptions(selectFilters(), 'all')
 
   let state = controller.getState()
@@ -168,13 +167,13 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
       const description = []
       const result = recentResult(item)
       if (result) description.push(resultText(result.status))
-      if (item.findings.length) description.push(uiText(`${item.findings.length} 项检查结果`, countLabel(item.findings.length, 'finding')))
-      if (item.changes.length) description.push(uiText(`${item.changes.length} 项建议`, countLabel(item.changes.length, 'suggestion')))
-      if (needsReview(item)) description.push(uiText('需选择', 'Needs review'))
-      if (lookupStatus(item)) description.push(uiText('检索可重试', 'Lookup can be retried'))
-      if (!item.snapshot.editable) description.push(uiText('只读', 'Read-only'))
+      if (item.findings.length) description.push(uiText('item-management.findings', { count: item.findings.length }))
+      if (item.changes.length) description.push(uiText('item-management.suggestions', { count: item.changes.length }))
+      if (needsReview(item)) description.push(uiText('item-management.needs-review'))
+      if (lookupStatus(item)) description.push(uiText('item-management.lookup-can-be-retried'))
+      if (!item.snapshot.editable) description.push(uiText('favorite-dialog.read-only'))
       content.append(node('span', item.snapshot.title || untitled(), 'jdx-im-row-title'),
-        node('span', description.join(separator) || uiText('检查通过', 'No findings'), 'jdx-im-note jdx-im-row-note'))
+        node('span', description.join(separator) || uiText('item-management.no-findings'), 'jdx-im-note jdx-im-row-note'))
       control.append(content, createChevron(doc, 'jdx-im-row-chevron', 'right'))
       row.append(control)
       return row
@@ -184,22 +183,22 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     list.hidden = !rows.length
     list.scrollTop = scroll
     byId('pages').hidden = pages <= 1
-    byId('page-number').textContent = uiText(`第 ${page + 1} / ${pages} 页`, `Page ${page + 1} of ${pages}`)
+    byId('page-number').textContent = uiText('item-management.page-of', { value: page + 1, pages })
     previous.disabled = page <= 0
     next.disabled = page >= pages - 1
     const empty = byId('empty')
     empty.hidden = Boolean(rows.length) || state.phase === 'scanning'
-    empty.textContent = state.plan.items.length ? uiText('没有符合筛选条件的条目。', 'No items match this filter.')
-      : uiText('未读取到可检查的书目条目。请在 Zotero 选择条目后刷新选区。', 'Select bibliographic items in Zotero, then refresh the selection.')
+    empty.textContent = state.plan.items.length ? uiText('item-management.no-items-match-this-filter')
+      : uiText('item-management.select-bibliographic-items-in-zotero-then-refresh')
     return visible.find(item => refKey(item.snapshot) === activeKey)
   }
 
   function compare(before: string, after: string, actual?: string) {
     const values = node('dl', '', 'jdx-im-change-values')
-    for (const [label, value] of [[uiText('原值', 'Current'), before], [uiText('建议值', 'Proposed'), after], [uiText('实际值', 'Actual'), actual]] as const) {
+    for (const [label, value] of [[uiText('item-management.current'), before], [uiText('item-management.proposed'), after], [uiText('item-management.actual'), actual]] as const) {
       if (value === undefined) continue
       const column = node('div')
-      column.append(node('dt', label, 'jdx-im-note'), node('dd', rawText(value), label === uiText('建议值', 'Proposed') ? 'jdx-im-effective' : ''))
+      column.append(node('dt', label, 'jdx-im-note'), node('dd', rawText(value), label === uiText('item-management.proposed') ? 'jdx-im-effective' : ''))
       values.append(column)
     }
     return values
@@ -207,8 +206,8 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
 
   function copyValue(value: string, kind: 'citation' | 'doi') {
     void copyTextToClipboard(zotero, value).then(copied => {
-      notice = copied ? { text: kind === 'doi' ? uiText('已复制 DOI。', 'DOI copied.') : uiText('已复制引文键。', 'Citation key copied.') }
-        : { text: uiText('无法访问剪贴板，请选中文字手动复制。', 'Could not access the clipboard. Select the text to copy it manually.'), failed: true }
+      notice = copied ? { text: kind === 'doi' ? uiText('item-management.doi-copied') : uiText('item-management.citation-key-copied') }
+        : { text: uiText('item-management.could-not-access-the-clipboard-select-the'), failed: true }
       renderControls()
     })
   }
@@ -234,25 +233,25 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     text.append(node('span', [sources, typeText(candidate.itemType), publication, candidate.firstAuthor, candidate.fields.date || candidate.year,
       candidate.datePrecision ? precisionText(candidate.datePrecision) : undefined].filter(Boolean).join(separator), 'jdx-im-note'))
     if (candidate.doi) text.append(node('span', candidate.doi, 'jdx-im-note'))
-    const assessment = confidence === 'high' ? uiText('高可信匹配', 'High-confidence match') : uiText('需人工核对', 'Review required')
+    const assessment = confidence === 'high' ? uiText('item-management.high-confidence-match') : uiText('item-management.review-required')
     text.append(node('span', assessment, 'jdx-im-note'))
-    if (hits.length) text.append(node('span', uiText(`一致项：${hits.map(evidenceText).join('、')}`, `Matches: ${hits.map(evidenceText).join(', ')}`), 'jdx-im-note'))
-    if (conflicts.length) text.append(node('span', uiText(`核对项：${conflicts.map(evidenceText).join('、')}`, `Review: ${conflicts.map(evidenceText).join(', ')}`), 'jdx-im-note'))
+    if (hits.length) text.append(node('span', uiText('item-management.matches', { hits: hits.map(evidenceText).join(uiText('common.separator')) }), 'jdx-im-note'))
+    if (conflicts.length) text.append(node('span', uiText('item-management.review', { conflicts: conflicts.map(evidenceText).join(uiText('common.separator')) }), 'jdx-im-note'))
     row.append(input, text)
     return row
   }
 
   function candidates(item: ItemPlan) {
     const section = node('section')
-    section.append(node('h3', uiText('元数据候选', 'Metadata candidates')))
-    if (!item.selectedCandidateID) section.append(node('p', uiText('选择一个候选后查看字段建议。', 'Select a candidate to compare fields.'), 'jdx-im-note'))
+    section.append(node('h3', uiText('item-management.metadata-candidates')))
+    if (!item.selectedCandidateID) section.append(node('p', uiText('item-management.select-a-candidate-to-compare-fields'), 'jdx-im-note'))
     const group = node('div')
     group.setAttribute('role', 'radiogroup')
-    group.setAttribute('aria-label', uiText('选择候选记录', 'Choose candidate record'))
+    group.setAttribute('aria-label', uiText('item-management.choose-candidate-record'))
     group.append(...item.candidates.map(candidate => candidateOption(item, candidate)))
     section.append(group)
     if (item.selectedCandidateID && (item.candidates.length > 1 || item.candidates[0].confidence !== 'high')) {
-      const automatic = button(uiText('恢复自动匹配', 'Reset to automatic matching'), () => {
+      const automatic = button(uiText('item-management.reset-to-automatic-matching'), () => {
         clearTransient()
         controller.chooseCandidate(refKey(item.snapshot), null)
       }, 'auto-candidate')
@@ -262,10 +261,10 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     const candidate = item.candidates.find(entry => entry.candidate.id === item.selectedCandidateID)?.candidate
     if (!candidate) return { choices: section }
     const differences = node('section')
-    differences.append(node('h3', uiText('只读对照', 'Read-only comparison')))
+    differences.append(node('h3', uiText('item-management.read-only-comparison')))
     const fields = [
       { label: fieldText('title'), before: item.snapshot.title, after: candidate.title },
-      { label: uiText('第一作者', 'First author'), before: item.snapshot.firstAuthor, after: candidate.firstAuthor },
+      { label: uiText('item-management.first-author'), before: item.snapshot.firstAuthor, after: candidate.firstAuthor },
       ...(candidate.publication && candidate.publication !== candidate.fields.publicationTitle && candidate.publication !== candidate.fields.proceedingsTitle
         ? [{ label: fieldText('publicationTitle'), before: item.snapshot.fields.publicationTitle || item.snapshot.fields.proceedingsTitle || '', after: candidate.publication }] : []),
       ...managedFields.flatMap(field => {
@@ -279,20 +278,20 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
       row.append(node('strong', field.label), compare(field.before, field.after))
       differences.append(row)
     }
-    if (candidate.doi) differences.append(actionGroup(button(uiText('复制候选 DOI', 'Copy candidate DOI'), () => copyValue(candidate.doi!, 'doi'), 'copy-doi')))
+    if (candidate.doi) differences.append(actionGroup(button(uiText('item-management.copy-candidate-doi'), () => copyValue(candidate.doi!, 'doi'), 'copy-doi')))
     return { choices: section, differences }
   }
 
   function renderChanges(item: ItemPlan) {
     const section = node('section')
-    section.append(node('h3', uiText('字段建议', 'Field suggestions')))
+    section.append(node('h3', uiText('item-management.field-suggestions')))
     if (!item.changes.length) {
-      section.append(node('p', uiText('暂无可应用的建议。', 'No changes to apply.'), 'jdx-im-note'))
+      section.append(node('p', uiText('item-management.no-changes-to-apply'), 'jdx-im-note'))
       return section
     }
     const allowed = item.snapshot.editable && state.storageAvailable && !busy() && !confirm
     if (allowed) {
-      const fills = button(uiText('选择可补空项', 'Select empty fields'), () => {
+      const fills = button(uiText('item-management.select-empty-fields'), () => {
         for (const change of item.changes) {
           if (change.before || item.changes.some(other => other.field === change.field && other.id !== change.id)) continue
           overrides.set(changeKey(change), true)
@@ -300,7 +299,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
         render()
       }, 'select-fills')
       fills.disabled = !item.changes.some(change => !change.before && !selected(change) && item.changes.filter(other => other.field === change.field).length === 1)
-      const clear = button(uiText('清空字段选择', 'Clear field choices'), () => {
+      const clear = button(uiText('item-management.clear-field-choices'), () => {
         for (const change of item.changes) overrides.set(changeKey(change), false)
         render()
       }, 'clear-fields')
@@ -352,57 +351,57 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     const head = node('div', '', 'jdx-im-detail-header')
     const heading = node('h2', snapshot.title || untitled())
     head.append(heading, node('p', [typeText(snapshot.itemType), snapshot.firstAuthor, snapshot.year].filter(Boolean).join(separator), 'jdx-im-note'))
-    if (!snapshot.editable) head.append(node('p', uiText('此文库或条目只读，可以检查和比较元数据。', 'This library or item is read-only. You can check and compare metadata.'), 'jdx-im-note'))
+    if (!snapshot.editable) head.append(node('p', uiText('item-management.this-library-or-item-is-read-only'), 'jdx-im-note'))
     const keyLine = node('p', '', 'jdx-im-note jdx-im-inline')
-    keyLine.append(node('span', uiText('引文键', 'Citation key')), node('strong', snapshot.citationKey || uiText('未设置', 'Not set')))
+    keyLine.append(node('span', uiText('item-management.citation-key')), node('strong', snapshot.citationKey || uiText('item-management.not-set')))
     head.append(keyLine)
-    const actions = [button(uiText('在 Zotero 打开', 'Open in Zotero'), () => { void controller.openItem(snapshot) }, 'open-item')]
-    if (snapshot.citationKey) actions.push(button(uiText('复制引文键', 'Copy citation key'), () => copyValue(snapshot.citationKey!, 'citation'), 'copy-key'))
+    const actions = [button(uiText('item-management.open-in-zotero'), () => { void controller.openItem(snapshot) }, 'open-item')]
+    if (snapshot.citationKey) actions.push(button(uiText('item-management.copy-citation-key'), () => copyValue(snapshot.citationKey!, 'citation'), 'copy-key'))
     const exact = controller.describeLookup({ itemKey: key })[0]
     const alternative = controller.describeLookup({ itemKey: key, alternative: true })[0]
     if (exact?.kind === 'doi' && alternative) {
-      actions.push(button(uiText('查找替代候选', 'Find alternative records'), () => startLookup({ itemKey: key, alternative: true }), 'alternative-lookup'))
+      actions.push(button(uiText('item-management.find-alternative-records'), () => startLookup({ itemKey: key, alternative: true }), 'alternative-lookup'))
     }
     if (exact && lookupStatus(item)) {
-      actions.push(button(uiText('重试检索', 'Retry lookup'), () => startLookup({ ...lookupOptionsByItem.get(key), itemKey: key }), 'retry-lookup'))
+      actions.push(button(uiText('item-management.retry-lookup'), () => startLookup({ ...lookupOptionsByItem.get(key), itemKey: key }), 'retry-lookup'))
     }
     actions.forEach((action, index) => { action.disabled = index > 0 && (busy() || Boolean(confirm)) })
     head.append(actionGroup(...actions))
     const local = node('section')
-    local.append(node('h3', uiText('本地检查', 'Local checks')))
+    local.append(node('h3', uiText('item-management.local-checks')))
     if (findings.length) {
       const findingsList = node('ul', '', 'jdx-im-list-text')
       findingsList.append(...findings.map(finding => node('li', [findingText(finding), finding.suggestion].filter(Boolean).join(separator))))
       local.append(findingsList)
-    } else local.append(node('p', uiText('未发现需要检查的字段。', 'No fields flagged for review.'), 'jdx-im-note'))
+    } else local.append(node('p', uiText('item-management.no-fields-flagged-for-review'), 'jdx-im-note'))
     const candidate = item.candidates.length ? candidates(item) : undefined
     detail.replaceChildren(head, ...(candidate ? [candidate.choices] : []), renderChanges(item), local)
     if (item.lookup) {
       const online = node('section')
-      online.append(node('h3', uiText('检索结果', 'Lookup results')))
+      online.append(node('h3', uiText('item-management.lookup-results')))
       const states = node('ul', '', 'jdx-im-list-text')
       for (const entry of item.lookup.statuses) {
         states.append(node('li', [providerText(entry.provider), stageText(entry.stage), lookupText(entry.status, entry.stage),
           entry.agency, entry.code, formatTime(entry.checkedAt)].filter(Boolean).join(separator)))
       }
       if (states.children.length) online.append(states)
-      if (item.lookup.resolvedDOI) online.append(node('p', `${uiText('解析后的 DOI', 'Resolved DOI')}${separator}${item.lookup.resolvedDOI}`))
-      if (!item.candidates.length) online.append(node('p', uiText('没有可供比较的候选记录。', 'No candidate records to compare.'), 'jdx-im-note'))
+      if (item.lookup.resolvedDOI) online.append(node('p', `${uiText('item-management.resolved-doi')}${separator}${item.lookup.resolvedDOI}`))
+      if (!item.candidates.length) online.append(node('p', uiText('item-management.no-candidate-records-to-compare'), 'jdx-im-note'))
       detail.append(online)
     }
     if (candidate?.differences) detail.append(candidate.differences)
     if (state.duplicates) {
       const section = node('section')
-      section.append(node('h3', uiText('同库疑似重复', 'Potential duplicates in this library')))
+      section.append(node('h3', uiText('item-management.potential-duplicates-in-this-library')))
       const matches = state.duplicates.get(key) ?? []
       const reason = {
-        doi: 'DOI', isbn: 'ISBN', bibliographic: uiText('题名、作者和年份', 'Title, author and year'),
-        'title-author': uiText('题名和作者', 'Title and author'), 'title-year': uiText('题名和年份', 'Title and year'),
-        'preprint-version': uiText('可能是预印本与发表版', 'Possible preprint and published version'),
-        'different-edition': uiText('版次不同', 'Different editions'),
-        'different-type': uiText('文献类型不同', 'Different item types'),
-        'conflicting-identifiers': uiText('标识符不一致', 'Conflicting identifiers'),
-        'weak-evidence': uiText('证据不足，请人工核对', 'Review limited evidence'),
+        doi: 'DOI', isbn: 'ISBN', bibliographic: uiText('item-management.title-author-and-year'),
+        'title-author': uiText('item-management.title-and-author'), 'title-year': uiText('item-management.title-and-year'),
+        'preprint-version': uiText('item-management.possible-preprint-and-published-version'),
+        'different-edition': uiText('item-management.different-editions'),
+        'different-type': uiText('item-management.different-item-types'),
+        'conflicting-identifiers': uiText('item-management.conflicting-identifiers'),
+        'weak-evidence': uiText('item-management.review-limited-evidence'),
       }
       for (const entry of matches) {
         const row = node('p', '', 'jdx-im-inline')
@@ -412,8 +411,8 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
             ...entry.evidence.map(evidence => reason[evidence]), ...entry.cautions.map(caution => reason[caution])].filter(Boolean).join(separator), 'jdx-im-note'))
         section.append(row)
       }
-      if (!matches.length) section.append(node('p', uiText('未找到同库候选。', 'No candidates found in this library.'), 'jdx-im-note'))
-      const nativeView = button(uiText('打开 Zotero 重复条目视图', 'Open Zotero Duplicate Items'), () => {
+      if (!matches.length) section.append(node('p', uiText('item-management.no-candidates-found-in-this-library'), 'jdx-im-note'))
+      const nativeView = button(uiText('item-management.open-zotero-duplicate-items'), () => {
         void controller.openDuplicates(snapshot.libraryID)
       }, 'native-duplicates')
       nativeView.dataset.itemManagementOpenDuplicates = ''
@@ -426,16 +425,16 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
   function resultSummary(batch: BatchReceipt) {
     const counts = new Map<string, number>()
     for (const entry of batch.results) {
-      const label = entry.status === 'applied' && batch.operation === 'undo' ? uiText('已撤销', 'Undone') : resultText(entry.status)
+      const label = entry.status === 'applied' && batch.operation === 'undo' ? uiText('item-management.undone') : resultText(entry.status)
       counts.set(label, (counts.get(label) ?? 0) + 1)
     }
-    return [...counts.entries()].map(([label, count]) => uiText(`${label} ${count} 项`, `${label}: ${count}`)).join(separator)
+    return [...counts.entries()].map(([label, count]) => uiText('item-management.symbol', { label, count })).join(separator)
   }
 
   function receiptDetails(batch: BatchReceipt) {
     const body = node('div', '', 'jdx-im-batch-body')
     if (batch.results.some(entry => entry.canUndo)) {
-      const undo = button(uiText('撤销此批次', 'Undo this batch'), () => {
+      const undo = button(uiText('item-management.undo-this-batch'), () => {
         clearTransient()
         void controller.undo(batch.id)
         stop.focus()
@@ -448,8 +447,8 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     for (const entry of batch.results) {
       const key = refKey(entry.ref)
       const row = node('div', '', 'jdx-im-batch-result')
-      const label = entry.status === 'applied' && batch.operation === 'undo' ? uiText('已撤销', 'Undone') : resultText(entry.status)
-      row.append(node('strong', titles.get(key) || uiText(`条目 ${entry.ref.itemKey}`, `Item ${entry.ref.itemKey}`)),
+      const label = entry.status === 'applied' && batch.operation === 'undo' ? uiText('item-management.undone') : resultText(entry.status)
+      row.append(node('strong', titles.get(key) || uiText('item-management.item', { itemKey: entry.ref.itemKey })),
         node('p', [label, entry.reason ? writeReasonText(entry.reason) : undefined].filter(Boolean).join(separator), 'jdx-im-note'))
       for (const change of entry.changes) {
         const values = compare(change.before, change.after, change.actual)
@@ -458,9 +457,9 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
         lines.append(node('span', fieldText(change.field), 'jdx-im-note'), values)
         row.append(lines)
       }
-      const actions = [button(uiText('在 Zotero 打开', 'Open in Zotero'), () => { void controller.openItem(entry.ref) }, `open-${batch.id}-${key}`)]
+      const actions = [button(uiText('item-management.open-in-zotero'), () => { void controller.openItem(entry.ref) }, `open-${batch.id}-${key}`)]
       if (entry.status === 'review') {
-        const acknowledge = button(uiText('标记为已核对', 'Mark as reviewed'), () => { void controller.acknowledge(batch.id, entry.ref) }, `review-${batch.id}-${key}`)
+        const acknowledge = button(uiText('item-management.mark-as-reviewed'), () => { void controller.acknowledge(batch.id, entry.ref) }, `review-${batch.id}-${key}`)
         acknowledge.disabled = busy() || !state.storageAvailable
         actions.push(acknowledge)
       }
@@ -475,7 +474,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     const batches = state.lastReceipt && !state.batches.some(batch => batch.id === state.lastReceipt?.id)
       ? [state.lastReceipt, ...state.batches] : state.batches
     if (!batches.length) {
-      receiptList.replaceChildren(node('p', uiText('当前文库暂无批次回执。', 'There are no batch receipts for the current libraries.'), 'jdx-im-note'))
+      receiptList.replaceChildren(node('p', uiText('item-management.there-are-no-batch-receipts-for-the'), 'jdx-im-note'))
       return
     }
     const scroll = receiptSection.scrollTop
@@ -498,7 +497,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
       const summary = node('summary')
       summary.dataset.focusKey = `receipt-${batch.id}`
       const text = node('div')
-      text.append(node('strong', [batch.operation === 'apply' ? uiText('应用批次', 'Applied batch') : uiText('撤销批次', 'Undo batch'), formatTime(batch.createdAt)].join(separator)),
+      text.append(node('strong', [batch.operation === 'apply' ? uiText('item-management.applied-batch') : uiText('item-management.undo-batch'), formatTime(batch.createdAt)].join(separator)),
         node('p', resultSummary(batch), 'jdx-im-note'))
       summary.append(createChevron(doc, 'jdx-im-receipt-chevron', 'right'), text)
       receipt.append(summary)
@@ -512,17 +511,17 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     confirmation.hidden = !confirm
     if (!confirm) { confirmation.replaceChildren(); return }
     const pending = confirm
-    const cancel = button(uiText('返回', 'Back'), cancelConfirmation, 'cancel-confirm')
+    const cancel = button(uiText('item-management.back'), cancelConfirmation, 'cancel-confirm')
     const heading = node('h3', pending.kind === 'apply'
-      ? uiText('确认字段修改', 'Review selected changes')
-      : uiText('将发送给书目服务的查询信息', 'Query data sent to bibliographic services'))
+      ? uiText('item-management.review-selected-changes')
+      : uiText('item-management.query-data-sent-to-bibliographic-services'))
     heading.tabIndex = -1
     heading.id = 'item-management-confirm-heading'
     if (pending.kind === 'apply') {
       const rows = selectedEntries()
       const count = rows.reduce((total, row) => total + row.changes.length, 0)
       const replacements = rows.flatMap(({ item, changes }) => changes.filter(change => change.before).map(change => ({ item, change })))
-      const execute = button(uiText('确认应用', 'Confirm apply'), () => {
+      const execute = button(uiText('item-management.confirm-apply'), () => {
         clearTransient()
         void controller.apply(pending.version, pending.ids)
         stop.focus()
@@ -530,8 +529,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
       execute.id = 'item-management-confirm-apply'
       execute.className = 'jdx-manager-primary'
       confirmation.replaceChildren(heading,
-        node('p', uiText(`将更新 ${rows.length} 条文献的 ${count} 个字段，其中 ${replacements.length} 个覆盖已有值。`,
-          `${countLabel(count, 'field')} across ${countLabel(rows.length, 'item')} will be updated. ${replacements.length} will replace existing values.`)))
+        node('p', uiText('item-management.apply', { items: rows.length, count, replaced: replacements.length })))
       if (replacements.length) {
         const impacts = node('ul', '', 'jdx-im-list-text jdx-im-query-list')
         impacts.tabIndex = 0
@@ -554,7 +552,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
       data.append(node('li', [providers, ...input].filter(Boolean).join(separator)))
       if (entry.kind === 'bibliographic' && entry.providers.includes('doaj')) data.append(node('li', ['DOAJ', entry.title].join(separator)))
     }
-    const execute = button(uiText('开始检索', 'Start lookup'), () => {
+    const execute = button(uiText('item-management.start-lookup'), () => {
       for (const entry of descriptions) lookupOptionsByItem.set(refKey(entry.ref), pending.options)
       clearTransient()
       void controller.lookup(pending.options)
@@ -573,7 +571,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
         pending.options = { ...pending.options, useTranslator: translator.checked }
         render()
       })
-      label.append(translator, doc.createTextNode(uiText('也使用 Zotero 搜索转换器查找 DOI', 'Also use the Zotero search translator for DOI lookups')))
+      label.append(translator, doc.createTextNode(uiText('item-management.also-use-the-zotero-search-translator-for')))
       confirmation.append(label)
     }
     if (controller.describeLookup({ ...pending.options, chineseSource: true }).some(entry => entry.providers.includes('doaj'))) {
@@ -586,7 +584,7 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
         pending.options = { ...pending.options, chineseSource: enabled.checked }
         render()
       })
-      label.append(enabled, doc.createTextNode(uiText('也向 DOAJ 查找中文期刊文章（仅发送题名）', 'Also search DOAJ for Chinese journal articles (title only)')))
+      label.append(enabled, doc.createTextNode(uiText('item-management.also-search-doaj-for-chinese-journal-articles')))
       confirmation.append(label)
     }
     confirmation.append(actionGroup(cancel, execute))
@@ -622,17 +620,17 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     apply.classList.toggle('jdx-manager-primary', !apply.disabled)
     stop.hidden = !busy()
     repreview.hidden = locked || !(state.error === 'stale' || state.error === 'scan' || state.lastReceipt?.results.some(unsuccessful))
-    selection.textContent = showHistory || busy() || confirm ? '' : uiText(`已选 ${changes.length} 条文献，${count} 个字段`, `${countLabel(changes.length, 'item')}, ${countLabel(count, 'field')} selected`)
+    selection.textContent = showHistory || busy() || confirm ? '' : uiText('item-management.selected', { items: changes.length, count })
     const readOnly = state.plan.items.filter(item => !item.snapshot.editable).length
     const libraries = state.libraries.map(library => library.name).filter(Boolean)
     const pdfCount = panel === 'attachments' ? controller.standalonePDFs?.length ?? 0 : 0
-    const scopeParts = [state.scopeCount || !pdfCount ? uiText(`选区 ${state.scopeCount} 条文献`, `${countLabel(state.scopeCount, 'item')} selected`) : '',
-      pdfCount ? uiText(`${pdfCount} 个独立 PDF`, countLabel(pdfCount, 'standalone PDF')) : '', ...libraries,
+    const scopeParts = [state.scopeCount || !pdfCount ? uiText('item-management.scope', { count: state.scopeCount }) : '',
+      pdfCount ? uiText('item-management.pdf-count', { count: pdfCount }) : '', ...libraries,
       ...(state.collections?.refs.map(ref => ref.name).filter(Boolean) ?? [])]
-    if (readOnly) scopeParts.push(uiText(`${readOnly} 条只读`, `${readOnly} read-only`))
+    if (readOnly) scopeParts.push(uiText('item-management.read-only', { readOnly }))
     if (state.phase === 'ready' && state.scopeCount > state.plan.items.length) {
       const skipped = state.scopeCount - state.plan.items.length
-      scopeParts.push(uiText(`${skipped} 条未检查`, `${skipped} unchecked`))
+      scopeParts.push(uiText('item-management.unchecked', { skipped }))
     }
     scope.textContent = scopeParts.filter(Boolean).join(separator)
     progress.hidden = !busy()
@@ -640,22 +638,22 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
       progress.max = state.progress.total
       progress.value = state.progress.done
     } else progress.removeAttribute('value')
-    const busyText = { scanning: uiText('正在检查文献…', 'Checking items…'), 'looking-up': uiText('正在检索元数据…', 'Looking up metadata…'),
-      'checking-duplicates': uiText('正在检查同库疑重…', 'Checking for duplicates in the same library…'),
-      applying: uiText('正在应用字段修改…', 'Applying field changes…'), undoing: uiText('正在撤销批次…', 'Undoing batch…'), ready: '' }
+    const busyText = { scanning: uiText('item-management.checking-items'), 'looking-up': uiText('item-management.looking-up-metadata'),
+      'checking-duplicates': uiText('item-management.checking-for-duplicates-in-the-same-library'),
+      applying: uiText('item-management.applying-field-changes'), undoing: uiText('item-management.undoing-batch'), ready: '' }
     const errorText = {
-      storage: uiText('批次回执不可用。仍可检查和比较条目，写入与撤销已暂停。', 'Batch receipts are unavailable. You can check and compare items. Applying and undoing are paused.'),
-      scan: uiText('有条目未能读取，请重新预览。', 'Some items could not be read. Generate a new preview.'),
-      lookup: uiText('检索未完成，可重新查找。', 'The lookup did not finish. You can retry.'),
-      apply: uiText('字段修改未能完成，请查看批次回执。', 'The changes could not be applied. Check the batch receipts.'),
-      undo: uiText('撤销未能完成，请查看批次回执。', 'Undo could not finish. Check the batch receipts.'),
-      stale: uiText('预览已更新，请核对当前选择后重试。', 'The preview changed. Review the current selection and try again.'),
-      'open-item': uiText('无法在 Zotero 打开此条目。', 'Could not open the item in Zotero.'),
-      duplicates: uiText('同库疑重操作未完成，请重试。', 'The duplicate check or view could not open. Try again.'),
+      storage: uiText('item-management.batch-receipts-are-unavailable-you-can-check'),
+      scan: uiText('item-management.some-items-could-not-be-read-generate'),
+      lookup: uiText('item-management.the-lookup-did-not-finish-you-can'),
+      apply: uiText('item-management.the-changes-could-not-be-applied-check'),
+      undo: uiText('item-management.undo-could-not-finish-check-the-batch'),
+      stale: uiText('item-management.the-preview-changed-review-the-current-selection'),
+      'open-item': uiText('item-management.could-not-open-the-item-in-zotero'),
+      duplicates: uiText('item-management.the-duplicate-check-or-view-could-not'),
     }
     const error = state.error ?? (!state.storageAvailable && state.phase === 'ready' ? 'storage' : undefined)
     const unresolved = state.batches.flatMap(batch => batch.results).filter(entry => entry.status === 'review' || entry.status === 'pending').length
-    const receiptNotice = unresolved ? uiText(`有 ${unresolved} 条写入结果待核对，请查看批次回执。`, `${unresolved} write outcomes need review. Check the batch receipts.`) : ''
+    const receiptNotice = unresolved ? uiText('item-management.write-outcomes-need-review-check-the-batch', { unresolved }) : ''
     const text = busy() ? [busyText[state.phase], state.progress?.total ? `${state.progress.done} / ${state.progress.total}` : ''].filter(Boolean).join(' ')
       : error ? errorText[error] : notice?.text ?? (state.lastReceipt ? resultSummary(state.lastReceipt) : receiptNotice)
     if (status.textContent !== text) status.textContent = text
@@ -665,17 +663,16 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
 
   function renderCitationKeys() {
     const preview = state.citationKeys
-    const title = node('h2', uiText('补全空引文键', 'Fill empty citation keys'))
-    const note = node('p', uiText('生成结果只用于当前文库。已有引文键保留，预览后可选择写入和按批撤销。',
-      'Keys are generated within each library. Existing keys are preserved. Review and select changes before saving; batches can be undone.'), 'jdx-im-note')
-    const prepare = button(uiText('预览引文键', 'Preview citation keys'), () => {
+    const title = node('h2', uiText('item-management.fill-empty-citation-keys'))
+    const note = node('p', uiText('item-management.keys-are-generated-within-each-library-existing'), 'jdx-im-note')
+    const prepare = button(uiText('item-management.preview-citation-keys'), () => {
       excludedCitationKeys.clear()
       void controller.previewCitationKeys()
     }, 'preview-citation-keys')
     prepare.dataset.itemManagementCitationPreview = ''
     prepare.disabled = busy() || !state.plan.items.length
     const list = node('ul', '', 'jdx-im-list-text')
-    const applyKeys = button(uiText('应用选中的引文键', 'Apply selected citation keys'), () => {
+    const applyKeys = button(uiText('item-management.apply-selected-citation-keys'), () => {
       if (!preview) return
       const ids = preview.proposals.map(({ snapshot }) => refKey(snapshot)).filter(key => !excludedCitationKeys.has(key))
       if (ids.length) void controller.applyCitationKeys(preview.version, ids)
@@ -700,11 +697,11 @@ export function mountItemManagement(doc: Document, zotero: ZoteroLike, controlle
     }
     const actions = actionGroup(prepare)
     if (preview?.proposals.length) actions.append(applyKeys)
-    if (busy()) actions.append(button(uiText('取消剩余操作', 'Cancel remaining'), () => controller.cancel()))
-    const result = busy() ? uiText('正在处理引文键…', 'Processing citation keys…')
-      : preview?.status === 'better-bibtex' ? uiText('Better BibTeX 正在管理引文键。请在 Better BibTeX 中操作。', 'Better BibTeX manages citation keys. Use Better BibTeX for this operation.')
-      : preview?.status === 'unavailable' ? uiText('当前 Zotero 无法写入原生引文键。', 'Native citation-key writing is unavailable in this Zotero installation.')
-      : preview && !preview.proposals.length ? uiText('当前选区没有可补全的空引文键。', 'No empty citation keys can be filled in this selection.')
+    if (busy()) actions.append(button(uiText('item-management.cancel-remaining'), () => controller.cancel()))
+    const result = busy() ? uiText('item-management.processing-citation-keys')
+      : preview?.status === 'better-bibtex' ? uiText('item-management.better-bibtex-manages-citation-keys-use-better')
+      : preview?.status === 'unavailable' ? uiText('item-management.native-citation-key-writing-is-unavailable-in')
+      : preview && !preview.proposals.length ? uiText('item-management.no-empty-citation-keys-can-be-filled')
       : state.error ? status.textContent || '' : ''
     const feedback = node('p', result, 'jdx-im-note')
     feedback.setAttribute('role', 'status')

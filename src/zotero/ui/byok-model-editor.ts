@@ -35,10 +35,10 @@ export function formatByokModelSummary(
 ): string {
   const parts = [model.model || emptyModelLabel]
   if (model.contextWindow && model.contextWindow > 0) {
-    parts.push(uiText(`${formatCompactTokens(model.contextWindow)} 上下文`, `${formatCompactTokens(model.contextWindow)} ctx`))
+    parts.push(uiText('byok-model-editor.ctx', { value: formatCompactTokens(model.contextWindow) }))
   }
   if (model.thinkingEfforts?.length) {
-    parts.push(uiText(`${model.thinkingEfforts.length} 档思考`, `${model.thinkingEfforts.length} efforts`))
+    parts.push(uiText('byok-model-editor.efforts', { length: model.thinkingEfforts.length }))
   }
   return parts.join(' · ')
 }

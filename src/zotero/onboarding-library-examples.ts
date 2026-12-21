@@ -4,63 +4,63 @@ export const libraryExamples = {
   classification: {
     stages: [
       {
-        label: ["选中待整理的文献", "Selected papers"],
+        label: 'onboarding-library-examples.selected-papers',
         surface: "workspace",
         blocks: [
           {
             kind: "checklist",
             items: [
               {
-                title: ["行道树下的路面降温", "Street trees and pavement cooling"],
-                detail: ["对比树荫与日照下的正午路面温差", "Compares midday temperatures in shade and sun"],
-                folderFrom: ["待读", "To read"],
+                title: 'onboarding-library-examples.street-trees-and-pavement-cooling',
+                detail: 'onboarding-library-examples.compares-midday-temperatures-in-shade-and-sun',
+                folderFrom: 'onboarding-library-examples.to-read',
               },
               {
-                title: ["从街景照片估算树冠遮蔽", "Estimating canopy cover from street photos"],
-                detail: ["利用图像分割估算街道树冠覆盖率", "Uses image segmentation to estimate canopy cover"],
-                folderFrom: ["方法笔记", "Methods notes"],
+                title: 'onboarding-library-examples.estimating-canopy-cover-from-street-photos',
+                detail: 'onboarding-library-examples.uses-image-segmentation-to-estimate-canopy-cover',
+                folderFrom: 'onboarding-library-examples.methods-notes',
               },
               {
-                title: ["高温预警的社区试点", "Community pilot for heat alerts"],
-                detail: ["探讨短信预警机制与社区响应", "Evaluates SMS warnings and community response"],
-                folderFrom: ["政策待阅", "Policy list"],
+                title: 'onboarding-library-examples.community-pilot-for-heat-alerts',
+                detail: 'onboarding-library-examples.evaluates-sms-warnings-and-community-response',
+                folderFrom: 'onboarding-library-examples.policy-list',
               },
             ],
           },
         ],
       },
       {
-        label: ["核对建议，确认后归入", "Review before applying"],
+        label: 'onboarding-library-examples.review-before-applying',
         surface: "result",
         blocks: [
           {
             kind: "checklist",
             items: [
               {
-                title: ["行道树下的路面降温", "Street trees and pavement cooling"],
+                title: 'onboarding-library-examples.street-trees-and-pavement-cooling',
                 checkbox: true,
                 checked: true,
-                folderFrom: ["待读", "To read"],
-                folderTo: ["城市微气候", "Urban microclimate"],
+                folderFrom: 'onboarding-library-examples.to-read',
+                folderTo: 'onboarding-library-examples.urban-microclimate',
                 tone: "success",
               },
               {
-                title: ["从街景照片估算树冠遮蔽", "Estimating canopy cover from street photos"],
+                title: 'onboarding-library-examples.estimating-canopy-cover-from-street-photos',
                 checkbox: true,
                 checked: true,
-                folderFrom: ["方法笔记", "Methods notes"],
-                folderTo: ["遥感方法", "Remote sensing"],
+                folderFrom: 'onboarding-library-examples.methods-notes',
+                folderTo: 'onboarding-library-examples.remote-sensing',
                 tone: "success",
               },
               {
-                title: ["高温预警的社区试点", "Community pilot for heat alerts"],
+                title: 'onboarding-library-examples.community-pilot-for-heat-alerts',
                 checkbox: true,
                 checked: false,
-                stayFolder: ["政策待阅", "Policy list"],
+                stayFolder: 'onboarding-library-examples.policy-list',
                 tone: "muted",
               },
             ],
-            footer: ["默认保留原分类，只应用你勾选的条目", "Keeps original folders and applies only checked rows"],
+            footer: 'onboarding-library-examples.keeps-original-folders-and-applies-only-checked',
           },
         ],
       },
@@ -69,45 +69,45 @@ export const libraryExamples = {
   "frontier-radar": {
     stages: [
       {
-        label: ["你的研究兴趣", "Your research interests"],
+        label: 'onboarding-library-examples.your-research-interests',
         surface: "workspace",
         blocks: [
           {
             kind: "radar-interests",
             interests: [
-              ["检索增强生成", "Retrieval-augmented generation"],
-              ["开放域问答", "Open-domain QA"],
-              ["证据检索与评估", "Evidence retrieval"],
+              'onboarding-library-examples.retrieval-augmented-generation',
+              'onboarding-library-examples.open-domain-qa',
+              'onboarding-library-examples.evidence-retrieval',
             ],
             details: [
-              { label: ["追踪来源", "Sources"], value: ["arXiv · OpenAlex 等近期新文", "Recent papers from arXiv & OpenAlex"] },
-              { label: ["筛选方式", "Screening"], value: ["按兴趣初筛并写明推荐理由", "Matches your topics with a short reason"] },
+              { label: 'onboarding-library-examples.sources', value: 'onboarding-library-examples.recent-papers-from-arxiv-openalex' },
+              { label: 'onboarding-library-examples.screening', value: 'onboarding-library-examples.matches-your-topics-with-a-short-reason' },
             ],
-            source: ["还没配模型时，也能先运行内置离线演示体验完整流程。", "No model yet? Try the built-in offline demo first."],
+            source: 'onboarding-library-examples.no-model-yet-try-the-built-in',
           },
         ],
       },
       {
-        label: ["挑出值得读的新论文", "Papers worth reading"],
+        label: 'onboarding-library-examples.papers-worth-reading',
         surface: "result",
         blocks: [
           {
             kind: "radar-cards",
             cards: [
               {
-                title: ["面向知识密集型任务的检索增强生成", "Retrieval-Augmented Generation for Knowledge-Intensive NLP"],
+                title: 'onboarding-library-examples.retrieval-augmented-generation-for-knowledge-intensive-nlp',
                 meta: ["arXiv · 2026-03", "arXiv · 2026-03"],
-                badge: ["高度相关", "Strong match"],
+                badge: 'onboarding-library-examples.strong-match',
                 badgeTone: "strong",
-                reason: ["把外部检索证据融入生成模型，正好贴合你的开放域问答方向。", "Combines retrieved evidence directly with generation for open-domain QA."],
-                saved: ["已收藏到「问答证据检索」", "Saved to “QA evidence”"],
+                reason: 'onboarding-library-examples.combines-retrieved-evidence-directly-with-generation-for',
+                saved: 'onboarding-library-examples.saved-to-qa-evidence',
               },
               {
-                title: ["开放域问答的稠密段落检索", "Dense Passage Retrieval for Open-Domain QA"],
+                title: 'onboarding-library-examples.dense-passage-retrieval-for-open-domain-qa',
                 meta: ["arXiv · 2026-02", "arXiv · 2026-02"],
-                badge: ["推荐基线", "Key baseline"],
+                badge: 'onboarding-library-examples.key-baseline',
                 badgeTone: "neutral",
-                reason: ["对比稠密向量检索与 BM25，适合作为证据召回对照基线。", "Benchmarks dense retrieval against BM25 as an evidence recall baseline."],
+                reason: 'onboarding-library-examples.benchmarks-dense-retrieval-against-bm25-as-an',
               },
             ],
           },
@@ -118,48 +118,48 @@ export const libraryExamples = {
   "literature-sync": {
     stages: [
       {
-        label: ["在 Zotero 选中文献", "Selected in Zotero"],
+        label: 'onboarding-library-examples.selected-in-zotero',
         surface: "workspace",
         blocks: [
           {
             kind: "checklist",
             items: [
               {
-                title: ["行道树下的路面降温", "Street trees and pavement cooling"],
-                detail: ["期刊论文 · 附带可读 PDF 全文", "Journal article · Readable PDF attached"],
-                attachment: ["含 PDF", "PDF"],
+                title: 'onboarding-library-examples.street-trees-and-pavement-cooling',
+                detail: 'onboarding-library-examples.journal-article-readable-pdf-attached',
+                attachment: 'onboarding-library-examples.pdf',
               },
               {
-                title: ["从街景照片估算树冠遮蔽", "Estimating canopy cover from street photos"],
-                detail: ["会议论文 · 仅包含题录信息", "Conference paper · Metadata only"],
-                attachment: ["仅题录", "Metadata"],
+                title: 'onboarding-library-examples.estimating-canopy-cover-from-street-photos',
+                detail: 'onboarding-library-examples.conference-paper-metadata-only',
+                attachment: 'onboarding-library-examples.metadata',
               },
             ],
-            footer: ["目标：攻玉「城市气候阅读清单」· 一并上传 PDF", "Target: Jadense “Urban climate list” · Include PDFs"],
+            footer: 'onboarding-library-examples.target-jadense-urban-climate-list-include-pdfs',
           },
         ],
       },
       {
-        label: ["同步到攻玉收藏夹", "Synced to Jadense"],
+        label: 'onboarding-library-examples.synced-to-jadense',
         surface: "result",
         blocks: [
           {
             kind: "checklist",
             items: [
               {
-                title: ["行道树下的路面降温", "Street trees and pavement cooling"],
-                detail: ["已导入题录与 PDF 全文，换设备也能继续读", "Metadata and PDF uploaded for cross-device reading"],
-                status: ["已同步", "Synced"],
+                title: 'onboarding-library-examples.street-trees-and-pavement-cooling',
+                detail: 'onboarding-library-examples.metadata-and-pdf-uploaded-for-cross-device',
+                status: 'onboarding-library-examples.synced',
                 tone: "success",
               },
               {
-                title: ["从街景照片估算树冠遮蔽", "Estimating canopy cover from street photos"],
-                detail: ["已导入题录信息（原条目无 PDF 附件）", "Metadata uploaded (no PDF attachment)"],
-                status: ["已同步", "Synced"],
+                title: 'onboarding-library-examples.estimating-canopy-cover-from-street-photos',
+                detail: 'onboarding-library-examples.metadata-uploaded-no-pdf-attachment',
+                status: 'onboarding-library-examples.synced',
                 tone: "success",
               },
             ],
-            footer: ["攻玉 · 城市气候阅读清单（支持绑定分类长期同步）", "Jadense · Urban climate list (supports recurring collection links)"],
+            footer: 'onboarding-library-examples.jadense-urban-climate-list-supports-recurring-collection',
           },
         ],
       },

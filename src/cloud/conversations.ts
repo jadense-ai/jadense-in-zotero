@@ -217,7 +217,7 @@ export async function reconcileChats(local: LocalCloud) {
         if (old) {
           // Detach from the synchronized identity before archiving. A later explicit enrollment
           // creates a new identity. No remote deletion prunes a local PDF or attachment.
-          const prefix = uiText('待恢复 · ', 'Recovery · ')
+          const prefix = uiText('conversations.recovery')
           await db.query('UPDATE sessions SET title=:title,archivedAt=:time,pinnedAt=NULL WHERE id=:id',
             { id, title: (prefix + old.title).slice(0, 80), time: new Date().toISOString() })
           refresh.add(id)

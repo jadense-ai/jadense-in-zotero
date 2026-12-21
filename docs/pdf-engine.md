@@ -1,6 +1,6 @@
 # PDF 版面解析与翻译引擎安装指南
 
-[返回 README](../README.md) · [English](pdf-engine.en.md) · [安装指南](installation.md) · [使用对照翻译](usage-guide.md#pdf-translation-060)
+[返回 README](../README.zh-CN.md) · [English](pdf-engine.en.md) · [安装指南](installation.md) · [使用对照翻译](usage-guide.md#pdf-translation-060)
 
 版面解析引擎负责识别 PDF 布局并排版译文（使用 BabelDOC 0.6.4），与识别扫描文字的 OCR 相互独立。日常划词翻译、大纲翻译、简阅模式与 AI 问答**不需要**此引擎。使用对照翻译除准备引擎外，还需在功能配置中选定翻译服务或模型；扫描页保持原文，安装此引擎不等于启用 OCR。
 
@@ -16,9 +16,9 @@ Windows x64 正式版可自动下载预构建引擎包；网络不可用时按�
 
 ## 2. 手动下载与离线导入（Windows x64 推荐）
 
-自动下载较慢或受限时，前往 [v0.8.4 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载 `jadense-in-zotero-v0.8.4-windows-x64-offline.zip`，复制到目标电脑并**仅解压最外层 ZIP**。
+自动下载较慢或受限时，前往 [最新正式版](https://github.com/jadense-ai/jadense-in-zotero/releases/latest)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载 `jadense-in-zotero-v<版本号>-windows-x64-offline.zip`，复制到目标电脑并**仅解压最外层 ZIP**。
 
-1. 从解压目录安装其中的 `jadense-in-zotero-v0.8.4.xpi`，重启 Zotero。
+1. 从解压目录安装其中的 `jadense-in-zotero-v<版本号>.xpi`，重启 Zotero。
 2. 打开 **设置 → 外置依赖配置 → 版面解析引擎 → 导入离线包**，选择解压目录中的 `jadense-pdf-engine-*.zip`，**不要解压这个引擎 ZIP**。
 3. 等待显示 **PDF 翻译引擎已就绪**。导入或修复会保留 `tasks/` 中已有成果与原 PDF。
 

@@ -1,3 +1,6 @@
+import { matchUiLocale } from '@/i18n/locale'
+import { defaultTranslationLanguages } from './language-settings'
+import { formatMessage } from '@/i18n/messages'
 import { settingsPrefs } from "./settings-store"
 import { assertZoteroAnnotation, ZoteroSyncLimitError, ZOTERO_SYNC_LIMITS } from './sync-limits'
 import { createJadenseBrandIcon as brandIcon } from './jadense-brand'
@@ -39,11 +42,11 @@ import {
 import type { ChatImageInput } from "@/chat/image-input"
 import { updateChatMarkdown } from "@/chat/markdown"
 import {
-  DEFAULT_TRANSLATION_LANGUAGES,
   TRANSLATION_LANGUAGES,
   normalizeTranslationLanguages,
   translationLanguageDisplayLabel,
   type TranslationLanguages,
+  type TargetLanguage,
 } from "@/chat/translation-languages"
 import { matchesReaderShortcut, readReaderShortcut } from "./reader-shortcuts"
 import { initializeUiLocale, observeTheme, uiText, type UiPreferenceHost } from "./ui-preferences"
@@ -279,7 +282,7 @@ const STANDALONE_HEADING_PATTERN = /^(?:(?:chapter|section|part)\s+\w+[:.\s-]*|(
 
 function abortIfNeeded(signal?: AbortSignal) {
   if (signal?.aborted) {
-    const error = new Error(uiText("已停止文献解析。", "Literature analysis stopped."))
+    const error = new Error(uiText('reader-tools.literature-analysis-stopped'))
     error.name = "AbortError"
     throw error
   }
@@ -297,7 +300,7 @@ async function yieldToMainThread(signal?: AbortSignal): Promise<void> {
     if (signal) {
       onAbort = () => {
         clearTimeout(timer)
-        const error = new Error(uiText("已停止文献解析。", "Literature analysis stopped."))
+        const error = new Error(uiText('reader-tools.literature-analysis-stopped'))
         error.name = "AbortError"
         reject(error)
       }
@@ -317,7 +320,7 @@ async function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<
       promise,
       new Promise<never>((_resolve, reject) => {
         listener = () => {
-          const error = new Error(uiText("已停止文献解析。", "Literature analysis stopped."))
+          const error = new Error(uiText('reader-tools.literature-analysis-stopped'))
           error.name = "AbortError"
           reject(error)
         }
@@ -333,7 +336,7 @@ async function getPdfItem(zotero: ZoteroReaderHost, itemID: number): Promise<Pdf
   const item = await zotero.Items?.get?.(itemID) as PdfItem | undefined
   if (!item || item.id !== itemID || !item.key || !Number.isInteger(item.libraryID)
     || item.deleted || !item.isPDFAttachment?.()) {
-    throw new Error(uiText("请先选择或打开一个有效的 Zotero PDF 附件。", "Select or open a valid Zotero PDF attachment first."))
+    throw new Error(uiText('reader-tools.select-or-open-a-valid-zotero-pdf'))
   }
   return item
 }
@@ -479,7 +482,7 @@ function metadataField(item: PdfMetadataItem, field: string, maxLength: number) 
 function paperMetadata(item: PdfItem): PaperAnalysisMetadata {
   let source: PdfMetadataItem = item
   try { source = item.parentItem ?? item } catch { /* 父文献不可用时退回附件本身。 */ }
-  const title = metadataField(source, "title", 500) || metadataField(item, "title", 500) || uiText("PDF 文献", "PDF document")
+  const title = metadataField(source, "title", 500) || metadataField(item, "title", 500) || uiText('reader-tools.pdf-document')
   const authors: string[] = []
   try {
     const creators = source.getCreators?.()
@@ -542,10 +545,7 @@ export async function readPdfForAnalysis(
       const passages = candidates, metadata = paperMetadata(item)
       const ocrWarnings = selectedOcrPages.flatMap(page => page.warning ? [page.warning] : [])
       if (selectedOcrPages.length < document.pages.length) {
-        ocrWarnings.push(uiText(
-          `长文献均匀抽取 ${selectedOcrPages.length}/${document.pages.length} 页（包括末页），未读取全部正文。`,
-          `This long document was sampled evenly across ${selectedOcrPages.length}/${document.pages.length} pages, including the last page. Not all text was read.`,
-        ))
+        ocrWarnings.push(uiText('reader-tools.this-long-document-was-sampled-evenly-across', { length: selectedOcrPages.length, length2: document.pages.length }))
       }
       return { itemID: item.id, libraryID: item.libraryID, itemKey: item.key, title: metadata.title, metadata,
         ...(typeof document.source.modificationTime === 'number' ? { attachmentModificationTime: document.source.modificationTime } : {}), passages,
@@ -554,20 +554,20 @@ export async function readPdfForAnalysis(
     }
   }
   if (useOCR) {
-    const warning = uiText('当前 OCR 未提供有效位置，全文解析已回退到传统文字提取；扫描页若无文字层则无法生成 PDF 批注。', 'The current OCR provides no usable positions. Analysis has fallen back to text-layer extraction; scanned pages without a text layer cannot produce PDF annotations.')
+    const warning = uiText('reader-tools.the-current-ocr-provides-no-usable-positions')
     warnings.push(warning)
     try { options.onNotice?.(warning) } catch { /* 提示失败不影响文字层回退。 */ }
   }
   let reader = zotero.Reader?._readers?.find((candidate) => candidate.itemID === itemID)
   if (!reader && zotero.Reader?.open) reader = await withAbort(zotero.Reader.open(itemID), signal)
   reader ??= zotero.Reader?._readers?.find((candidate) => candidate.itemID === itemID)
-  if (!reader) throw new Error(uiText("PDF 阅读器尚未就绪，请打开该 PDF 后重试解析。", "The PDF reader is not ready. Open this PDF and try analysis again."))
+  if (!reader) throw new Error(uiText('reader-tools.the-pdf-reader-is-not-ready-open'))
   if (reader._initPromise) await withAbort(reader._initPromise, signal)
   const view = reader._internalReader?._primaryView
   if (view?.initializedPromise) await withAbort(view.initializedPromise, signal)
   const pdf = view?._iframeWindow?.PDFViewerApplication?.pdfDocument
   if (!view || !pdf || !Number.isInteger(pdf.numPages) || pdf.numPages < 1) {
-    throw new Error(uiText("当前阅读器无法提供 PDF 文字坐标，仍可使用普通对话。", "This reader cannot provide PDF text coordinates. Regular chat is still available."))
+    throw new Error(uiText('reader-tools.this-reader-cannot-provide-pdf-text-coordinates'))
   }
   let labels: string[] | null = null
   try { labels = pdf.getPageLabels ? await withAbort(pdf.getPageLabels(), signal) : null } catch { abortIfNeeded(signal) }
@@ -596,7 +596,7 @@ export async function readPdfForAnalysis(
       pageNumbers.push(pageIndex + 1)
     } catch {
       abortIfNeeded(signal)
-      warnings.push(uiText(`第 ${pageIndex + 1} 页的文字坐标读取失败，未纳入解析。`, `Text coordinates on page ${pageIndex + 1} could not be read; the page was omitted from analysis.`))
+      warnings.push(uiText('reader-tools.text-coordinates-on-page-could-not-be', { value: pageIndex + 1 }))
     }
     try { onProgress?.({ pagesRead: pageNumbers.length, totalPages: pdf.numPages }) } catch { /* 进度展示不得阻止正文解析。 */ }
     pagesSinceYield++
@@ -608,16 +608,16 @@ export async function readPdfForAnalysis(
   }
   abortIfNeeded(signal)
   if (!candidates.length) {
-    throw new Error([...warnings, uiText("未找到可定位的 PDF 原句。扫描件请先完成 OCR；本次没有生成高亮或批注。", "No PDF passages with usable coordinates were found. Run OCR for scanned documents first. No highlights or annotations were created.")].join('\n'))
+    throw new Error([...warnings, uiText('reader-tools.no-pdf-passages-with-usable-coordinates-were')].join('\n'))
   }
   const passages = candidates
   const limited = passages.length < candidates.length || pageNumbers.length < pdf.numPages || emptyPages.length > 0
-  if (emptyPages.length) warnings.push(uiText(`第 ${emptyPages.join("、")} 页无可定位原句，可能是图像、空白页或缺少文字层，未纳入句子解析。`, `Pages ${emptyPages.join(", ")} contain no passages with usable coordinates and were omitted. They may be images, blank, or lack a text layer.`))
-  if (pageIndexes.length < pdf.numPages) warnings.push(uiText(`长文献均匀抽取 ${pageIndexes.length}/${pdf.numPages} 页（包括末页），未读取全部正文。`, `This long document was sampled evenly across ${pageIndexes.length}/${pdf.numPages} pages, including the last page. Not all text was read.`))
-  if (passages.length < candidates.length) warnings.push(uiText(`为控制解析长度，均匀选取 ${passages.length}/${candidates.length} 个可定位原句；结论仅基于这些原句。`, `Analysis uses an evenly sampled ${passages.length}/${candidates.length} passages with usable coordinates; conclusions are limited to these passages.`))
+  if (emptyPages.length) warnings.push(uiText('reader-tools.pages-contain-no-passages-with-usable', { emptyPages: emptyPages.join(uiText('common.separator')) }))
+  if (pageIndexes.length < pdf.numPages) warnings.push(uiText('reader-tools.this-long-document-was-sampled-evenly-across-2', { length: pageIndexes.length, numPages: pdf.numPages }))
+  if (passages.length < candidates.length) warnings.push(uiText('reader-tools.analysis-uses-an-evenly-sampled-passages-with', { length: passages.length, length2: candidates.length }))
   if (modificationTime !== undefined && modificationTime !== null
     && await item.attachmentModificationTime !== modificationTime) {
-    throw new Error(uiText("PDF 文件在读取期间已更改，请重新打开后再解析。", "The PDF changed while being read. Reopen it before running analysis again."))
+    throw new Error(uiText('reader-tools.the-pdf-changed-while-being-read-reopen'))
   }
   abortIfNeeded(signal)
   const metadata = paperMetadata(item)
@@ -664,7 +664,7 @@ function existingIdentities(annotations: AnnotationItem[]): Set<string> {
 /** 写入前重读权威附件；不能把旧文件坐标写到另一份文献或无编辑权限的文库。 */
 async function checkWritable(zotero: ZoteroReaderHost, snapshot: PdfAnalysisSnapshot): Promise<PdfItem> {
   const item = await validateAnalysisSource(zotero, snapshot)
-  if (!item.isEditable?.()) throw Object.assign(new Error(uiText("当前文库不可编辑，已停止写入批注。", "The library is not editable. Annotation saving stopped.")), { code: 'ANALYSIS_PERMISSION' })
+  if (!item.isEditable?.()) throw Object.assign(new Error(uiText('reader-tools.the-library-is-not-editable-annotation-saving')), { code: 'ANALYSIS_PERMISSION' })
   return item
 }
 
@@ -672,14 +672,14 @@ async function checkWritable(zotero: ZoteroReaderHost, snapshot: PdfAnalysisSnap
 export async function validateAnalysisSource(zotero: ZoteroReaderHost, snapshot: PdfAnalysisSnapshot): Promise<PdfItem> {
   let item: PdfItem
   try { item = await getPdfItem(zotero, snapshot.itemID) } catch {
-    throw Object.assign(new Error(uiText('原 PDF 不可用；已保存解析仍可阅读。', 'The source PDF is unavailable; saved analysis remains readable.')), { code: 'ANALYSIS_SOURCE_CHANGED' })
+    throw Object.assign(new Error(uiText('reader-tools.the-source-pdf-is-unavailable-saved-analysis')), { code: 'ANALYSIS_SOURCE_CHANGED' })
   }
   if (item.key !== snapshot.itemKey || item.libraryID !== snapshot.libraryID) {
-    throw Object.assign(new Error(uiText("PDF 身份已变更，已停止继续任务。", "The PDF identity changed. Continuation stopped.")), { code: 'ANALYSIS_SOURCE_CHANGED' })
+    throw Object.assign(new Error(uiText('reader-tools.the-pdf-identity-changed-continuation-stopped')), { code: 'ANALYSIS_SOURCE_CHANGED' })
   }
   if (snapshot.attachmentModificationTime !== undefined
     && await item.attachmentModificationTime !== snapshot.attachmentModificationTime) {
-    throw Object.assign(new Error(uiText("PDF 文件在解析期间已更改，请重新打开并解析后再保存批注。", "The PDF changed during analysis. Reopen and analyze it again before saving annotations.")), { code: 'ANALYSIS_SOURCE_CHANGED' })
+    throw Object.assign(new Error(uiText('reader-tools.the-pdf-changed-during-analysis-reopen-and')), { code: 'ANALYSIS_SOURCE_CHANGED' })
   }
   return item
 }
@@ -690,7 +690,7 @@ export async function saveAnalysisAnnotations(
   zotero: ZoteroReaderHost,
   snapshot: PdfAnalysisSnapshot,
   annotations: ReadonlyArray<Pick<PaperAnalysisAnnotation, "passageId" | "category" | "comment">>,
-  options: { signal?: AbortSignal; ledger?: AnalysisAnnotationLedger; checkpoint?: () => Promise<void>; onProgress?: (completed: number, total: number) => void } = {},
+  options: { outputLanguage?: TargetLanguage; signal?: AbortSignal; ledger?: AnalysisAnnotationLedger; checkpoint?: () => Promise<void>; onProgress?: (completed: number, total: number) => void } = {},
 ): Promise<SavedAnalysisAnnotations> {
   abortIfNeeded(options.signal)
   let locks = writes.get(zotero)
@@ -700,10 +700,10 @@ export async function saveAnalysisAnnotations(
     await previous?.catch(() => undefined)
     abortIfNeeded(options.signal)
     if (!zotero.Annotations?.saveFromJSON || !zotero.DataObjectUtilities?.generateKey || !zotero.Items?.getByLibraryAndKey) {
-      throw new Error(uiText("当前 Zotero 无法保存原生批注；解析结果仍可在解析记录中阅读。", "Zotero cannot save native annotations right now. The analysis remains readable in analysis history."))
+      throw new Error(uiText('reader-tools.zotero-cannot-save-native-annotations-right-now'))
     }
     const attachment = await checkWritable(zotero, snapshot)
-    if (!attachment.getAnnotations) throw new Error(uiText("无法读取现有批注，已暂停写入以避免重复。", "Existing annotations could not be read. Saving paused to avoid duplicates."))
+    if (!attachment.getAnnotations) throw new Error(uiText('reader-tools.existing-annotations-could-not-be-read-saving'))
     const existing = existingIdentities(attachment.getAnnotations())
     const passages = new Map(snapshot.passages.map((passage) => [passage.id, passage]))
     const total = annotations.length
@@ -728,7 +728,7 @@ export async function saveAnalysisAnnotations(
       const batchIdentities = new Set<string>()
       while (cursor < annotations.length && batch.length < ANNOTATION_CHECKPOINT_BATCH_SIZE) {
         if (options.signal?.aborted) {
-          result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained."))
+          result.warnings.push(uiText('reader-tools.stopped-previously-saved-annotations-are-retained'))
           stopped = true
           break
         }
@@ -783,7 +783,7 @@ export async function saveAnalysisAnnotations(
             result.skipped++
             result.unprocessed--
             result.issueCode = "ANALYSIS_ANNOTATION_CONFLICT"
-            result.warnings.push(uiText("批注标识发生冲突，已跳过该条，请重试。", "An annotation identifier conflicted. This annotation was skipped; please try again."))
+            result.warnings.push(uiText('reader-tools.an-annotation-identifier-conflicted-this-annotation-was'))
             reportAnnotationProgress()
             continue
           }
@@ -795,7 +795,7 @@ export async function saveAnalysisAnnotations(
         } catch {
           result.failed++
           result.unprocessed--
-          result.warnings.push(uiText(`第 ${candidate.passage.pageIndex + 1} 页的「${candidate.category.label}」批注未能核对新标识，未开始写入；其余批注继续保存。`, `The new identifier for a “${candidate.category.id}” annotation on page ${candidate.passage.pageIndex + 1} could not be verified. It was not saved; other annotations continue.`))
+          result.warnings.push(uiText('reader-tools.the-new-identifier-for-a-annotation', { value: candidate.passage.pageIndex + 1, label: uiText(`analysis.${candidate.category.id}`) }))
           reportAnnotationProgress()
         }
       }
@@ -808,7 +808,7 @@ export async function saveAnalysisAnnotations(
           for (const item of readyToWrite) {
             result.failed++
             result.unprocessed--
-            result.warnings.push(uiText(`第 ${item.passage.pageIndex + 1} 页的「${item.category.label}」批注未能核对新标识，未开始写入；其余批注继续保存。`, `The new identifier for a “${item.category.id}” annotation on page ${item.passage.pageIndex + 1} could not be verified. It was not saved; other annotations continue.`))
+            result.warnings.push(uiText('reader-tools.the-new-identifier-for-a-annotation', { value: item.passage.pageIndex + 1, label: uiText(`analysis.${item.category.id}`) }))
             reportAnnotationProgress()
           }
           continue
@@ -824,21 +824,22 @@ export async function saveAnalysisAnnotations(
           let current: PdfItem
           try { current = await checkWritable(zotero, snapshot) } catch (error) {
             result.issueCode = (error as { code?: string }).code
-            result.warnings.push(error instanceof Error ? error.message : uiText("附件状态改变，已停止写入。", "The attachment changed. Saving stopped."))
+            result.warnings.push(error instanceof Error ? error.message : uiText('reader-tools.the-attachment-changed-saving-stopped'))
             stopped = true
             break
           }
           if (options.signal?.aborted) {
-            result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained."))
+            result.warnings.push(uiText('reader-tools.stopped-previously-saved-annotations-are-retained'))
             stopped = true
             break
           }
           try {
+            const label = formatMessage(matchUiLocale(options.outputLanguage ?? 'zh-CN'), `analysis.${item.category.id}`)
             const annotation = {
               text: item.passage.text,
               pageLabel: item.passage.pageLabel || String(item.passage.pageIndex + 1),
               position: { pageIndex: item.passage.pageIndex, rects: item.passage.position.rects.map(rect => [...rect]) },
-              tags: [{ name: `${AI_TAG}/${item.category.id}` }, { name: item.category.label }],
+              tags: [{ name: `${AI_TAG}/${item.category.id}` }, { name: label }],
             }
             const textCharacters = Array.from(annotation.text)
             const clippedText = textCharacters.length > ZOTERO_SYNC_LIMITS.annotationTextCharacters
@@ -852,19 +853,19 @@ export async function saveAnalysisAnnotations(
               ...annotation,
               key: item.key,
               type: "highlight",
-              comment: escapeComment(`【${item.category.label}】\n${item.comment}`),
+              comment: escapeComment(`【${label}】\n${item.comment}`),
               color: item.category.color,
               sortIndex: item.passage.sortIndex,
             })
             result.created++
-            if (clippedText) result.warnings.push(uiText(`第 ${item.passage.pageIndex + 1} 页批注的选中原文超过 7,500 字符，仅将前 7,500 字符保存到原生批注；完整原文保留在解析来源中。`, `The annotation source on page ${item.passage.pageIndex + 1} exceeds 7,500 characters. Only the first 7,500 characters were saved in the native annotation; the full source remains in the analysis input.`))
+            if (clippedText) result.warnings.push(uiText('reader-tools.the-annotation-source-on-page-exceeds-7', { value: item.passage.pageIndex + 1 }))
             if (options.ledger?.[item.identity]) {
               options.ledger[item.identity].status = "saved"
               savedDirty = true
             }
           } catch (error) {
             result.failed++
-            result.warnings.push(error instanceof ZoteroSyncLimitError ? error.message : uiText(`第 ${item.passage.pageIndex + 1} 页的「${item.category.label}」批注未确认保存；请先检查 PDF 中的批注再重试。`, `A “${item.category.id}” annotation on page ${item.passage.pageIndex + 1} could not be confirmed as saved. Check the PDF annotations before retrying.`))
+            result.warnings.push(error instanceof ZoteroSyncLimitError ? error.message : uiText('reader-tools.a-annotation-on-page-could-not', { value: item.passage.pageIndex + 1, label: uiText(`analysis.${item.category.id}`) }))
           }
           result.unprocessed--
           writtenSinceYield++
@@ -875,7 +876,7 @@ export async function saveAnalysisAnnotations(
             try {
               await yieldToMainThread(options.signal)
             } catch {
-              result.warnings.push(uiText("已停止；此前成功保存的批注予以保留。", "Stopped. Previously saved annotations are retained."))
+              result.warnings.push(uiText('reader-tools.stopped-previously-saved-annotations-are-retained'))
               stopped = true
               break
             }
@@ -887,8 +888,8 @@ export async function saveAnalysisAnnotations(
         }
       }
     }
-    if (invalid) result.warnings.push(uiText(`${invalid} 条建议缺少有效笔记或本地原句坐标，已跳过；其余正确批注予以保留。`, `${invalid} suggestions lacked valid notes or local passage coordinates and were skipped. Other valid annotations are retained.`))
-    if (result.unprocessed) result.warnings.push(uiText(`另有 ${result.unprocessed} 条建议尚未处理，没有为它们确认新增批注。`, `${result.unprocessed} additional suggestions remain unprocessed; no new annotations were confirmed for them.`))
+    if (invalid) result.warnings.push(uiText('reader-tools.suggestions-lacked-valid-notes-or-local-passage', { invalid }))
+    if (result.unprocessed) result.warnings.push(uiText('reader-tools.additional-suggestions-remain-unprocessed-no-new-annotations', { unprocessed: result.unprocessed }))
     return result
   })()
   locks.set(snapshot.itemID, operation)
@@ -1424,7 +1425,7 @@ function selectionAnnotationColorLabel(color: SelectionAnnotationColor): string 
 }
 
 function selectionAnnotationModeLabel(type: SelectionAnnotationType): string {
-  return type === 'highlight' ? uiText('高亮', 'Highlight') : uiText('下划线', 'Underline')
+  return type === 'highlight' ? uiText('reader-tools.highlight') : uiText('reader-tools.underline')
 }
 
 function normalizedCSSColor(value: string | null | undefined): string | undefined {
@@ -1589,8 +1590,8 @@ function translationLanguageControls(doc: Document, scope: "文章" | "本句") 
   element.className = "jadense-translation-languages"
   element.setAttribute(scope === "文章" ? "data-jadense-article-languages" : "data-jadense-sentence-languages", "")
   element.setAttribute("role", "group")
-  const scopeLabel = uiText(scope, scope === "文章" ? "Document " : "Selection ")
-  element.setAttribute("aria-label", uiText(`${scope}翻译语言`, `${scopeLabel}translation languages`))
+  const scopeLabel = uiText(scope === "文章" ? 'translation.document-scope' : 'translation.selection-scope')
+  element.setAttribute("aria-label", uiText('reader-tools.translation-options', { scopeLabel }))
   const select = (label: string, source: boolean) => {
     const control = doc.createElement("select")
     control.setAttribute("aria-label", `${scopeLabel}${label}`)
@@ -1603,8 +1604,8 @@ function translationLanguageControls(doc: Document, scope: "文章" | "本句") 
     }
     return control
   }
-  const source = select(uiText("源语言", "source language"), true)
-  const target = select(uiText("目标语言", "target language"), false)
+  const source = select(uiText('reader-tools.source-language'), true)
+  const target = select(uiText('reader-tools.target-language'), false)
   const arrow = doc.createElement("span")
   arrow.textContent = "→"
   arrow.setAttribute("aria-hidden", "true")
@@ -1613,7 +1614,6 @@ function translationLanguageControls(doc: Document, scope: "文章" | "本句") 
     source.value = languages.sourceLanguage
     target.value = languages.targetLanguage
   }
-  set(DEFAULT_TRANSLATION_LANGUAGES)
   return {
     element, source, target, set,
     get: () => normalizeTranslationLanguages({ sourceLanguage: source.value, targetLanguage: target.value }),
@@ -1717,7 +1717,7 @@ export function registerReaderTools(
     const translationPanel = doc.createElement("aside")
     translationPanel.setAttribute("data-jadense-translation-panel", "")
     translationPanel.setAttribute("role", "region")
-    translationPanel.setAttribute("aria-label", uiText("智能翻译结果", "AI translation result"))
+    translationPanel.setAttribute("aria-label", uiText('reader-tools.ai-translation-result'))
     translationPanel.hidden = true
     const annotationStatus = doc.createElement("span")
     annotationStatus.className = "jadense-translation-sr-only"
@@ -1728,7 +1728,7 @@ export function registerReaderTools(
     let annotationStatusTimer: ReturnType<typeof setTimeout> | undefined
     const translationHeader = doc.createElement("header")
     const translationTitle = doc.createElement("strong")
-    translationTitle.textContent = uiText("智能翻译", "AI translation")
+    translationTitle.textContent = uiText('reader-tools.ai-translation')
     const headerActions = doc.createElement("div")
     headerActions.className = "jadense-translation-header-actions"
     const progressText = doc.createElement("span")
@@ -1740,7 +1740,7 @@ export function registerReaderTools(
     const translationPin = doc.createElement("button")
     translationPin.type = "button"
     translationPin.className = "jadense-translation-pin"
-    const pinLabel = uiText("钉住浮窗", "Pin translation panel")
+    const pinLabel = uiText('reader-tools.pin-translation-panel')
     translationPin.setAttribute("aria-label", pinLabel)
     translationPin.append(lineIcon(doc, [
       "M12 17v5",
@@ -1749,8 +1749,8 @@ export function registerReaderTools(
     const translationClose = doc.createElement("button")
     translationClose.type = "button"
     translationClose.className = "jadense-translation-close"
-    translationClose.setAttribute("aria-label", uiText("关闭翻译浮窗", "Close translation panel"))
-    translationClose.title = uiText("关闭", "Close")
+    translationClose.setAttribute("aria-label", uiText('reader-tools.close-translation-panel'))
+    translationClose.title = uiText('dialog.close')
     translationClose.append(lineIcon(doc, ["M6 6l12 12", "M18 6 6 18"]))
     headerActions.append(translationPin, translationClose)
     const translationHeading = doc.createElement("div")
@@ -1761,13 +1761,13 @@ export function registerReaderTools(
     retranslate.type = "button"
     retranslate.className = "jadense-translation-run"
     retranslate.dataset.mode = "retry"
-    retranslate.textContent = uiText("重新翻译", "Translate again")
-    retranslate.title = uiText("使用当前语言重新翻译", "Translate again with these languages")
+    retranslate.textContent = uiText('reader-tools.translate-again')
+    retranslate.title = uiText('reader-tools.translate-again-with-these-languages')
     retranslate.disabled = true
     const languageHint = doc.createElement("p")
     languageHint.className = "jadense-translation-language-hint jadense-translation-sr-only"
     languageHint.id = `jadense-selection-language-hint-${++translationPanelSequence}`
-    languageHint.textContent = uiText("语言修改仅用于当前选文。", "Language changes apply to this selection only.")
+    languageHint.textContent = uiText('reader-tools.language-changes-apply-to-this-selection-only')
     sentenceLanguages.element.setAttribute("aria-describedby", languageHint.id)
     retranslate.setAttribute("aria-describedby", languageHint.id)
     const translationControls = doc.createElement("div")
@@ -1778,14 +1778,14 @@ export function registerReaderTools(
     translationContent.className = "jadense-translation-content"
     const resultLabel = doc.createElement("p")
     resultLabel.className = "jadense-translation-label jadense-translation-sr-only"
-    resultLabel.textContent = uiText("译文", "Translation")
+    resultLabel.textContent = uiText('document-ui.translation')
     const resultText = doc.createElement("div")
     resultText.className = "jadense-translation-text jadense-translation-result jadense-translation-markdown"
     resultText.setAttribute("aria-live", "polite")
     const sourceSection = doc.createElement("details")
     sourceSection.className = "jadense-translation-source"
     const sourceLabel = doc.createElement("summary")
-    sourceLabel.textContent = uiText("原文", "Original")
+    sourceLabel.textContent = uiText('reader-tools.original')
     const sourceText = doc.createElement("div")
     sourceText.className = "jadense-translation-text jadense-translation-markdown"
     sourceSection.append(sourceLabel, sourceText)
@@ -1794,7 +1794,7 @@ export function registerReaderTools(
     translationActions.className = "jadense-translation-actions"
     const copyTranslation = doc.createElement("button")
     copyTranslation.type = "button"
-    copyTranslation.textContent = uiText("复制译文", "Copy translation")
+    copyTranslation.textContent = uiText('document-ui.copy-translation')
     copyTranslation.disabled = true
     const appearance = translationAppearanceControl(zotero as unknown as ZoteroLike, doc)
     const textAppearance = selectionTranslationAppearance(zotero, doc, resultText)
@@ -1810,19 +1810,19 @@ export function registerReaderTools(
       },
     })
     const placement = doc.createElement('select')
-    placement.setAttribute('aria-label', uiText('浮窗位置', 'Panel position'))
-    for (const [value, label] of [['remember', uiText('记住窗口位置', 'Remember position')], ['selection', uiText('跟随选中文本', 'Near selection')]]) {
+    placement.setAttribute('aria-label', uiText('reader-tools.panel-position'))
+    for (const [value, label] of [['remember', uiText('reader-tools.remember-position')], ['selection', uiText('reader-tools.near-selection')]]) {
       const option = doc.createElement('option'); option.value = value; option.textContent = label; placement.append(option)
     }
     placement.addEventListener('change', () => { void Promise.resolve(saveSelectionPreferences(zotero, { placement: placement.value === 'selection' ? 'selection' : 'remember' })).catch(() => {}); interaction.clamp() })
     const placementLabel = doc.createElement('label')
-    placementLabel.textContent = uiText('浮窗位置', 'Panel position')
+    placementLabel.textContent = uiText('reader-tools.panel-position')
     placementLabel.append(placement)
     appearance.element.querySelector('.jdx-window-appearance-menu')?.append(placementLabel)
     let pinned = readSelectionPreferences(zotero).pinned
     const renderPin = () => {
       translationPin.setAttribute("aria-pressed", String(pinned))
-      translationPin.title = pinned ? uiText("取消钉住浮窗", "Unpin translation panel") : pinLabel
+      translationPin.title = pinned ? uiText('reader-tools.unpin-translation-panel') : pinLabel
     }
     const syncSettings = () => {
       const preferences = readSelectionPreferences(zotero)
@@ -1848,7 +1848,7 @@ export function registerReaderTools(
     let latestProgress: (RequestProgress & { startedAt: number }) | undefined
     const refreshProgress = () => {
       if (!latestProgress || progressText.hidden) return
-      const received = latestProgress.receivedCharacters === undefined ? '' : ` · ${latestProgress.receivedCharacters} ${uiText('字', 'chars')}`
+      const received = latestProgress.receivedCharacters === undefined ? '' : ` · ${latestProgress.receivedCharacters} ${uiText('reader-tools.chars')}`
       progressText.textContent = `${requestStageLabel(latestProgress.stage)} · ${Math.max(0, Math.floor((Date.now() - latestProgress.startedAt) / 1000))}s${received}`
     }
     const progressTimer = doc.defaultView?.setInterval?.(refreshProgress, 1000)
@@ -1862,8 +1862,8 @@ export function registerReaderTools(
     let noticeVisible = false
     const renderTranslationAction = () => {
       retranslate.dataset.mode = translationBusy ? "stop" : "retry"
-      retranslate.textContent = translationBusy ? uiText("停止", "Stop") : uiText("重新翻译", "Translate again")
-      retranslate.title = translationBusy ? uiText("停止翻译", "Stop translation") : uiText("使用当前语言重新翻译", "Translate again with these languages")
+      retranslate.textContent = translationBusy ? uiText('ui.stop') : uiText('reader-tools.translate-again')
+      retranslate.title = translationBusy ? uiText('reader-tools.stop-translation') : uiText('reader-tools.translate-again-with-these-languages')
       retranslate.disabled = !translationBusy && !translationSelection
     }
     const renderTranslationMarkdown = (text: string, target = resultText) => {
@@ -1917,7 +1917,7 @@ export function registerReaderTools(
       progressText.hidden = true
       translationMarkdown = ""
       translationComplete = false
-      resultText.textContent = uiText("语言已修改，点击「重新翻译」。", "Languages changed. Click “Translate again”.")
+      resultText.textContent = uiText('reader-tools.languages-changed-click-translate-again')
       resultText.setAttribute("data-error", "false")
       copyTranslation.disabled = true
       renderTranslationAction()
@@ -1986,11 +1986,11 @@ export function registerReaderTools(
         translationSelection = selection
         sourceSection.open = false
         renderTranslationMarkdown(selection.text ?? "", sourceText)
-        sentenceLanguages.set(selection.languages ?? DEFAULT_TRANSLATION_LANGUAGES)
+        sentenceLanguages.set(selection.languages ?? defaultTranslationLanguages(zotero))
         sentenceLanguages.disable(true)
         renderTranslationAction()
         translationMarkdown = ""
-        resultText.textContent = uiText("正在翻译…", "Translating…")
+        resultText.textContent = uiText('reader-tools.translating')
         translationComplete = false
         resultText.setAttribute("data-error", "false")
         copyTranslation.disabled = true
@@ -2025,7 +2025,7 @@ export function registerReaderTools(
         progressText.textContent = ""
         progressText.hidden = true
         translationMarkdown = error ? translationMarkdown : text
-        const displayText = text || (error ? uiText("翻译未完成。", "Translation did not complete.") : uiText("AI 没有返回可显示的译文。", "The AI did not return a translation."))
+        const displayText = text || (error ? uiText('reader-tools.translation-did-not-complete') : uiText('reader-tools.the-ai-did-not-return-a-translation'))
         if (error && translationMarkdown) renderTranslationMarkdown(translationMarkdown)
         else if (error || !text) resultText.textContent = displayText
         else renderTranslationMarkdown(displayText)
@@ -2059,7 +2059,7 @@ export function registerReaderTools(
     if (!active) return
     const feedback = documentTools(doc)
     if (!selection.text) {
-      feedback.show(anchor, uiText("请先选中文献中的文字，再使用翻译。", "Select text in the document before translating."))
+      feedback.show(anchor, uiText('reader-tools.select-text-in-the-document-before-translating'))
       return
     }
     feedback.hide()
@@ -2068,7 +2068,7 @@ export function registerReaderTools(
     const controller = new AbortController(); selectionJobs.set(doc, controller)
     const requestID = feedback.beginTranslation(selection)
     controller.signal.addEventListener('abort', () => {
-      if (active && documents.has(doc)) feedback.finishTranslation(requestID, uiText('选文提取已取消；可重新翻译或选择新文本。', 'Selection extraction cancelled. Translate again or select new text.'), true)
+      if (active && documents.has(doc)) feedback.finishTranslation(requestID, uiText('reader-tools.selection-extraction-cancelled-translate-again-or-select'), true)
     }, { once: true })
     void Promise.resolve().then(async () => {
       const prepared = preparedSelections.has(selection) ? selection : await enhanceSelection(zotero as unknown as ZoteroLike, selection,
@@ -2089,7 +2089,7 @@ export function registerReaderTools(
     }).catch((error) => {
       if (controller.signal.aborted) return
       if (!active || !documents.has(doc)) return
-      feedback.finishTranslation(requestID, error instanceof Error ? error.message : uiText("翻译未完成，请稍后重试。", "Translation did not complete. Please try again."), true)
+      feedback.finishTranslation(requestID, error instanceof Error ? error.message : uiText('reader-tools.translation-did-not-complete-please-try-again'), true)
     }).finally(() => {
       if (selectionJobs.get(doc) === controller) selectionJobs.delete(doc)
     })
@@ -2231,10 +2231,10 @@ export function registerReaderTools(
   }
   if (!zotero.Reader?.registerEventListener) { const trace = lifecycleTrace(zotero, 'initialization', 'reader_tools'); trace.fail(new Error('Reader API unavailable'), 'reader_api_missing', 'READER_API_UNAVAILABLE'); trace.end('error'); return cleanup }
   const actions = [
-    { kind: "attach", label: uiText("发起新对话，向 AI 提问（当前文献）", "Start a new AI chat about this document"), short: uiText("提问", "Ask") },
-    { kind: "analyze", label: uiText("解析文献", "Analyze document"), short: uiText("解析", "Analyze") },
-    { kind: "translate", label: uiText("智能翻译", "AI translation"), short: uiText("翻译", "Translate") },
-    { kind: "quote", label: uiText("引用选文", "Quote selection"), short: uiText("引用", "Quote") },
+    { kind: "attach", label: uiText('reader-tools.start-a-new-ai-chat-about-this'), short: uiText('reader-tools.ask') },
+    { kind: "analyze", label: uiText('reader-tools.analyze-document'), short: uiText('reader-tools.analyze') },
+    { kind: "translate", label: uiText('reader-tools.ai-translation'), short: uiText('reader-tools.translate') },
+    { kind: "quote", label: uiText('reader-tools.quote-selection'), short: uiText('reader-tools.quote') },
   ] as const
   const buildSelectionPopupControls = (
     event: ReaderEvent,
@@ -2265,7 +2265,7 @@ export function registerReaderTools(
           clearTimeout(automaticSelections.get(doc)?.timer)
           const value = selection(action.kind)
           if (!value.text) {
-            feedback.show(button, uiText(`请先选中文献中的文字，再点击「${action.short}」。`, `Select text in the document before clicking “${action.short}”.`))
+            feedback.show(button, uiText('reader-tools.select-text-in-the-document-before-clicking', { short: action.short }))
             return
           }
           feedback.hide()
@@ -2287,16 +2287,13 @@ export function registerReaderTools(
     let outsideKeyDown: ((event: KeyboardEvent) => void) | undefined
     const persistStyle = () => {
       if (saveSelectionAnnotationStyle(zotero, style)) return
-      feedback.announceSelectionAnnotationStyle(uiText(
-        "划重点样式已在本次会话生效，但无法保存；重启 Zotero 后可能恢复默认样式。",
-        "The annotation style is active for this session but could not be saved. It may reset when Zotero restarts.",
-      ))
+      feedback.announceSelectionAnnotationStyle(uiText('reader-tools.the-annotation-style-is-active-for-this'))
     }
 
     const translateButton = doc.createElement("button")
     translateButton.type = "button"
     translateButton.className = "jadense-selection-action"
-    translateButton.title = uiText("翻译", "Translate")
+    translateButton.title = uiText('reader-tools.translate')
     translateButton.setAttribute("aria-label", translateButton.title)
     translateButton.setAttribute("data-jadense-action", "translate")
     translateButton.append(actionIcon(doc, "translate"))
@@ -2307,7 +2304,7 @@ export function registerReaderTools(
       clearTimeout(automaticSelections.get(doc)?.timer)
       const value = selection("translate")
       if (!value.text) {
-        feedback.show(translateButton, uiText("请先选中文献中的文字，再点击「翻译」。", "Select text in the document before clicking “Translate”."))
+        feedback.show(translateButton, uiText('reader-tools.select-text-in-the-document-before-clicking-2'))
         return
       }
       feedback.hide()
@@ -2317,7 +2314,7 @@ export function registerReaderTools(
     const quoteButton = doc.createElement("button")
     quoteButton.type = "button"
     quoteButton.className = "jadense-selection-action"
-    quoteButton.title = uiText("引用", "Quote")
+    quoteButton.title = uiText('reader-tools.quote')
     quoteButton.setAttribute("aria-label", quoteButton.title)
     quoteButton.setAttribute("data-jadense-action", "quote")
     quoteButton.append(actionIcon(doc, "quote"))
@@ -2328,7 +2325,7 @@ export function registerReaderTools(
       clearTimeout(automaticSelections.get(doc)?.timer)
       const value = selection("quote")
       if (!value.text) {
-        feedback.show(quoteButton, uiText("请先选中文献中的文字，再点击「引用」。", "Select text in the document before clicking “Quote”."))
+        feedback.show(quoteButton, uiText('reader-tools.select-text-in-the-document-before-clicking-3'))
         return
       }
       feedback.hide()
@@ -2338,7 +2335,7 @@ export function registerReaderTools(
     const highlightButton = doc.createElement("button")
     highlightButton.type = "button"
     highlightButton.className = "jadense-selection-action"
-    highlightButton.title = uiText("划重点", "Annotate selection")
+    highlightButton.title = uiText('reader-tools.annotate-selection')
     highlightButton.setAttribute("aria-label", highlightButton.title)
     highlightButton.setAttribute("data-jadense-selection-action", "highlight")
     const highlightIcon = doc.createElement("span")
@@ -2359,7 +2356,7 @@ export function registerReaderTools(
     const trigger = doc.createElement("button")
     trigger.type = "button"
     trigger.className = "jadense-selection-style-trigger"
-    trigger.title = uiText("划重点样式", "Annotation style")
+    trigger.title = uiText('reader-tools.annotation-style')
     trigger.setAttribute("aria-label", trigger.title)
     trigger.setAttribute("aria-haspopup", "dialog")
     trigger.setAttribute("aria-expanded", "false")
@@ -2379,7 +2376,7 @@ export function registerReaderTools(
     const colors = doc.createElement("div")
     colors.className = "jadense-selection-colors"
     colors.setAttribute("role", "group")
-    colors.setAttribute("aria-label", uiText("划重点颜色", "Annotation colors"))
+    colors.setAttribute("aria-label", uiText('reader-tools.annotation-colors'))
     const colorButtons = SELECTION_ANNOTATION_COLORS.map(color => {
       const button = doc.createElement("button")
       button.type = "button"
@@ -2415,7 +2412,7 @@ export function registerReaderTools(
     const modes = doc.createElement("div")
     modes.className = "jadense-selection-modes"
     modes.setAttribute("role", "group")
-    modes.setAttribute("aria-label", uiText("标注类型", "Annotation type"))
+    modes.setAttribute("aria-label", uiText('reader-tools.annotation-type'))
     const modeButtons = (["highlight", "underline"] as const).map(type => {
       const button = doc.createElement("button")
       button.type = "button"
@@ -2450,10 +2447,7 @@ export function registerReaderTools(
 
     const unavailable = () => feedback.show(
       selectionPopupRoots.get(group)?.isConnected ? selectionPopupRoots.get(group)! : group,
-      uiText(
-        "当前 Zotero 版本的划重点控件不可用，请重启或更新 Zotero 后重试。",
-        "Selection annotations are unavailable in this Zotero version. Restart or update Zotero and try again.",
-      ),
+      uiText('reader-tools.selection-annotations-are-unavailable-in-this-zotero'),
     )
     const applyAnnotation = () => {
       if (!active || isBusy()) return
@@ -2590,13 +2584,13 @@ export function registerReaderTools(
       themeRoot(group)
       group.setAttribute("role", "group")
       group.setAttribute("aria-label", type === "renderTextSelectionPopup"
-        ? uiText("Jadense 选文工具", "Jadense selection tools")
-        : uiText("Jadense 阅读工具", "Jadense reading tools"))
+        ? uiText('reader-tools.jadense-selection-tools')
+        : uiText('reader-tools.jadense-reading-tools'))
       if (type === "renderToolbar") {
         const brand = event.doc.createElement("button")
         brand.type = "button"
         brand.className = "jadense-reader-brand"
-        brand.title = uiText("打开攻玉工作台", "Open Jadense workspace")
+        brand.title = uiText('reader-tools.open-jadense-workspace')
         brand.setAttribute("aria-label", brand.title)
         const icon = brandIcon(event.doc), stateLabel = event.doc.createElement('span')
         stateLabel.className = 'jadense-reader-runtime-label'
@@ -2605,7 +2599,7 @@ export function registerReaderTools(
         const runtime = analysisRuntime(zotero as unknown as ZoteroLike)
         const stop = event.doc.createElement('button')
         stop.type = 'button'; stop.className = 'jadense-reader-runtime-stop'; stop.textContent = '■'
-        stop.title = uiText('停止本次解析', 'Stop analysis'); stop.setAttribute('aria-label', stop.title)
+        stop.title = uiText('analysis-workspace.stop-analysis'); stop.setAttribute('aria-label', stop.title)
         stop.addEventListener('click', () => runtime.stop(event.reader.itemID))
         const update = (progressItemID?: number) => {
           if (progressItemID !== undefined && progressItemID !== event.reader.itemID) return
@@ -2613,10 +2607,10 @@ export function registerReaderTools(
           brand.dataset.runtime = run ? run.retrying ? 'retrying' : run.busy ? 'running' : run.error ? 'error' : run.resumable ? 'paused' : 'complete' : 'idle'
           brand.setAttribute('aria-busy', String(Boolean(run?.busy)))
           stateLabel.textContent = run ? run.busy ? run.message.replace('已收到 ', '').replace(' 字符', ' 字').replace('characters received', 'chars')
-            : run.retrying ? uiText('等待恢复 · 查看详情', 'Waiting to resume · Details')
-              : run.error ? uiText('解析异常 · 查看详情', 'Analysis issue · Details')
-                : run.resumable ? uiText('解析已暂停 · 继续', 'Analysis paused · Continue') : uiText('查看解析', 'View analysis') : ''
-          brand.title = run ? `${run.message} · ${uiText('点击查看', 'Click to view')}` : uiText('打开攻玉工作台', 'Open Jadense workspace')
+            : run.retrying ? uiText('reader-tools.waiting-to-resume-details')
+              : run.error ? uiText('reader-tools.analysis-issue-details')
+                : run.resumable ? uiText('reader-tools.analysis-paused-continue') : uiText('reader-tools.view-analysis') : ''
+          brand.title = run ? `${run.message} · ${uiText('reader-tools.click-to-view')}` : uiText('reader-tools.open-jadense-workspace')
           brand.setAttribute('aria-label', brand.title)
           stop.hidden = !(run?.busy || run?.retrying)
         }
@@ -2632,7 +2626,7 @@ export function registerReaderTools(
             return
           }
           try { onOpenManager?.() } catch {
-            feedback.show(brand, uiText("无法打开攻玉工作台，请稍后重试。", "The Jadense workspace could not be opened. Please try again."))
+            feedback.show(brand, uiText('reader-tools.the-jadense-workspace-could-not-be-opened'))
           }
         })
         group.append(brand, stop)
@@ -2662,7 +2656,7 @@ export function registerReaderTools(
           const runtime = analysisRuntime(zotero as unknown as ZoteroLike)
           const updateLabel = () => {
             const continuing = Boolean(runtime.get(event.reader.itemID)?.resumable)
-            const text = continuing ? uiText('继续解析', 'Continue analysis') : action.label
+            const text = continuing ? uiText('analysis-workspace.continue-analysis') : action.label
             label.textContent = continuing ? text : type === 'renderToolbar' ? action.short : text
             button.title = `Jadense · ${text}`; button.setAttribute('aria-label', text)
           }
@@ -2680,7 +2674,7 @@ export function registerReaderTools(
           const anchor = group.getAttribute("data-compact") === "true"
             ? group.querySelector<HTMLButtonElement>(".jadense-reader-actions-toggle") || button : button
           if ((action.kind === "translate" || action.kind === "quote") && !selection.text) {
-            feedback.show(anchor, uiText(`请先选中文献中的文字，再点击「${action.short}」。`, `Select text in the document before clicking “${action.short}”.`))
+            feedback.show(anchor, uiText('reader-tools.select-text-in-the-document-before-clicking', { short: action.short }))
             return
           }
           feedback.hide()
@@ -2701,14 +2695,14 @@ export function registerReaderTools(
           if (selection.kind === 'quote') { quote(event.doc, anchor, selection, value => onAction(value)); return }
           void Promise.resolve().then(() => { if (active) return onAction(selection) })
             .catch(() => {
-              if (active && documents.has(event.doc)) feedback.show(anchor, uiText("操作未完成，请稍后重试，或打开 Jadense 对话查看。", "The action did not complete. Try again or open Jadense Chat for details."))
+              if (active && documents.has(event.doc)) feedback.show(anchor, uiText('reader-tools.the-action-did-not-complete-try-again'))
             })
         })
         actionList.append(button)
       }
       if (type === 'renderToolbar') {
         const simple = event.doc.createElement('button'), simpleCaption = event.doc.createElement('span')
-        simple.type = 'button'; simple.dataset.jadenseSimpleReading = ''; simple.title = uiText('简阅模式', 'Reading mode'); simple.setAttribute('aria-label', simple.title)
+        simple.type = 'button'; simple.dataset.jadenseSimpleReading = ''; simple.title = uiText('literature-workspace.reading-mode'); simple.setAttribute('aria-label', simple.title)
         simpleCaption.className = 'jadense-reader-label'; simpleCaption.textContent = simple.title; simple.append(lineIcon(event.doc, SIMPLE_READING_ICON), simpleCaption)
         simple.addEventListener('click', () => {
           if (!active) return
@@ -2718,7 +2712,7 @@ export function registerReaderTools(
             .catch(error => feedback.show(anchor, error instanceof Error ? error.message : String(error)))
         })
         actionList.append(simple)
-        const label = uiText('对照翻译', 'Bilingual PDF')
+        const label = uiText('literature-workspace.bilingual-pdf')
         const button = event.doc.createElement('button'), caption = event.doc.createElement('span')
         button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.dataset.jadensePdfMode = 'compare'
         caption.className = 'jadense-reader-label'; caption.textContent = label
@@ -2735,7 +2729,7 @@ export function registerReaderTools(
         if (event.reader.type === 'pdf') {
           const bookmarks = event.doc.createElement('button')
           const caption = event.doc.createElement('span')
-          const label = uiText('PDF 大纲', 'PDF bookmarks')
+          const label = uiText('reader-tools.pdf-bookmarks')
           bookmarks.type = 'button'
           bookmarks.dataset.jadensePdfBookmarks = ''
           bookmarks.title = label
@@ -2752,11 +2746,11 @@ export function registerReaderTools(
             } catch { /* Use the Reader's inline feedback. */ }
             const anchor = group.getAttribute('data-compact') === 'true'
               ? group.querySelector<HTMLButtonElement>('.jadense-reader-actions-toggle') || bookmarks : bookmarks
-            feedback.show(anchor, uiText('无法打开 PDF 大纲窗口。', 'The PDF bookmarks window could not be opened.'))
+            feedback.show(anchor, uiText('reader-tools.the-pdf-bookmarks-window-could-not-be'))
           })
           actionList.append(bookmarks)
           const lineage = event.doc.createElement('button')
-          const lineageLabel = uiText('引用脉络', 'Citation Lineage')
+          const lineageLabel = uiText('reader-tools.citation-lineage')
           lineage.type = 'button'
           lineage.dataset.jadenseLineage = ''
           lineage.setAttribute('aria-label', lineageLabel)
@@ -2769,7 +2763,7 @@ export function registerReaderTools(
             toolbarMenus.get(group)?.close()
             const host = zotero as unknown as ZoteroLike
             if (!openLineageWindow(host, host.getMainWindow?.() ?? null, [event.reader.itemID])) {
-              feedback.show(lineage, uiText('无法打开引用脉络。', 'Could not open Citation Lineage.'))
+              feedback.show(lineage, uiText('reader-tools.could-not-open-citation-lineage'))
             }
           })
           actionList.append(lineage)

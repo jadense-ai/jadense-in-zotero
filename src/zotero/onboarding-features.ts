@@ -4,7 +4,7 @@ import { readingExamples } from "./onboarding-reading-examples"
 import { researchExamples } from "./onboarding-research-examples"
 import type { DemoBlock, DemoChart, DemoPaper, DemoStageChrome, DemoText, OnboardingExample } from "./onboarding-demo-types"
 import { createChevron } from "./ui/chevron"
-import { uiText } from "./ui-preferences"
+import { getUiLocale, uiText } from "./ui-preferences"
 
 type Feature = {
   id: string
@@ -20,119 +20,119 @@ export const ONBOARDING_FEATURES = [
   {
     id: "selection-translation",
     group: "reading",
-    label: ["划词翻译", "Translate a selection"],
-    tagline: ["随手一划即译，支持 AI 讲术语", "Instant translation, with optional AI term notes"],
-    description: ["遇到长难句随手一划，内置免密钥接口开箱即译；切到 AI 还能结合上下文把术语讲透。", "Highlight any tricky sentence for instant keyless translation, or switch to AI for contextual term notes."],
-    requirement: ["免密钥即用，也可切 AI", "Keyless ready, or AI"],
-    next: ["打开一篇 PDF，选中句子后点「智能翻译」。", "Open a PDF, highlight a sentence, and choose Smart Translate."],
+    label: 'onboarding-features.translate-a-selection',
+    tagline: 'onboarding-features.instant-translation-with-optional-ai-term-notes',
+    description: 'onboarding-features.highlight-any-tricky-sentence-for-instant-keyless',
+    requirement: 'onboarding-features.keyless-ready-or-ai',
+    next: 'onboarding-features.open-a-pdf-highlight-a-sentence-and',
   },
   {
     id: "reading",
     group: "reading",
-    label: ["简阅模式", "Reading mode"],
-    tagline: ["重排成舒适单栏，告别来回缩放", "Reflowed single column, no more zooming"],
-    description: ["把紧凑的双栏 PDF 重排成可调字号的舒适单栏，左栏原页与批注依然随时在手边。", "Reflow cramped two-column PDFs into adjustable single-column prose while keeping the original page beside it."],
-    requirement: ["免配置，文字 PDF 直接用", "Ready right away for text PDFs"],
-    next: ["在 PDF 阅读器工具栏点「简阅模式」。", "Choose Reading mode in the PDF reader toolbar."],
+    label: 'literature-workspace.reading-mode',
+    tagline: 'onboarding-features.reflowed-single-column-no-more-zooming',
+    description: 'onboarding-features.reflow-cramped-two-column-pdfs-into-adjustable',
+    requirement: 'onboarding-features.ready-right-away-for-text-pdfs',
+    next: 'onboarding-features.choose-reading-mode-in-the-pdf-reader',
   },
   {
     id: "reading-translation",
     group: "reading",
-    label: ["简阅翻译", "Translate in Reading mode"],
-    tagline: ["流畅连读整篇译文，原页照常批注", "Read full translation beside the original"],
-    description: ["右栏流畅连读整篇译文并可点段落定位原页，左栏原 PDF 照常翻看和写批注。", "Read the whole paper smoothly in translation on the right, locate any passage on the left, and keep annotating."],
-    requirement: ["免密钥即用，也可切 AI", "Keyless ready, or AI"],
-    next: ["打开「简阅模式」，再点简阅工具栏里的「翻译」。", "Open Reading mode, then choose Translate in its toolbar."],
+    label: 'onboarding-features.translate-in-reading-mode',
+    tagline: 'onboarding-features.read-full-translation-beside-the-original',
+    description: 'onboarding-features.read-the-whole-paper-smoothly-in-translation',
+    requirement: 'onboarding-features.keyless-ready-or-ai',
+    next: 'onboarding-features.open-reading-mode-then-choose-translate-in',
   },
   {
     id: "outline-translation",
     group: "reading",
-    label: ["大纲翻译", "Translate the outline"],
-    tagline: ["目录一眼看懂，直达想读的章节", "Scan translated headings, jump straight in"],
-    description: ["把英文 PDF 目录翻成熟悉语言，译名还能随手校订，点一下照样直达对应原页。", "Translate section headings, tweak any wording you like, and jump straight to the matching page."],
-    requirement: ["沿用划词翻译服务", "Uses selection translation"],
-    next: ["打开 PDF 左侧大纲面板，点一下翻译图标。", "Open the PDF outline sidebar and click its translate icon."],
+    label: 'onboarding-features.translate-the-outline',
+    tagline: 'onboarding-features.scan-translated-headings-jump-straight-in',
+    description: 'onboarding-features.translate-section-headings-tweak-any-wording-you',
+    requirement: 'onboarding-features.uses-selection-translation',
+    next: 'onboarding-features.open-the-pdf-outline-sidebar-and-click',
   },
   {
     id: "bilingual-pdf",
     group: "reading",
-    label: ["PDF 对照翻译", "Parallel PDF translation"],
-    tagline: ["左右并排对照，原样保留图表公式", "Side-by-side layout with equations & figures"],
-    description: ["原文和译文左右同步滚动对照，双栏排版、插图与公式原样留着，还支持另存译文或双语 PDF。", "Scroll original and translation side by side with columns, figures, and equations intact—and export clean PDFs."],
-    requirement: ["翻译服务 + 版面解析引擎", "Translation + layout engine"],
-    next: ["在 PDF 阅读器工具栏点「对照翻译」。", "Choose Parallel translation in the PDF reader toolbar."],
+    label: 'onboarding-features.parallel-pdf-translation',
+    tagline: 'onboarding-features.side-by-side-layout-with-equations-figures',
+    description: 'onboarding-features.scroll-original-and-translation-side-by-side',
+    requirement: 'onboarding-features.translation-layout-engine',
+    next: 'onboarding-features.choose-parallel-translation-in-the-pdf-reader',
   },
   {
     id: "paper-chat",
     group: "research",
-    label: ["AI 论文问答", "Ask about a paper"],
-    tagline: ["带出处溯源，点一下跳回原页核对", "Answers with clickable page citations"],
-    description: ["哪里没读懂直接问，每条关键回答都带页码出处，点一下角标就跳回原页核对。", "Ask anything about a paper—key claims cite the exact page so you can verify them in one click."],
-    requirement: ["需配置 AI 对话模型", "Needs an AI Chat model"],
-    next: ["打开一篇 PDF，点阅读器工具栏里的「提问」。", "Open a PDF and click Ask in the reader toolbar."],
+    label: 'onboarding-features.ask-about-a-paper',
+    tagline: 'onboarding-features.answers-with-clickable-page-citations',
+    description: 'onboarding-features.ask-anything-about-a-paper-key-claims',
+    requirement: 'onboarding-features.needs-an-ai-chat-model',
+    next: 'onboarding-features.open-a-pdf-and-click-ask-in',
   },
   {
     id: "figure-explanation",
     group: "research",
-    label: ["图表解读", "Explain a figure"],
-    tagline: ["框选图表公式，结合全文实验讲透", "Capture charts or equations in full context"],
-    description: ["框住看不懂的图表或公式，AI 会自动带上论文里的实验条件一起帮你讲清楚。", "Capture a confusing figure or equation—the paper’s methods come along automatically for grounded answers."],
-    requirement: ["需支持看图的对话模型", "Needs a vision Chat model"],
-    next: ["在 PDF 里点选或框选图表，然后选「图片解读」。", "Select or capture a figure in the PDF, then choose Explain figure."],
+    label: 'onboarding-features.explain-a-figure',
+    tagline: 'onboarding-features.capture-charts-or-equations-in-full-context',
+    description: 'onboarding-features.capture-a-confusing-figure-or-equation-the',
+    requirement: 'onboarding-features.needs-a-vision-chat-model',
+    next: 'onboarding-features.select-or-capture-a-figure-in-the',
   },
   {
     id: "paper-analysis",
     group: "research",
-    label: ["文献解析", "Analyze a paper"],
-    tagline: ["理清全文脉络，重点写入原生高亮", "Map out findings, save native highlights"],
-    description: ["先帮你理清研究问题、方法、证据与结论，定位到的原句还能直接写入 Zotero 原生高亮批注。", "See the paper’s structure before diving in, with verified key passages written as native Zotero highlights."],
-    requirement: ["需配置文献解析模型", "Needs a paper analysis model"],
-    next: ["在 PDF 阅读器工具栏点「解析」。", "Choose Analyze in the PDF reader toolbar."],
+    label: 'onboarding-features.analyze-a-paper',
+    tagline: 'onboarding-features.map-out-findings-save-native-highlights',
+    description: 'onboarding-features.see-the-paper-s-structure-before-diving',
+    requirement: 'onboarding-features.needs-a-paper-analysis-model',
+    next: 'onboarding-features.choose-analyze-in-the-pdf-reader-toolbar',
   },
   {
     id: "scanned-ocr",
     group: "research",
-    label: ["识别扫描件", "Read scanned text"],
-    tagline: ["扫描页也能提取正文与数据表格", "Extract text & tables from scanned PDFs"],
-    description: ["把没有文字层的老文献和扫描页识别成可用正文与表格，本机 OCR 就绪后可全程离线识别。", "Turn image-only scans and older PDFs into clean text and tables—runs locally offline once set up."],
-    requirement: ["需准备本机或云 OCR", "Needs local or cloud OCR"],
-    next: ["准备好 OCR 后，在对应功能设置里打开 OCR 增强。", "Set up OCR, then turn on OCR enhancement in that feature’s settings."],
+    label: 'onboarding-features.read-scanned-text',
+    tagline: 'onboarding-features.extract-text-tables-from-scanned-pdfs',
+    description: 'onboarding-features.turn-image-only-scans-and-older-pdfs',
+    requirement: 'onboarding-features.needs-local-or-cloud-ocr',
+    next: 'onboarding-features.set-up-ocr-then-turn-on-ocr',
   },
   {
     id: "reference-verification",
     group: "research",
-    label: ["核验参考文献", "Verify references"],
-    tagline: ["核对引文信息，去重后一键入库", "Verify citations, skip duplicates, import"],
-    description: ["从论文末尾提取参考文献，自动核对题录并跳过文库已有条目，确认后一键导入 Zotero。", "Extract citations from a paper, check accuracy, skip duplicates, and import confirmed entries to Zotero."],
-    requirement: ["文字 PDF 直接用，扫描需 OCR", "Direct for text; OCR for scans"],
-    next: ["在阅读器右侧 Jadense 栏切到「参考文献」，点「提取参考文献」。", "Open References in the reader’s Jadense sidebar and choose Extract references."],
+    label: 'onboarding-features.verify-references',
+    tagline: 'onboarding-features.verify-citations-skip-duplicates-import',
+    description: 'onboarding-features.extract-citations-from-a-paper-check-accuracy',
+    requirement: 'onboarding-features.direct-for-text-ocr-for-scans',
+    next: 'onboarding-features.open-references-in-the-reader-s-jadense',
   },
   {
     id: "classification",
     group: "library",
-    label: ["文献分类", "Organize papers"],
-    tagline: ["按现有文件夹给建议，确认后归类", "Suggests existing collections you approve"],
-    description: ["按你已有的 Zotero 收藏夹逐篇给出归类建议，保留原位置，你点头勾选的条目才会归入。", "Suggests matching collections from your existing folders—keeps originals and applies only what you approve."],
-    requirement: ["沿用 AI 对话文本模型", "Uses your AI Chat model"],
-    next: ["在 Zotero 文献列表选中几篇论文，右键点「文献分类…」。", "Select papers in Zotero and choose Classify literature from the context menu."],
+    label: 'onboarding-features.organize-papers',
+    tagline: 'onboarding-features.suggests-existing-collections-you-approve',
+    description: 'onboarding-features.suggests-matching-collections-from-your-existing-folders',
+    requirement: 'onboarding-features.uses-your-ai-chat-model',
+    next: 'onboarding-features.select-papers-in-zotero-and-choose-classify',
   },
   {
     id: "frontier-radar",
     group: "library",
-    label: ["发现前沿", "Discover new papers"],
-    tagline: ["按兴趣挑出新论文，值得读的一键存", "Surfaces new papers matched to your topic"],
-    description: ["告诉我你关注的方向，定期筛出值得读的新论文并附上推荐理由，喜欢的一键收进 Zotero。", "Share your research topics to surface relevant new papers with concise reasons, ready to save in one click."],
-    requirement: ["追踪需文本模型，含离线演示", "Text model for live; demo built in"],
-    next: ["点左侧「发现前沿」，也可以先从「更多 → 运行离线演示」体验。", "Open Discover frontiers, or try More → Run offline demo first."],
+    label: 'onboarding-features.discover-new-papers',
+    tagline: 'onboarding-features.surfaces-new-papers-matched-to-your-topic',
+    description: 'onboarding-features.share-your-research-topics-to-surface-relevant',
+    requirement: 'onboarding-features.text-model-for-live-demo-built-in',
+    next: 'onboarding-features.open-discover-frontiers-or-try-more-run',
   },
   {
     id: "literature-sync",
     group: "library",
-    label: ["文献同步", "Sync papers to Jadense"],
-    tagline: ["单向同步到攻玉收藏夹，本地不动", "One-way push to Jadense, local library safe"],
-    description: ["把选中的 Zotero 文献连同 PDF 单向推送到攻玉收藏夹，本地文库始终原封不动。", "Push selected Zotero papers and PDFs one-way to a Jadense folder while keeping Zotero completely untouched."],
-    requirement: ["需连接攻玉账号", "Needs a Jadense account"],
-    next: ["在 Zotero 主窗口选中文献，再到工作台「文献同步 → 快捷上传」。", "Select papers in Zotero, then open Literature sync → Quick upload."],
+    label: 'onboarding-features.sync-papers-to-jadense',
+    tagline: 'onboarding-features.one-way-push-to-jadense-local-library',
+    description: 'onboarding-features.push-selected-zotero-papers-and-pdfs-one',
+    requirement: 'onboarding-features.needs-a-jadense-account',
+    next: 'onboarding-features.select-papers-in-zotero-then-open-literature',
   },
 ] as const satisfies readonly Feature[]
 
@@ -195,7 +195,7 @@ function iconSvg(doc: Document, kind: "check" | "minus" | "dot" | "folder" | "ar
 }
 
 export function renderOnboardingPreview(document: Document, feature: OnboardingFeature): HTMLElement {
-  const translate = (value: DemoText) => uiText(value[0], value[1])
+  const translate = (value: DemoText) => typeof value === 'string' ? uiText(value) : value[getUiLocale().startsWith('zh') ? 0 : 1]
 
   function create<K extends keyof HTMLElementTagNameMap>(tag: K, part = "", value?: DemoText) {
     const node = document.createElementNS("http://www.w3.org/1999/xhtml", tag) as HTMLElementTagNameMap[K]
@@ -218,7 +218,7 @@ export function renderOnboardingPreview(document: Document, feature: OnboardingF
     if (data.selected) chart.dataset.selected = ""
     const header = create("div", "chart-header")
     header.append(create("figcaption", "chart-title", data.title))
-    const labels = data.legend ?? ([["树荫", "Shade"], ["日照", "Sun"]] as const)
+    const labels = data.legend ?? (['onboarding-features.shade', 'onboarding-features.sun'] as const)
     const legend = create("div", "chart-legend")
     labels.forEach((label, index) => {
       const key = create("span", "chart-key", label)
@@ -289,7 +289,7 @@ export function renderOnboardingPreview(document: Document, feature: OnboardingF
     if (!context) return null
     const title = translate(paper.title)
     page.setAttribute("role", "img")
-    page.setAttribute("aria-label", translate(["扫描页", "Scanned page"]) + " · " + title)
+    page.setAttribute("aria-label", translate('onboarding-features.scanned-page') + " · " + title)
     page.width = 520
     context.font = "21px Georgia, serif"
     const sections = paper.sections.map(section => {
@@ -532,7 +532,7 @@ export function renderOnboardingPreview(document: Document, feature: OnboardingF
         const reply = create("div", "chat-ai")
         const prose = create("p", "body-copy")
         for (const part of block.answer) {
-          if ("cite" in part) {
+          if (typeof part !== "string" && "cite" in part) {
             const cite = create("span", "cite-chip")
             cite.textContent = "[" + part.cite + "]"
             prose.append(cite)
@@ -634,7 +634,7 @@ export function renderOnboardingPreview(document: Document, feature: OnboardingF
           if (item.folderFrom || item.folderTo || item.stayFolder) {
             const route = create("div", "folder-route")
             if (item.stayFolder) {
-              route.append(create("span", "folder-stay-label", ["留在", "Stays in"]))
+              route.append(create("span", "folder-stay-label", 'onboarding-features.stays-in'))
               const stay = create("span", "folder-chip")
               stay.append(iconSvg(document, "folder", 11), document.createTextNode(translate(item.stayFolder)))
               route.append(stay)
@@ -774,7 +774,7 @@ export function renderOnboardingPreview(document: Document, feature: OnboardingF
   const foot = create("div", "next")
   const tryLine = create("p", "try-line")
   tryLine.append(
-    create("span", "try-prefix", ["在 Zotero 里：", "In Zotero: "]),
+    create("span", "try-prefix", 'onboarding-features.in-zotero'),
     document.createTextNode(translate(feature.next)),
   )
   foot.append(tryLine)

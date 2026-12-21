@@ -1,4 +1,6 @@
 import type { ZoteroLike } from "./runtime"
+import { matchUiLocale } from "@/i18n/locale"
+import { formatMessage, localizePair } from "@/i18n/messages"
 
 // 偏好面板与 Manager 共用的连接展示工具:令牌掩码、相对时间、剪贴板与面板文案。
 // 显示与编辑分离的交互由 preferences-page.ts / manager-page.ts 各自实现,这里只放纯展示逻辑。
@@ -13,15 +15,15 @@ export function maskToken(token: string) {
 export function formatRelativeTime(iso: string, locale: string | undefined) {
   const timestamp = Date.parse(iso)
   if (!Number.isFinite(timestamp)) return ""
-  const zh = locale?.toLowerCase().startsWith("zh") ?? false
+  const formatter = new Intl.RelativeTimeFormat(matchUiLocale(locale), { numeric: 'auto', style: 'short' })
   const diffMs = Date.now() - timestamp
-  if (diffMs < 45_000) return zh ? "刚刚" : "just now"
+  if (diffMs < 45_000) return formatter.format(0, 'second')
   const minutes = Math.round(diffMs / 60_000)
-  if (minutes < 60) return zh ? `${minutes} 分钟前` : `${minutes} min ago`
+  if (minutes < 60) return formatter.format(-minutes, 'minute')
   const hours = Math.round(minutes / 60)
-  if (hours < 24) return zh ? `${hours} 小时前` : `${hours} hr ago`
+  if (hours < 24) return formatter.format(-hours, 'hour')
   const days = Math.round(hours / 24)
-  return zh ? `${days} 天前` : `${days} d ago`
+  return formatter.format(-days, 'day')
 }
 
 // Zotero 各文档(chrome 面板/主窗口)的 clipboard 可用性不一致,逐个候选尝试。
@@ -374,7 +376,17 @@ const EN_STRINGS: PreferencesStrings = {
 }
 
 export function selectPreferencesStrings(locale: string | undefined): PreferencesStrings {
-  return locale?.toLowerCase().startsWith("zh") ? ZH_STRINGS : EN_STRINGS
+  const language = matchUiLocale(locale)
+  if (language === 'zh-CN') return ZH_STRINGS
+  if (language === 'en-US') return EN_STRINGS
+  const result = { ...EN_STRINGS }
+  for (const name of Object.keys(result) as Array<keyof PreferencesStrings>) {
+    if (name === 'helpSteps' || name === 'updatedAgo') continue
+    result[name] = localizePair(language, ZH_STRINGS[name], EN_STRINGS[name])
+  }
+  result.helpSteps = EN_STRINGS.helpSteps.map((step, i) => localizePair(language, ZH_STRINGS.helpSteps[i], step))
+  result.updatedAgo = relative => formatMessage(language, 'settings.updated', { relative })
+  return result
 }
 
 // 面板 XHTML 只放 data-i18n-key 占位,文案统一由 JS 填充,避免依赖 FTL 是否注入懒加载的 Settings pane。

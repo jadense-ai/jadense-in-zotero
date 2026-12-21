@@ -56,7 +56,7 @@ async function translateChunk(service: TranslationService, text: string, languag
     const response = await fetchImpl(url, { ...init, credentials: 'omit', signal })
     check(signal)
     if (response.status === 429) throw new TranslationRateLimitError(retryAt(response.headers.get('Retry-After')))
-    if (!response.ok) throw new Error(uiText(`${name} 翻译请求失败（HTTP ${response.status}），请稍后重试。`, `${name} translation failed (HTTP ${response.status}). Please try again later.`))
+    if (!response.ok) throw new Error(uiText('machine-translation.translation-failed-http-please-try-again-later', { name, status: response.status }))
     return response
   }
   const source = language(languages.sourceLanguage, service), target = language(languages.targetLanguage, service)
@@ -82,7 +82,7 @@ async function translateChunk(service: TranslationService, text: string, languag
     const query = new URLSearchParams({ q: text, langpair: `${source}|${target}` })
     const reply = await (await request(`${origin}/get?${query}`)).json()
     if (reply?.quotaFinished === true || Number(reply?.responseStatus) === 429)
-      throw new Error(uiText('MyMemory 免费额度已用完，请稍后重试或在设置中更换服务。', 'MyMemory quota exhausted. Try later or choose another translation service.'))
+      throw new Error(uiText('machine-translation.mymemory-quota-exhausted-try-later-or-choose'))
     if (Number(reply?.responseStatus) === 200) result = reply?.responseData?.translatedText
   } else if (service === 'libretranslate') {
     // 本机模式不跟随重定向，以免第三方意外收到文献正文。
@@ -95,14 +95,14 @@ async function translateChunk(service: TranslationService, text: string, languag
     const ig = /["']IG["']\s*:\s*["']([^"']+)/iu.exec(html)?.[1]
     const iid = [...html.matchAll(/data-iid=["']([^"']+)["']/gu)].at(-1)?.[1]
     const session = /params_AbusePreventionHelper\s*=\s*\[\s*(\d+)\s*,\s*"([^"']+)"/u.exec(html)
-    if (!ig || !iid || !session) throw new Error(uiText('Bing 翻译页面暂不可用，请稍后重试。', 'The Bing translation page is unavailable. Please try again later.'))
+    if (!ig || !iid || !session) throw new Error(uiText('machine-translation.the-bing-translation-page-is-unavailable-please'))
     const query = new URLSearchParams({ IG: ig, IID: iid })
     const body = new URLSearchParams({ fromLang: source, to: target, text, key: session[1], token: session[2] })
     const reply = await (await request(`https://www.bing.com/ttranslatev3?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() })).json()
     result = reply?.[0]?.translations?.[0]?.text
   }
   check(signal)
-  if (typeof result !== 'string' || !result.trim()) throw new Error(uiText('翻译服务没有返回可识别的译文，请稍后重试。', 'The translation service returned no readable translation. Please try again later.'))
+  if (typeof result !== 'string' || !result.trim()) throw new Error(uiText('machine-translation.the-translation-service-returned-no-readable-translation'))
   return result
 }
 

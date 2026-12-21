@@ -8,7 +8,7 @@ function initialize() {
   const context = page.JadenseClassification ?? page.arguments?.[0]
   if (context) {
     initializeUiLocale(context.zotero)
-    document.title = uiText('文献分类', 'Literature classification')
+    document.title = uiText('classification.literature-classification')
     const stopTheme = observeTheme(context.zotero, document.documentElement)
     const classification = mountClassification(document, context.zotero, context.openSettings)
     page.receiveClassificationItems = ids => { void classification.open(ids) }

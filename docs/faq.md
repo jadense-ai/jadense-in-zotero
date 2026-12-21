@@ -1,6 +1,8 @@
 # 常见问题（FAQ）
 
-[返回 README](../README.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [完整图文手册](usage-guide.md)
+[English](faq.en.md) · [隐私与数据使用](privacy.md)
+
+[返回 README](../README.zh-CN.md) · [安装指南](installation.md) · [快速入门](quick-start.md) · [完整图文手册](usage-guide.md)
 
 ## 1. 免费、账号与许可
 
@@ -76,13 +78,13 @@ BYOK 使用服务商开发者控制台发放的 API Key、对应接口协议和�
 设置、对话数据库、截图附件、翻译记录、解析笔记与 API Key 均保存在本机 **Zotero profile 目录**中（切勿将整个 profile 打包发给别人）。
 - **本地存储不等于在线 AI 离线运行**：使用在线模型或在线翻译时，当前请求所需的文本片段、关联上下文或图片会直连发送到你所选的服务商。
 - **本地引擎**：本机 OCR 识别与 PDF 排版全程在本机完成。
-- 完整数据路径见 [README 接入方式与数据去向](../README.md#数据与凭据) 与 [SECURITY.md](../SECURITY.md)。
+- 完整数据路径见 [README 接入方式与数据去向](../README.zh-CN.md#数据与凭据) 与 [SECURITY.md](../SECURITY.md)。
 
 ### 升级新版后，设置、密钥和历史还在吗？
 
 - **常规升级（`jadense-in-zotero@jadense.cn`）**：直接用新版 `.xpi` 覆盖安装并重启，已有 BYOK 密钥、本地引擎、笔记与翻译历史保留；首次升至 `v0.7.0` 会自动将旧版对话导入本地 SQLite 数据库（备份方法见 [快速入门](quick-start.md#15-结果在哪里)）。
 - **插件配置库**：首次启动会从现有 profile 导入设置。若暂时无法读取或保存设置，可检查配置目录是否可访问，再在设置页重试。降级到旧配置方式时，迁移后的设置仍保存在新数据库，旧版读取迁移前保留的配置。 [升级迁移与本地数据备份](quick-start.md#升级迁移与本地数据备份)
-- **极早期 `.com` 版本（如 `0.3.2`）**：必须**先禁用或移除旧插件，再安装新版 `.xpi`**，不可同时启用，也不要删除 Zotero profile。详见 [README 升级说明](../README.md#upgrade)。
+- **极早期 `.com` 版本（如 `0.3.2`）**：必须**先禁用或移除旧插件，再安装新版 `.xpi`**，不可同时启用，也不要删除 Zotero profile。详见 [README 升级说明](../README.zh-CN.md#upgrade)。
 
 ### 如何支持项目或反馈问题？
 

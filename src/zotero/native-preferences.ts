@@ -26,7 +26,7 @@ export async function registerPreferencesPane(zotero: ZoteroLike, context: Boots
     label: "Jadense in Zotero",
     image: pluginResourceUrl(context.rootURI, "content/icons/logo-padded.png"),
     src: pluginResourceUrl(context.rootURI, "content/preferences.xhtml") + revision,
-    scripts: [pluginResourceUrl(context.rootURI, "content/preferences.js") + revision],
+    scripts: ["content/ui-catalogs.js", "content/preferences.js"].map(file => pluginResourceUrl(context.rootURI, file) + revision),
     stylesheets: [pluginResourceUrl(context.rootURI, "content/preferences.css") + revision],
   })
 }

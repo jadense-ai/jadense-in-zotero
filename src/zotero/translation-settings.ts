@@ -1,10 +1,12 @@
 import { settingsPrefs } from "./settings-store"
 /** 文章翻译偏好只写当前 Zotero profile；通过本地条目身份归属到父文献，同篇 PDF 共用偏好。 */
-import { DEFAULT_TRANSLATION_LANGUAGES, normalizeTranslationLanguages, type TranslationLanguages } from "@/chat/translation-languages"
+import { normalizeTranslationLanguages, type TranslationLanguages } from "@/chat/translation-languages"
+import { defaultTranslationLanguages } from './language-settings'
 
 export const ARTICLE_TRANSLATION_LANGUAGES_PREF_PREFIX = "extensions.jadenseInZotero.articleTranslationLanguages."
 
 type TranslationSettingsHost = {
+  locale?: string
   Items?: { get?: (itemID: number) => unknown | Promise<unknown> }
   Prefs?: {
     get: (key: string, global?: boolean) => unknown
@@ -52,7 +54,7 @@ async function articlePreferenceKey(zotero: TranslationSettingsHost, itemID: num
 export async function readArticleTranslationLanguages(
   zotero: TranslationSettingsHost,
   itemID: number,
-  fallback: TranslationLanguages = DEFAULT_TRANSLATION_LANGUAGES,
+  fallback: TranslationLanguages = defaultTranslationLanguages(zotero),
 ): Promise<TranslationLanguages> {
   try {
     const key = await articlePreferenceKey(zotero, itemID)

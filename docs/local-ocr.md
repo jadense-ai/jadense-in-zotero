@@ -1,6 +1,6 @@
 # 本机 OCR 依赖安装与使用指南
 
-[返回 README](../README.md) · [安装指南](installation.md) · [云 OCR 与功能配置](usage-guide.md#settings-051)
+[English](local-ocr.en.md) · [返回 README](../README.zh-CN.md) · [安装指南](installation.md) · [云 OCR 与功能配置](usage-guide.md#settings-051)
 
 日常阅读可选中文字的普通 PDF **不需要安装 OCR**，插件默认直接读取 PDF 文字层。仅当你需要处理**扫描版图片 PDF**（用于文献解析、参考文献提取）或启用**选文公式 OCR 增强**时，才需要准备本机 OCR，或改用免装本地环境的[第三方云 OCR](usage-guide.md#settings-051)。
 
@@ -22,7 +22,7 @@
 
 ## 1. 设置界面操作（推荐）
 
-**Windows x64 完整离线套装（国内网络推荐）：**前往 [v0.8.4 Release](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v0.8.4)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载完整离线 ZIP。按 [完整 ZIP 离线安装指南](usage-guide.md#windows-x64-zip-离线安装) 安装 `.xpi` 并重启后，在 **设置 → 外置依赖配置 → OCR配置 → 本机 OCR → 导入离线包** 选择 `jadense-ocr-engine-*.zip`，等待离线校验完成并显示 **已就绪**。无需预装 Python/uv、在线下载依赖或管理员权限。此包包含全文 OCR 模型，选文公式增强仍需首次联网下载 `CodeFormulaV2`。
+**Windows x64 完整离线套装（国内网络推荐）：**前往 [最新正式版](https://github.com/jadense-ai/jadense-in-zotero/releases/latest)（或工作台 **帮助 → 检查更新** 中的网盘入口）下载完整离线 ZIP。按 [完整 ZIP 离线安装指南](usage-guide.md#windows-x64-zip-离线安装) 安装 `.xpi` 并重启后，在 **设置 → 外置依赖配置 → OCR配置 → 本机 OCR → 导入离线包** 选择 `jadense-ocr-engine-*.zip`，等待离线校验完成并显示 **已就绪**。无需预装 Python/uv、在线下载依赖或管理员权限。此包包含全文 OCR 模型，选文公式增强仍需首次联网下载 `CodeFormulaV2`。
 
 插件用 `-ExecutionPolicy Bypass` 启动独立 PowerShell 进程。Windows 默认执行策略通常无需调整；若组策略、AppLocker/WDAC 或终端安全软件仍阻止运行，或禁止 Zotero profile 写入，请联系管理员配置当前用户范围内的允许规则，不要永久降低机器执行策略。
 

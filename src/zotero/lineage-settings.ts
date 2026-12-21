@@ -93,10 +93,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
 
   const container = make('div')
   container.className = 'jdx-lineage-settings'
-  const intro = make('p', uiText(
-    '沿波讨源默认仅读取本地文库与已提取参考文献。仅当你在窗口内确认“从 OpenAlex 扩展”后，才会向 OpenAlex 发送种子 DOI 或作品 ID（不会发送 PDF 或笔记）。',
-    'Citation Lineage reads your local library and previously extracted references by default. OpenAlex is contacted only after you confirm “Extend OpenAlex…” in the window, sending seed DOIs or work IDs (never PDFs or notes).',
-  ))
+  const intro = make('p', uiText('lineage-settings.citation-lineage-reads-your-local-library-and'))
   intro.className = 'jdx-manager-settings-note jdx-pref-card-note jdx-lineage-intro'
 
   // 1. OpenAlex API Key
@@ -129,7 +126,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   keyInput.autocomplete = 'new-password'
   keyInput.spellcheck = false
   keyInput.dataset.lineageKeyInput = ''
-  keyInput.placeholder = uiText('输入或替换 OpenAlex API Key（留空将使用匿名额度）', 'Enter or replace your OpenAlex API key (leave empty for anonymous quota)')
+  keyInput.placeholder = uiText('lineage-settings.enter-or-replace-your-openalex-api-key')
   const keyHelpId = `${keyInputId}-help`
   keyInput.setAttribute('aria-describedby', keyHelpId)
 
@@ -141,7 +138,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   const syncSecretToggle = () => {
     keyInput.type = revealed ? 'text' : 'password'
     keyToggle.setAttribute('aria-pressed', String(revealed))
-    const label = revealed ? uiText('隐藏 API Key', 'Hide API key') : uiText('显示 API Key', 'Show API key')
+    const label = revealed ? uiText('lineage-settings.hide-api-key') : uiText('lineage-settings.show-api-key')
     keyToggle.setAttribute('aria-label', label)
     keyToggle.title = label
     setByokSecretToggleIcon(keyToggle, revealed)
@@ -153,20 +150,17 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   })
   secretWrap.append(keyInput, keyToggle)
 
-  const keyHelp = make('p', uiText(
-    '密钥仅保存在本机 Zotero 凭据存储中，不写入设置文件，也不会随沿波讨源会话保存或导出。已保存的密钥不会回填到输入框，输入新值即可替换。',
-    'Stored only in Zotero’s local credential storage—never written to preferences or exported with saved sessions. Saved keys are not prefilled; enter a new value to replace it.',
-  ))
+  const keyHelp = make('p', uiText('lineage-settings.stored-only-in-zotero-s-local-credential'))
   keyHelp.id = keyHelpId
   keyHelp.className = 'jdx-manager-settings-note jdx-pref-card-note'
 
   const keyActions = make('div')
   keyActions.className = 'jdx-manager-actions jdx-pref-actions'
-  const saveKeyButton = make('button', uiText('保存密钥', 'Save key'))
+  const saveKeyButton = make('button', uiText('lineage-settings.save-key'))
   saveKeyButton.type = 'button'
   saveKeyButton.className = 'jdx-manager-primary jdx-pref-primary'
   saveKeyButton.dataset.lineageKeySave = ''
-  const forgetKeyButton = make('button', uiText('清除密钥', 'Forget key'))
+  const forgetKeyButton = make('button', uiText('lineage-settings.forget-key'))
   forgetKeyButton.type = 'button'
   forgetKeyButton.className = 'jdx-manager-danger jdx-pref-danger'
   forgetKeyButton.dataset.lineageKeyForget = ''
@@ -186,7 +180,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   guide.dataset.lineageKeyGuide = ''
   const guideTitleId = `${keyInputId}-guide-title`
   guide.setAttribute('aria-labelledby', guideTitleId)
-  const guideHeading = make('h4', uiText('如何免费申请 OpenAlex API Key', 'How to get a free OpenAlex API key'))
+  const guideHeading = make('h4', uiText('lineage-settings.how-to-get-a-free-openalex-api'))
   guideHeading.id = guideTitleId
   const steps = make('ol')
   steps.className = 'jdx-lineage-guide-steps'
@@ -203,12 +197,12 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   openKeyPageButton.type = 'button'
   openKeyPageButton.className = 'jdx-lineage-ext-button'
   openKeyPageButton.dataset.lineageOpenKeyPage = ''
-  openKeyPageButton.append(make('span', uiText('打开 OpenAlex API Key 页面', 'Get OpenAlex API key')), externalLinkIcon(doc))
+  openKeyPageButton.append(make('span', uiText('lineage-settings.get-openalex-api-key')), externalLinkIcon(doc))
   const openHomeButton = make('button')
   openHomeButton.type = 'button'
   openHomeButton.className = 'jdx-lineage-ext-button'
   openHomeButton.dataset.lineageOpenHome = ''
-  openHomeButton.append(make('span', uiText('前往 OpenAlex 官网', 'Visit OpenAlex')), externalLinkIcon(doc))
+  openHomeButton.append(make('span', uiText('lineage-settings.visit-openalex')), externalLinkIcon(doc))
   const guideStatus = make('div')
   guideStatus.className = 'jdx-manager-inline-status jdx-pref-status'
   guideStatus.setAttribute('role', 'status')
@@ -217,7 +211,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
       openHelpLink(host as ZoteroLike & { launchURL?: (target: string) => void }, url)
       setInlineStatus(guideStatus, '')
     } catch {
-      setInlineStatus(guideStatus, uiText(`无法打开系统浏览器，请手动访问：${url}`, `Could not open your system browser. Visit: ${url}`), 'error')
+      setInlineStatus(guideStatus, uiText('lineage-settings.could-not-open-your-system-browser-visit', { url }), 'error')
     }
   }
   openKeyPageButton.addEventListener('click', () => launchExternal(OPENALEX_API_KEY_URL))
@@ -230,7 +224,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   limitRow.className = 'jdx-feature-model-row jdx-pref-field'
   const limitLabelId = `${keyInputId}-limit-label`
   const limitHeadingWrap = make('div')
-  const limitHeading = make('h3', uiText('每个种子的施引文献上限', 'Citing works per seed'))
+  const limitHeading = make('h3', uiText('lineage-settings.citing-works-per-seed'))
   limitHeading.id = limitLabelId
   limitHeadingWrap.append(limitHeading)
   const limitControls = make('div')
@@ -242,13 +236,10 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   const limitOptions = LINEAGE_CITATIONS_LIMIT_OPTIONS.map(value => ({
     value: String(value),
     label: value === DEFAULT_LINEAGE_CITATIONS_LIMIT
-      ? uiText(`${value} 篇施引（默认）`, `${value} citing works (default)`)
-      : uiText(`${value} 篇施引`, `${value} citing works`),
+      ? uiText('lineage-settings.citing-works-default', { value })
+      : uiText('lineage-settings.citing-works', { value }),
   }))
-  const limitHelp = make('p', uiText(
-    '控制每次从 OpenAlex 扩展时每篇种子最多获取的施引文献数；上限越高，请求耗时和配额消耗越多。',
-    'Controls the maximum citing works fetched per seed when extending with OpenAlex. Higher limits take longer and use more quota.',
-  ))
+  const limitHelp = make('p', uiText('lineage-settings.controls-the-maximum-citing-works-fetched-per'))
   limitHelp.className = 'jdx-manager-settings-note jdx-pref-card-note'
   const limitStatus = make('div')
   limitStatus.className = 'jdx-manager-inline-status jdx-pref-status'
@@ -260,17 +251,14 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   const cacheRow = make('div')
   cacheRow.className = 'jdx-feature-model-row jdx-pref-field jdx-lineage-cache-row'
   const cacheHeadingWrap = make('div')
-  cacheHeadingWrap.append(make('h3', uiText('OpenAlex 本地缓存', 'OpenAlex local cache')))
+  cacheHeadingWrap.append(make('h3', uiText('lineage-settings.openalex-local-cache')))
   const cacheControls = make('div')
   cacheControls.className = 'jdx-settings-controls jdx-manager-field jdx-pref-field'
-  const cacheHelp = make('p', uiText(
-    '清除本机缓存的 OpenAlex 文献与引用查询结果，不影响已保存的沿波讨源会话、本地文库条目或 API Key。',
-    'Clears locally cached OpenAlex lookup responses. Saved Citation Lineage sessions, library items, and your API key are unchanged.',
-  ))
+  const cacheHelp = make('p', uiText('lineage-settings.clears-locally-cached-openalex-lookup-responses-saved'))
   cacheHelp.className = 'jdx-manager-settings-note jdx-pref-card-note'
   const cacheActions = make('div')
   cacheActions.className = 'jdx-manager-actions jdx-pref-actions'
-  const clearCacheButton = make('button', uiText('清除脉络缓存', 'Clear lineage cache'))
+  const clearCacheButton = make('button', uiText('lineage-settings.clear-lineage-cache'))
   clearCacheButton.type = 'button'
   clearCacheButton.dataset.lineageClearCache = ''
   cacheActions.append(clearCacheButton)
@@ -291,7 +279,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   const syncKeyState = () => {
     const configured = hasLineageCredential(host)
     keyBadge.dataset.configured = String(configured)
-    keyBadgeText.textContent = configured ? uiText('已保存密钥', 'Key saved') : uiText('未配置（匿名额度）', 'Not set (anonymous quota)')
+    keyBadgeText.textContent = configured ? uiText('lineage-settings.key-saved') : uiText('lineage-settings.not-set-anonymous-quota')
     saveKeyButton.disabled = keyBusy || !keyInput.value.trim()
     forgetKeyButton.disabled = keyBusy || !configured
   }
@@ -321,15 +309,15 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
       keyInput.value = ''
       revealed = false
       syncSecretToggle()
-      setInlineStatus(keyStatus, uiText('OpenAlex API Key 已存入本机 Zotero 凭据存储，下次扩展立即生效。', 'OpenAlex API key saved to Zotero credential storage for your next lookup.'), 'success')
+      setInlineStatus(keyStatus, uiText('lineage-settings.openalex-api-key-saved-to-zotero-credential'), 'success')
     }).catch((error: unknown) => {
       if (disposed) return
       const code = error instanceof Error ? error.message : ''
       setInlineStatus(
         keyStatus,
         code === 'LINEAGE_KEY_INVALID'
-          ? uiText('密钥格式无效：不能包含空格或控制字符，且长度不超过 400 个字符。', 'Invalid key format: remove whitespace or control characters (max 400 characters).')
-          : uiText('密钥未能保存到 Zotero 凭据存储，请确认本机主密码已解锁后重试。', 'Could not save the key to Zotero credential storage. Unlock your profile password if enabled and retry.'),
+          ? uiText('lineage-settings.invalid-key-format-remove-whitespace-or-control')
+          : uiText('lineage-settings.could-not-save-the-key-to-zotero'),
         'error',
       )
     }).finally(() => {
@@ -345,10 +333,10 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
     void forgetLineageCredential(host).then(() => {
       if (disposed) return
       keyInput.value = ''
-      setInlineStatus(keyStatus, uiText('已清除保存的 OpenAlex API Key，后续扩展将使用匿名额度。', 'Saved OpenAlex API key removed. Future lookups will use anonymous quota.'), 'success')
+      setInlineStatus(keyStatus, uiText('lineage-settings.saved-openalex-api-key-removed-future-lookups'), 'success')
     }).catch(() => {
       if (disposed) return
-      setInlineStatus(keyStatus, uiText('未能清除保存的密钥，请重试。', 'Could not remove the saved key. Try again.'), 'error')
+      setInlineStatus(keyStatus, uiText('lineage-settings.could-not-remove-the-saved-key-try'), 'error')
     }).finally(() => {
       keyBusy = false
       if (!disposed) syncKeyState()
@@ -361,8 +349,8 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
       setInlineStatus(
         limitStatus,
         saved
-          ? uiText('已保存，下次从 OpenAlex 扩展时生效。', 'Saved for your next OpenAlex expansion.')
-          : uiText('设置保存失败，请重试。', 'Could not save the setting. Try again.'),
+          ? uiText('lineage-settings.saved-for-your-next-openalex-expansion')
+          : uiText('feature-settings.could-not-save-the-setting-try-again'),
         saved ? 'success' : 'error',
       )
       syncLimitState()
@@ -376,10 +364,10 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
     clearCacheButton.disabled = true
     void profileCache.clear().then(() => {
       if (disposed) return
-      setInlineStatus(cacheStatus, uiText('脉络缓存已清除，已保存的会话和密钥不受影响。', 'Lineage cache cleared. Saved sessions and your API key are unchanged.'), 'success')
+      setInlineStatus(cacheStatus, uiText('lineage-settings.lineage-cache-cleared-saved-sessions-and-your'), 'success')
     }).catch(() => {
       if (disposed) return
-      setInlineStatus(cacheStatus, uiText('当前环境无法清除缓存，请稍后重试。', 'Could not clear the cache right now. Try again later.'), 'error')
+      setInlineStatus(cacheStatus, uiText('lineage-settings.could-not-clear-the-cache-right-now'), 'error')
     }).finally(() => {
       cacheBusy = false
       if (!disposed) clearCacheButton.disabled = false

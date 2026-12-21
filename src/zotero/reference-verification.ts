@@ -42,7 +42,7 @@ export class ReferenceVerifier {
   constructor(private host: ReferenceHost, private fetchImpl: typeof fetch) {}
   private async lookup(doi: string) {
     if (this.cache.has(doi)) return this.cache.get(doi)!
-    if (!this.host.Translate?.Search) throw new Error(uiText("Zotero DOI 转换器不可用", "Zotero DOI translators unavailable"))
+    if (!this.host.Translate?.Search) throw new Error(uiText('reference-verification.zotero-doi-translators-unavailable'))
     const result = (await searchNativeDOI(this.host, doi)).map(nativeMetadata).filter((row): row is ReferenceMetadata => Boolean(row?.doi === doi))
     if (result.length) this.cache.set(doi, result)
     return result
@@ -56,7 +56,7 @@ export class ReferenceVerifier {
     try {
       checkCancelled(signal)
       const response = await this.fetchImpl(`https://api.crossref.org/works${path}`, { signal: controller.signal, credentials: "omit", redirect: "error" })
-      if (!response.ok) throw new Error(response.status === 429 ? uiText("查询限流，请稍后统一重新核验", "Rate limited; verify again later") : `Crossref HTTP ${response.status}`)
+      if (!response.ok) throw new Error(response.status === 429 ? uiText('reference-verification.rate-limited-verify-again-later') : `Crossref HTTP ${response.status}`)
       const result = crossrefRows(await response.json()).map(crossrefMetadata).filter((row): row is ReferenceMetadata => Boolean(row))
       if (result.length) this.cache.set(key, result)
       return result
@@ -86,13 +86,13 @@ export class ReferenceVerifier {
       // 多个 DOI/标题命中时按查询顺序采用首条，不再因不唯一而停留未验证；重复候选也不能覆盖首条。
       const match = candidates.find(row => metadataMatches(entry.fields, row))
       const selected = match || candidates[0]
-      if (!selected) { entry.reason = uiText("未找到文献，可按原文搜索", "No publication found; search using the original citation"); return }
+      if (!selected) { entry.reason = uiText('reference-verification.no-publication-found-search-using-the-original'); return }
       // 用户要求无精确匹配也选首条；保留来源字段，持久化选择方式供展示/导入使用，不能伪造 DOI/标题命中。
       if (!match) entry.selectionMethod = "first-result"
       entry.verified = selected; entry.verification = "verified"; delete entry.reason
     } catch (error) {
       checkCancelled(signal)
-      entry.reason = error instanceof Error ? error.message : uiText("未验证", "Unverified")
+      entry.reason = error instanceof Error ? error.message : uiText('reference-verification.unverified')
     }
   }
 }
@@ -100,10 +100,10 @@ export class ReferenceVerifier {
 /** 导入已解析候选：精确匹配或用户要求的查询首条均可用，文库权限和不确定写入保护仍独立检查。 */
 export async function importReference(host: ReferenceHost, entry: ReferenceEntry, libraryID: number, collectionID?: number, beforeWrite?: () => Promise<void>) {
   const metadata = entry.verified
-  if (entry.verification !== "verified" || !metadata || !(metadataMatches(entry.fields, metadata) || entry.selectionMethod === "first-result" && metadata.title)) throw new Error(uiText("仅可导入已核验或已选首条的文献", "Only verified or first-result selections can be imported"))
-  if (!host.Libraries?.get(libraryID)?.editable) throw new Error(uiText("目标文库不可写", "The destination library is read-only"))
-  if (collectionID !== undefined && host.Collections?.get(collectionID)?.libraryID !== libraryID) throw new Error(uiText("分类不属于目标文库", "The collection is not in the destination library"))
-  if (!host.Search || !host.Item) throw new Error(uiText("Zotero 导入接口不可用", "Zotero import is unavailable"))
+  if (entry.verification !== "verified" || !metadata || !(metadataMatches(entry.fields, metadata) || entry.selectionMethod === "first-result" && metadata.title)) throw new Error(uiText('reference-verification.only-verified-or-first-result-selections-can'))
+  if (!host.Libraries?.get(libraryID)?.editable) throw new Error(uiText('reference-verification.the-destination-library-is-read-only'))
+  if (collectionID !== undefined && host.Collections?.get(collectionID)?.libraryID !== libraryID) throw new Error(uiText('reference-verification.the-collection-is-not-in-the-destination'))
+  if (!host.Search || !host.Item) throw new Error(uiText('reference-verification.zotero-import-is-unavailable'))
   const search = new host.Search(); search.libraryID = libraryID
   search.addCondition(metadata.doi ? "DOI" : "title", "contains", metadata.doi || metadata.title)
   for (const id of await search.search()) {
@@ -112,7 +112,7 @@ export async function importReference(host: ReferenceHost, entry: ReferenceEntry
       return { libraryID, itemID: item.id, itemKey: item.key }
     }
   }
-  if (entry.importUncertain) throw new Error(uiText("上次写入结果未确认，请先在 Zotero 检查；不会自动重试写入。", "The previous write is uncertain. Check Zotero before retrying."))
+  if (entry.importUncertain) throw new Error(uiText('reference-verification.the-previous-write-is-uncertain-check-zotero'))
   const supported = ["journalArticle", "book", "bookSection", "conferencePaper", "report", "thesis", "webpage", "preprint"]
   for (const [field, value] of Object.entries({ title: metadata.title, DOI: metadata.doi, date: metadata.year, url: metadata.url, publicationTitle: metadata.publicationTitle })) {
     if (value) assertZoteroField(field, value)

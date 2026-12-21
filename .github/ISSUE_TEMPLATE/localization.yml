@@ -1,0 +1,26 @@
+name: Language feedback / 语言反馈 / 語言回饋 / 言語の改善 / 번역 피드백
+description: Report a missing translation, unclear wording or incorrect language behavior.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use sample data only. 请用合成示例。請使用範例資料。サンプルデータをご利用ください。예시 데이터만 사용하세요.
+  - type: input
+    id: locale
+    attributes:
+      label: Language / 语言 / 語言 / 言語 / 언어
+      description: Zotero → Jadense → AI → Translation
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Version and location / 版本和位置 / 版本與位置 / バージョンと箇所 / 버전 및 위치
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Problem and suggestion / 问题与建议 / 問題與建議 / 問題と改善案 / 문제와 개선 제안
+    validations:
+      required: true

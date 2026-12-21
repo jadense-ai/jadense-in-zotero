@@ -60,11 +60,11 @@ type Attachment = DocumentIdentity & { id: number; key: string; libraryID: numbe
 /** 文件失效与配置失效分别记录；恢复动作不能把同一旧任务再次送入相同校验。 */
 function changedPDFSource(task: PDFTranslationTask) {
   task.blockedReason = 'source'
-  return Object.assign(new Error(uiText('原 PDF 文件已变化。请选择“按当前设置重新翻译”为当前文件创建新任务。', 'The source PDF has changed. Choose “Translate again with current settings” to create a task for the current file.')), { code: 'PDF_SOURCE_CHANGED' })
+  return Object.assign(new Error(uiText('pdf-translation-jobs.the-source-pdf-has-changed-choose-translate')), { code: 'PDF_SOURCE_CHANGED' })
 }
 function changedPDFConfiguration(task: PDFTranslationTask) {
   task.blockedReason = 'configuration'
-  return Object.assign(new Error(uiText('模型或翻译服务已变更，任务已暂停。请点击「补译」使用当前配置继续，已完成译文会保留。', 'The model or translation service changed. The task is paused. Select Resume to continue with the current settings; completed translations are retained.')), { code: 'PDF_CONFIGURATION_CHANGED' })
+  return Object.assign(new Error(uiText('pdf-translation-jobs.the-model-or-translation-service-changed-the')), { code: 'PDF_CONFIGURATION_CHANGED' })
 }
 export async function pdfSource(host: ZoteroLike, itemID: number) {
   const item = await host.Items?.get?.(itemID) as unknown as Attachment | undefined
@@ -248,7 +248,7 @@ export class PDFTranslationJobs {
     task.recovery = { attempt: (task.recovery?.attempt ?? 0) + 1, nextAt: Date.now() + delay, reason: String((error as { code?: string })?.code ?? 'SERVICE_UNAVAILABLE') }
     return true
   }
-  storageBusyReason() { return this.controllers.size || this.starts.size || this.storageReaders || this.storageOperations ? uiText('版面解析正在安装、翻译、读取或导出；请等待当前操作结束后再迁移。', 'Layout engine is installing, translating, reading or exporting. Retry the move when it finishes.') : undefined }
+  storageBusyReason() { return this.controllers.size || this.starts.size || this.storageReaders || this.storageOperations ? uiText('pdf-translation-jobs.layout-engine-is-installing-translating-reading-or') : undefined }
   subscribe(observer: () => void) { this.observers.add(observer); return () => { this.observers.delete(observer) } }
   private emit() { for (const observer of this.observers) { try { observer() } catch (error) { try { diagnostics()?.record('pdf-translation', 'presentation_failed', error) } catch { /* 展示和诊断都不能中断任务。 */ } } } }
   get(id: string) { return this.tasks.get(id) }
@@ -285,7 +285,7 @@ export class PDFTranslationJobs {
   }
   isActive(id: string) { return this.controllers.has(id) }
   retain(id: string) {
-    if (this.deleting.has(id)) throw new Error(uiText('正在删除此翻译记录，请稍后重试。', 'This translation is being deleted. Retry shortly.'))
+    if (this.deleting.has(id)) throw new Error(uiText('pdf-translation-jobs.this-translation-is-being-deleted-retry-shortly'))
     const release = this.readers.retain(id)
     this.emit()
     return () => { release(); this.emit() }
@@ -296,7 +296,7 @@ export class PDFTranslationJobs {
   }
   async delete(id: string) {
     assertStorageIdle(this.host, 'pdf')
-    if (!this.canDelete(id)) throw new Error(uiText('请先暂停任务并关闭此版本的阅读窗口，再删除。', 'Pause the task and close readers of this version before deleting it.'))
+    if (!this.canDelete(id)) throw new Error(uiText('pdf-translation-jobs.pause-the-task-and-close-readers-of'))
     this.deleting.add(id); this.storageOperations++
     try {
       const { IOUtils: io, PathUtils: paths } = pdfPlatform()
@@ -355,7 +355,7 @@ export class PDFTranslationJobs {
   }
   start(itemID: number, mode = readPDFTranslationMode(this.host), fresh = false): Promise<PDFTranslationTask> {
     assertStorageIdle(this.host, 'pdf')
-    if (this.deleting.size) return Promise.reject(new Error(uiText('正在清理翻译记录，请稍后重试。', 'Translation cleanup is in progress. Retry shortly.')))
+    if (this.deleting.size) return Promise.reject(new Error(uiText('pdf-translation-jobs.translation-cleanup-is-in-progress-retry-shortly')))
     const key = `${itemID}:${mode}:${fresh}`
     const pending = this.starts.get(key)
     if (pending) return pending
@@ -406,7 +406,7 @@ export class PDFTranslationJobs {
     }
     const { IOUtils: io, PathUtils: paths } = pdfPlatform()
     if (task.status === 'complete' && !task.strategy && await io.exists(paths.join(pdfTaskDirectory(task.id, this.host), 'mono.pdf')) && await io.exists(paths.join(pdfTaskDirectory(task.id, this.host), 'dual.pdf'))) return
-    if (task.status === 'complete' || task.status === 'partial') { task.status = 'interrupted'; task.error = uiText('翻译文件缺失', 'Translation files are missing') }
+    if (task.status === 'complete' || task.status === 'partial') { task.status = 'interrupted'; task.error = uiText('pdf-translation-jobs.translation-files-are-missing') }
   }
   hasOutput(task: PDFTranslationTask) { return Boolean(task.artifact) || (task.status === 'complete' && !task.strategy) }
   /** 显式重排沿用原任务段落身份，只在新版文件对原子提交后刷新 Reader。 */
@@ -415,7 +415,7 @@ export class PDFTranslationJobs {
     const task = this.tasks.get(id)
     if (!task || task.status !== 'complete' || this.controllers.has(id) || this.stopped) return
     const previous = task.artifact
-    const missing = () => new Error(uiText('本地译文缓存不足以还原完整译文，仍可阅读已有 PDF。', 'The local passages cannot restore the complete translation. The saved PDF is still available.'))
+    const missing = () => new Error(uiText('pdf-translation-jobs.the-local-passages-cannot-restore-the-complete'))
     if (!previous?.coverage?.translated || !task.strategy) throw missing()
     const controller = new AbortController(), directory = pdfTaskDirectory(id, this.host)
     this.controllers.set(id, controller); this.reflows.add(id)
@@ -425,7 +425,7 @@ export class PDFTranslationJobs {
       if (!await io.exists(paths.join(directory, 'paragraphs-v3.json'))) throw missing()
       await validateDocument(this.host, task.source)
       const origin = await pdfSource(this.host, task.source.itemID)
-      if (origin.fingerprint !== task.fingerprint) throw new Error(uiText('原 PDF 已变化，无法使用这份译文缓存重新排版。', 'The source PDF changed, so its saved passages cannot be reflowed.'))
+      if (origin.fingerprint !== task.fingerprint) throw new Error(uiText('pdf-translation-jobs.the-source-pdf-changed-so-its-saved'))
       // 仅检查本地引擎。重新排版不读取当前翻译服务或模型设置。
       await checkPDFEngine(this.host, controller.signal, () => {})
       await runPDFWorker(this.host, { source: origin.path, layoutIdentity: [task.source.libraryID, task.source.itemKey],
@@ -512,7 +512,7 @@ export class PDFTranslationJobs {
       const renderOnly = task.phase === 'render'
       const admission = await settings(this.host)
       // 旧任务的批次/付费请求身份不能套用新组批策略；成果仍可独立读取。
-      if (!renderOnly && admission.translation.kind === 'ai' && !task.machine && task.strategy !== PDF_ADAPTER) throw new Error(uiText('翻译策略已更新，请重新点击对照翻译开始新任务；旧成果仍可阅读。', 'Translation strategy changed. Start a new parallel translation; existing results remain readable.'))
+      if (!renderOnly && admission.translation.kind === 'ai' && !task.machine && task.strategy !== PDF_ADAPTER) throw new Error(uiText('pdf-translation-jobs.translation-strategy-changed-start-a-new-parallel'))
       if (!renderOnly && admission.translation.kind === 'ai' && !admission.model.ready) { task.blockedReason = 'credentials'; throw new Error(admission.model.issue) }
       await preparePDFEngine(this.host, controller.signal, (stage, detail) => {
         task.stage = stage; task.percent = Number(detail?.total) > 0 ? Number(detail?.bytes) / Number(detail?.total) * 100 : 0; this.emit()
@@ -563,8 +563,8 @@ export class PDFTranslationJobs {
         }
         if (message.type === 'warning') {
           task.error = message.stage === 'layout_cache_failed'
-            ? uiText('版面缓存保存失败，本次翻译继续；下次可能需要重新解析。', 'Layout cache could not be saved. Translation continues; the next run may need to parse again.')
-            : uiText('本次 PDF 更新失败，已保留最近成果和译文缓存，可重试。', 'PDF update failed. The latest PDF and translations were retained. Retry.')
+            ? uiText('pdf-translation-jobs.layout-cache-could-not-be-saved-translation')
+            : uiText('pdf-translation-jobs.pdf-update-failed-the-latest-pdf-and')
           this.emit(); return
         }
         if (message.type === 'progress') {
@@ -755,11 +755,11 @@ export class PDFTranslationJobs {
     const platform = globalThis as unknown as { ChromeUtils: { importESModule(url: string): { FilePicker: new () => { init(win: Window, title: string, mode: number): void; modeSave: number; returnCancel: number; defaultString: string; defaultExtension: string; appendFilter(label: string, pattern: string): void; show(): Promise<number>; file: string } } } }
     const { FilePicker } = platform.ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs')
     const picker = new FilePicker()
-    picker.init(this.host.getMainWindow?.() ?? win, uiText('保存译文 PDF', 'Save translated PDF'), picker.modeSave)
+    picker.init(this.host.getMainWindow?.() ?? win, uiText('pdf-translation-jobs.save-translated-pdf'), picker.modeSave)
     picker.defaultString = `translation-${kind}.pdf`; picker.defaultExtension = 'pdf'; picker.appendFilter('PDF', '*.pdf')
     if (await picker.show() !== picker.returnCancel && picker.file) {
       const source = await pdfSource(this.host, this.tasks.get(id)!.source.itemID)
-      if (picker.file.replace(/\\/gu, '/').toLowerCase() === source.path.replace(/\\/gu, '/').toLowerCase()) throw new Error(uiText('请选择新的文件名，不能覆盖原 PDF。', 'Choose a new filename to preserve the original PDF.'))
+      if (picker.file.replace(/\\/gu, '/').toLowerCase() === source.path.replace(/\\/gu, '/').toLowerCase()) throw new Error(uiText('pdf-translation-jobs.choose-a-new-filename-to-preserve-the'))
       await pdfPlatform().IOUtils.copy(this.outputPath(this.tasks.get(id)!, kind), picker.file)
     }
     } finally { this.storageReaders-- }

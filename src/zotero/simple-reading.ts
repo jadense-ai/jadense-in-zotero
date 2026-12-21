@@ -39,7 +39,7 @@ async function whileReaderOpen<T>(pending: Promise<T>, signal: AbortSignal, time
 export async function openSavedSimpleReading(host: ZoteroLike, source: DocumentIdentity, taskID?: string) {
   await validateDocument(host, source)
   const reader = await (host as ZoteroLike & { Reader?: { open(id: number): Promise<SimpleReader> } }).Reader?.open(source.itemID)
-  if (!reader) throw new Error(uiText('无法打开阅读器。', 'Could not open the reader.'))
+  if (!reader) throw new Error(uiText('simple-reading.could-not-open-the-reader'))
   await openSimpleReading(host, reader, taskID)
 }
 export function openSimpleReading(host: ZoteroLike, reader: SimpleReader, taskID?: string) {
@@ -106,9 +106,9 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   let automaticPDFScale = automaticScaleValue()
   const panel = element(doc, 'section', 'jdx-simple-reading'), toolbar = element(doc, 'div', 'jdx-simple-tools'), status = element(doc, 'div', 'jdx-simple-status'), embeddedFrame = element(doc, 'iframe'), style = element(doc, 'style')
   let frame = embeddedFrame, openingWindow = false
-  panel.setAttribute('data-jadense-reader-theme', ''); panel.setAttribute('aria-label', uiText('简阅模式', 'Reading mode')); status.setAttribute('role', 'status')
-  status.textContent = uiText('正在读取简阅内容…', 'Loading reading content…')
-  frame.title = uiText('简阅 HTML 内容（批注请使用左侧 PDF）', 'Reading HTML (annotate the PDF on the left)')
+  panel.setAttribute('data-jadense-reader-theme', ''); panel.setAttribute('aria-label', uiText('literature-workspace.reading-mode')); status.setAttribute('role', 'status')
+  status.textContent = uiText('simple-reading.loading-reading-content')
+  frame.title = uiText('simple-reading.reading-html-annotate-the-pdf-on-the')
   // 固定空白文档，不载入 Provider HTML；禁用脚本、表单和弹窗。
   frame.setAttribute('sandbox', 'allow-same-origin'); frame.src = 'about:blank'; frame.hidden = true
   style.textContent = `${READER_UI_THEME_CSS}${SIMPLE_READING_APPEARANCE_CSS}
@@ -204,29 +204,29 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   // 沿用对照翻译的单行主栏与 Reader 输入弹层；SDT 没有 PDF 导出，保留自己的阅读操作。
   const menu = element(doc, 'div', 'jdx-simple-budget jdx-simple-menu'), searchPanel = element(doc, 'div', 'jdx-simple-budget jdx-simple-search')
   status.classList.add('jdx-simple-budget'); status.hidden = menu.hidden = searchPanel.hidden = true
-  for (const [popup, label] of [[menu, uiText('简阅操作', 'Reading actions')], [searchPanel, uiText('搜索原文或译文', 'Search either view')], [status, uiText('翻译状态', 'Translation status')]] as const) { popup.setAttribute('aria-label', label); popup.setAttribute('role', 'dialog') }
+  for (const [popup, label] of [[menu, uiText('simple-reading.reading-actions')], [searchPanel, uiText('simple-reading.search-either-view')], [status, uiText('pdf-translation-reader.translation-status')]] as const) { popup.setAttribute('aria-label', label); popup.setAttribute('role', 'dialog') }
   const group = (label: string) => { const node = element(doc, 'div', 'jdx-simple-group'); node.setAttribute('role', 'group'); node.setAttribute('aria-label', label); menu.append(node); return node }
-  const navigation = group(uiText('阅读与视图', 'Reading and view')), settings = group(uiText('翻译设置', 'Translation settings'))
+  const navigation = group(uiText('pdf-translation-reader.reading-and-view')), settings = group(uiText('manager-quick-start.translation-settings'))
   cleanups.push(appearance.mount(navigation))
-  const statusToggle = action(doc, uiText('正在读取', 'Loading'), () => {}); statusToggle.classList.add('jdx-simple-status-toggle')
-  statusToggle.setAttribute('aria-label', uiText('翻译状态', 'Translation status'))
+  const statusToggle = action(doc, uiText('simple-reading.loading'), () => {}); statusToggle.classList.add('jdx-simple-status-toggle')
+  statusToggle.setAttribute('aria-label', uiText('pdf-translation-reader.translation-status'))
   const statusDot = element(doc, 'span', 'jdx-simple-status-dot'), statusLabel = element(doc, 'span', 'jdx-simple-status-label')
   statusDot.setAttribute('aria-hidden', 'true'); statusLabel.textContent = statusToggle.textContent
   statusToggle.replaceChildren(statusDot, statusLabel, createChevron(doc, 'jdx-simple-status-chevron', 'down', 14))
   toolbar.append(statusToggle); panel.append(menu, searchPanel)
   const viewHost = element(doc, 'div', 'jdx-simple-view')
   toolbar.prepend(viewHost)
-  const viewSelect = createJdxSelect(viewHost, { ariaLabel: uiText('阅读视图', 'Reading view') })
+  const viewSelect = createJdxSelect(viewHost, { ariaLabel: uiText('pdf-translation-reader.reading-view') })
   toolbar.insertBefore(statusToggle, viewHost)
   viewSelect.setOptions([
-    { value: 'source', label: uiText('原 PDF', 'Original PDF') },
-    { value: 'compare', label: uiText('双视图', 'Split view') },
-    { value: 'translation', label: uiText('简阅内容', 'Reading content') },
-    { value: 'multi', label: uiText('多屏阅读', 'Separate window') },
+    { value: 'source', label: uiText('onboarding-reading-examples.original-pdf') },
+    { value: 'compare', label: uiText('pdf-translation-reader.split-view') },
+    { value: 'translation', label: uiText('simple-reading.reading-content') },
+    { value: 'multi', label: uiText('simple-reading.separate-window') },
   ], mode)
   cleanups.push(() => viewSelect.destroy())
   const languageGroup = element(doc, 'div', 'jdx-simple-language'), languageLabel = element(doc, 'span', 'jdx-simple-language-label')
-  languageLabel.textContent = uiText('简阅 HTML', 'Reading HTML'); languageGroup.setAttribute('role', 'group'); languageGroup.setAttribute('aria-label', uiText('简阅 HTML 语言', 'Reading HTML language'))
+  languageLabel.textContent = uiText('simple-reading.reading-html'); languageGroup.setAttribute('role', 'group'); languageGroup.setAttribute('aria-label', uiText('simple-reading.reading-html-language'))
   const selectLanguage = (next: typeof language) => {
     const hadTranslation = Boolean(task && Object.keys(usableReadingOutputs(task, native.blocks)).length)
     if (next === 'translated' && !hadTranslation) return
@@ -235,25 +235,25 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     if (changedContent && ready) void buildMirror().then(render).catch(error => { status.textContent = error instanceof Error ? error.message : String(error) })
     else if (ready) render()
   }
-  const originalLanguage = action(doc, uiText('原文', 'Original'), () => selectLanguage('original'))
-  const translatedLanguage = action(doc, uiText('译文', 'Translation'), () => selectLanguage('translated'))
+  const originalLanguage = action(doc, uiText('reader-tools.original'), () => selectLanguage('original'))
+  const translatedLanguage = action(doc, uiText('document-ui.translation'), () => selectLanguage('translated'))
   originalLanguage.setAttribute('aria-pressed', 'true'); translatedLanguage.disabled = true
   languageGroup.append(languageLabel, originalLanguage, translatedLanguage)
   const viewPopup = viewHost.querySelector<HTMLElement>('.jdx-select-popup')!
   viewHost.querySelector<HTMLButtonElement>('.jdx-select-trigger')!.setAttribute('aria-haspopup', 'dialog')
-  viewPopup.setAttribute('role', 'dialog'); viewPopup.setAttribute('aria-label', uiText('阅读视图与简阅 HTML', 'Reading view and HTML language'))
+  viewPopup.setAttribute('role', 'dialog'); viewPopup.setAttribute('aria-label', uiText('simple-reading.reading-view-and-html-language'))
   viewPopup.append(languageGroup)
   languageGroup.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); viewSelect.close(); viewHost.querySelector<HTMLButtonElement>('.jdx-select-trigger')?.focus() }
     if (event.key === 'Tab') win.setTimeout(() => { if (!viewHost.contains(doc.activeElement)) viewSelect.close() }, 0)
   })
-  const linkedButton = action(doc, uiText('同步滚动', 'Sync scroll'), () => { linked = !linked; linkedButton.setAttribute('aria-pressed', String(linked)); if (linked) syncPages(activeSide) }); linkedButton.setAttribute('aria-pressed', 'true'); linkedButton.hidden = true; toolbar.append(linkedButton)
-  const translate = action(doc, uiText('翻译', 'Translate'), () => { void start(false) }), retranslate = action(doc, uiText('重新翻译', 'Retranslate'), () => { void start(true) }), cancel = action(doc, uiText('取消', 'Cancel'), () => { if (task) jobs.cancel(task.id) })
+  const linkedButton = action(doc, uiText('onboarding-reading-examples.sync-scroll'), () => { linked = !linked; linkedButton.setAttribute('aria-pressed', String(linked)); if (linked) syncPages(activeSide) }); linkedButton.setAttribute('aria-pressed', 'true'); linkedButton.hidden = true; toolbar.append(linkedButton)
+  const translate = action(doc, uiText('reader-tools.translate'), () => { void start(false) }), retranslate = action(doc, uiText('simple-reading.retranslate'), () => { void start(true) }), cancel = action(doc, uiText('dialog.cancel'), () => { if (task) jobs.cancel(task.id) })
   translate.classList.add('jdx-simple-task'); cancel.classList.add('jdx-simple-task')
   retranslate.hidden = true; cancel.hidden = true; translate.disabled = true
   toolbar.append(translate, cancel); navigation.append(linkedButton); settings.append(retranslate)
   cleanups.push(wireReadingBudgetSettings(host, settings, ['simple']))
-  const search = element(doc, 'input'); search.type = 'search'; search.placeholder = uiText('搜索原文或译文', 'Search either view'); search.setAttribute('aria-label', search.placeholder)
+  const search = element(doc, 'input'); search.type = 'search'; search.placeholder = uiText('simple-reading.search-either-view'); search.setAttribute('aria-label', search.placeholder)
   let searchIndex = -1, lastQuery = ''
   const find = () => {
     const query = search.value.trim().toLocaleLowerCase(); if (!query) return
@@ -263,10 +263,10 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     searchIndex = query === lastQuery ? (searchIndex + 1) % Math.max(1, found.length) : 0; lastQuery = query
     const target = found[searchIndex]
     if (target) { activeSide = 'translation'; target.scrollIntoView(readingDOMOptions({ block: 'center' as const }, target.ownerDocument.defaultView!)); const selection = target.ownerDocument.defaultView?.getSelection(), range = target.ownerDocument.createRange(); range.selectNodeContents(target); selection?.removeAllRanges(); selection?.addRange(range) }
-    status.textContent = found.length ? `${searchIndex + 1} / ${found.length}` : uiText('未找到匹配内容', 'No matches'); layout()
+    status.textContent = found.length ? `${searchIndex + 1} / ${found.length}` : uiText('simple-reading.no-matches'); layout()
   }
-  search.addEventListener('keydown', event => { if (event.key === 'Enter') find() }); searchPanel.append(search, action(doc, uiText('查找下一个', 'Find next'), find))
-  const searchToggle = actionIcon(action(doc, search.placeholder, () => {}), 'search'), more = actionIcon(action(doc, uiText('简阅操作', 'Reading actions'), () => {}), 'more')
+  search.addEventListener('keydown', event => { if (event.key === 'Enter') find() }); searchPanel.append(search, action(doc, uiText('simple-reading.find-next'), find))
+  const searchToggle = actionIcon(action(doc, search.placeholder, () => {}), 'search'), more = actionIcon(action(doc, uiText('simple-reading.reading-actions'), () => {}), 'more')
   toolbar.append(searchToggle, more)
   const popovers = [[more, menu], [searchToggle, searchPanel], [statusToggle, status]] as const
   const bindings = popovers.map(([toggle, popup]) => bindReaderControlPopover(toggle, popup, panel))
@@ -291,27 +291,27 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     originalLanguage.setAttribute('aria-pressed', String(!showTranslation))
     translatedLanguage.setAttribute('aria-pressed', String(showTranslation)); translatedLanguage.disabled = count === 0
     detach.disabled = false; retranslate.hidden = !task || busy
-    translate.textContent = busy ? uiText('正在翻译', 'Translating') : count ? uiText('仅补译', 'Translate missing') : uiText('翻译', 'Translate')
+    translate.textContent = busy ? uiText('simple-reading.translating') : count ? uiText('simple-reading.translate-missing') : uiText('reader-tools.translate')
     translate.title = translate.textContent
     translate.hidden = busy; translate.disabled ||= count === native.blocks.length
-    const stageText = task?.progress ? `${requestStageLabel(task.progress.stage)} · ${Math.max(0, Math.floor((Date.now() - task.progress.stageStartedAt) / 1000))}s${requestActivityText(task.progress) ? ' · ' + requestActivityText(task.progress) : ''}` : uiText('正在翻译', 'Translating')
-    statusLabel.textContent = busy ? stageText : task ? `${count} / ${native.blocks.length}${task.error ? uiText(' · 待重试', ' · Retry needed') : ''}` : uiText('待翻译', 'Not translated')
-    if (historyState !== 'ready') statusLabel.textContent += historyState === 'slow' ? uiText(' · 历史读取较慢', ' · History is slow') : uiText(' · 历史读取失败', ' · History unavailable')
+    const stageText = task?.progress ? `${requestStageLabel(task.progress.stage)} · ${Math.max(0, Math.floor((Date.now() - task.progress.stageStartedAt) / 1000))}s${requestActivityText(task.progress) ? ' · ' + requestActivityText(task.progress) : ''}` : uiText('simple-reading.translating')
+    statusLabel.textContent = busy ? stageText : task ? `${count} / ${native.blocks.length}${task.error ? uiText('simple-reading.retry-needed') : ''}` : uiText('simple-reading.not-translated')
+    if (historyState !== 'ready') statusLabel.textContent += historyState === 'slow' ? uiText('simple-reading.history-is-slow') : uiText('simple-reading.history-unavailable')
     statusToggle.dataset.state = busy ? 'busy' : task?.error ? 'error' : count === native.blocks.length ? 'success' : count ? 'warning' : 'idle'
-    statusToggle.title = statusLabel.textContent; statusToggle.setAttribute('aria-label', uiText(`翻译状态：${statusLabel.textContent}`, `Translation status: ${statusLabel.textContent}`))
+    statusToggle.title = statusLabel.textContent; statusToggle.setAttribute('aria-label', uiText('simple-reading.translation-status', { textContent: statusLabel.textContent }))
     const remaining = native.blocks.length - count
-    status.textContent = starting ? uiText('正在准备翻译，可继续阅读原文。', 'Preparing translation; you can keep reading the original.') : task ? `${uiText('已译', 'Translated')} ${count} / ${native.blocks.length} · ${busy ? `${stageText} · ${uiText('已接收正文', 'Text received')} ${task.progress?.receivedCharacters ?? 0} ${uiText('字符', 'characters')}` : !remaining ? uiText('已完成', 'Complete') : count ? uiText(`${remaining} 段未翻译，已在文中标明；可点击仅补译`, `${remaining} untranslated blocks are marked below; use Translate missing`) : uiText('尚无译文，请重试翻译', 'No translation yet. Retry Translate')}${task.error ? '\n' + task.error : ''}${task.storageWarning ? '\n' + uiText('未保存，请复制已有译文。', 'Not saved. Copy existing translations.') : ''}`
-      : uiText('右侧显示提取的原文 HTML。点击翻译后仅替换右侧文字；图像与公式保留原貌。', 'Extracted original HTML appears on the right. Translate replaces text there only; images and formulas stay unchanged.')
-    if (historyState !== 'ready') status.textContent += '\n' + (historyState === 'slow' ? uiText('简阅历史仍在读取，原文可继续阅读。', 'Reading history is still loading; the original remains available.') : uiText('简阅历史读取失败，原文仍可阅读。', 'Reading history could not be loaded; the original remains available.'))
+    status.textContent = starting ? uiText('simple-reading.preparing-translation-you-can-keep-reading-the') : task ? `${uiText('simple-reading.translated')} ${count} / ${native.blocks.length} · ${busy ? `${stageText} · ${uiText('document-jobs.text-received')} ${task.progress?.receivedCharacters ?? 0} ${uiText('simple-reading.characters')}` : !remaining ? uiText('document-results.complete') : count ? uiText('simple-reading.untranslated-blocks-are-marked-below-use-translate', { remaining }) : uiText('simple-reading.no-translation-yet-retry-translate')}${task.error ? '\n' + task.error : ''}${task.storageWarning ? '\n' + uiText('simple-reading.not-saved-copy-existing-translations') : ''}`
+      : uiText('simple-reading.extracted-original-html-appears-on-the-right')
+    if (historyState !== 'ready') status.textContent += '\n' + (historyState === 'slow' ? uiText('simple-reading.reading-history-is-still-loading-the-original') : uiText('simple-reading.reading-history-could-not-be-loaded-the'))
     if (task?.error) {
       const store = diagnostics(host)!
       const exportText = () => store.export(store.list().filter(row => row.context.taskId === `sdt-${task!.id}` || row.id === task!.issue?.localDiagnosticId))
       const details = element(doc, 'details'), summary = element(doc, 'summary'), facts = element(doc, 'pre')
-      summary.textContent = uiText('查看关联诊断', 'View linked diagnostics'); facts.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font:inherit'
+      summary.textContent = uiText('simple-reading.view-linked-diagnostics'); facts.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font:inherit'
       facts.textContent = JSON.stringify(task.issue ?? {}, null, 2)
       details.append(summary, facts); status.append(details,
-        action(doc, uiText('复制诊断', 'Copy diagnostics'), () => { void copyTextToClipboard(host, exportText()) }),
-        action(doc, uiText('导出诊断', 'Export diagnostics'), () => { void saveDiagnosticExport(win, exportText()).catch(() => { facts.textContent = uiText('导出失败，可复制诊断。', 'Export failed; copy diagnostics instead.') }) }))
+        action(doc, uiText('simple-reading.copy-diagnostics'), () => { void copyTextToClipboard(host, exportText()) }),
+        action(doc, uiText('simple-reading.export-diagnostics'), () => { void saveDiagnosticExport(win, exportText()).catch(() => { facts.textContent = uiText('simple-reading.export-failed-copy-diagnostics-instead') }) }))
     }
     if (mirror && task && showTranslation) {
       // 外层条目更新后重新定位嵌套块，不能对已脱离 DOM 的旧节点回填。
@@ -330,7 +330,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
             label.style.cssText = 'display:block;font:normal .7em/1.6 system-ui;opacity:.75;margin-bottom:.35em;padding-inline-start:8px;border-inline-start:2px solid currentColor'
             target.prepend(label)
           }
-          label.textContent = busy ? uiText('待翻译 · 以下为原文', 'Translation pending · Original text below') : uiText('未翻译 · 以下为原文', 'Not translated · Original text below')
+          label.textContent = busy ? uiText('simple-reading.translation-pending-original-text-below') : uiText('simple-reading.not-translated-original-text-below')
         }
       }
     }
@@ -347,14 +347,14 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
       const { pdfSource } = await import('./pdf-translation-jobs')
       const origin = await pdfSource(host, reader.itemID)
       if (disposed) return
-      if (origin.fingerprint !== native.identity.fingerprint) throw new Error(uiText('原文件已变化，请关闭并重新打开简阅。', 'The source file changed. Close and reopen reading mode.'))
+      if (origin.fingerprint !== native.identity.fingerprint) throw new Error(uiText('simple-reading.the-source-file-changed-close-and-reopen'))
       const transport = await readingTransport(host)
       if (disposed) return
       task = await jobs.start(native.identity, languages, native.blocks.map(({ id, text, pairs }) => ({ id, text, pairs })), transport, () => mirror ? visibleReadingBlocks(bound.map(block => ({ ...block, element: mirror!.root.querySelector<HTMLElement>(`[data-ref-path="${block.id}"]`) ?? block.element }))) : new Set<string>(), fresh, fresh ? undefined : task?.id)
       if (disposed) return
       if (fresh) { await buildMirror(); applied = new Map() }
       starting = false; render()
-    } catch (error) { starting = false; render(); status.textContent = error instanceof Error ? error.message : uiText('无法开始翻译。', 'Could not start translation.'); statusLabel.textContent = uiText('翻译未开始', 'Could not translate'); bindings[2].close(); statusToggle.click(); layout() }
+    } catch (error) { starting = false; render(); status.textContent = error instanceof Error ? error.message : uiText('simple-reading.could-not-start-translation'); statusLabel.textContent = uiText('simple-reading.could-not-translate'); bindings[2].close(); statusToggle.click(); layout() }
   }
   const pageAtPDFTop = () => {
     let index = Math.max(0, native.pdf.currentPageNumber - 1)
@@ -396,7 +396,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     assertReadingOpen(signal)
     if (disposed) return
     const target = frame.contentDocument
-    if (!target) throw new Error(uiText('译文视图尚未就绪。', 'The translation view is not ready.'))
+    if (!target) throw new Error(uiText('simple-reading.the-translation-view-is-not-ready'))
     mirror = mirrorNativeReading(source, target, native.authors); bound = mirror.blocks; applied.clear()
     updateMirrorTheme(mirrorDark)
     syncMirrorZoom()
@@ -435,7 +435,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
       if (anchor) { const rect = anchor.getBoundingClientRect(); b.scrollBy(0, rect.top - position.fraction * rect.height) }
     })
   }
-  const detach = action(doc, uiText('多屏阅读', 'Separate window'), () => { void (async () => {
+  const detach = action(doc, uiText('simple-reading.separate-window'), () => { void (async () => {
     if (detached) { detached.focus(); return }
     if (openingWindow) return
     openingWindow = true
@@ -452,19 +452,19 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     openingWindow = false
     if (disposed) { opened.close(); return }
     if (!body || opened.closed) { opened.close(); throw new Error('Separate reader unavailable') }
-    detached = opened; opened.document.title = uiText('简阅译文', 'Reading translation')
+    detached = opened; opened.document.title = uiText('simple-reading.reading-translation')
     body.replaceChildren(); body.style.cssText = 'margin:0;display:flex;flex-direction:column;height:100vh'
     const detachedRoot = element(body.ownerDocument, 'section', 'jdx-simple-reading'), detachedToolbar = element(body.ownerDocument, 'div', 'jdx-simple-tools')
     detachedToolbar.classList.add('jdx-simple-detached-tools')
     detachedRoot.setAttribute('data-jadense-reader-theme', '')
-    const back = action(body.ownerDocument, uiText('返回对照阅读', 'Return to compare'), () => opened.close())
+    const back = action(body.ownerDocument, uiText('simple-reading.return-to-compare'), () => opened.close())
     const detachedSearch = element(body.ownerDocument, 'input'); detachedSearch.type = 'search'; detachedSearch.placeholder = search.placeholder; detachedSearch.setAttribute('aria-label', search.placeholder)
     const detachedFind = () => { search.value = detachedSearch.value; activeSide = 'translation'; find() }
     detachedSearch.addEventListener('keydown', event => { if (event.key === 'Enter') detachedFind() })
-    detachedToolbar.append(back, detachedSearch, action(body.ownerDocument, uiText('查找下一个', 'Find next'), detachedFind))
-    const appearanceToggle = actionIcon(action(body.ownerDocument, uiText('文字大小', 'Text size'), () => {}), 'type')
+    detachedToolbar.append(back, detachedSearch, action(body.ownerDocument, uiText('simple-reading.find-next'), detachedFind))
+    const appearanceToggle = actionIcon(action(body.ownerDocument, uiText('simple-reading-appearance.text-size'), () => {}), 'type')
     const appearancePanel = element(body.ownerDocument, 'div', 'jdx-simple-budget')
-    appearancePanel.hidden = true; appearancePanel.setAttribute('role', 'dialog'); appearancePanel.setAttribute('aria-label', uiText('文字大小', 'Text size'))
+    appearancePanel.hidden = true; appearancePanel.setAttribute('role', 'dialog'); appearancePanel.setAttribute('aria-label', uiText('simple-reading-appearance.text-size'))
     detachedToolbar.append(appearanceToggle); detachedRoot.append(appearancePanel)
     const removeAppearance = appearance.mount(appearancePanel), appearanceMenu = bindReaderControlPopover(appearanceToggle, appearancePanel, detachedRoot)
     frame = element(body.ownerDocument, 'iframe'); frame.setAttribute('sandbox', 'allow-same-origin'); frame.title = embeddedFrame.title; frame.src = 'about:blank'
@@ -472,7 +472,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     const stopTheme = observeTheme(host, detachedRoot, updateMirrorTheme)
     opened.addEventListener('unload', () => { stopTheme(); appearanceMenu.remove(); removeAppearance(); if (disposed) return; detached = undefined; frame = embeddedFrame; void buildMirror().then(render).catch(() => {}); layout() }, { once: true })
     await buildMirror(); mode = 'compare'; render()
-  })().catch(error => { openingWindow = false; detached?.close(); viewSelect.setValue(mode); status.textContent = `${uiText('多屏视图无法打开，请继续在当前窗口阅读。', 'Separate window unavailable. Continue reading here.')}\n${error instanceof Error ? error.message : String(error)}`; statusLabel.textContent = uiText('视图打开失败', 'View unavailable') }) }); detach.disabled = true
+  })().catch(error => { openingWindow = false; detached?.close(); viewSelect.setValue(mode); status.textContent = `${uiText('simple-reading.separate-window-unavailable-continue-reading-here')}\n${error instanceof Error ? error.message : String(error)}`; statusLabel.textContent = uiText('simple-reading.view-unavailable') }) }); detach.disabled = true
   viewSelect.onChange(value => {
     if (value === 'multi') { detach.click(); return }
     mode = value as typeof mode; layout()
@@ -489,7 +489,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     }
   }
   // 关闭也必须进入同一队列；原生 SDT 销毁未完成时，立即重开会读到失效的 iframe。
-  toolbar.append(actionIcon(action(doc, uiText('退出简阅', 'Close reading mode'), () => { void readingTransition(reader, close) }), 'close'))
+  toolbar.append(actionIcon(action(doc, uiText('simple-reading.close-reading-mode'), () => { void readingTransition(reader, close) }), 'close'))
   readers.set(reader, { close, taskID: () => task?.id }); cleanups.push(registerReadingMode(reader, 'sdt', close))
   let readerClosed = false
   const unload = () => { readerClosed = true; void close() }; win.addEventListener('unload', unload, { once: true }); cleanups.push(() => win.removeEventListener('unload', unload))
@@ -505,7 +505,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
   try { const resize = new win.ResizeObserver(onResize); resize.observe(parent); resize.observe(original); cleanups.push(() => resize.disconnect()) } catch { /* 旧宿主继续使用窗口 resize。 */ }
   layout()
   try {
-    statusLabel.textContent = uiText('正在读取简阅结构', 'Loading reading structure')
+    statusLabel.textContent = uiText('simple-reading.loading-reading-structure')
     await buildMirror()
     await whileReaderOpen(native.showPDF(), signal)
     mirror?.remove()
@@ -520,7 +520,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     native.pdf.eventBus.on('scalechanging', nativeScaleChanged)
     cleanups.push(() => { native.pdf.eventBus.off('scalechanging', nativeScaleChanged); win.cancelAnimationFrame(mirrorZoomFrame) })
     scheduleFit()
-    statusLabel.textContent = uiText('正在读取简阅历史', 'Loading reading history')
+    statusLabel.textContent = uiText('simple-reading.loading-reading-history')
     const historyLoad = jobs.load()
     try { await whileReaderOpen(historyLoad, signal, 10000) }
     catch (error) {
@@ -538,7 +538,7 @@ async function mountSimpleReading(host: ZoteroLike, reader: SimpleReader, savedI
     }
     if (disposed) return
     task = savedID ? jobs.get(savedID) : jobs.find(native.identity, languages)
-    if (savedID && (!task || !sameReadingSource(task, native.identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('此译文与当前原文件或 SDT 结构不匹配，未套用旧译文。', 'This translation does not match the current file or SDT structure. It was not applied.'))
+    if (savedID && (!task || !sameReadingSource(task, native.identity) || task.strategy !== SIMPLE_READING_STRATEGY)) throw new Error(uiText('simple-reading.this-translation-does-not-match-the-current'))
     retainTask(); ready = true; cleanups.push(jobs.subscribe(render)); render()
   } catch (error) { await close(); throw error }
 }

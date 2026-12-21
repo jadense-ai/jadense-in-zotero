@@ -53,14 +53,11 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
 
   const modeRow = element(doc, 'div', 'jdx-feature-model-row')
   const modeDescription = element(doc, 'div'), modeTitle = element(doc, 'h3')
-  modeTitle.textContent = uiText('解析方式', 'Analysis mode'); modeDescription.append(modeTitle)
+  modeTitle.textContent = uiText('analysis-settings.analysis-mode'); modeDescription.append(modeTitle)
   const modeControl = element(doc, 'div'), modeSelectHost = element(doc, 'div')
   modeSelectHost.dataset.analysisMode = ''
   const modeHelp = element(doc, 'p', 'jdx-manager-settings-note jdx-pref-card-note')
-  modeHelp.textContent = uiText(
-    '默认「智能分块解析」按所选模型上下文自动规划输入：大多数文献单次完整解析，超长文献按章节分块并汇总。选择「抽样截断」后，长文献会均匀抽取代表页与原句在单次请求内完成，节省 Token，但不会覆盖全部正文。仅对新解析任务生效。',
-    'Smart chunked analysis (default) plans input from the selected model’s context window: most papers finish in one full pass, and very long documents split by section and synthesize. Sampling truncation evenly samples representative pages and passages into a single request to save tokens without covering the full text. Applies to new analysis tasks.',
-  )
+  modeHelp.textContent = uiText('analysis-settings.smart-chunked-analysis-default-plans-input-from')
   const modeStatus = element(doc, 'p')
   modeStatus.setAttribute('role', 'status')
   modeControl.append(modeSelectHost, modeHelp, modeStatus)
@@ -69,16 +66,16 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
 
   const modeSelect = createJdxSelect(modeSelectHost, { ariaLabel: modeTitle.textContent || '' })
   const modeOptions: Array<{ value: AnalysisMode; label: string }> = [
-    { value: 'chunked', label: uiText('智能分块解析（默认）', 'Smart chunked analysis (default)') },
-    { value: 'sampled', label: uiText('抽样截断', 'Sampling truncation') },
+    { value: 'chunked', label: uiText('analysis-settings.smart-chunked-analysis-default') },
+    { value: 'sampled', label: uiText('analysis-settings.sampling-truncation') },
   ]
   const syncMode = () => modeSelect.setOptions(modeOptions, readAnalysisMode(host))
   modeSelect.onChange(async value => {
     try {
       await saveAnalysisMode(host, normalizeAnalysisMode(value))
-      modeStatus.textContent = uiText('已保存，下次新解析生效。', 'Saved for new analysis tasks.')
+      modeStatus.textContent = uiText('analysis-settings.saved-for-new-analysis-tasks')
     } catch {
-      modeStatus.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Retry.')
+      modeStatus.textContent = uiText('analysis-settings.could-not-save-the-setting-retry')
     }
     syncMode()
   })
@@ -88,29 +85,26 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
 
   const row = element(doc, 'div', 'jdx-feature-model-row')
   const description = element(doc, 'div'), title = element(doc, 'h3')
-  title.textContent = uiText('批注数量', 'Annotation count'); description.append(title)
+  title.textContent = uiText('analysis-settings.annotation-count'); description.append(title)
   const control = element(doc, 'div'), label = element(doc, 'label'), text = element(doc, 'span'), input = element(doc, 'input')
-  text.textContent = uiText('批注最大建议数', 'Suggested maximum annotations')
+  text.textContent = uiText('analysis-settings.suggested-maximum-annotations')
   input.type = 'number'; input.min = '1'; input.step = '1'; input.dataset.analysisAnnotationSuggestion = ''
-  input.placeholder = uiText('自动 · 根据文献内容选择', 'Automatic · Based on paper content')
+  input.placeholder = uiText('analysis-settings.automatic-based-on-paper-content')
   input.style.cssText = 'display:block;width:100%;box-sizing:border-box;min-width:0'
   const help = element(doc, 'p', 'jdx-manager-settings-note jdx-pref-card-note'), status = element(doc, 'p')
-  help.textContent = uiText(
-    '默认 30 条，作为整篇文献的软性参考：优先重要内容、合并重复，必要时模型可超过，不会截断返回批注。清空后由模型按文献内容自动选择。仅对新解析任务生效。',
-    'Defaults to 30 as a soft suggestion for the whole paper: prioritizes key evidence and merges duplicates; the model may exceed it when needed and returned annotations are not cut off. Clear the field to let the model choose automatically. Applies to new analysis tasks.',
-  )
+  help.textContent = uiText('analysis-settings.defaults-to-30-as-a-soft-suggestion')
   status.setAttribute('role', 'status'); label.append(text, input); control.append(label, help, status); row.append(description, control); root.append(row)
   const referenceRow = element(doc, 'div', 'jdx-feature-model-row')
   const heading = element(doc, 'div')
-  heading.append(element(doc, 'h3', '', uiText('参考文献', 'References')))
+  heading.append(element(doc, 'h3', '', uiText('analysis-settings.references')))
   const referenceControls = element(doc, 'div')
   const referenceLabel = element(doc, 'label', 'jdx-manager-checkbox jdx-pref-checkbox')
   const checkbox = element(doc, 'input')
   checkbox.type = 'checkbox'
   checkbox.dataset.analysisReferencesEnabled = ''
-  referenceLabel.append(checkbox, element(doc, 'span', '', uiText('解析文献时自动提取参考文献', 'Automatically extract references during analysis')))
+  referenceLabel.append(checkbox, element(doc, 'span', '', uiText('analysis-settings.automatically-extract-references-during-analysis')))
   const referenceHelp = element(doc, 'p', 'jdx-manager-settings-note jdx-pref-card-note',
-    uiText('关闭时，仍可在解析详情的「参考文献」中手动提取。', 'When off, you can still extract references manually from the References tab in the analysis details.'))
+    uiText('analysis-settings.when-off-you-can-still-extract-references'))
   const referenceStatus = element(doc, 'p')
   referenceStatus.setAttribute('role', 'status')
   referenceControls.append(referenceLabel, referenceHelp, referenceStatus)
@@ -123,7 +117,7 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
         if (!settingsPrefs(host)?.set) throw new Error('Preferences unavailable')
         await settingsPrefs(host)?.set(key, value(), true)
         feedback.textContent = savedMessage
-      } catch { feedback.textContent = uiText('设置保存失败，请重试。', 'Could not save the setting. Retry.') }
+      } catch { feedback.textContent = uiText('analysis-settings.could-not-save-the-setting-retry') }
       sync()
     }
     field.addEventListener('change', change)
@@ -142,9 +136,9 @@ export function wireAnalysisSettings(host: ZoteroLike, root: HTMLElement | null)
       if (!trimmed) return ''
       return String(normalizeAnnotationSuggestion(trimmed) ?? DEFAULT_ANALYSIS_ANNOTATION_SUGGESTION)
     },
-    uiText('已保存，下次新解析生效。', 'Saved for new analysis tasks.'))
+    uiText('analysis-settings.saved-for-new-analysis-tasks'))
   const stopReferences = bindPreference(ANALYSIS_REFERENCES_PREF, checkbox, referenceStatus,
-    () => { checkbox.checked = readAnalysisReferencesEnabled(host) }, () => checkbox.checked, uiText('已保存。', 'Saved.'))
+    () => { checkbox.checked = readAnalysisReferencesEnabled(host) }, () => checkbox.checked, uiText('analysis-settings.saved'))
   return () => {
     try { if (modeObserver !== undefined) settingsPrefs(host)?.unregisterObserver?.(modeObserver) } catch { /* 关闭宿主时容忍清理失败。 */ }
     modeSelect.destroy()

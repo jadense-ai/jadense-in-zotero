@@ -76,38 +76,38 @@ function formatCompactTokens(tokens: number): string {
 function stateBadgeText(state: SubscriptionConnectionState): string {
   switch (state) {
     case "connected":
-      return uiText("已连接", "Connected")
+      return uiText('connection-display.connected')
     case "pending":
-      return uiText("等待授权", "Authorizing")
+      return uiText('subscription-settings.authorizing')
     case "locked":
-      return uiText("已锁定", "Locked")
+      return uiText('subscription-settings.locked')
     case "expired":
-      return uiText("需重登", "Expired")
+      return uiText('subscription-settings.expired')
     default:
-      return uiText("未连接", "Not connected")
+      return uiText('connection-panel.not-connected')
   }
 }
 
-function formatModelMeta(model: SubscriptionModel, english: boolean): string {
+function formatModelMeta(model: SubscriptionModel): string {
   const parts: string[] = []
   if (model.contextWindow) {
-    parts.push(english ? `${formatCompactTokens(model.contextWindow)} ctx` : `${formatCompactTokens(model.contextWindow)} 上下文`)
+    parts.push(uiText('byok-model-editor.ctx', { value: formatCompactTokens(model.contextWindow) }))
   }
   if (model.maxOutputTokens) {
-    parts.push(english ? `${formatCompactTokens(model.maxOutputTokens)} max out` : `最大输出 ${formatCompactTokens(model.maxOutputTokens)}`)
+    parts.push(uiText('model.max-out', { value: formatCompactTokens(model.maxOutputTokens) }))
   }
   const capLabels = model.capabilities.flatMap((cap) => {
-    if (cap === "text") return [english ? "Text" : "文本"]
-    if (cap === "imageInput") return [english ? "Images" : "图片"]
-    if (cap === "videoInput") return [english ? "Video" : "视频"]
+    if (cap === "text") return [uiText('literature-agent.text')]
+    if (cap === "imageInput") return [uiText('model.images')]
+    if (cap === "videoInput") return [uiText('model.video')]
     return []
   })
   if (capLabels.length) {
-    parts.push(capLabels.join(english ? ", " : "、"))
+    parts.push(capLabels.join(['en-US', 'ko-KR'].includes(getUiLocale()) ? ', ' : '、'))
   }
   if (model.thinkingEfforts?.length) {
-    const efforts = model.thinkingEfforts.map((effort) => modelThinkingLabel(effort, english)).join(" / ")
-    parts.push(english ? `Thinking: ${efforts}` : `思考档位：${efforts}`)
+    const efforts = model.thinkingEfforts.map((effort) => modelThinkingLabel(effort)).join(" / ")
+    parts.push(uiText('model.thinking', { efforts }))
   }
   return parts.join(" · ")
 }
@@ -123,7 +123,7 @@ function usageDateTime(value: number | string): string {
 }
 
 function usageWindowLabel(kind: "primary" | "secondary", windowSeconds?: number): string {
-  if (!windowSeconds) return kind === "primary" ? uiText("主要周期", "Primary window") : uiText("次要周期", "Secondary window")
+  if (!windowSeconds) return kind === "primary" ? uiText('subscription-settings.primary-window') : uiText('subscription-settings.secondary-window')
   const units = [[86_400, "day"], [3_600, "hour"], [60, "minute"]] as const
   const [divisor, unit] = units.find(([seconds]) => windowSeconds % seconds === 0) ?? [1, "second"]
   return new Intl.NumberFormat(getUiLocale(), { style: "unit", unit, unitDisplay: "long" }).format(windowSeconds / divisor)
@@ -155,7 +155,7 @@ export function mountSubscriptionSettings(
   const layout = el(doc, "div", "jdx-sub-layout")
   const subscriptionPanel = el(doc, "section", "jdx-sub-section")
   const subscriptionHeader = el(doc, "div", "jdx-sub-panel-header")
-  const subscriptionTitle = el(doc, "h4", "", uiText("订阅信息", "Subscription details"))
+  const subscriptionTitle = el(doc, "h4", "", uiText('subscription-settings.subscription-details'))
   subscriptionTitle.id = `${prefix}-subscription-heading`
   subscriptionPanel.setAttribute("aria-labelledby", subscriptionTitle.id)
 
@@ -184,18 +184,15 @@ export function mountSubscriptionSettings(
   authButton.type = "button"
   const authText = el(doc, "span")
   authButton.append(createActionIcon(doc, "open"), authText)
-  const copyLinkButton = iconButton(doc, "copy", uiText("复制授权链接", "Copy sign-in link"))
+  const copyLinkButton = iconButton(doc, "copy", uiText('subscription-settings.copy-sign-in-link'))
   copyLinkButton.id = `${prefix}-copy-link`
   copyLinkButton.hidden = true
-  const disconnectLabel = uiText("断开订阅", "Disconnect subscription")
+  const disconnectLabel = uiText('subscription-settings.disconnect-subscription')
   const disconnectButton = iconButton(doc, "logout", disconnectLabel)
   disconnectButton.id = `${prefix}-disconnect`
   disconnectButton.classList.add(dangerClass)
-  labelAction(disconnectButton, uiText("断开订阅并清除本机记录", "Disconnect and clear local subscription data"), disconnectLabel)
-  const disconnectNote = el(doc, "span", "", uiText(
-    "移除本机的授权凭据、模型列表和额度记录。",
-    "Removes local credentials, the model list, and the usage snapshot.",
-  ))
+  labelAction(disconnectButton, uiText('subscription-settings.disconnect-and-clear-local-subscription-data'), disconnectLabel)
+  const disconnectNote = el(doc, "span", "", uiText('subscription-settings.removes-local-credentials-the-model-list-and'))
   disconnectNote.id = `${prefix}-disconnect-note`
   disconnectNote.hidden = true
   disconnectButton.setAttribute("aria-describedby", disconnectNote.id)
@@ -210,7 +207,7 @@ export function mountSubscriptionSettings(
   const callbackBox = el(doc, "div", "jdx-sub-callback")
   callbackBox.id = `${prefix}-callback-box`
   callbackBox.hidden = true
-  const callbackLabel = el(doc, "label", "jdx-sub-callback-label", uiText("手动提交回调链接", "Paste callback URL"))
+  const callbackLabel = el(doc, "label", "jdx-sub-callback-label", uiText('subscription-settings.paste-callback-url'))
   const callbackHelp = el(doc, "p", "jdx-sub-callback-help")
   const callbackInputRow = el(doc, "div", "jdx-sub-callback-row")
   const callbackInput = el(doc, "input")
@@ -224,19 +221,19 @@ export function mountSubscriptionSettings(
   const callbackSubmit = el(doc, "button", `jdx-button jdx-button-primary ${primaryClass} jdx-sub-label-button`)
   callbackSubmit.id = `${prefix}-callback-submit`
   callbackSubmit.type = "button"
-  callbackSubmit.append(createActionIcon(doc, "verify"), el(doc, "span", "", uiText("完成登录", "Complete sign-in")))
+  callbackSubmit.append(createActionIcon(doc, "verify"), el(doc, "span", "", uiText('subscription-settings.complete-sign-in')))
   callbackInputRow.append(callbackInput, callbackSubmit)
   callbackBox.append(callbackLabel, callbackHelp, callbackInputRow)
 
   const modelsPanel = el(doc, "section", "jdx-sub-section")
   const modelsHeader = el(doc, "div", "jdx-sub-panel-header")
   const modelsTitleWrap = el(doc, "div", "jdx-sub-header-lead")
-  const modelsTitle = el(doc, "h4", "", uiText("可用模型", "Available models"))
+  const modelsTitle = el(doc, "h4", "", uiText('subscription-settings.available-models'))
   modelsTitle.id = `${prefix}-models-heading`
   modelsPanel.setAttribute("aria-labelledby", modelsTitle.id)
   const modelCount = el(doc, "span", "jdx-sub-model-count")
   const modelUpdate = el(doc, "span", "jdx-sub-model-update")
-  const refreshModelsButton = iconButton(doc, "refresh", uiText("刷新可用模型", "Refresh models"))
+  const refreshModelsButton = iconButton(doc, "refresh", uiText('subscription-settings.refresh-models'))
   refreshModelsButton.id = `${prefix}-refresh-models`
   modelsTitleWrap.append(modelsTitle, modelCount, modelUpdate)
   modelsHeader.append(modelsTitleWrap, refreshModelsButton)
@@ -255,10 +252,10 @@ export function mountSubscriptionSettings(
 
   const usagePanel = el(doc, "div", "jdx-sub-usage")
   usagePanel.id = `${prefix}-usage-panel`
-  const usageTitle = el(doc, "h5", "", uiText("订阅额度", "Codex allowance"))
+  const usageTitle = el(doc, "h5", "", uiText('subscription-settings.codex-allowance'))
   usageTitle.id = `${prefix}-usage-heading`
   const usageHeader = el(doc, "div", "jdx-sub-panel-header")
-  const refreshUsageButton = iconButton(doc, "refresh", uiText("刷新额度", "Refresh usage"))
+  const refreshUsageButton = iconButton(doc, "refresh", uiText('subscription-settings.refresh-usage'))
   refreshUsageButton.id = `${prefix}-refresh-usage`
   usageHeader.append(usageTitle, refreshUsageButton)
   const usageStatus = el(doc, "div", statusClass)
@@ -283,7 +280,7 @@ export function mountSubscriptionSettings(
     const { usage, updatedAt, error, refreshing } = readSubscriptionUsage(host, snapshot.provider)
     refreshUsageButton.disabled = snapshot.state !== "connected"
     refreshUsageButton.setAttribute("aria-disabled", String(refreshing))
-    labelAction(refreshUsageButton, refreshing ? uiText("正在刷新额度…", "Refreshing usage…") : uiText("刷新额度", "Refresh usage"))
+    labelAction(refreshUsageButton, refreshing ? uiText('subscription-settings.refreshing-usage') : uiText('subscription-settings.refresh-usage'))
 
     const percentFormat = new Intl.NumberFormat(getUiLocale(), { style: "percent", maximumFractionDigits: 1 })
     const groups = usage?.limits.flatMap((limit) => {
@@ -292,8 +289,8 @@ export function mountSubscriptionSettings(
       if (limit.name) group.append(el(doc, "h6", "", limit.name))
       if (limit.limitReached || limit.allowed === false) {
         group.append(el(doc, "p", "jdx-sub-usage-detail", limit.limitReached
-          ? uiText("上次查询时已达上限", "Limit reached at last check")
-          : uiText("上次查询时用量受限", "Usage restricted at last check")))
+          ? uiText('subscription-settings.limit-reached-at-last-check')
+          : uiText('subscription-settings.usage-restricted-at-last-check')))
       }
       if (limit.windows.length) {
         const list = el(doc, "div", "jdx-sub-usage-windows")
@@ -302,7 +299,7 @@ export function mountSubscriptionSettings(
           row.dataset.subscriptionUsageWindow = window.kind
           const duration = usageWindowLabel(window.kind, window.windowSeconds)
           const percent = percentFormat.format(window.usedPercent / 100)
-          const used = uiText(`已用 ${percent}`, `${percent} used`)
+          const used = uiText('subscription-settings.used', { percent })
           const rowHead = el(doc, "div", "jdx-sub-usage-window-head")
           rowHead.append(el(doc, "span", "", duration), el(doc, "strong", "", used))
           // The visible track and its text use the same upstream value.
@@ -320,7 +317,7 @@ export function mountSubscriptionSettings(
           row.append(rowHead, meter)
           if (window.resetsAt) {
             const reset = usageDateTime(window.resetsAt)
-            row.append(el(doc, "span", "jdx-sub-usage-detail", uiText(`重置时间 ${reset}`, `Resets ${reset}`)))
+            row.append(el(doc, "span", "jdx-sub-usage-detail", uiText('subscription-settings.resets', { reset })))
           }
           list.append(row)
         }
@@ -331,12 +328,12 @@ export function mountSubscriptionSettings(
     const credits = usage?.credits
     const footer = el(doc, "div", "jdx-sub-usage-footer")
     if (credits) {
-      const creditBalance = credits.unlimited ? uiText("不限量", "Unlimited")
+      const creditBalance = credits.unlimited ? uiText('subscription-settings.unlimited')
         : credits.balance ?? (credits.hasCredits === undefined ? "" : credits.hasCredits
-          ? uiText("有可用积分", "Credits available")
-          : uiText("无可用积分", "No credits available"))
+          ? uiText('subscription-settings.credits-available')
+          : uiText('subscription-settings.no-credits-available'))
       if (creditBalance) {
-        const credit = el(doc, "p", "jdx-sub-usage-detail", uiText("Codex 积分 ", "Codex credits "))
+        const credit = el(doc, "p", "jdx-sub-usage-detail", uiText('subscription-settings.codex-credits'))
         credit.append(el(doc, "strong", "", creditBalance))
         footer.append(credit)
       }
@@ -344,20 +341,20 @@ export function mountSubscriptionSettings(
     const hasUsageDetails = groups.length > 0 || footer.childElementCount > 0
     if (updatedAt && Number.isFinite(Date.parse(updatedAt))) {
       const checked = usageDateTime(updatedAt)
-      footer.append(el(doc, "p", "jdx-sub-usage-detail", uiText(`上次查询 ${checked}`, `Last checked ${checked}`)))
+      footer.append(el(doc, "p", "jdx-sub-usage-detail", uiText('subscription-settings.last-checked', { checked })))
     }
     if (footer.childElementCount) groups.push(footer)
     usageData.hidden = !groups.length
     usageData.replaceChildren(...groups)
 
-    if (refreshing) setBanner(usageStatus, uiText("正在查询订阅额度…", "Checking subscription usage…"), "loading")
+    if (refreshing) setBanner(usageStatus, uiText('subscription-settings.checking-subscription-usage'), "loading")
     else if (error) setBanner(usageStatus, usage
-      ? uiText(`${error} 当前显示上次查询结果。`, `${error} Showing the last successful check.`)
+      ? uiText('subscription-settings.showing-the-last-successful-check', { error })
       : error, "error")
     else if (!usage) setBanner(usageStatus, snapshot.state === "connected"
-      ? uiText("点击「刷新额度」查询当前用量。", "Select Refresh usage to check your allowance.")
-      : uiText("恢复订阅连接后可查询用量。", "Restore the subscription connection to check usage."))
-    else if (!hasUsageDetails) setBanner(usageStatus, uiText("Codex 暂未提供此订阅的额度详情。", "Codex returned no usage details for this subscription."))
+      ? uiText('subscription-settings.select-refresh-usage-to-check-your-allowance')
+      : uiText('subscription-settings.restore-the-subscription-connection-to-check-usage'))
+    else if (!hasUsageDetails) setBanner(usageStatus, uiText('subscription-settings.codex-returned-no-usage-details-for-this'))
     else setBanner(usageStatus, "")
   }
 
@@ -366,7 +363,7 @@ export function mountSubscriptionSettings(
     introNote.hidden = snapshot.hasStoredCredential
     accountName.textContent = snapshot.account?.email
       || snapshot.account?.name
-      || (snapshot.account?.accountId ? maskToken(snapshot.account.accountId) : uiText("已授权账号", "Authorized account"))
+      || (snapshot.account?.accountId ? maskToken(snapshot.account.accountId) : uiText('subscription-settings.authorized-account'))
     accountPlan.textContent = formatSubscriptionPlanLabel(snapshot.account?.planType)
     accountPlan.hidden = !accountPlan.textContent
     statusPill.dataset.state = snapshot.state
@@ -374,7 +371,6 @@ export function mountSubscriptionSettings(
   }
 
   function modelRow(model: SubscriptionModel) {
-    const english = !getUiLocale().toLowerCase().startsWith("zh")
     const row = el(doc, "div", "jdx-sub-model-row")
     row.setAttribute("role", "listitem")
     row.dataset.subscriptionModelId = model.id
@@ -385,10 +381,10 @@ export function mountSubscriptionSettings(
       titleLine.append(el(doc, "code", "jdx-sub-model-slug", model.id))
     }
     info.append(titleLine)
-    const meta = formatModelMeta(model, english)
+    const meta = formatModelMeta(model)
     if (meta) info.append(el(doc, "small", "jdx-sub-model-meta", meta))
     if (model.description) info.append(el(doc, "p", "jdx-sub-model-desc", model.description))
-    const testButton = iconButton(doc, "activity", uiText("测试连接", "Test connection"))
+    const testButton = iconButton(doc, "activity", uiText('subscription-settings.test-connection'))
     testButton.dataset.testSubscriptionModel = model.id
     row.append(info, testButton)
     return row
@@ -403,15 +399,15 @@ export function mountSubscriptionSettings(
     modelCount.textContent = String(snapshot.models.length)
     const updated = hasModels && snapshot.modelsUpdatedAt ? formatRelativeTime(snapshot.modelsUpdatedAt, getUiLocale()) : ""
     modelUpdate.hidden = !updated
-    modelUpdate.textContent = updated ? uiText(`${updated}更新`, `Updated ${updated}`) : ""
+    modelUpdate.textContent = updated ? uiText('subscription-settings.updated', { updated }) : ""
     refreshModelsButton.hidden = !connected
     refreshModelsButton.disabled = !connected
     refreshModelsButton.setAttribute("aria-disabled", String(refreshingModels || Boolean(testingModelId)))
-    labelAction(refreshModelsButton, refreshingModels ? uiText("正在刷新模型…", "Refreshing models…") : uiText("刷新可用模型", "Refresh models"))
+    labelAction(refreshModelsButton, refreshingModels ? uiText('subscription-settings.refreshing-models') : uiText('subscription-settings.refresh-models'))
     modelsEmpty.hidden = hasModels || refreshingModels
     modelsEmpty.textContent = connected
-      ? uiText("刷新可用模型以读取目录。", "Refresh models to load the catalog.")
-      : uiText("恢复订阅连接后可读取模型。", "Restore the subscription connection to load models.")
+      ? uiText('subscription-settings.refresh-models-to-load-the-catalog')
+      : uiText('subscription-settings.restore-the-subscription-connection-to-load-models')
 
     // Quota events and request status changes leave model controls in place.
     const signature = JSON.stringify(snapshot.models)
@@ -423,9 +419,9 @@ export function mountSubscriptionSettings(
     modelsList.querySelectorAll<HTMLButtonElement>("[data-test-subscription-model]").forEach((button, index) => {
       const model = snapshot.models[index]
       const testing = testingModelId === model.id
-      const label = testing ? uiText("正在测试连接…", "Testing connection…") : uiText("测试连接", "Test connection")
+      const label = testing ? uiText('subscription-settings.testing-connection') : uiText('subscription-settings.test-connection')
       const name = model.name || model.id
-      labelAction(button, label, testing ? uiText(`正在测试 ${name}…`, `Testing ${name}…`) : uiText(`测试订阅模型 ${name}`, `Test subscription model ${name}`))
+      labelAction(button, label, testing ? uiText('subscription-settings.testing', { name }) : uiText('subscription-settings.test-subscription-model', { name }))
       button.disabled = !connected
       button.setAttribute("aria-disabled", String(refreshingModels || Boolean(testingModelId)))
       if (connected && focusedModel === model.id && doc.activeElement !== button) button.focus({ preventScroll: true })
@@ -451,20 +447,20 @@ export function mountSubscriptionSettings(
 
     // Primary auth button state
     const authLabel = snapshot.state === "pending"
-      ? uiText("取消授权", "Cancel sign-in")
+      ? uiText('subscription-settings.cancel-sign-in')
       : snapshot.state === "locked"
-        ? uiText("读取已保存凭据", "Restore saved session")
+        ? uiText('subscription-settings.restore-saved-session')
         : snapshot.state === "expired"
-          ? uiText("重新登录 GPT 订阅", "Sign in again")
+          ? uiText('subscription-settings.sign-in-again')
           : snapshot.state === "connected"
-            ? uiText("重新登录", "Reconnect")
-            : uiText("登录 GPT 订阅", "Sign in to GPT subscription")
+            ? uiText('subscription-settings.reconnect')
+            : uiText('subscription-settings.sign-in-to-gpt-subscription')
     if (authButton.dataset.authState !== snapshot.state) {
       const icon = snapshot.pending ? "close" : snapshot.state === "locked" ? "refresh" : "open"
       authButton.replaceChildren(createActionIcon(doc, icon), authText)
       authButton.dataset.authState = snapshot.state
     }
-    authText.textContent = snapshot.state === "disconnected" ? uiText("登录订阅", "Sign in") : authLabel
+    authText.textContent = snapshot.state === "disconnected" ? uiText('subscription-settings.sign-in') : authLabel
     labelAction(authButton, authLabel)
     authButton.disabled = !host
     const connected = snapshot.state === "connected"
@@ -482,14 +478,8 @@ export function mountSubscriptionSettings(
     callbackBox.hidden = !snapshot.pending
     if (snapshot.pending) {
       callbackHelp.textContent = snapshot.listenerActive
-        ? uiText(
-            "浏览器登录完成后会自动回传授权。若未自动完成，可复制浏览器地址栏中的回调链接粘贴到下方提交。",
-            "Authorization completes automatically after browser sign-in. If it does not return automatically, paste the browser's callback URL below.",
-          )
-        : uiText(
-            `本地回调端口 ${descriptor.callbackPort} 当前被占用或不可用。在浏览器完成登录后，复制地址栏中以 ${descriptor.redirectUri} 开头的完整链接粘贴到下方即可完成登录。`,
-            `Local callback port ${descriptor.callbackPort} is busy or unavailable. After signing in in your browser, copy the redirected URL starting with ${descriptor.redirectUri} and paste it below.`,
-          )
+        ? uiText('subscription-settings.authorization-completes-automatically-after-browser-sign-in')
+        : uiText('subscription-settings.local-callback-port-is-busy-or-unavailable', { callbackPort: descriptor.callbackPort, redirectUri: descriptor.redirectUri })
       callbackSubmit.disabled = !host
     } else if (callbackInput.value) {
       callbackInput.value = ""
@@ -500,7 +490,7 @@ export function mountSubscriptionSettings(
       observedCatalogError = snapshot.modelsError
       if (snapshot.modelsError && (catalogErrorChanged || !modelsStatus.textContent || shownCatalogError)) {
         setBanner(modelsStatus, snapshot.models.length
-          ? uiText(`${snapshot.modelsError} 当前显示上次保存的模型。`, `${snapshot.modelsError} Showing the last saved models.`)
+          ? uiText('subscription-settings.showing-the-last-saved-models', { modelsError: snapshot.modelsError })
           : snapshot.modelsError, "error")
         shownCatalogError = true
       } else if (!snapshot.modelsError && shownCatalogError) {
@@ -520,7 +510,7 @@ export function mountSubscriptionSettings(
     const snapshot = readSubscriptionStatus(host, provider)
     if (snapshot.pending) {
       cancelSubscriptionAuthorization(host, provider)
-      setBanner(authStatus, uiText("已取消订阅授权。", "Subscription sign-in cancelled."), "idle")
+      setBanner(authStatus, uiText('subscription-settings.subscription-sign-in-cancelled'), "idle")
       render()
       return
     }
@@ -528,14 +518,14 @@ export function mountSubscriptionSettings(
       render()
       const retried = readSubscriptionStatus(host, provider)
       if (retried.available) {
-        setBanner(authStatus, uiText("已读取本机保存的订阅凭据。", "Saved subscription credentials restored."), "success")
+        setBanner(authStatus, uiText('subscription-settings.saved-subscription-credentials-restored'), "success")
         options.onChanged?.()
       } else {
-        setBanner(authStatus, uiText("请先解锁 Zotero 密码管理器，再重试读取。", "Unlock the Zotero password manager and try again."), "error")
+        setBanner(authStatus, uiText('subscription-settings.unlock-the-zotero-password-manager-and-try'), "error")
       }
       return
     }
-    setBanner(authStatus, uiText("请在打开的浏览器中登录 ChatGPT 账号并完成授权…", "Sign in to your ChatGPT account in the browser to authorize…"), "loading")
+    setBanner(authStatus, uiText('subscription-settings.sign-in-to-your-chatgpt-account-in'), "loading")
     setBanner(modelsStatus, "", "idle")
     try {
       const attempt = authorizeSubscription(host, provider, { fetchImpl: resolveFetch() })
@@ -549,7 +539,7 @@ export function mountSubscriptionSettings(
       options.onChanged?.()
     } catch (error) {
       if (disposed) return
-      const message = error instanceof Error ? error.message : uiText("订阅授权未完成。", "Subscription sign-in did not finish.")
+      const message = error instanceof Error ? error.message : uiText('subscription-settings.subscription-sign-in-did-not-finish')
       setBanner(authStatus, message, /取消|cancel/i.test(message) ? "idle" : "error")
     } finally {
       if (!disposed) render()
@@ -564,8 +554,8 @@ export function mountSubscriptionSettings(
     setBanner(
       authStatus,
       ok
-        ? uiText("已复制授权链接，可粘贴到任意浏览器中打开登录。", "Sign-in link copied. Open it in your preferred browser.")
-        : uiText("无法写入剪贴板，请直接在已打开的浏览器中完成登录。", "Could not copy to clipboard. Finish sign-in in your browser."),
+        ? uiText('subscription-settings.sign-in-link-copied-open-it-in')
+        : uiText('subscription-settings.could-not-copy-to-clipboard-finish-sign'),
       ok ? "success" : "error",
     )
   })
@@ -574,9 +564,9 @@ export function mountSubscriptionSettings(
     if (!host) return
     try {
       submitSubscriptionCallbackUrl(host, provider, callbackInput.value)
-      setBanner(authStatus, uiText("正在完成订阅授权…", "Completing subscription sign-in…"), "loading")
+      setBanner(authStatus, uiText('subscription-settings.completing-subscription-sign-in'), "loading")
     } catch (error) {
-      setBanner(authStatus, error instanceof Error ? error.message : uiText("回调链接无效。", "Invalid callback URL."), "error")
+      setBanner(authStatus, error instanceof Error ? error.message : uiText('subscription-settings.invalid-callback-url'), "error")
     }
   }
   callbackSubmit.addEventListener("click", submitManualCallback)
@@ -592,17 +582,17 @@ export function mountSubscriptionSettings(
     const isCurrent = () => !disposed && epoch === subscriptionConnectionEpoch(host, provider)
     refreshingModels = true
     shownCatalogError = false
-    setBanner(modelsStatus, uiText("正在读取订阅可用模型…", "Syncing available subscription models…"), "loading")
+    setBanner(modelsStatus, uiText('subscription-settings.syncing-available-subscription-models'), "loading")
     render()
     try {
       await refreshSubscriptionModels(host, provider, { fetchImpl: resolveFetch() })
       if (!isCurrent()) return
-      setBanner(modelsStatus, uiText("模型列表已更新。", "Model list updated."), "success")
+      setBanner(modelsStatus, uiText('subscription-settings.model-list-updated'), "success")
       options.onChanged?.()
     } catch (error) {
       if (!isCurrent()) return
       if (readSubscriptionStatus(host, provider).modelsError) setBanner(modelsStatus, "")
-      else setBanner(modelsStatus, error instanceof Error ? error.message : uiText("读取可用模型失败。", "Failed to refresh models."), "error")
+      else setBanner(modelsStatus, error instanceof Error ? error.message : uiText('subscription-settings.failed-to-refresh-models'), "error")
     } finally {
       refreshingModels = false
       if (!isCurrent() && modelsStatus.dataset.state === "loading") setBanner(modelsStatus, "")
@@ -626,7 +616,7 @@ export function mountSubscriptionSettings(
     testingModelId = modelId
     testController?.abort()
     testController = new AbortController()
-    setBanner(modelsStatus, uiText(`正在测试模型 ${modelId} 的连通性…`, `Testing connectivity for ${modelId}…`), "loading")
+    setBanner(modelsStatus, uiText('subscription-settings.testing-connectivity-for', { modelId }), "loading")
     render()
     try {
       await testSubscriptionModel(host, provider, modelId, {
@@ -634,10 +624,10 @@ export function mountSubscriptionSettings(
         signal: testController.signal,
       })
       if (!isCurrent()) return
-      setBanner(modelsStatus, uiText(`模型 ${modelId} 连接测试成功。`, `Connectivity test succeeded for ${modelId}.`), "success")
+      setBanner(modelsStatus, uiText('subscription-settings.connectivity-test-succeeded-for', { modelId }), "success")
     } catch (error) {
       if (!isCurrent() || testController?.signal.aborted) return
-      setBanner(modelsStatus, error instanceof Error ? error.message : uiText("订阅模型测试失败。", "Subscription model test failed."), "error")
+      setBanner(modelsStatus, error instanceof Error ? error.message : uiText('subscription-settings.subscription-model-test-failed'), "error")
     } finally {
       testingModelId = ""
       testController = null
@@ -653,11 +643,11 @@ export function mountSubscriptionSettings(
     testController?.abort()
     try { await disconnectSubscription(host, provider) }
     catch {
-      if (!disposed) setBanner(authStatus, uiText("无法保存订阅断开状态，请重试。", "Could not save the subscription disconnect. Try again."), "error")
+      if (!disposed) setBanner(authStatus, uiText('subscription-settings.could-not-save-the-subscription-disconnect-try'), "error")
       return
     }
     if (disposed) return
-    setBanner(authStatus, uiText("已断开 GPT 订阅。", "GPT subscription disconnected."), "success")
+    setBanner(authStatus, uiText('subscription-settings.gpt-subscription-disconnected'), "success")
     setBanner(modelsStatus, "", "idle")
     render()
     if (returnFocus) authButton.focus({ preventScroll: true })

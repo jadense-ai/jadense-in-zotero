@@ -106,7 +106,7 @@ type AttachmentItem = {
 
 function mainDocument(host: ZoteroLike) {
   const doc = host.getMainWindow?.()?.document
-  if (!doc) throw new AgentPDFError(uiText('PDF 后台读取不可用。', 'Background PDF reading is unavailable.'), 'PDF_RENDER_UNAVAILABLE')
+  if (!doc) throw new AgentPDFError(uiText('agent-pdf.background-pdf-reading-is-unavailable'), 'PDF_RENDER_UNAVAILABLE')
   return doc
 }
 
@@ -136,23 +136,23 @@ async function currentAttachment(host: PDFHost, target: Extract<AgentPDFTarget, 
       ? await host.Items.getAsync(target.itemID)
       : await host.Items?.get?.(target.itemID)) as AttachmentItem | undefined
   } catch {
-    throw new AgentPDFError(uiText('PDF 附件不可用；可能已删除或未下载。', 'The PDF attachment is unavailable; it may have been deleted or not downloaded.'), 'PDF_UNAVAILABLE')
+    throw new AgentPDFError(uiText('agent-pdf.the-pdf-attachment-is-unavailable-it-may'), 'PDF_UNAVAILABLE')
   }
   if (!item || item.deleted || item.id !== target.itemID) {
-    throw new AgentPDFError(uiText('PDF 附件已删除或不可用，请重新关联。', 'The PDF attachment was deleted or is unavailable. Link it again.'), 'PDF_UNAVAILABLE')
+    throw new AgentPDFError(uiText('agent-pdf.the-pdf-attachment-was-deleted-or-is'), 'PDF_UNAVAILABLE')
   }
   if (item.key !== target.itemKey || item.libraryID !== target.libraryID || (item.isPDFAttachment && !item.isPDFAttachment())) {
-    throw new AgentPDFError(uiText('PDF 附件身份已变化，请重新关联。', 'The PDF attachment identity changed. Link it again.'), 'PDF_VERSION_CHANGED')
+    throw new AgentPDFError(uiText('agent-pdf.the-pdf-attachment-identity-changed-link-it'), 'PDF_VERSION_CHANGED')
   }
   if (target.modificationTime !== undefined) {
     let modified: number | null | undefined
     try {
       modified = await item.attachmentModificationTime
     } catch {
-      throw new AgentPDFError(uiText('PDF 文件版本无法确认，请重新关联。', 'The PDF file version could not be confirmed. Link it again.'), 'PDF_VERSION_CHANGED')
+      throw new AgentPDFError(uiText('agent-pdf.the-pdf-file-version-could-not-be'), 'PDF_VERSION_CHANGED')
     }
     if (typeof modified === 'number' && modified !== target.modificationTime) {
-      throw new AgentPDFError(uiText('PDF 文件版本已变化，请重新关联。', 'The PDF file version changed. Link it again.'), 'PDF_VERSION_CHANGED')
+      throw new AgentPDFError(uiText('agent-pdf.the-pdf-file-version-changed-link-it'), 'PDF_VERSION_CHANGED')
     }
   }
   return item
@@ -166,11 +166,11 @@ async function attachmentPath(host: PDFHost, target: Extract<AgentPDFTarget, { k
       : typeof item.getFilePath === 'function'
         ? item.getFilePath()
         : false
-    if (!path) throw new AgentPDFError(uiText('PDF 原文件缺失，请确认附件已下载。', 'The original PDF is missing. Check that the attachment is downloaded.'), 'PDF_UNAVAILABLE')
+    if (!path) throw new AgentPDFError(uiText('agent-pdf.the-original-pdf-is-missing-check-that'), 'PDF_UNAVAILABLE')
     return path
   } catch (error) {
     if (error instanceof AgentPDFError) throw error
-    throw new AgentPDFError(uiText('PDF 原文件不可用；文件可能缺失、加密或未下载。', 'The original PDF is unavailable. It may be missing, encrypted or not downloaded.'), 'PDF_UNAVAILABLE')
+    throw new AgentPDFError(uiText('agent-pdf.the-original-pdf-is-unavailable-it-may'), 'PDF_UNAVAILABLE')
   }
 }
 
@@ -221,7 +221,7 @@ async function withAgentPDF<T>(
 
 function pageError(error: unknown): never {
   if ((error as { name?: string } | null)?.name === 'PasswordException') {
-    throw new AgentPDFError(uiText('PDF 已加密，无法读取。', 'The PDF is encrypted and cannot be read.'), 'PDF_ENCRYPTED')
+    throw new AgentPDFError(uiText('agent-pdf.the-pdf-is-encrypted-and-cannot-be'), 'PDF_ENCRYPTED')
   }
   throw error
 }
@@ -274,7 +274,7 @@ async function pageText(pdf: PDFDocumentProxy, pageNumber: number, label: string
       ...(parsed.warning ? { warning: parsed.warning } : {}),
     }
   } catch {
-    return { pageIndex: pageNumber - 1, pageLabel: label, paragraphs: [], textAvailable: false, warning: uiText('本页文字无法读取。', 'This page text could not be read.') }
+    return { pageIndex: pageNumber - 1, pageLabel: label, paragraphs: [], textAvailable: false, warning: uiText('agent-pdf.this-page-text-could-not-be-read') }
   }
 }
 
@@ -291,7 +291,7 @@ export async function readAgentPDFPages(
       for (const pageNumber of [...new Set(pages)]) {
         checkCancelled(signal)
         if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) {
-          throw new AgentPDFError(uiText('请求的页码超出 PDF 范围。', 'The requested page is outside this PDF.'), 'PDF_UNAVAILABLE')
+          throw new AgentPDFError(uiText('agent-pdf.the-requested-page-is-outside-this-pdf'), 'PDF_UNAVAILABLE')
         }
         const label = labels[pageNumber - 1] || String(pageNumber)
         result.push(await pageText(pdf, pageNumber, label, context.view))
@@ -453,7 +453,7 @@ async function renderPageImage(page: PDFPageProxy, doc: Document, signal: AbortS
       const jpeg = canvas.toDataURL('image/jpeg', quality)
       if (dataUrlBytes(jpeg) <= 2 * 1024 * 1024) return { dataUrl: jpeg, mimeType: 'image/jpeg' as const }
     }
-    throw new AgentPDFError(uiText('页图超过 2 MiB，无法发送。', 'The page image exceeds 2 MiB and cannot be sent.'), 'PDF_IMAGE_TOO_LARGE')
+    throw new AgentPDFError(uiText('agent-pdf.the-page-image-exceeds-2-mib-and'), 'PDF_IMAGE_TOO_LARGE')
   } finally {
     signal.removeEventListener('abort', abort)
     canvas.width = canvas.height = 0
@@ -470,7 +470,7 @@ export async function renderAgentPDFPage(
   try {
     return await withAgentPDF(host, target, signal, async (pdf, doc) => {
       if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) {
-        throw new AgentPDFError(uiText('请求的页码超出 PDF 范围。', 'The requested page is outside this PDF.'), 'PDF_UNAVAILABLE')
+        throw new AgentPDFError(uiText('agent-pdf.the-requested-page-is-outside-this-pdf'), 'PDF_UNAVAILABLE')
       }
       const labels = await readPDFPageLabels(pdf as never)
       const page = await pdf.getPage(pageNumber)
