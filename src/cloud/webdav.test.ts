@@ -85,14 +85,14 @@ describe('Zotero credential opt-in', () => {
     const host = { getMainWindow: () => ({
       ChromeUtils: {}, Services: { logins: { findLogins: () => [entry] } },
     }) as unknown as Window & typeof globalThis }
-    const old = restoreAccess(host, pointer, false)
+    const old = await restoreAccess(host, pointer, false)
     const files = await spaceFiles(old.owner, old.space, old.legacySecret)
     expect(files.root).toBe('v1/' + space + '/')
     entry.password = JSON.stringify({ ...target, space })
-    const current = restoreAccess(host, pointer, false)
+    const current = await restoreAccess(host, pointer, false)
     expect((await spaceFiles(current.owner, current.space, current.legacySecret)).root).not.toBe(files.root)
     entry.password = JSON.stringify({ ...target, space: '../' })
-    expect(() => restoreAccess(host, pointer, false)).toThrow(CloudError)
+    await expect(restoreAccess(host, pointer, false)).rejects.toThrow(CloudError)
   })
   it('restricts the local binding to opaque pointers and non-secret status fields', () => {
     const setting = 'extensions.jadenseInZotero.webdavBinding'

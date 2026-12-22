@@ -1,3 +1,4 @@
+import { deleteLogin, evictLogin, loadLogin, LOGIN_ORIGIN, loginPassword, loginPlatform, preloadLogins, removeLogin, type Login } from './login-manager'
 import { settingsPrefs } from "./settings-store"
 /**
  * 订阅凭据安全存储与公开目录状态：
@@ -14,14 +15,12 @@ import {
   type SubscriptionTokenBundle,
 } from "@/chat/openai-subscription"
 import { normalizeStoredSubscriptionUsage, normalizeSubscriptionUsageFailure, type SubscriptionUsage, type SubscriptionUsageFailure } from "@/chat/openai-subscription-usage"
-import { geckoModules } from "./account-credential"
 import type { ZoteroLike } from "./runtime"
 import { uiText } from "./ui-preferences"
 
 export const SUBSCRIPTION_STATE_PREF_KEY = "extensions.jadenseInZotero.subscriptionState"
 const CREDENTIAL_PREF_PREFIX = "extensions.jadenseInZotero.subscriptionCredential."
 const POINTER_PREFIX = "jadense-sub-login:v1:"
-const LOGIN_ORIGIN = "chrome://jadense-in-zotero"
 const LOGIN_REALM = "jadense-subscription-v1"
 
 export type SubscriptionStoredCredential = SubscriptionTokenBundle & {
@@ -54,20 +53,6 @@ export type SubscriptionStateStore = {
   providers: Partial<Record<SubscriptionProviderId, SubscriptionProviderState>>
 }
 
-type Login = {
-  username: string
-  password: string
-  init(origin: string, form: null, realm: string, user: string, password: string, usernameField: string, passwordField: string): void
-}
-type LoginManager = {
-  findLogins(origin: string, form: null, realm: string): Login[]
-  addLoginAsync(login: Login): Promise<unknown>
-  removeLogin(login: Login): void
-}
-type Platform = {
-  ChromeUtils?: { importESModule(path: string): Record<string, unknown> }
-  Services?: { logins?: LoginManager }
-}
 // 密码管理器是跨窗口来源，本地缓存随各调用方释放。
 const credentials = new WeakMap<ZoteroLike, Map<SubscriptionProviderId, { pointer: string; credential: SubscriptionStoredCredential }>>()
 
@@ -86,14 +71,6 @@ export function allSubscriptionPrefKeys(): string[] {
     SUBSCRIPTION_STATE_PREF_KEY,
     ...SUBSCRIPTION_PROVIDER_IDS.map(subscriptionCredentialPrefKey),
   ]
-}
-
-function loginPlatform(host: ZoteroLike) {
-  const chrome = geckoModules(host)
-  const services = (globalThis as Platform).Services
-    ?? (host.getMainWindow?.() as Platform | undefined)?.Services
-    ?? chrome?.importESModule("resource://gre/modules/Services.sys.mjs").Services as Platform["Services"]
-  return { chrome, manager: services?.logins }
 }
 
 function readGlobalPrefString(host: ZoteroLike, key: string): string {
@@ -116,8 +93,8 @@ export function subscriptionCredentialPointer(host: ZoteroLike, provider: Subscr
   return isSubscriptionCredentialPointer(saved, provider) ? saved : ""
 }
 
-function loginFor(manager: LoginManager, pointer: string): Login | undefined {
-  return manager.findLogins(LOGIN_ORIGIN, null, LOGIN_REALM).find((row) => row.username === pointer)
+export function preloadSubscriptionCredentials(host: ZoteroLike) {
+  return preloadLogins(host, LOGIN_REALM, SUBSCRIPTION_PROVIDER_IDS.map(id => subscriptionCredentialPointer(host, id)).filter(Boolean))
 }
 
 function restoreSubscriptionCredential(
@@ -126,10 +103,9 @@ function restoreSubscriptionCredential(
   pointer: string,
 ): SubscriptionStoredCredential | undefined {
   try {
-    const manager = loginPlatform(host).manager
-    const login = manager && loginFor(manager, pointer)
-    if (!login) return undefined
-    const parsed = JSON.parse(login.password) as SubscriptionStoredCredential | null
+    const password = loginPassword(host, LOGIN_REALM, pointer)
+    if (!password) return undefined
+    const parsed = JSON.parse(password) as SubscriptionStoredCredential | null
     if (!parsed || parsed.version !== 1 || parsed.provider !== provider || typeof parsed.accessToken !== "string" || !parsed.accessToken.trim()) {
       return undefined
     }
@@ -152,14 +128,12 @@ export function readSubscriptionCredential(
   return restoreSubscriptionCredential(host, provider, pointer)
 }
 
-function removeSubscriptionLogin(host: ZoteroLike, provider: SubscriptionProviderId, target: string) {
+async function removeSubscriptionLogin(host: ZoteroLike, provider: SubscriptionProviderId, target: string) {
   const cache = credentials.get(host)
   if (cache?.get(provider)?.pointer === target) cache.delete(provider)
   if (!isSubscriptionCredentialPointer(target, provider)) return
   try {
-    const manager = loginPlatform(host).manager
-    const login = manager && loginFor(manager, target)
-    if (login) manager.removeLogin(login)
+    await deleteLogin(host, LOGIN_REALM, target)
   } catch {
     // 旧指针已移除，无法再通过插件读取旧登录记录。
   }
@@ -175,7 +149,7 @@ export async function forgetSubscriptionCredential(host: ZoteroLike, provider: S
     { key: subscriptionCredentialPrefKey(provider), value: undefined, global: true },
     { key: SUBSCRIPTION_STATE_PREF_KEY, value: JSON.stringify({ version: 1, providers }), global: true },
   ])
-  removeSubscriptionLogin(host, provider, target)
+  await removeSubscriptionLogin(host, provider, target)
 }
 
 /** 原子写入并回读校验新订阅凭据，再替换旧指针；写失败不会覆盖已生效的旧登录。 */
@@ -211,7 +185,7 @@ export async function persistSubscriptionCredential(
   const cache = credentialCache(host)
   const previousCache = cache.get(provider)
   try {
-    if (loginFor(manager, pointer)?.password !== serialized) {
+    if ((await loadLogin(host, manager, LOGIN_REALM, pointer))?.password !== serialized) {
       throw new Error(uiText('subscription-credential.could-not-verify-the-saved-subscription-credential'))
     }
     await prefs.update(subscriptionCredentialPrefKey(provider), current => {
@@ -229,11 +203,12 @@ export async function persistSubscriptionCredential(
         if (previousCache) cache.set(provider, previousCache)
         else cache.delete(provider)
       }
-      try { manager.removeLogin(login) } catch { /* 清理回滚失败不遮盖主错误。 */ }
+      evictLogin(host, LOGIN_REALM, pointer)
+      try { await removeLogin(manager, login) } catch { /* 清理回滚失败不遮盖主错误。 */ }
     }
     throw error
   }
-  if (previous && previous !== pointer) removeSubscriptionLogin(host, provider, previous)
+  if (previous && previous !== pointer) await removeSubscriptionLogin(host, provider, previous)
   return credential
 }
 

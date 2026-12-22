@@ -11,11 +11,11 @@ export function lineageItemID(value: unknown) {
   if (!item || item.deleted) return undefined
   return item.isRegularItem?.() ? item.id : item.parentID || item.parentItemID || undefined
 }
-export function selectedLineageIDs(host: ZoteroLike) {
-  return (host.getActiveZoteroPane?.()?.getSelectedItems?.() ?? []).map(lineageItemID).filter((id): id is number => Boolean(id))
+export function selectedLineageIDs(host: ZoteroLike, items = host.getActiveZoteroPane?.()?.getSelectedItems?.() ?? []) {
+  return items.map(lineageItemID).filter((id): id is number => Boolean(id))
 }
-export function selectedLineageCollectionIDs(host: ZoteroLike) {
-  const selected = host.getActiveZoteroPane?.()?.getSelectedCollections?.() as Collection[] | undefined
+export function selectedLineageCollectionIDs(host: ZoteroLike, collections = host.getActiveZoteroPane?.()?.getSelectedCollections?.()) {
+  const selected = collections as Collection[] | undefined
   return (selected ?? []).flatMap(row => row.getChildItems?.(true) ?? []).map(value => typeof value === 'number' ? value : lineageItemID(value)).filter((id): id is number => Boolean(id))
 }
 function asWork(item: HostItem): Work | undefined {

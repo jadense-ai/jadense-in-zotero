@@ -12,6 +12,7 @@ export type AgentPDFTarget =
 export type AgentPDFInspection = {
   pageCount: number
   pageLabels: string[]
+  hasPageLabels?: boolean
   outline: PDFOutlineEntry[]
 }
 
@@ -23,6 +24,7 @@ export type AgentPDFParagraph = {
 export type AgentPDFPage = {
   pageIndex: number
   pageLabel: string
+  hasPageLabel?: boolean
   paragraphs: AgentPDFParagraph[]
   textAvailable: boolean
   warning?: string
@@ -233,6 +235,7 @@ export async function inspectAgentPDF(host: ZoteroLike, target: AgentPDFTarget, 
       const outline = await readPDFOutlineWithPages(pdf as never)
       return {
         pageCount: pdf.numPages,
+        hasPageLabels: pageLabels.length === pdf.numPages,
         pageLabels: pageLabels.length === pdf.numPages ? pageLabels : Array.from({ length: pdf.numPages }, (_, index) => String(index + 1)),
         outline,
       }
@@ -253,7 +256,7 @@ function paragraphBlocks(paragraph: PdfParagraph): AgentPDFParagraph[] {
   return result
 }
 
-async function pageText(pdf: PDFDocumentProxy, pageNumber: number, label: string, view?: ReaderView): Promise<AgentPDFPage> {
+async function pageText(pdf: PDFDocumentProxy, pageNumber: number, label: string, view?: ReaderView, lineEvidence = false): Promise<AgentPDFPage> {
   try {
     let raw: { chars?: unknown[]; viewBox?: number[] } | undefined
     try {
@@ -264,8 +267,17 @@ async function pageText(pdf: PDFDocumentProxy, pageNumber: number, label: string
     } catch { /* Fall back to the PDF.js page API when Reader page data is unavailable. */ }
     if (!raw?.chars?.length) raw = await readPDFTextPage(pdf as never, pageNumber - 1)
     const chars = snapshotPDFChars((raw.chars ?? []) as AgentPdfChar[], view?._iframeWindow)
-    const parsed = textPage(chars, pageNumber - 1, label)
-    const paragraphs = parsed.paragraphs.flatMap(paragraphBlocks)
+    const parsed = textPage(chars, pageNumber - 1, label, { lineEvidence })
+    // Evidence must never inherit a whole paragraph's coordinates for a short
+    // excerpt. Retain column order, but address only complete physical lines.
+    const paragraphs = lineEvidence
+      ? parsed.lines.flatMap(line => {
+        if (line.text.length <= 2400) return [{ text: line.text, rects: line.rects }]
+        const fragments: AgentPDFParagraph[] = []
+        for (let i = 0; i < line.text.length; i += 2400) fragments.push({ text: line.text.slice(i, i + 2400), rects: [] })
+        return fragments
+      })
+      : parsed.paragraphs.flatMap(paragraphBlocks)
     return {
       pageIndex: pageNumber - 1,
       pageLabel: label,
@@ -283,18 +295,26 @@ export async function readAgentPDFPages(
   target: AgentPDFTarget,
   pages: readonly number[],
   signal: AbortSignal,
+  options: { lineEvidence?: boolean; clip?: boolean; includeLast?: number } = {},
 ): Promise<AgentPDFPage[]> {
   try {
     return await withAgentPDF(host, target, signal, async (pdf, _doc, context) => {
       const labels = await readPDFPageLabels(pdf as never)
       const result: AgentPDFPage[] = []
-      for (const pageNumber of [...new Set(pages)]) {
+      const requested = new Set(pages)
+      if (options.includeLast) {
+        for (let n = Math.max(1, pdf.numPages - options.includeLast + 1); n <= pdf.numPages; n++) requested.add(n)
+      }
+      for (const pageNumber of requested) {
         checkCancelled(signal)
+        if (options.clip && pageNumber > pdf.numPages) continue
         if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) {
           throw new AgentPDFError(uiText('agent-pdf.the-requested-page-is-outside-this-pdf'), 'PDF_UNAVAILABLE')
         }
         const label = labels[pageNumber - 1] || String(pageNumber)
-        result.push(await pageText(pdf, pageNumber, label, context.view))
+        const page = await pageText(pdf, pageNumber, label, context.view, options.lineEvidence)
+        if (options.lineEvidence) page.hasPageLabel = Boolean(labels[pageNumber - 1])
+        result.push(page)
       }
       Object.defineProperty(result, 'totalPages', { value: pdf.numPages, enumerable: false })
       return result

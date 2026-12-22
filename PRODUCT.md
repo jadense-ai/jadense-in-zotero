@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Researchers, graduate students, and academic practitioners working inside Zotero desktop (8.0–10.0.*) during sustained multi-hour paper reading, translation, note-taking, citation analysis, and library curation sessions in both daylight and late-night dark environments.
+Researchers, graduate students, and academic practitioners working inside Zotero desktop (8.0–11.*) during sustained multi-hour paper reading, translation, note-taking, citation analysis, and library curation sessions in both daylight and late-night dark environments.
 
 ## Product Purpose
 
@@ -20,7 +20,7 @@ Open-source (Apache-2.0), local-first Zotero desktop workbench that works immedi
 
 ## Operating Context
 
-- Runs inside Zotero 8.0–10.0.* desktop (Gecko HTML/XHTML & XUL host) across Windows, macOS, and Linux, at 80–200% user font scaling and narrow-to-wide viewports (320×360px reader sidebars up to multi-monitor desktop windows).
+- Runs inside Zotero 8.0–11.* desktop (Gecko HTML/XHTML & XUL host) across Windows, macOS, and Linux, at 80–200% user font scaling and narrow-to-wide viewports (320×360px reader sidebars up to multi-monitor desktop windows).
 - Users switch between Zotero's light and dark themes (or set an explicit plugin light/dark theme) while viewing white or dark-themed academic PDFs, often side by side with the Manager window, Reader sidebar, floating selection-translation window, Native Preferences pane, or standalone windows (Citation Lineage, Classification, Item Management, PDF Bookmarks, Chat History).
 - Supports Simplified Chinese (`zh-CN`) and English (`en-US`) UI locales, including `Follow Zotero`, without altering source literature or AI output language.
 

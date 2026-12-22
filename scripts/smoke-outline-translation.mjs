@@ -1,3 +1,4 @@
+import { independentReader } from './smoke-reader-window.mjs'
 /** Run the final XPI with synthetic PDFs and mocked translation in a private Zotero profile. */
 /* global Zotero, Services, Components, ChromeUtils, IOUtils, PathUtils */
 import { spawn } from 'node:child_process'
@@ -82,7 +83,7 @@ async function inspect(config) {
       return new main.Response(JSON.stringify([{ translations: [{ text: labels[title] }] }]), { status: 200 })
     }
     const open = async (itemID, standalone = false) => {
-      const instance = await Zotero.Reader.open(itemID, undefined, standalone ? { openInWindow: true, allowDuplicate: true } : undefined)
+      const instance = await (standalone ? independentReader(Zotero, itemID) : Zotero.Reader.open(itemID))
       await instance._initPromise
       const internal = instance._internalReader
       const doc = instance._iframeWindow.document
@@ -289,8 +290,8 @@ await mkdir(data)
 await copyFile(xpi, path.join(extensions, `${pluginID}.xpi`))
 await writeFile(pdf, fixturePDF(), 'ascii')
 const zip = new JSZip()
-zip.file('manifest.json', JSON.stringify({ manifest_version: 2, name: 'Outline smoke test', version: '1.0', applications: { zotero: { id: helperID, strict_min_version: '8.0', strict_max_version: '10.0.*', update_url: 'https://example.invalid/updates' } } }))
-zip.file('bootstrap.js', `${inspect.toString()}\nfunction startup() { void IOUtils.readJSON(${JSON.stringify(configFile)}).then(inspect) }\nfunction shutdown() {} function install() {} function uninstall() {}`)
+zip.file('manifest.json', JSON.stringify({ manifest_version: 2, name: 'Outline smoke test', version: '1.0', applications: { zotero: { id: helperID, strict_min_version: '8.0', strict_max_version: '11.*', update_url: 'https://example.invalid/updates' } } }))
+zip.file('bootstrap.js', `${independentReader.toString()}\n${inspect.toString()}\nfunction startup() { void IOUtils.readJSON(${JSON.stringify(configFile)}).then(inspect) }\nfunction shutdown() {} function install() {} function uninstall() {}`)
 await writeFile(path.join(extensions, `${helperID}.xpi`), await zip.generateAsync({ type: 'nodebuffer' }))
 
 const phases = [['import', 'zh-CN']]

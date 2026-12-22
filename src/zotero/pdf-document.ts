@@ -170,31 +170,42 @@ function rectangle(value?: number[]): value is PdfRect {
 }
 
 /** 原生 chars 顺序优先；同一行的有效坐标合并，无坐标文字仍完整保留。 */
-export function textPage(chars: Char[], pageIndex: number, pageLabel: string): DocumentPage {
+export function textPage(chars: Char[], pageIndex: number, pageLabel: string, options: { lineEvidence?: boolean } = {}): DocumentPage {
   const lines: PdfLine[] = []
+  const incompleteLines: PdfLine[] = []
+  let missingGlyph = false
   let text = "", start = 0
   let bounds: PdfRect | undefined
   let sizes: number[] = [], lastRect: PdfRect | undefined
   const flush = (end: boolean) => {
     sizes.sort((a, b) => a - b)
-    if (text.trim()) lines.push({ id: `p${pageIndex}-c${start}`, text: text.trim(), pageIndex, pageLabel, rects: bounds ? [bounds] : [], paragraphEnd: end, ...(sizes.length ? { fontSize: sizes[Math.floor(sizes.length / 2)] } : {}) })
+    if (text.trim()) {
+      const line: PdfLine = { id: `p${pageIndex}-c${start}`, text: text.trim(), pageIndex, pageLabel, rects: bounds ? [bounds] : [], paragraphEnd: end, ...(sizes.length ? { fontSize: sizes[Math.floor(sizes.length / 2)] } : {}) }
+      lines.push(line)
+      if (missingGlyph) incompleteLines.push(line)
+    }
+    missingGlyph = false
     text = ""; bounds = undefined; sizes = []; lastRect = undefined
   }
   chars.forEach((char, index) => {
     if (typeof char.c !== "string") return
+    const rect = rectangle(char.inlineRect) ? char.inlineRect : char.rect
     if (char.ignorable) {
       // PDF.js 会把行尾连字符标为 ignorable，但该字符仍可能携带唯一的换行标记。
-      if (text && /[-‐\u00ad]/u.test(char.c)) text += "\u00ad"
+      if (text && /[-‐\u00ad]/u.test(char.c)) {
+        text += "\u00ad"
+        if (options.lineEvidence && !rectangle(rect)) missingGlyph = true
+      }
       if (char.lineBreakAfter || char.paragraphBreakAfter) flush(Boolean(char.paragraphBreakAfter))
       return
     }
-    const rect = rectangle(char.inlineRect) ? char.inlineRect : char.rect
     // 字符级几何补足缺失的换行标记，不让数行文字聚成一个“巨大字号”的框。
     if (bounds && lastRect && rectangle(rect) && shouldBreakLineRect(bounds, lastRect, rect)) flush(false)
     if (!text) start = index
     text += char.c
     if (rectangle(rect)) bounds = bounds ? [Math.min(bounds[0], rect[0]), Math.min(bounds[1], rect[1]), Math.max(bounds[2], rect[2]), Math.max(bounds[3], rect[3])] : [...rect]
     if (rectangle(rect)) { lastRect = rect; sizes.push(typeof char.fontSize === "number" && char.fontSize > 0 ? char.fontSize : rect[3] - rect[1]) }
+    else if (options.lineEvidence && char.c.trim()) missingGlyph = true
     if (char.paragraphBreakAfter || char.lineBreakAfter || char.c.includes("\n")) flush(Boolean(char.paragraphBreakAfter))
     else if (char.spaceAfter) text += " "
   })
@@ -207,6 +218,8 @@ export function textPage(chars: Char[], pageIndex: number, pageLabel: string): D
     group = []
   }
   const ordered = orderColumnLines(lines)
+  // 局部坐标可辅助分栏排序，但不能用来高亮一整行证据。
+  for (const line of incompleteLines) line.rects = []
   for (const line of ordered) {
     const previous = group.at(-1)
     if (previous?.rects[0] && line.rects[0] && line.rects[0][3] > previous.rects[0][3] + 4) paragraph()

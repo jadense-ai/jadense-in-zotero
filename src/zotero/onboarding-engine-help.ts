@@ -1,13 +1,12 @@
 /** 入门引导与引擎设置共用离线安装帮助；仅呈现已确认的公开渠道，不启动下载或安装。 */
 import type { ZoteroLike } from './runtime'
 import { documentationURL, RELEASES_URL } from './manager-help'
+import { QUARK_DRIVE_PASSCODE, QUARK_DRIVE_URL } from './update-channels'
 import { uiText } from './ui-preferences'
 
-/** GitHub 沿用工作台常量；网盘值来自公开分发配置及 2026-10-21 用户提供的百度新目录分享。 */
 export const ONBOARDING_ENGINE_DOWNLOADS = [
   { id: 'github', url: RELEASES_URL, code: '' },
-  { id: 'quark', url: 'https://pan.quark.cn/s/15513357f57d?pwd=H2RJ', code: 'H2RJ' },
-  { id: 'baidu', url: 'https://pan.baidu.com/s/1YXrqXBao6uEA2BZKz1WlTw?pwd=4sci', code: '4sci' },
+  { id: 'quark', url: QUARK_DRIVE_URL, code: QUARK_DRIVE_PASSCODE },
 ] as const
 
 export type OnboardingEngineHelpOptions = {
@@ -47,7 +46,7 @@ export function appendOnboardingEngineHelp(doc: Document, host: ZoteroLike, root
   }
   for (const channel of ONBOARDING_ENGINE_DOWNLOADS) {
     const item = make('li'); item.dataset.engineDownloadChannel = channel.id
-    const label = channel.id === 'github' ? 'GitHub Releases' : channel.id === 'quark' ? uiText('onboarding-engine-help.quark-drive') : uiText('onboarding-engine-help.baidu-netdisk')
+    const label = channel.id === 'github' ? 'GitHub Releases' : uiText('onboarding-engine-help.quark-drive')
     if (channel.url) {
       item.append(link(label, channel.url))
       if (channel.code) item.append(make('span', uiText('onboarding-engine-help.access-code', { code: channel.code })))

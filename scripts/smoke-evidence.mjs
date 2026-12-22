@@ -194,7 +194,8 @@ export async function verifyEvidence({ Zotero, reader, manager, assert, waitFor,
   // 原生标签切走会保留部分 Reader DOM；浮层不能跟到文献库页面。
   manyBody.querySelector('[data-evidence-id]').dispatchEvent(new main.MouseEvent('mouseover', { bubbles: true }))
   assert(main.document.querySelector('.jdx-evidence-preview'), 'Reader preview missing before native tab switch')
-  main.Zotero_Tabs.select('zotero-pane')
+  if (main.Zotero_Tabs.selectLibraryTab) main.Zotero_Tabs.selectLibraryTab()
+  else main.Zotero_Tabs.select('zotero-pane')
   await waitFor(() => !main.document.querySelector('.jdx-evidence-preview'), 'Preview removed after leaving Reader tab')
   main.Zotero_Tabs.select(reader.tabID)
   manager.document.querySelector('[data-chat-evidence-toggle]').click()

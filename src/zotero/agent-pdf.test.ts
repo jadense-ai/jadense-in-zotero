@@ -80,6 +80,27 @@ describe('on-demand Reader PDF bridge', () => {
     })
   })
 
+  it('keeps ordinary coordinates but requires every non-whitespace glyph for line evidence', async () => {
+    const { host, view } = fixture()
+    Object.assign(view._pdfPages[0], { chars: [
+      { c: 'Reduction', rect: [20, 700, 72, 710], spaceAfter: true },
+      { c: '35%', rect: [72, 700, 72, 710], paragraphBreakAfter: true },
+      { c: ' ', spaceAfter: true },
+      { c: 'Control', rect: [20, 680, 65, 690], paragraphBreakAfter: true },
+      { c: 'Missing', spaceAfter: true },
+      { c: 'baseline', rect: [60, 660, 95, 670], paragraphBreakAfter: true },
+    ] })
+    const signal = new AbortController().signal
+    const [normal] = await readAgentPDFPages(host, target, [1], signal)
+    expect(normal.paragraphs[0]).toEqual({ text: 'Reduction 35%', rects: [[20, 700, 72, 710]] })
+    const [evidence] = await readAgentPDFPages(host, target, [1], signal, { lineEvidence: true })
+    expect(evidence.paragraphs).toEqual([
+      { text: 'Reduction 35%', rects: [] },
+      { text: 'Control', rects: [[20, 680, 65, 690]] },
+      { text: 'Missing baseline', rects: [] },
+    ])
+  })
+
   it('uses the active secondary view in a split Reader', async () => {
     const { host, reader } = fixture()
     const pdf = {

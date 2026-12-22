@@ -17,11 +17,12 @@ export async function recognizeJadenseImage(config: JadenseOCRSnapshot, image: s
     const blocks = (Array.isArray(result.blocks) ? result.blocks : []).filter(block => block && typeof block.text === 'string').map(block => ({ text: block.text, kind: block.kind,
       ...(block.box?.system === 'normalized-1000' && Array.isArray(block.box.coordinates) && block.box.coordinates.length === 4 && block.box.coordinates.every(value => Number.isFinite(value) && value >= 0 && value <= 1000) ? { bbox: block.box.coordinates } : {}) }))
     if (!blocks.length && (result.markdown || result.text)) blocks.push({ text: result.markdown || result.text, kind: undefined })
-    return { blocks, warning: [...(Array.isArray(result.warnings) ? result.warnings.filter(value => typeof value === 'string') : []), ...(result.billingStatus === 'reconciliation_required' ? ['费用待核对 / Billing pending reconciliation'] : [])].join(' · ') || undefined }
+    return { blocks, billingStatus:result.billingStatus, warning: [...(Array.isArray(result.warnings) ? result.warnings.filter(value => typeof value === 'string') : []), ...(result.billingStatus === 'reconciliation_required' ? ['费用待核对 / Billing pending reconciliation'] : [])].join(' · ') || undefined }
   } catch (error) {
     if (error instanceof JadenseApiError) {
       const code = error.status === 401 || error.status === 403 ? 'AUTH' : error.status === 429 || error.status === 402 ? 'RATE_LIMIT_OR_QUOTA' : 'PROVIDER_REJECTED'
       const projected = new CloudOCRError(code, error.status)
+      projected.ocrStatus=error.ocrStatus
       projected.message = `${error.message}${error.code ? ` (${error.code})` : ''}`
       throw projected
     }

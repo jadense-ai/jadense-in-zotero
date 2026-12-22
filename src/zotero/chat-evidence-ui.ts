@@ -145,7 +145,7 @@ export function updateEvidenceInteractions(wrapper: HTMLElement, host: ZoteroLik
       })
       observer = new (win as Window & typeof globalThis).MutationObserver(() => {
         const readerTab = wrapper.closest('item-details')
-        if (!wrapper.isConnected || !anchor?.isConnected || !popover?.isConnected || wrapper.closest('[hidden], [collapsed="true"]')
+        if (!wrapper.isConnected || !anchor?.isConnected || !popover?.isConnected || wrapper.closest('[hidden], [collapsed]:not([collapsed="false"])')
           || (readerTab && !readerTab.classList.contains('deck-selected'))) close()
       })
       observer.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'collapsed', 'class'] })

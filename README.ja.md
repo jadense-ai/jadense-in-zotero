@@ -4,7 +4,7 @@
 <h1 align="center">Jadense in Zotero</h1>
 <p align="center">Zotero で PDF を翻訳し、AI の回答を原文と照らし合わせ、関連する新着論文をチェックできます。</p>
 <p align="center">
-  <a href="https://www.zotero.org/download/"><img src="https://img.shields.io/badge/Zotero-8%20%7C%209%20%7C%2010-bb2222" alt="Zotero 8 / 9 / 10"></a>
+  <a href="https://www.zotero.org/download/"><img src="https://img.shields.io/badge/Zotero-8%20%7C%209%20%7C%2010%20%7C%2011-bb2222" alt="Zotero 8 / 9 / 10 / 11"></a>
   <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/latest"><img src="https://img.shields.io/github/v/release/jadense-ai/jadense-in-zotero" alt="GitHub release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-16a36a" alt="Apache License 2.0"></a>
   <a href="docs/usage-guide.en.md#byok-provider"><img src="https://img.shields.io/badge/BYOK-supported-16a36a" alt="BYOK supported"></a>
@@ -15,15 +15,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0.xpi"><strong>v2.0.0 をダウンロード（.xpi）</strong></a> ·
-  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/jadense-in-zotero-v2.0.0-windows-x64-offline.zip">Windows x64 オフライン版（.zip）</a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.1.0/jadense-in-zotero-v2.1.0.xpi"><strong>v2.1.0 をダウンロード（.xpi）</strong></a> ·
+  <a href="https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.1.0/jadense-in-zotero-v2.1.0-windows-x64-offline.zip">Windows x64 オフライン版（.zip）</a> ·
   <a href="docs/quick-start.ja.md">クイックスタート</a> ·
   <a href="docs/media/zotero-tour.en.mp4">36 秒の紹介動画（英語）</a>
 </p>
 
 > **v2.0.0 から日本語で使えます。** 「設定 → 一般」で表示言語を「日本語」に変更し、Zotero を再起動してください。画面は日本語のまま、AI の回答は英語、論文の翻訳先は韓国語という組み合わせも可能です。
 
-Jadense in Zotero は、デスクトップ版 **Zotero 8〜10** 向けのオープンソースプラグインです。PDF を開いたまま、原文と訳文の比較、図表に関する質問、参考文献の確認ができます。アカウント登録なしでチュートリアルやローカルでの閲覧を試せます。
+Jadense in Zotero は、デスクトップ版 **Zotero 8〜11** 向けのオープンソースプラグインです。PDF を開いたまま、原文と訳文の比較、図表に関する質問、参考文献の確認ができます。アカウント登録なしでチュートリアルやローカルでの閲覧を試せます。
 
 [インストール](#install) · [最初の論文](#first-paper) · [言語の設定](#languages) · [AI の接続](#byok) · [データの扱い](#privacy) · [更新履歴](#recent-releases) · [よくある質問](#help)
 
@@ -31,17 +31,17 @@ Jadense in Zotero は、デスクトップ版 **Zotero 8〜10** 向けのオー�
 
 ## インストールと更新
 
-1. Windows、macOS、Linux では、ページ上部から `jadense-in-zotero-v2.0.0.xpi` をダウンロードします。ファイルは圧縮されたまま使います。
+1. Windows、macOS、Linux では、ページ上部から `jadense-in-zotero-v2.1.0.xpi` をダウンロードします。ファイルは圧縮されたまま使います。
 2. Zotero の「ツール → プラグイン」を開き、歯車メニューでファイルからのインストールを選びます。ダウンロードした `.xpi` を指定し、Zotero を再起動します。
 3. 「ツール → Jadense」からワークベンチを開きます。「ヘルプ」のチュートリアルではサンプル論文を使って操作を試せます。
 
-対応範囲はデスクトップ版 Zotero 8.0〜10.0.\* です。Web ライブラリとモバイル版では使えません。ブラウザー拡張や Python の手動インストールは不要です。
+v2.1.0 はデスクトップ版 Zotero 8.0〜11.\* に対応しています。Web ライブラリとモバイル版では使えません。ブラウザー拡張や Python の手動インストールは不要です。
 
 ### Windows x64 でオフライン版を使う場合
 
 約 6 GiB の空き容量を用意し、外側の ZIP だけを展開します。同梱の XPI を上の手順でインストールします。「設定」の外部依存関係から、必要なエンジンの ZIP を圧縮したまま個別に読み込みます。PDF のレイアウトを保つには PDF エンジン、スキャン画像を読み取るには OCR エンジンを使います。
 
-[インストールガイド（英語）](docs/installation.en.md) · [PDF エンジン（英語）](docs/pdf-engine.en.md) · [ローカル OCR（英語）](docs/local-ocr.en.md) · [配布ファイルの SHA-256](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.0.0/DISTRIBUTION-SHA256SUMS)
+[インストールガイド（英語）](docs/installation.en.md) · [PDF エンジン（英語）](docs/pdf-engine.en.md) · [ローカル OCR（英語）](docs/local-ocr.en.md) · [配布ファイルの SHA-256](https://github.com/jadense-ai/jadense-in-zotero/releases/download/v2.1.0/DISTRIBUTION-SHA256SUMS)
 
 ### 旧バージョンからの更新
 
@@ -111,11 +111,11 @@ ChatGPT サブスクリプションや Jadense アカウントをブラウザー
 ## 最近のリリース
 
 <!-- release-summary:start -->
+- [v2.1.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v2.1.0) — Zotero 11 に対応。許可したローカル MCP クライアントから文献を検索し、PDF の引用をページ単位で確認できます。
 - [v2.0.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v2.0.0) — 日本語、韓国語、繁体字中国語の画面を追加。3 種類の言語設定を分け、4 社の接続プリセットを用意しました。
 - [v1.2.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.2.0) — WebDAV で完了した会話とカスタムコマンドを同期できるようになりました。
 - [v1.1.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.1) — 長い会話の履歴を保持したまま、送信する内容をローカルで整理します。論文分析の再開も改善しました。
 - [v1.1.0](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.1.0) — 任意参加の製品改善プログラムを追加し、論文分析で扱える出力形式を増やしました。
-- [v1.0.1](https://github.com/jadense-ai/jadense-in-zotero/releases/tag/v1.0.1) — テキスト選択ツールの表示を選べるようにし、OCR と注釈の位置や対訳のスクロールを調整しました。
 
 [すべての変更履歴](CHANGELOG.md)
 <!-- release-summary:end -->

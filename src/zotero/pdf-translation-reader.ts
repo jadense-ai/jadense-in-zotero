@@ -26,6 +26,30 @@ type PDFView = { open(bytes: Uint8Array, notify: (state: PDFReadingState) => voi
 type WireView = Omit<PDFView, 'open'> & { open(bytes: Uint8Array, notify: (state: string) => void, workerSource: string): Promise<number>; stateJSON(): string }
 const views = new Map<Reader, { taskID(): string | undefined; show(mode: 'compare' | 'inplace'): void; remove(): void }>()
 
+// Gecko 153 leaves srcdoc navigations from the Reader on about:blank.
+// Recreate the browsing context so a reopened viewer cannot reuse an old API.
+// Only the packaged template and classic script run in this content document.
+function mountViewerDocument(frame: HTMLIFrameElement, html: string, hostWindow: Window & typeof globalThis) {
+  const parent = frame.parentNode
+  if (!parent) throw new Error('Reader changed')
+  const next = frame.nextSibling
+  frame.remove()
+  parent.insertBefore(frame, next)
+  // Reader events can supply waived Xray wrappers. Import into the native
+  // document so DOM nodes from the host parser cross compartments correctly.
+  const { utils } = (globalThis as unknown as { Components: { utils: { unwaiveXrays<T>(value: T): T } } }).Components
+  const doc = utils.unwaiveXrays(frame.contentDocument) as (Document & { nodePrincipal: { isSystemPrincipal: boolean } }) | null
+  if (!doc || doc.nodePrincipal.isSystemPrincipal) throw new Error('PDF content document unavailable')
+  const template = new hostWindow.DOMParser().parseFromString(html, 'text/html')
+  const viewer = template.getElementById('viewerContainer')
+  if (!viewer) throw new Error('PDF viewer template unavailable')
+  for (const element of Array.from(template.head.children)) doc.head.append(doc.importNode(element, true))
+  doc.body.append(doc.importNode(viewer, true))
+  const script = doc.createElement('script')
+  script.src = 'chrome://jadense-pdf-reader/content/viewer.js'
+  doc.body.append(script)
+}
+
 /** 从历史返回原生原文阅读器，关闭该附件已有的对照视图。 */
 export async function openOriginalPDF(host: ZoteroLike, source: DocumentIdentity) {
   await validateDocument(host, source)
@@ -571,14 +595,15 @@ ${READER_UI_THEME_CSS}
       if (!current()) return
       const hostWindow = host.getMainWindow?.()
       if (!hostWindow) throw new Error('Zotero window unavailable')
-      // 只插入插件打包的固定 HTML；srcdoc 继承 Reader 内容权限，不能读凭据或本地文件。
+      // 只在 Reader 内容文档加载随插件打包的查看器。
       if (!api) {
       const template = await hostWindow.fetch('chrome://jadense-in-zotero/content/pdf-translation/viewer.html')
       const html = await template.text()
       if (!current()) return
-      // srcdoc 导航异步发生；补译刷新时不能拿到即将销毁的旧文档 API。
+      // 补译刷新时不能拿到即将销毁的旧文档 API。
       const previousDocument = frame.contentDocument
-      frame.srcdoc = html
+      if ((host.platformMajorVersion ?? 0) >= 153) mountViewerDocument(frame, html, hostWindow)
+      else frame.srcdoc = html
       api = await new Promise<PDFView>((resolve, reject) => {
         const deadline = Date.now() + 15_000
         const poll = () => {

@@ -284,7 +284,7 @@ async function runHarness(config) {
     await settings('open-ocr', 'ocr', 'ocr')
     await settings('open-layout', 'ocr', 'layout')
     await click('offline-help')
-    await waitFor(() => dialog().querySelectorAll('[data-engine-download-channel]').length === 3, 'GitHub, Baidu and Quark offline sources')
+    await waitFor(() => ['github', 'quark'].every(id => dialog().querySelector('[data-engine-download-channel="' + id + '"] a[href]')), 'GitHub and Quark offline sources')
     dialog().querySelector('#jadense-onboarding-offline').scrollIntoView({ block: 'start' })
     await layout('03d-offline-engine-help')
     for (const engine of ['ocr', 'layout']) {
@@ -296,7 +296,7 @@ async function runHarness(config) {
     dialog().querySelector('.jdx-onboarding-body').scrollTop = 0
     await screenshot('03e-engines-not-ready')
     report.checks.push('ai-model-dependencies-deduplicated', 'settings-handoffs-and-progress-banner', 'configure-and-selection-survive-reopen',
-      'only-requested-engine-appears', 'optional-ocr-and-layout-settings', 'offline-github-baidu-quark', 'read-only-missing-engine-checks')
+      'only-requested-engine-appears', 'optional-ocr-and-layout-settings', 'offline-github-quark', 'read-only-missing-engine-checks')
 
     await click('back-choose'); await expectStep('choose')
     await verifyOrganizationSetup()
@@ -401,7 +401,7 @@ async function main() {
       screenshots: args.includes('--screenshots') || args.includes('--output'),
       language: option(args, '--language') ?? 'zh-CN', modelRoutingOnly: args.includes('--model-routing-only') }
     const zip = new JSZip()
-    zip.file('manifest.json', JSON.stringify({ manifest_version: 2, name: 'Isolated onboarding smoke', version: '1.0.0', applications: { zotero: { id: COMPANION_ID, update_url: 'https://example.invalid/onboarding-updates.json', strict_min_version: '9.0', strict_max_version: '10.0.*' } } }))
+    zip.file('manifest.json', JSON.stringify({ manifest_version: 2, name: 'Isolated onboarding smoke', version: '1.0.0', applications: { zotero: { id: COMPANION_ID, update_url: 'https://example.invalid/onboarding-updates.json', strict_min_version: '9.0', strict_max_version: '11.*' } } }))
     zip.file('bootstrap.js', [`const config = ${JSON.stringify(config)};`, runHarness.toString(), 'function startup() { void runHarness(config).catch(error => Zotero.logError(error)); }', 'function shutdown() {}', 'function install() {}', 'function uninstall() {}'].join('\n'))
     await writeFile(path.join(extensionsDir, COMPANION_ID + '.xpi'), await zip.generateAsync({ type: 'nodebuffer' }))
     await writeFile(path.join(profileDir, 'user.js'), ['user_pref("extensions.autoDisableScopes", 0);', 'user_pref("extensions.enabledScopes", 15);', 'user_pref("extensions.update.enabled", false);', `user_pref("intl.locale.requested", ${JSON.stringify(option(args, "--host-language") ?? "zh-CN")});`, `user_pref("extensions.jadenseInZotero.displayLanguage", ${JSON.stringify(config.language)});`].join('\n'))

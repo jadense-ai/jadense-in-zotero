@@ -99,6 +99,8 @@ const geckoWebGlobals = `(() => {
     });
   }
 })();`
+import { buildSemantic } from './mcp-semantic-build.mjs'
+import { packageMcp } from './mcp-package.mjs'
 const builtAt = resolveBuiltAt()
 const buildID = `${version}-${builtAt.replace(/[^0-9]/g, '')}`
 const releasePaths = buildReleasePaths(facts, version)
@@ -262,6 +264,7 @@ const manifestJson = stringifyJson(manifest)
 if (await readFile(generatedManifestPath, "utf8").catch(error => { if (error.code === "ENOENT") return ""; throw error }) !== manifestJson) await writeFile(generatedManifestPath, manifestJson)
 await writeFile(path.join(buildDir, "manifest.json"), manifestJson)
 
+await buildSemantic(buildDir)
 const zip = new JSZip()
 const zipDate = zipEntryDate(facts)
 const bundled = await listFiles(buildDir)
@@ -296,6 +299,7 @@ metadata.buildID = buildID
 metadata.distribution = 'full'
 metadata.features = facts.release.features
 await writeFile(releasePaths.metadataPath, stringifyJson(metadata))
+await packageMcp(releasePaths.versionDir, version, zipDate)
 
 console.log(`Built ${releasePaths.artifactRelativePath}`)
 console.log(`Metadata ${releasePaths.metadataRelativePath}`)

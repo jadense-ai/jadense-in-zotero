@@ -2,15 +2,15 @@
 
 [English home](../README.md) · [中文](installation.md) · [First steps](quick-start.en.md) · [Troubleshooting](faq.en.md)
 
-Use Zotero **Desktop** on Windows, macOS or Linux. The source tree targets Zotero 8.0 through 10.0.x. The release notes for your download list its supported versions. Automatic figure detection requires a compatible reader in Zotero 10.0.1 or later. Manual capture is available on earlier supported versions.
+Use Zotero **Desktop** on Windows, macOS or Linux. The v2.1.0 XPI supports Zotero 8.0 through 11.x. Automatic figure detection requires a compatible reader in Zotero 10.0.1 or later. Manual capture is available on earlier supported versions.
 
 ## Choose a download
 
 - For everyday use, get the **.xpi** from [GitHub Releases](https://github.com/jadense-ai/jadense-in-zotero/releases/latest). Expand **Assets**. Leave the file intact.
 - For an offline Windows x64 installation, get the **windows-x64-offline.zip** from the same release. Reserve about 6 GiB for setup. Extract the outer archive once. It contains an XPI and compressed engine packages.
-- On a restricted network, the plugin also lists Baidu and Quark mirrors under **Help → Check for updates**. Match the version and filename with the release.
+- On a restricted network, the plugin also lists a Quark mirror under **Help → Check for updates**. Match the version and filename with the release.
 
-The source archives on GitHub are for developers. To build the working branch, see [Contributing](../CONTRIBUTING.en.md). For the source used in v2.0.0, choose the [v2.0.0 tag](https://github.com/jadense-ai/jadense-in-zotero/tree/v2.0.0).
+The source archives on GitHub are for developers. To build the working branch, see [Contributing](../CONTRIBUTING.en.md). For the source used in v2.1.0, choose the [v2.1.0 tag](https://github.com/jadense-ai/jadense-in-zotero/tree/v2.1.0).
 
 ## Install or update
 

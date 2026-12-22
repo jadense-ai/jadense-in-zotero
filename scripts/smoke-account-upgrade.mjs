@@ -52,8 +52,15 @@ async function nativeCheck(config) {
       void win.fetch(config.origin + '/fixture/browser', {method:'POST', body:url})
     }
     await until(() => Zotero.Reader._registeredListeners.some(item => item.pluginID === config.pluginId), 'release initialized')
-    if (phase === 'legacy-save' || phase === 'authorize') Zotero.Prefs.set('extensions.jadenseInZotero.baseUrl', config.origin)
-    check(Zotero.Prefs.get('extensions.jadenseInZotero.baseUrl') === config.origin, 'Lost fixture origin on upgrade')
+    const setting = key => Zotero.__jadenseSettingsStore?.managed(key)
+      ? Zotero.__jadenseSettingsStore.read(key) : Zotero.Prefs.get(key)
+    const baseKey = 'extensions.jadenseInZotero.baseUrl'
+    if (phase === 'legacy-save' || phase === 'authorize') {
+      const store = Zotero.__jadenseSettingsStore
+      if (store?.managed(baseKey)) await store.setMany([{ key: baseKey, value: config.origin }])
+      else Zotero.Prefs.set(baseKey, config.origin)
+    }
+    check(setting(baseKey) === config.origin, 'Lost fixture origin on upgrade')
     const openManager = async () => {
       manager = win.openDialog('chrome://jadense-in-zotero/content/manager.xhtml?section=settings-connection','jadense-upgrade-smoke',
         'chrome,dialog=no,titlebar,resizable,width=1000,height=800', {zotero:Zotero,section:'settings-connection',pluginID:config.pluginId})
@@ -62,7 +69,7 @@ async function nativeCheck(config) {
     }
     await openManager()
     const control = id => doc.getElementById('jadense-manager-' + id)
-    const pref = () => Zotero.Prefs.get('extensions.jadenseInZotero.token')
+    const pref = () => setting('extensions.jadenseInZotero.token')
     const checkRetiredLogin = async () => {
       await until(() => control('authorize')?.dataset.authState === 'legacy', 'browser migration action')
       check(pref() !== config.legacy, 'Manual credential remained in preferences')
@@ -85,17 +92,20 @@ async function nativeCheck(config) {
     if (['authorize','upgrade','official-restart'].includes(phase)) {
       await until(() => String(pref()).startsWith('jadense-login:v1:browser:'), 'credential pointer browser')
       const services = win.Services ?? Services
-      const matches = services.logins.findLogins('chrome://jadense-in-zotero', null, 'jadense-account-v1')
+      const matches = await services.logins.searchLoginsAsync({ origin: 'chrome://jadense-in-zotero', httpRealm: 'jadense-account-v1' })
       const item = matches.find(row => row.username === pref())
       check(item && JSON.parse(item.password).token === config.official, 'Native login manager did not preserve the fixture credential')
     }
     const kind = ['authorize','upgrade','official-restart'].includes(phase) ? 'official' : 'legacy'
     const checkBusiness = async () => {
       const counts = async () => (await win.fetch(config.origin + '/fixture/count?kind=' + kind)).json()
-      const before = await counts()
       const refreshBtn = doc.getElementById('jadense-conn-refresh') || control('account-refresh')
+      const foldersBtn = control('migrate-load-folders')
+      await until(() => !refreshBtn.hidden && !refreshBtn.disabled && !foldersBtn.disabled, 'account commands ready')
+      const before = await counts()
       refreshBtn.click()
-      control('migrate-load-folders').click()
+      await until(() => !foldersBtn.disabled, 'folder refresh ready')
+      foldersBtn.click()
       await until(async () => {
         const after = await counts()
         return after.account > before.account && after.folders > before.folders
@@ -249,7 +259,7 @@ async function main() {
     const config = {profile,data,report,phaseFile,origin,legacy,official,pluginId,browserUpgrade:args.includes('--browser-upgrade')}
     const helper = new JSZip()
     helper.file('manifest.json',JSON.stringify({manifest_version:2,name:'Isolated connection smoke',version:'1.0',
-      applications:{zotero:{id:helperId,update_url:'https://example.invalid/updates',strict_min_version:'8.0',strict_max_version:'10.0.*'}}}))
+      applications:{zotero:{id:helperId,update_url:'https://example.invalid/updates',strict_min_version:'8.0',strict_max_version:'11.*'}}}))
     helper.file('bootstrap.js','const config=' + JSON.stringify(config) + ';\n' + nativeCheck.toString() +
       '\nfunction startup(){void nativeCheck(config).catch(e=>Zotero.logError(e))} function shutdown(){} function install(){} function uninstall(){}')
     await writeFile(path.join(exts,helperId + '.xpi'),await helper.generateAsync({type:'nodebuffer'}))

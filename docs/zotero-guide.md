@@ -20,7 +20,7 @@ Jadense in Zotero 作为插件运行在 Zotero 桌面端内，直接基于你现
 
 ## 从零开始 5 步走
 
-1. 从 [Zotero 官网](https://www.zotero.org/download/)安装桌面端程序（本插件兼容 **Zotero 8.0–10.0.\***）。
+1. 从 [Zotero 官网](https://www.zotero.org/download/)安装桌面端程序（v2.1.0 兼容 **Zotero 8.0–11.\***，请按[安装指南](installation.md)核对所下载版本的兼容范围）。
 2. 将论文导入 Zotero：可通过官网浏览器扩展 **Zotero Connector** 从网页抓取、在 Zotero 中用魔术棒图标输入 DOI 添加，或直接拖入已有 PDF 文件。
 3. 核对条目的标题、作者与 DOI，确认 PDF 正确挂在对应条目之下。
 4. 新建一个课题分类放入相关文献，双击 PDF 打开阅读器。

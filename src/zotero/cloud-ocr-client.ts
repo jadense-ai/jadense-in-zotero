@@ -5,7 +5,7 @@ import { requireCloudOCR } from './cloud-ocr-config'
 import type { PdfRect } from './pdf-document'
 
 export type OCRBlock = { text: string; kind?: string; bbox?: PdfRect; image?: string }
-export type CloudPage = { blocks: OCRBlock[]; warning?: string }
+export type CloudPage = { blocks: OCRBlock[]; warning?: string; billingStatus?:string }
 export type CloudIO = { fetch: typeof fetch; signal: AbortSignal; progress(text: string): void;
   batchID?: string; saveBatch?(id: string): Promise<void> }
 type Row = Record<string, unknown>
@@ -17,6 +17,7 @@ const RESULT_LIMIT = 64 * 1024 * 1024
 
 /** 只使用固定错误标签，第三方响应/URL/正文不可进入日志或异常。 */
 export class CloudOCRError extends Error {
+  ocrStatus?:{status:string;billingStatus?:string}
   constructor(public code: string, public status?: number) { super(`云 OCR / Cloud OCR: ${code}${status ? ` (${status})` : ''}`); this.name = 'CloudOCRError' }
 }
 export async function cloudRequest(io: CloudIO, url: string, init: RequestInit = {}, limit = RESULT_LIMIT): Promise<Uint8Array> {

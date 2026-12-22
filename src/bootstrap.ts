@@ -1,14 +1,20 @@
+import { preloadAccountCredential } from './zotero/account-credential'
+import { preloadSubscriptionCredentials } from './zotero/subscription-credential'
+import { preloadByokCredentials } from './zotero/byok-credential'
+import { clearLoginCache, initializeLoginCache } from './zotero/login-manager'
+import { menuSelection } from './zotero/library-selection'
 import { authorizeJadenseAccount, startAccountAuthorizationRuntime, stopAccountAuthorizationRuntime } from "./zotero/account-authorization"
 import { cancelAllSubscriptionAuthorizations } from "./zotero/subscription-auth"
 import { disconnectWithStatus } from "./zotero/ui/account-connection"
 import { startOptionalFeatures, stopOptionalFeatures } from '@/zotero/optional-features'
 import { startSettingsRuntime, stopSettingsRuntime } from '@/zotero/settings-runtime'
 import { startCloud, stopCloud } from '@/cloud/runtime'
+import { startMcp, stopMcp } from '@/mcp/runtime'
 import { initializeSettingsStore, stopSettingsStore } from '@/zotero/settings-store'
 import { initializeLocalRecords, localRecords, stopLocalRecords } from '@/zotero/local-records'
 import { PdfUploadAttempts } from '@/sync/pdf-upload-attempts'
 import { migrateTranslationConfiguration } from './zotero/translation-config-migration'
-import { byokSettingsMigration, migrateAutoFollowChatModel100, migrateChatDefault0610 } from './zotero/ai-settings'
+import { readByokMetadata, byokSettingsMigration, migrateAutoFollowChatModel100, migrateChatDefault0610 } from './zotero/ai-settings'
 import { lifecycleTrace } from './zotero/lifecycle-diagnostics'
 import { openLineageWindow, closeLineageWindow } from './zotero/lineage-window'
 import { selectedLineageCollectionIDs, selectedLineageIDs } from './zotero/lineage-local'
@@ -184,9 +190,9 @@ async function runCommand(operation: () => Promise<unknown>) {
   }
 }
 
-async function runCollectionUploadFlow(win: Window & typeof globalThis) {
+async function runCollectionUploadFlow(win: Window & typeof globalThis, selectedCollections: unknown[]) {
   try {
-    const preview = await previewSelectedCollectionUpload(Zotero)
+    const preview = await previewSelectedCollectionUpload(Zotero, { selectedCollections })
     if (preview.totalCount === 0) {
       const skippedText = preview.skippedCount > 0
         ? uiText('bootstrap.items-were-skipped-because-required-metadata-was', { skippedCount: preview.skippedCount })
@@ -206,7 +212,7 @@ async function runCollectionUploadFlow(win: Window & typeof globalThis) {
       uiText('bootstrap.also-upload-readable-local-pdf-attachments', { value: pdfDefault ? uiText('bootstrap.metadata-pdf') : uiText('bootstrap.metadata-only') }),
     )
     await saveCollectionUploadIncludePdfDefault(Zotero, includePdf)
-    await runCommand(() => pushSelectedCollectionToJadense(Zotero, { includePdf }))
+    await runCommand(() => pushSelectedCollectionToJadense(Zotero, { includePdf, selectedCollections }))
   } catch (error) {
     alertUser(error instanceof Error ? error.message : uiText('bootstrap.collection-upload-failed'))
   }
@@ -260,15 +266,20 @@ function registerMenus() {
         openManager()
       },
       configureConnection,
-      classifySelectedItems: () => {
-        openClassificationWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, selectedClassificationIDs(Zotero), () => { openManager('settings-features', undefined, true) })
+      classifySelectedItems: (event, context) => {
+        const { win, items } = menuSelection(Zotero, event, context)
+        openClassificationWindow(Zotero, win, selectedClassificationIDs(Zotero, items), () => { openManager('settings-features', undefined, true) })
       },
-      canClassifySelectedItems: () => selectedClassificationIDs(Zotero).length > 0,
-      openLineage: (seed = 'none') => {
-        const ids = seed === 'item' ? selectedLineageIDs(Zotero) : seed === 'collection' ? selectedLineageCollectionIDs(Zotero) : []
-        openLineageWindow(Zotero, mainWindow() as ZoteroManagerWindow | null, ids)
+      canClassifySelectedItems: (event, context) => selectedClassificationIDs(Zotero, menuSelection(Zotero, event, context).items).length > 0,
+      openLineage: (seed, event, context) => {
+        const { win, items, collections } = menuSelection(Zotero, event, context)
+        const ids = seed === 'item' ? selectedLineageIDs(Zotero, items) : seed === 'collection' ? selectedLineageCollectionIDs(Zotero, collections) : []
+        openLineageWindow(Zotero, win, ids)
       },
-      canOpenLineage: seed => seed === 'item' ? selectedLineageIDs(Zotero).length > 0 : selectedLineageCollectionIDs(Zotero).length > 0,
+      canOpenLineage: (seed, event, context) => {
+        const { items, collections } = menuSelection(Zotero, event, context)
+        return seed === 'item' ? selectedLineageIDs(Zotero, items).length > 0 : selectedLineageCollectionIDs(Zotero, collections).length > 0
+      },
       inspectItems: {
         onShowing: (event, context) => {
           const { main, refs } = itemManagementInvocation(Zotero, event, context)
@@ -288,14 +299,15 @@ function registerMenus() {
         },
       },
       exportDiagnostics: () => { void exportDiagnostics() },
-      exportSelectedItems: () => {
+      exportSelectedItems: (event, context) => {
+        const { items } = menuSelection(Zotero, event, context)
         void runCommand(() => pushSelectedItemsToJadense(Zotero, {
-          includePdf: readCollectionUploadIncludePdfDefault(Zotero),
+          includePdf: readCollectionUploadIncludePdfDefault(Zotero), selectedItems: items,
         }))
       },
-      exportSelectedCollection: () => {
-        const win = mainWindow()
-        if (win) void runCollectionUploadFlow(win)
+      exportSelectedCollection: (event, context) => {
+        const { win, collections } = menuSelection(Zotero, event, context)
+        if (win) void runCollectionUploadFlow(win, collections)
       },
       disconnect: () => {
         void disconnectWithStatus(Zotero).then(alertUser).catch(error =>
@@ -376,8 +388,14 @@ async function startup(data: BootstrapData = {}) {
     if (!registeredChromeContent) throw Object.assign(new Error('Chrome content unavailable'), { code: 'CHROME_UNAVAILABLE' })
   })
   await step('settings_storage', async () => {
+    initializeLoginCache(Zotero)
     const state = await initializeSettingsStore(Zotero, { migrations: [byokSettingsMigration(Zotero)] })
     if (state !== 'ready') throw new Error('SETTINGS_STORAGE_UNAVAILABLE')
+    await Promise.allSettled([
+      preloadAccountCredential(Zotero),
+      preloadSubscriptionCredentials(Zotero),
+      preloadByokCredentials(Zotero, readByokMetadata(Zotero).providers.map(provider => provider.credentialRef)),
+    ])
     await migrateTranslationConfiguration(Zotero)
     await migrateChatDefault0610(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
     await migrateAutoFollowChatModel100(Zotero, typeof __JADENSE_BUILD_ID__ === 'string' ? __JADENSE_BUILD_ID__ : '')
@@ -392,6 +410,7 @@ async function startup(data: BootstrapData = {}) {
     if (localRecords(Zotero)?.status !== 'ready') throw new Error('LOCAL_RECORDS_UNAVAILABLE')
     await new PdfUploadAttempts(Zotero).ready
   })
+  await step('local_mcp', () => startMcp(Zotero,active))
   await step('item_exports', () => startItemExports(Zotero).ready)
   await step('menus', () => { registerMenus(); if (!registeredMenuIDs.length) throw new Error('Menus unavailable') })
   await step('preferences', async () => {
@@ -478,6 +497,7 @@ async function shutdown() {
   stopped = true; lifecycleGeneration++; cancelStartupWait?.(); cancelStartupWait = undefined
   const trace = lifecycleTrace(Zotero, 'initialization', 'shutdown')
   const cleanups: Array<[string, () => unknown]> = [
+    ['local_mcp', () => stopMcp(Zotero)],
     ['webdav', () => stopCloud(Zotero)],
     ['authorization', () => stopAccountAuthorizationRuntime(Zotero)],
     ['subscription_authorization', () => cancelAllSubscriptionAuthorizations(Zotero)],
@@ -508,6 +528,7 @@ async function shutdown() {
   for (const [stage, cleanup] of cleanups) { trace.event(stage); try { await cleanup() } catch (error) { failed = true; trace.fail(error, stage, 'SHUTDOWN_COMPONENT_FAILED') } }
   trace.end(failed ? 'error' : 'success'); log('stopped')
   try { stopDiagnostics(Zotero) } catch { /* 诊断不能阻止卸载。 */ }
+  clearLoginCache(Zotero)
   smokeManagerOpened = false
 }
 

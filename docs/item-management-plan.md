@@ -25,7 +25,7 @@ P1 以书目类型的实际字段能力为准。期刊论文、会议论文、�
 | 导入和文献身份 | `importPaper` 已有同库去重、步进回执与 PDF 分离。沿用其写前权限检查和失败恢复思路。`literatureIdentity` 说明附件与父条目身份需交叉验证。待重构时用现有 fixture 固定引用解析、雷达和迁移的 DOI 归一化语义。[import.ts](../src/literature-tracking/import.ts) · [document-identity.ts](../src/zotero/document-identity.ts) · [reference-list.ts](../src/chat/reference-list.ts) · [papers.ts](../src/literature-tracking/papers.ts) · [metadata.ts](../src/sync/metadata.ts) |
 | 本地持久化与样式 | 沿用 profile 内文件封装、临时文件替换和坏数据处理的经验，建立独立回执目录。UI 继承语言、字号、主题、状态样式和 SVG chevron。[document-store.ts](../src/zotero/document-store.ts) · [store.ts](../src/literature-tracking/store.ts) · [DESIGN.md](../DESIGN.md) |
 
-声明支持 Zotero 8.0–10.0.*，以生成 manifest 的 `release-facts.json` 为准。适配层先读事件携带的条目与调用窗口，必要时从该窗口同步捕获选区。Zotero 10 收藏夹菜单读 `collectionTreeRows`，8/9 适配单个 `collectionTreeRow`。P2 仅接收能确认归属的真实收藏夹，并按文库分组处理。Zotero 10 的原生撤销与本方案提供的跨版本撤销有不同适用范围，首期由条目管理提供一个撤销入口。[release-facts.json](../release-facts.json) · [Zotero 8 开发文档](https://www.zotero.org/support/dev/zotero_8_for_developers) · [Zotero 10 开发文档](https://www.zotero.org/support/dev/zotero_10_for_developers)
+声明支持 Zotero 8.0–11.*，以生成 manifest 的 `release-facts.json` 为准。适配层先读事件携带的条目与调用窗口，必要时从该窗口同步捕获选区。Zotero 10/11 收藏夹菜单读 `collectionTreeRows`，8/9 适配单个 `collectionTreeRow`。P2 仅接收能确认归属的真实收藏夹，并按文库分组处理。Zotero 10 的原生撤销与本方案提供的跨版本撤销有不同适用范围，首期由条目管理提供一个撤销入口。[release-facts.json](../release-facts.json) · [Zotero 8 开发文档](https://www.zotero.org/support/dev/zotero_8_for_developers) · [Zotero 10 开发文档](https://www.zotero.org/support/dev/zotero_10_for_developers)
 
 ## 3. 模块边界与数据契约
 

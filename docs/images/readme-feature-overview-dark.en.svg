@@ -7,7 +7,7 @@
   <!-- Header -->
   <rect x="24" y="21" width="3" height="14" rx="1.5" fill="#4fe3ab"/>
   <text x="36" y="33" class="f" font-size="14.5" font-weight="700" fill="#e4eae6">Jadense in Zotero<tspan font-size="13" font-weight="400" fill="#9aa8a1" dx="8">·</tspan><tspan font-size="13" font-weight="400" fill="#9aa8a1" dx="8">Feature Overview</tspan></text>
-  <text x="1056" y="33" text-anchor="end" class="f" font-size="12" fill="#9aa8a1">Zotero 8–10 · Keyless / BYOK · Local-First</text>
+  <text x="1056" y="33" text-anchor="end" class="f" font-size="12" fill="#9aa8a1">Zotero 8–11 · Keyless / BYOK · Local-First</text>
 
   <!-- Step 01 -->
   <rect x="24" y="56" width="243" height="204" rx="8" fill="#202723" stroke="#303a34"/>

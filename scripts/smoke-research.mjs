@@ -1,3 +1,4 @@
+import { independentReader } from './smoke-reader-window.mjs'
 /* global smokeChatSnapshot, clearSmokeConversations, configureSmokeByok, fixtureAPI */
 import { validateInstalledSmokeLog } from './smoke-installed-xpi.mjs'
 import { verifySettingsHosts } from './smoke-settings-hosts.mjs'
@@ -23,6 +24,15 @@ import { verifyDiagnostics } from './smoke-diagnostics.mjs'
 import { verifyLiteratureWorkspace, verifyAnalysisRestart } from './smoke-literature-workspace.mjs'
 import { verifyReaderChat } from "./smoke-reader-chat.mjs"
 import { verifyEvidence } from './smoke-evidence.mjs'
+import { verifyMcp } from './smoke-mcp.mjs'
+import { verifyMcpWrites } from './smoke-mcp-writes.mjs'
+import { verifyMcpCitations } from './smoke-mcp-citations.mjs'
+import { verifyMcpScope } from './smoke-mcp-scope.mjs'
+import { createMcpPapers, verifyMcpReading } from './smoke-mcp-reading.mjs'
+import { serveSemantic, verifySemantic } from './mcp-semantic-smoke.mjs'
+import { replaySemanticCheckpoint, saveSemanticCheckpoint } from './mcp-semantic-replay.mjs'
+import { corpus, topics } from './mcp-semantic-corpus.mjs'
+import { verifyClients } from './mcp-clients.mjs'
 import { serveChatFileFixture, verifyChatFiles } from './smoke-chat-files.mjs'
 import { longPdfFixture, verifyLongPdf, verifyLongPdfRestart } from './smoke-long-pdf.mjs'
 import { verifyDocumentPerformance } from './smoke-document-performance.mjs'
@@ -433,6 +443,7 @@ async function startStub(selectionOnly = false, evidenceOnly = false, webdav) {
   const server = createServer(async (request, response) => {
     try {
       if (webdav && request.url?.startsWith('/dav/')) return await webdav.serve(request, response)
+      if (request.url === '/api/embed' || request.url === '/v1/embeddings') return await serveSemantic(request,response)
       if (request.url?.startsWith("/markdown-")) throw new Error("Markdown triggered an automatic image/resource request")
       if (request.url === "/api/extension/chat/models" && request.method === "GET") {
         if (request.headers.authorization !== `Bearer ${SYNTHETIC_TOKEN}`) throw new Error("Synthetic model-catalog token was not used")
@@ -568,6 +579,13 @@ async function startStub(selectionOnly = false, evidenceOnly = false, webdav) {
 /** 此函数序列化进临时伴随插件，仅在已核验的隔离 profile 内执行。 */
 async function runHarness(config) {
   const report = { state: "running", stage: "startup", checks: [] }
+  const checkpoint = name => {
+    if (!config.measureLocal) return
+    let rss
+    try {rss=Components.classes['@mozilla.org/memory-reporter-manager;1'].getService(Components.interfaces.nsIMemoryReporterManager).resident}
+    catch { /* Some Gecko builds do not expose a resident memory counter. */ }
+    ;(report.timings??={})[name]={ms:Date.now()-config.launchedAt,rss}
+  }
   // Node 正在轮询报告；直接写入避免 Windows 的临时文件 rename 与读句柄竞争。
   // 读取端会忽略尚未写完整的 JSON，并在下一次轮询重试。
   const persist = async () => IOUtils.writeUTF8(config.reportPath, JSON.stringify(report, null, 2))
@@ -623,11 +641,13 @@ async function runHarness(config) {
     await Zotero.uiReadyPromise
     assert(normalizePath(Zotero.DataDirectory.dir) === normalizePath(config.dataDir), "Refused to access a non-isolated Zotero data directory")
     assert(normalizePath(Zotero.Profile.dir) === normalizePath(config.profileDir), "Refused to access a non-isolated Zotero profile")
+    checkpoint('ui')
     await stage("waiting-for-release-toolbar")
     await waitFor(() => Zotero.Reader._registeredListeners.some((entry) => entry.pluginID === config.pluginID && entry.type === "renderToolbar"), "release reader listeners")
     // uiReadyPromise 早于文库 item cache 载入，先等待，避免合成条目与首次扫描相互竞争。
     await stage("waiting-for-library")
     await Zotero.Libraries.get(Zotero.Libraries.userLibraryID).waitForDataLoad("item")
+    checkpoint('library')
     const upgrade = async () => {
       await stage('installing-upgrade-without-restart')
       const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs")
@@ -646,6 +666,22 @@ async function runHarness(config) {
     const upgradeWithItem = config.itemManagementOnly && !config.itemManagementExportsOnly && !config.itemManagementAttachmentsOnly
       && !config.itemManagementScopeOnly && !config.itemManagementMetadataOnly && !config.pdfBookmarksOnly
     if (config.upgradeXpi && !upgradeWithItem) await upgrade()
+    if (config.semanticDir || config.semanticDownload) {
+      const offline=Services.io.offline
+      try {
+        if (config.semanticOffline) Services.io.offline=true
+        await verifySemantic({ Zotero, config, assert, stage, waitFor, report })
+        if (config.semanticOffline) {
+          assert(Services.io.offline,'Offline mode was interrupted')
+          report.checks.push('gecko-offline')
+        }
+      } finally { if (config.semanticOffline) Services.io.offline=offline }
+      report.state = 'passed'; report.stage = 'complete'; await persist(); return
+    }
+    if (config.mcpOnly) {
+      await verifyMcp({ Zotero, config, assert, stage, waitFor, report, screenshot, findManager, findWindowContaining })
+      report.state = 'passed'; report.stage = 'complete'; await persist(); return
+    }
     if (config.webdavOnly) {
       await stage('webdav')
       await verifyWebDAV({ Zotero, assert, waitFor, screenshot, report, findManager, findWindowContaining, config })
@@ -703,7 +739,7 @@ async function runHarness(config) {
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
     if (config.featureSettingsResume) {
-      verifyFeatureSettingsRestart({ Zotero, assert, report })
+      await verifyFeatureSettingsRestart({ Zotero, assert, report })
       report.state = 'passed'; report.stage = 'complete'; await persist(); return
     }
     if (config.longPdfResume) {
@@ -744,6 +780,7 @@ async function runHarness(config) {
     attachment.setField("title", "PDF")
     await attachment.saveTx()
     await stage("opening-synthetic-pdf")
+    checkpoint('startPdf')
     reader = await Zotero.Reader.open(attachment.id)
     await stage("initializing-reader")
     await reader._initPromise
@@ -751,6 +788,7 @@ async function runHarness(config) {
     await stage("initializing-pdf-view")
     await view.initializedPromise
     await view._ensureBasicPageData(0)
+    checkpoint('pdfReady')
     const readerDoc = reader._iframeWindow.document
     // 仅在显式请求时截取隔离测试窗口。
     async function screenshot(name, win = reader._iframeWindow) {
@@ -834,7 +872,8 @@ async function runHarness(config) {
         assertNoManager: () => assert(!findManagers().some(candidate => !candidate.closed), 'Classification opened the workbench'),
         openClassification: async ids => {
           const main = Zotero.getMainWindow()
-          main.Zotero_Tabs.select('zotero-pane')
+          if (main.Zotero_Tabs.selectLibraryTab) main.Zotero_Tabs.selectLibraryTab()
+          else main.Zotero_Tabs.select('zotero-pane')
           await main.ZoteroPane.selectItems(ids)
           await main.ZoteroPane.buildItemContextMenu()
           const menu = main.document.getElementById('zotero-itemmenu')
@@ -1212,7 +1251,9 @@ async function runHarness(config) {
         report.state = 'passed'; await persist(); return
       }
       const beforeLogoChatState = JSON.stringify(await localState())
+      checkpoint('startManager')
       manager = await openManager()
+      checkpoint('managerReady')
       manager.document.getElementById('jadense-manager-nav-chat').click()
       const managerIdle = () => manager.document.getElementById("jadense-chat-stop")?.hidden
         && manager.document.getElementById("jadense-chat-attach-items")?.disabled === false
@@ -1238,7 +1279,9 @@ async function runHarness(config) {
       }
       const logoDraft = manager.document.getElementById("jadense-chat-input")
       logoDraft.value = "Synthetic unsent logo draft"
+      checkpoint('reuseManager')
       await openManager()
+      checkpoint('reused')
       assert(findManagers().length === 1 && findManager() === manager && logoDraft.value === "Synthetic unsent logo draft"
         && JSON.stringify((await localState())) === beforeLogoChatState, "Reader logo reset Chat or opened a duplicate Manager")
       report.checks.push("reader-logo-opens-manager", "reader-logo-reuses-manager-without-chat-action")
@@ -1690,13 +1733,14 @@ async function writeCompanion(extensionsDir, config) {
       id: COMPANION_ID,
       // Zotero 的 manifest 校验要求 update_url；隔离 profile 已关闭自动更新。
       update_url: "https://example.invalid/research-smoke-updates.json",
-      strict_min_version: config.itemManagementOnly ? "8.0" : "9.0",
-      strict_max_version: "10.0.*",
+      strict_min_version: config.itemManagementOnly || config.mcpOnly || config.semanticDir || config.semanticDownload ? "8.0" : "9.0",
+      strict_max_version: "11.*",
     } },
   }))
   zip.file("bootstrap.js", [
     `const configPath = ${JSON.stringify(path.join(config.profileDir, 'smoke-config.json'))};`,
     await smokeChatFixtureBundle(),
+    independentReader.toString(),
     verifySidebarRecovery.toString(),
     seedBrowserAccountFixture.toString(),
     verifyClassification.toString(),
@@ -1712,6 +1756,12 @@ async function writeCompanion(extensionsDir, config) {
     verifyReaderChat.toString(),
     verifySidebarUI.toString(),
     verifyEvidence.toString(),
+    verifyMcp.toString(),
+    verifyMcpWrites.toString(),
+    verifyMcpCitations.toString(),
+    verifyMcpScope.toString(),
+    verifyMcpReading.toString(),
+    verifySemantic.toString(),
     verifyChatFiles.toString(),
     verifyLongPdf.toString(),
     verifyDocumentPerformance.toString(),
@@ -1790,6 +1840,7 @@ async function removeSmokeRoot(smokeRoot) {
 /** 常规专项在一次启动内完成。只有明确要求回读时才运行第二阶段。 */
 export function restartPhase(argv, webdavPeer = false) {
   const phases = [
+    ['--mcp-only', 'mcpResume'],
     ['--analysis-runtime-only', 'analysisResume'],
     ['--simple-reading-only', 'simpleReadingResume'],
     ['--long-pdf-only', 'longPdfResume'],
@@ -1829,7 +1880,8 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
   const upgradeFrom = argValue(argv, "--upgrade-from")
   const smokeRoot = await mkdtemp(path.join(tmpdir(), "jadense-zotero-research-smoke-"))
   const profileDir = path.join(smokeRoot, "profile")
-  const dataDir = path.join(smokeRoot, "data")
+  const replay=argValue(argv,'--mcp-semantic-replay')
+  let dataDir = path.join(smokeRoot, "data")
   const reportPath = path.join(smokeRoot, "research-report.json")
   const pdfPath = path.join(smokeRoot, "synthetic-research.pdf")
   const secondPdfPath = path.join(smokeRoot, 'second-research.pdf')
@@ -1843,6 +1895,11 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
   let passed = false
   try {
     await mkdir(extensionsDir, { recursive: true })
+    if (replay) {
+      if (!['--mcp-only','--mcp-semantic-dir','--mcp-semantic-offline','--mcp-semantic-benchmark','--mcp-workflows','--restart'].every(a=>argv.includes(a))
+        || argv.includes('--mcp-semantic-1k') || argv.includes('--mcp-semantic-download') || upgradeFrom) throw new Error('Incomplete semantic replay configuration')
+      dataDir=await replaySemanticCheckpoint(replay,profileDir,Number(argValue(argv,'--mcp-port')))
+    }
     // 后续阅读器专项可复用已通过独立安装检查的引擎；不会使用用户 Zotero profile。
     const pdfRuntime = argValue(argv, '--pdf-runtime')
     if (pdfRuntime && argv.includes('--pdf-translation-only')) {
@@ -1879,7 +1936,7 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
     const itemManagementOnly = argv.includes('--item-management-only') || itemManagementFollowups || itemManagementAttachmentsOnly ||
       itemManagementExportsOnly || itemManagementScopeOnly || itemManagementMetadataOnly || pdfBookmarksOnly
     const itemManagementCompanions = []
-    if (itemManagementOnly) for (const [index, arg] of argv.entries()) {
+    if (itemManagementOnly || argv.includes('--mcp-citations')) for (const [index, arg] of argv.entries()) {
       if (arg !== '--item-management-addon') continue
       const source = path.resolve(argv[index + 1])
       const zip = await JSZip.loadAsync(await readFile(source))
@@ -1894,6 +1951,19 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
     if (upgradeXpi) await copyFile(artifact, upgradeXpi)
     const wordFixture = new JSZip().file('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Synthetic Word evidence</w:t></w:r></w:p></w:body></w:document>')
     const companionConfig = {
+      mcpPapers: argv.includes('--mcp-workflows') ? await createMcpPapers(smokeRoot) : undefined,
+      mcpOnly: argv.includes('--mcp-only'), mcpPort: Number(argValue(argv, '--mcp-port') ?? 28769),
+      semanticDir: argValue(argv, '--mcp-semantic-dir') ? path.resolve(argValue(argv, '--mcp-semantic-dir')) : undefined,
+      semanticDownload: argv.includes('--mcp-semantic-download'),
+      semanticOffline: argv.includes('--mcp-semantic-offline'),
+      semanticReplay: Boolean(replay),
+      semanticFixture: argv.includes('--mcp-semantic-benchmark') ? { titles:corpus(argv.includes('--mcp-semantic-1k')?1000:10000), topics } : undefined,
+      mcpClients: argv.includes('--mcp-clients'), mcpRestart: Boolean(restart),
+      mcpCrash: argv.includes('--mcp-crash'),
+      mcpLifecycle: argv.includes('--mcp-lifecycle'),
+      mcpWorkflows: argv.includes('--mcp-workflows'),
+      mcpCitations: argv.includes('--mcp-citations'),
+      mcpSettings: argv.includes('--mcp-settings'), mcpScope: argv.includes('--mcp-scope'),
       simpleReadingOnly: argv.includes('--simple-reading-only'),
       simpleReadingInterruptionOnly: argv.includes('--simple-reading-interruption-only'), closeBeforePanel: argv.includes('--simple-reading-close-before-panel'), closeDelayMs: Number(argValue(argv, '--simple-reading-close-delay-ms') ?? 0), secondPdfPath,
       longPdfOnly: argv.includes('--long-pdf-only'), longPdfPath, documentPerformanceOnly: argv.includes('--document-performance-only'),
@@ -1942,7 +2012,8 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
       'user_pref("extensions.autoDisableScopes", 0);',
       'user_pref("extensions.enabledScopes", 15);',
       'user_pref("extensions.update.enabled", false);',
-      ...(itemManagementOnly ? [
+      ...(itemManagementOnly || argv.includes('--mcp-only') ? [
+        'user_pref("extensions.zotero.retractions.enabled", false);',
         'user_pref("extensions.zotero.automaticScraperUpdates", false);',
         'user_pref("app.update.disabledForTesting", true);',
       ] : []),
@@ -1960,12 +2031,14 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
     stdout = await open(stdoutPath, 'w')
     stderr = await open(stderrPath, 'w')
     const engineEnvironment = { ...process.env }
+    if (argv.includes('--mcp-only')) Object.assign(engineEnvironment, { TEMP:smokeRoot, TMP:smokeRoot, TMPDIR:smokeRoot })
     if (argv.includes('--pdf-engine-archive')) {
       const home = path.join(smokeRoot, 'empty-home'); await mkdir(home)
       Object.assign(engineEnvironment, { PATH: path.join(process.env.SystemRoot, 'System32'), HOME: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, UV_CACHE_DIR: path.join(home, 'uv-cache'), UV_PYTHON_INSTALL_DIR: path.join(home, 'python'), PYTHONNOUSERSITE: '1' })
       delete engineEnvironment.PYTHONPATH; delete engineEnvironment.PYTHONHOME
     }
     const runPhase = async config => {
+      if(argv.includes('--measure-local')) Object.assign(config,{measureLocal:true,launchedAt:Date.now()})
       await writeFile(path.join(profileDir, 'smoke-config.json'), JSON.stringify(config))
       child = spawn(executable, ['-no-remote', '-profile', profileDir, '-datadir', dataDir, '-ZoteroDebugText'], {
         windowsHide: true, detached: process.platform === 'linux', env: engineEnvironment, stdio: ['ignore', stdout.fd, stderr.fd],
@@ -1979,6 +2052,7 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
         if (result?.stage && result.stage !== previousStage) {
           previousStage = result.stage
           console.log(`Research smoke: ${previousStage}`)
+          if (previousStage === 'mcp-client-ready') await verifyClients(profileDir, config.mcpPort)
         }
         if (result?.state === 'failed') throw new Error(`${result.error}\nManager: ${result.managerStatus}`)
         if (result?.state === 'passed') return result
@@ -2001,6 +2075,23 @@ export async function main(argv = process.argv.slice(2), webdavPeerFixture) {
     if (restart) {
       await stopIsolatedProcess(child, profileDir)
       child = undefined
+      if (process.platform==='win32' && companionConfig.mcpOnly) {
+        // File handles in content processes can outlive the application after
+        // the simulated crash. Never remove the lock or touch another profile.
+        const deadline=Date.now()+20000
+        for (;;) {
+          try {
+            const lock=await open(path.join(profileDir,'parent.lock'),'r+')
+            await lock.close()
+            break
+          } catch (error) {
+            if(error.code==='ENOENT') break
+            if(Date.now()>deadline) throw new Error('The isolated Zotero profile is still locked')
+            await delay(250)
+          }
+        }
+      }
+      if (argv.includes('--mcp-semantic-save') && argv.includes('--keep-temp') && !replay) await saveSemanticCheckpoint(smokeRoot,companionConfig)
       if (restart === 'webdavResume') await main(argv, { path: companionConfig.webdavFixture, drive: webdav })
       const before = stub.requests.length
       const restored = await runPhase({

@@ -87,6 +87,7 @@ export type JadenseChatModelCatalog = {
 
 /** 保留服务端状态、稳定错误码与原始响应，供各 UI 区域独立决定恢复方式。 */
 export class JadenseApiError extends Error {
+  readonly ocrStatus?: {status:string;billingStatus?:string}
   readonly requestId?: string
   readonly executionId?: string
   readonly diagnosticId?: string
@@ -99,8 +100,9 @@ export class JadenseApiError extends Error {
   readonly assetFileId?: string
   readonly retryAssociationOnly?: boolean
 
-  constructor(input: Omit<RequestIssue, "code"> & { status: number; code?: string | null; body: string; message: string; retryAfter?: string | null; assetFileId?: string; retryAssociationOnly?: boolean }) {
+  constructor(input: Omit<RequestIssue, "code"> & { status: number; code?: string | null; body: string; message: string; retryAfter?: string | null; assetFileId?: string; retryAssociationOnly?: boolean; ocrStatus?:{status:string;billingStatus?:string} }) {
     super(input.message)
+    if(input.ocrStatus) this.ocrStatus=input.ocrStatus
     Object.assign(this, requestIssue(input))
     this.name = "JadenseApiError"
     this.status = input.status
@@ -393,7 +395,8 @@ export class JadenseApiClient {
             : uiText('api.the-original-operation-is-not-confirmed-complete')
         throw new JadenseApiError({ status: error instanceof JadenseApiError ? error.status : 503,
           code: error instanceof JadenseApiError ? error.code ?? 'SPECIALIZED_RESULT_UNCERTAIN' : 'SPECIALIZED_RESULT_UNCERTAIN',
-          body: JSON.stringify({ operationId, status: status?.status ?? 'unknown' }), message })
+          body: JSON.stringify({ operationId, status: status?.status ?? 'unknown' }), message,
+          ocrStatus:status?{status:status.status,billingStatus:status.billingStatus}:undefined })
       }
       throw error
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); if (canceled) controller.signal.removeEventListener('abort', canceled) }

@@ -7,7 +7,7 @@
   <!-- Header -->
   <rect x="24" y="21" width="3" height="14" rx="1.5" fill="#0f7c56"/>
   <text x="36" y="33" class="f" font-size="14.5" font-weight="700" fill="#111510">Jadense in Zotero<tspan font-size="13" font-weight="400" fill="#53625a" dx="8">·</tspan><tspan font-size="13" font-weight="400" fill="#53625a" dx="8">核心功能全景</tspan></text>
-  <text x="1056" y="33" text-anchor="end" class="f" font-size="12" fill="#53625a">Zotero 8–10 · 免密钥翻译 / BYOK · 本地优先</text>
+  <text x="1056" y="33" text-anchor="end" class="f" font-size="12" fill="#53625a">Zotero 8–11 · 免密钥翻译 / BYOK · 本地优先</text>
 
   <!-- Step 01 -->
   <rect x="24" y="56" width="243" height="204" rx="8" fill="#ffffff" stroke="#d9e2dd"/>

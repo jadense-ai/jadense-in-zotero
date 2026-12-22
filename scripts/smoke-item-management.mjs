@@ -41,7 +41,10 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
     ;(report.screenshots ??= []).push(file)
   }
   const open = async (source, itemIDs, fromTools = false) => {
-    await source.ZoteroPane.selectItems(itemIDs)
+    const pane = source.ZoteroPane
+    if (pane.waitForLibraryView) await pane.waitForLibraryView(source.Zotero_Tabs.selectedID)
+    await pane.selectItems(itemIDs)
+    await waitFor(() => itemIDs.every(id => pane.getSelectedItems(true).includes(id)), 'native library selection')
     const before = new Set(inspectWindows())
     const popup = source.document.getElementById(fromTools ? 'menu_ToolsPopup' : 'zotero-itemmenu')
     assert(popup, 'Native menu popup is unavailable')
@@ -51,8 +54,10 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
       const container = fromTools ? popup.querySelector('[data-l10n-id="jadense-in-zotero-menu-main"]')
         : popup.querySelector('[data-l10n-id="menu-custom-group-submenu"]')
       if (container) container.open = true
-      const command = await waitFor(() => popup.querySelector('[data-l10n-id="' + menuID + '"]'), 'native item management menu')
-      assert(!command.disabled, 'Eligible item selection did not enable the menu')
+      const command = await waitFor(() => {
+        const item = popup.querySelector('[data-l10n-id="' + menuID + '"]')
+        return item && !item.disabled && item
+      }, 'enabled item management command')
       command.doCommand()
     } finally { popup.hidePopup() }
     return waitFor(() => inspectWindows().find(win => !before.has(win) && controller(win) && button(win, 'items')?.childElementCount && ready(win)), 'item management preview')
@@ -106,6 +111,22 @@ export async function verifyItemManagement({ Zotero, config, assert, stage, wait
     if (citationField) assert(scanned.snapshot.citationKey === citationKey, 'Native citation key was not read')
     assert(scanned.changes.some(change => change.field === 'DOI' && change.before === wrappedDOI && change.after === doi && change.selected), 'Local DOI cleanup not proposed')
     assert(!requests.length && modified === 0, 'Offline checks sent a metadata request or wrote an item')
+    if (main.Zotero_Tabs.addLibraryTab) {
+      const first = main.ZoteroPane.libraryView
+      const id = main.Zotero_Tabs.addLibraryTab()
+      try {
+        const second = await main.ZoteroPane.waitForLibraryView(id)
+        await main.ZoteroPane.selectItems([other.id], { libraryView: second })
+        const scoped = await open(main, [other.id], true)
+        assert(ready(scoped).plan.items[0]?.snapshot.itemKey === other.key, 'Tools used the wrong library tab')
+        assert(first.itemsView.getSelectedItems(true).includes(paper.id), 'Second tab changed the original selection')
+        scoped.close()
+        report.checks.push('independent-library-tabs')
+      } finally {
+        main.Zotero_Tabs.select(first.tabID)
+        main.Zotero_Tabs.close(id)
+      }
+    }
     await main.ZoteroPane.selectItems([other.id])
     assert(ready(preview).plan.items[0].snapshot.itemKey === paper.key, 'Native selection changed the frozen preview')
     assert(!allWindows().some(win => String(win.location?.href).includes('/manager.xhtml')), 'Item management opened the workbench')

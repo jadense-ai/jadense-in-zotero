@@ -21,7 +21,7 @@ import {
 import type { JadenseChatSelection, JadenseChatModelCatalog } from "@/jadense/api"
 import { AI_INITIAL_MODEL_PREF_KEY, readConnection, type ZoteroLike } from "./runtime"
 import { readSubscriptionCredential, readSubscriptionProviderState, subscriptionCredentialPointer } from "./subscription-credential"
-import { forgetByokCredential, readByokCredential, saveByokCredential, validByokCredentialReference } from "./byok-credential"
+import { forgetByokCredential, preloadByokCredentials, readByokCredential, saveByokCredential, validByokCredentialReference } from "./byok-credential"
 import { geckoModules } from "./account-credential"
 import { settingsPrefs, settingsStorageStatus, type SettingsMigration } from "./settings-store"
 
@@ -730,12 +730,13 @@ export function byokSettingsMigration(host: ZoteroLike): SettingsMigration {
           && value === serializeByokMetadata(parseByokSettings(value))
       } catch { return false }
     },
-    cleanupLegacy(value, stored) {
+    async cleanupLegacy(value, stored) {
       if (stored === undefined) return false
       const legacy = legacyByokSettings(value)
       const replacement = serializeByokMetadata(legacy, false)
       if (replacement === value) return false
       const migrated = parseByokSettings(stored)
+      await preloadByokCredentials(host, migrated.providers.map(row => row.credentialRef))
       for (const original of legacy.providers) {
         if (!original.apiKey) continue
         const current = migrated.providers.find(provider => provider.id === original.id)
@@ -793,10 +794,10 @@ function changeByokSettings<T>(zotero: ZoteroLike, change: ChangeByokSettings<T>
       })
     } catch (error) {
       // SQLite 报告不可用时提交状态可能不明，保留已验证的密钥，避免切断可能已提交的引用。
-      if (storage.writable(PREF_BYOK_CONFIG)) for (const reference of staged) forgetByokCredential(zotero, reference)
+      if (storage.writable(PREF_BYOK_CONFIG)) for (const reference of staged) await forgetByokCredential(zotero, reference)
       throw error
     }
-    for (const reference of removed) forgetByokCredential(zotero, reference)
+    for (const reference of removed) await forgetByokCredential(zotero, reference)
     return result
   })()
 }

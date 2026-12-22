@@ -1,3 +1,4 @@
+/* global independentReader */
 /** 隔离 Zotero 中验证真实排版进程和阅读器；只替换合成翻译 Provider。 */
 /* global Components */
 export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, screenshot, report, config, findManager }) {
@@ -613,7 +614,7 @@ export async function verifyPDFTranslation({ Zotero, reader, assert, waitFor, sc
     search.value = searchQuery; search.dispatchEvent(new reader._iframeWindow.Event('input', { bubbles: true }))
     await waitFor(() => cachedPanel.querySelector('iframe').contentDocument.querySelector('.textLayer .highlight'), 'PDF translated text search')
     report.checks.push('pdf-search')
-    const separate = await Zotero.Reader.open(reader.itemID, undefined, { openInWindow: true, allowDuplicate: true })
+    const separate = await independentReader(Zotero, reader.itemID)
     await separate._initPromise
     await separate._internalReader._primaryView.initializedPromise
     const separateDoc = separate._iframeWindow.document

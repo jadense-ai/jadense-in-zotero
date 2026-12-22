@@ -28,8 +28,8 @@ const failure = () => new Error(uiText('classification.items-or-collections-chan
 const sameIDs = (a: number[], b: number[]) => a.length === b.length && a.every(id => b.includes(id))
 
 /** 只收集用户明确选中的文献；附件、笔记和回收站条目不发送。 */
-export function selectedClassificationIDs(host: ZoteroLike): number[] {
-  return (host.getActiveZoteroPane?.()?.getSelectedItems?.() ?? []).filter(value => {
+export function selectedClassificationIDs(host: ZoteroLike, items = host.getActiveZoteroPane?.()?.getSelectedItems?.() ?? []): number[] {
+  return items.filter(value => {
     const item = value as NativeItem
     return item?.isRegularItem?.() && !item.deleted
   }).map(value => (value as NativeItem).id)

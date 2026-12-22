@@ -50,6 +50,22 @@ describe('same-library duplicate evidence', () => {
     expect(result.get('2:GROUP')).toBeUndefined()
   })
 
+  it('opens duplicates in the requested library tab even if focus changes while it loads', async () => {
+    const toggleVirtualCollection = vi.fn()
+    const tabs = { selectedID: 'reader', selectLibraryTab() { this.selectedID = 'library-2' } }
+    const pane = {
+      setVirtual: vi.fn(),
+      waitForLibraryView: vi.fn(async () => {
+        tabs.selectedID = 'library-3'
+        return { collectionsView: { toggleVirtualCollection } }
+      }),
+    }
+    await openNativeDuplicates({ ZoteroPane: pane, Zotero_Tabs: tabs, focus: vi.fn() } as unknown as ItemManagementWindow, 4)
+    expect(pane.waitForLibraryView).toHaveBeenCalledWith('library-2')
+    expect(toggleVirtualCollection).toHaveBeenCalledWith(4, 'duplicates', true, true)
+    expect(pane.setVirtual).not.toHaveBeenCalled()
+  })
+
   it('fences late item loading on cancel and opens the duplicates view in the supplied window', async () => {
     const abort = new AbortController()
     const getField = vi.fn(() => '')

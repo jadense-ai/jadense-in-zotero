@@ -431,9 +431,9 @@ export async function normalizeFigureImage(dataUrl: string, doc: Document, name 
 }
 
 function zoteroTenOrNewer(version: string | undefined) {
-  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(version ?? "")
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?/u.exec(version ?? "")
   if (!match) return false
-  const [, major, minor, patch] = match.map(Number)
+  const major = Number(match[1]), minor = Number(match[2]), patch = Number(match[3] ?? 0)
   return major > 10 || (major === 10 && (minor > 0 || patch >= 1))
 }
 

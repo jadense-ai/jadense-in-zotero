@@ -133,7 +133,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='h
 try {
   await writeFile(path.join(profile,'user.js'),['user_pref("extensions.autoDisableScopes",0);','user_pref("extensions.enabledScopes",15);','user_pref("extensions.update.enabled",false);','user_pref("intl.locale.requested","zh-CN");',`user_pref("extensions.jadenseInZotero.displayLanguage",${JSON.stringify(appearanceLanguage)});`].join('\n'))
   const configPath=path.join(root,'phase.json')
-  const zip=new JSZip().file('manifest.json',JSON.stringify({manifest_version:2,name:'PDF isolated smoke',version:'1.0.0',applications:{zotero:{id:'pdf-upload-smoke@synthetic.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'10.0.*'}}}))
+  const zip=new JSZip().file('manifest.json',JSON.stringify({manifest_version:2,name:'PDF isolated smoke',version:'1.0.0',applications:{zotero:{id:'pdf-upload-smoke@synthetic.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'11.*'}}}))
   zip.file('bootstrap.js',seedBrowserAccountFixture.toString()+'\n'+nativeHarness.toString()+`\nfunction startup(){void IOUtils.readJSON(${JSON.stringify(configPath)}).then(nativeHarness)}function shutdown(){}function install(){}function uninstall(){}`)
   await writeFile(path.join(extensions,'pdf-upload-smoke@synthetic.invalid.xpi'),await zip.generateAsync({type:'nodebuffer'}))
   for(const phase of args.includes('--restart') ? [1,2,3] : [1]){

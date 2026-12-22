@@ -1407,3 +1407,42 @@
     transition: none;
   }
 }
+
+[data-mcp-settings] :is(.jdx-mcp-stack,.jdx-settings-controls) {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-mcp-settings] :is(.jdx-mcp-check,.jdx-mcp-limit) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-mcp-settings] .jdx-mcp-limit { justify-content: space-between; flex-wrap: wrap; }
+[data-mcp-settings] input[type="number"] { max-width: 8em; font-variant-numeric: tabular-nums; }
+[data-mcp-settings] input[type="checkbox"] { width: auto; flex-shrink: 0; }
+[data-mcp-settings] :is(.jdx-manager-actions,.jdx-pref-actions) { flex-wrap: wrap; }
+[data-mcp-settings] textarea { width: 100%; min-width: 0; font: inherit; }
+[data-mcp-settings] code { user-select: text; }
+[data-mcp-settings] [hidden], [data-mcp-settings] .jdx-mcp-stack:empty { display: none !important; }
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) [data-mcp-settings] .jdx-mcp-limit {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(4em,6em);
+}
+:is(#jadense-manager-section-settings, #jadense-in-zotero-preferences-pane) [data-mcp-settings] .jdx-mcp-limit input[type="number"] {
+  min-width: 0;
+  width: 100%;
+}
+[data-mcp-settings] button:has(.jdx-mcp-chevron) {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding-inline-start: 0;
+  font: inherit;
+  cursor: pointer;
+}
+[data-mcp-settings] button:has(.jdx-mcp-chevron):hover span { text-decoration: underline; }

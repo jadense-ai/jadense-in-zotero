@@ -53,7 +53,7 @@ WebDAV 同步可用 `pnpm exec vitest run src/cloud` 验证空间发现、合并
 node scripts/smoke-research.mjs <Zotero可执行文件> --item-management-only --item-management-extended --screenshots
 ```
 
-命令接受 `--appearance-language en-US`、`--upgrade-from <旧版XPI>` 和可重复传入的 `--item-management-addon <XPI>`。Zotero 8/9 的条目菜单上下文携带单个收藏夹树行，Zotero 10 提供行数组。条目管理从三个版本共有的 `items` 捕获条目，回执和撤销统一由插件维护。
+命令接受 `--appearance-language en-US`、`--upgrade-from <旧版XPI>` 和可重复传入的 `--item-management-addon <XPI>`。Zotero 8/9 的条目菜单上下文携带单个收藏夹树行，Zotero 10/11 提供行数组。Zotero 11 还会验证同一窗口内两个文库标签的独立选区。条目管理从各版本共有的 `items` 捕获条目，回执和撤销统一由插件维护。
 
 用 `--item-management-followups` 验证收藏夹范围、按类型规则、同库疑似重复、DOAJ、附件和本地导出。建议同时传入 `--expected-zotero-version <版本>`，并在旧版测试程序的独立副本中关闭应用更新。验证引文键时分别运行 Better BibTeX 启用与未安装的场景。Better BibTeX 启用时由它负责原生引文键，Jadense 的缺键预览、写入和撤销随之停用。
 

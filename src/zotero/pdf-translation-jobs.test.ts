@@ -279,8 +279,10 @@ describe('PDF translation jobs', () => {
         await message({ type: 'complete' })
       })
       const jobs = new PDFTranslationJobs(host), task = await jobs.start(1)
-      await vi.waitFor(() => expect(task.blockedReason).toBe('credentials'))
-      expect(task.status).toBe('partial')
+      await vi.waitFor(() => {
+        expect(task.blockedReason).toBe('credentials')
+        expect(task.status).toBe('partial')
+      })
       const changed = credentialObservers.get('extensions.jadenseInZotero.token')!
       ai.modelId = 'other-model'; changed(); await Promise.resolve()
       expect(runPDFWorker).toHaveBeenCalledTimes(1)

@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Local MCP semantic search
+
+The XPI includes ONNX Runtime Web 1.22.0 and Hugging Face Tokenizers.js 0.2.0. See [runtime attribution](support/mcp-semantic/NOTICE.md). The packaged licenses, attributions and model manifest are in `content/semantic/`. The optional multilingual MiniLM model and tokenizer are obtained separately. Their pinned hashes and Apache-2.0 terms travel with the offline package.
+
 ## Project and historical licenses
 
 From the 0.6.22 source candidate, Jadense contributors license their client code and documentation under Apache-2.0. Copyright (c) 2026 Jadense contributors. Releases through v0.4.3 retain their MIT grants. Versions v0.4.4 through v0.6.21 carry the Jadense Non-Commercial License 1.0. Consult the LICENSE at each tag. Trademarks identify their respective owners.

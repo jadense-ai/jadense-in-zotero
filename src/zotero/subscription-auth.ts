@@ -560,7 +560,7 @@ export function cancelAllSubscriptionAuthorizations(host: ZoteroLike) {
 export function disconnectSubscription(host: ZoteroLike, provider: SubscriptionProviderId) {
   const runtime = (host as SubscriptionHost).__jadenseSubscriptionAuthRuntime
   if (runtime) return runtime.disconnect(provider)
-  disconnectSubscriptionOwned(host, provider)
+  return disconnectSubscriptionOwned(host, provider)
 }
 
 async function disconnectSubscriptionOwned(host: ZoteroLike, provider: SubscriptionProviderId) {

@@ -276,11 +276,15 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   let cacheBusy = false
   let disposed = false
 
-  const syncKeyState = () => {
-    const configured = hasLineageCredential(host)
+  let revision = 0
+  const syncKeyState = async () => {
+    const current = ++revision
+    saveKeyButton.disabled = keyBusy || !keyInput.value.trim()
+    forgetKeyButton.disabled = true
+    const configured = await hasLineageCredential(host)
+    if (disposed || current !== revision) return
     keyBadge.dataset.configured = String(configured)
     keyBadgeText.textContent = configured ? uiText('lineage-settings.key-saved') : uiText('lineage-settings.not-set-anonymous-quota')
-    saveKeyButton.disabled = keyBusy || !keyInput.value.trim()
     forgetKeyButton.disabled = keyBusy || !configured
   }
 
@@ -289,7 +293,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   }
 
   keyInput.addEventListener('input', () => {
-    syncKeyState()
+    saveKeyButton.disabled = keyBusy || !keyInput.value.trim()
     if (keyStatus.dataset.kind === 'error') setInlineStatus(keyStatus, '')
   })
   keyInput.addEventListener('keydown', event => {
@@ -327,7 +331,7 @@ export function mountLineageSettings(host: ZoteroLike, root: HTMLElement | null)
   })
 
   forgetKeyButton.addEventListener('click', () => {
-    if (keyBusy || !hasLineageCredential(host)) return
+    if (keyBusy || forgetKeyButton.disabled) return
     keyBusy = true
     syncKeyState()
     void forgetLineageCredential(host).then(() => {

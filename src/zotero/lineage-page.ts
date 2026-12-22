@@ -598,18 +598,17 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
   demoButton.title = uiText('lineage.load-120-work-offline-demonstration')
   demoButton.dataset.lineageDemo = ''
 
-  const consent = btn('从 OpenAlex 扩展…', 'Extend OpenAlex…', () => {
+  const consent = btn('从 OpenAlex 扩展…', 'Extend OpenAlex…', async () => {
     const seeds = graph.nodes.filter(n => n.seed)
     if (demo || !seeds.length) return
     if (!targetWindow.confirm(uiText('lineage.send-seed-dois-to-openalex-and-use'))) return
     const missing = seeds.filter(n => !n.doi && !n.openalex)
     titleAllowed = Boolean(missing.length && targetWindow.confirm(uiText('lineage.seeds-have-no-doi-send-the-titles', { length: missing.length })))
+    const current = graph
+    const key = await readLineageCredential(host)
+    if (disposed || current !== graph || demo) return
+    savedKey = key
     online = true
-    if (hasLineageCredential(host)) {
-      try { savedKey = readLineageCredential(host) } catch { savedKey = '' }
-    } else {
-      savedKey = ''
-    }
     void expand(seeds, 'both', titleAllowed)
   }, 'jdx-lineage-btn jdx-lineage-btn-primary')
   consent.dataset.lineageOnline = ''
@@ -625,8 +624,8 @@ export function initializeLineagePage(maybeWindow: LineageWindow | undefined = d
     settingsDot,
   )
   openAlexSettingsButton.setAttribute('aria-label', uiText('lineage.openalex-settings'))
-  const syncKeyIndicator = () => {
-    const configured = hasLineageCredential(host)
+  const syncKeyIndicator = async () => {
+    const configured = await hasLineageCredential(host)
     openAlexSettingsButton.dataset.keyConfigured = String(configured)
     openAlexSettingsButton.title = configured
       ? uiText('lineage.openalex-api-key-configured-open-settings-feature')

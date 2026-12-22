@@ -1,9 +1,9 @@
-/** 静默检查与自动更新弹窗测试：覆盖跨窗口并发、失败恢复、三大下载渠道与状态反馈。 */
+/** 静默检查与自动更新弹窗测试：覆盖跨窗口并发、失败恢复、下载渠道与状态反馈。 */
 import { JSDOM } from 'jsdom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { showUpdateDialog, silentlyCheckForUpdates } from './update-notification'
 import { checkLatestRelease, installedPluginVersion, openHelpLink } from './manager-help'
-import { BAIDU_NETDISK_URL, QUARK_DRIVE_URL } from './update-channels'
+import { QUARK_DRIVE_URL } from './update-channels'
 
 vi.mock('./manager-help', async importOriginal => {
   const actual = await importOriginal<typeof import('./manager-help')>()
@@ -58,7 +58,7 @@ it('defers an available release in an inactive window, and never repeats a shown
   expect(win.addEventListener).not.toHaveBeenCalled()
 })
 
-it('renders three channels with domestic guidance in showUpdateDialog and opens each link cleanly', () => {
+it('opens Quark and GitHub from the same update dialog and handles browser errors', () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>')
   const doc = dom.window.document
   const proto = dom.window.HTMLDialogElement?.prototype ?? dom.window.HTMLElement.prototype
@@ -83,23 +83,15 @@ it('renders three channels with domestic guidance in showUpdateDialog and opens 
 
   const dialog = doc.getElementById('jadense-update-dialog')!
   expect(dialog).toBeTruthy()
-  expect(dialog.querySelectorAll('.jdx-update-channel-row')).toHaveLength(3)
-  expect(dialog.querySelector('.jdx-update-channels-tip')?.textContent?.trim()).toBeTruthy()
-
-  dialog.querySelector<HTMLButtonElement>('[data-channel-open="baidu"]')!.click()
-  expect(openHelpLink).toHaveBeenCalledWith(host, BAIDU_NETDISK_URL)
-  expect(dialog.querySelector('[role="status"]')?.textContent).toContain('4sci')
-  // 打开某个渠道后不立即关闭弹窗，方便用户复制提取码或切换其他镜像。
-  expect(doc.getElementById('jadense-update-dialog')).toBe(dialog)
-
   dialog.querySelector<HTMLButtonElement>('[data-channel-open="quark"]')!.click()
   expect(openHelpLink).toHaveBeenCalledWith(host, QUARK_DRIVE_URL)
+  expect(doc.getElementById('jadense-update-dialog')).toBe(dialog)
 
   dialog.querySelector<HTMLButtonElement>('[data-channel-open="github"]')!.click()
   expect(openHelpLink).toHaveBeenCalledWith(host, releaseUrl)
 
   vi.mocked(openHelpLink).mockImplementationOnce(() => { throw new Error('browser unavailable') })
-  dialog.querySelector<HTMLButtonElement>('[data-channel-open="baidu"]')!.click()
+  dialog.querySelector<HTMLButtonElement>('[data-channel-open="quark"]')!.click()
   expect(dialog.querySelector<HTMLElement>('[role="status"]')?.dataset.kind).toBe('error')
 
   dialog.querySelector<HTMLButtonElement>('footer button')!.click()

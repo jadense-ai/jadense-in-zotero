@@ -1,8 +1,8 @@
-/** 多渠道更新下载组件：统一维护百度网盘、夸克网盘与 GitHub 入口，供自动更新与手动检查共用。 */
+/** 多渠道更新下载组件：统一维护夸克网盘与 GitHub 入口，供自动更新与手动检查共用。 */
 import { formatMessage } from '@/i18n/messages'
 import { getUiLocale, uiText, type UiLocale } from './ui-preferences'
 
-export type UpdateChannelId = 'baidu' | 'quark' | 'github'
+export type UpdateChannelId = 'quark' | 'github'
 
 export type UpdateChannel = {
   id: UpdateChannelId
@@ -14,8 +14,6 @@ export type UpdateChannel = {
   domesticRecommended: boolean
 }
 
-export const BAIDU_NETDISK_URL = 'https://pan.baidu.com/s/1YXrqXBao6uEA2BZKz1WlTw?pwd=4sci'
-export const BAIDU_NETDISK_PASSCODE = '4sci'
 export const QUARK_DRIVE_URL = 'https://pan.quark.cn/s/15513357f57d?pwd=H2RJ'
 export const QUARK_DRIVE_PASSCODE = 'H2RJ'
 export const DEFAULT_RELEASES_URL = 'https://github.com/jadense-ai/jadense-in-zotero/releases'
@@ -29,18 +27,9 @@ function normalizeGithubUrl(url?: string): string {
   return DEFAULT_RELEASES_URL
 }
 
-/** 按当前界面语言排列三大下载渠道：中文环境优先呈现国内直连网盘，英文环境优先呈现 GitHub。 */
+/** 按当前界面语言排列下载渠道：中文环境优先呈现国内直连网盘，英文环境优先呈现 GitHub。 */
 export function getUpdateDownloadChannels(githubUrl?: string, locale: UiLocale = getUiLocale()): UpdateChannel[] {
   const safeGithubUrl = normalizeGithubUrl(githubUrl)
-  const baidu: UpdateChannel = {
-    id: 'baidu',
-    name: formatMessage(locale, 'onboarding-engine-help.baidu-netdisk'),
-    hint: formatMessage(locale, 'downloads.xpi-offline-suite'),
-    actionLabel: formatMessage(locale, 'downloads.download'),
-    url: BAIDU_NETDISK_URL,
-    passcode: BAIDU_NETDISK_PASSCODE,
-    domesticRecommended: true,
-  }
   const quark: UpdateChannel = {
     id: 'quark',
     name: formatMessage(locale, 'onboarding-engine-help.quark-drive'),
@@ -58,7 +47,7 @@ export function getUpdateDownloadChannels(githubUrl?: string, locale: UiLocale =
     url: safeGithubUrl,
     domesticRecommended: false,
   }
-  return locale === 'zh-CN' ? [baidu, quark, github] : [github, baidu, quark]
+  return locale === 'zh-CN' ? [quark, github] : [github, quark]
 }
 
 /** 生成渠道引导文案，明确提示中国大陆用户优先通过网盘下载并指引目标版本目录。 */
@@ -97,13 +86,6 @@ function createSvg(doc: Document, viewBox: string, size: number, paths: Array<{ 
 
 /** 渠道语义图标：保持统一线条粗细与视觉体量，避免使用 Emoji 或字符替代。 */
 function createChannelIcon(doc: Document, id: UpdateChannelId): SVGSVGElement {
-  if (id === 'baidu') {
-    return createSvg(doc, '0 0 20 20', 18, [
-      { tag: 'path', attrs: { d: 'M6.2 15.2h8.2a3.3 3.3 0 0 0 .5-6.56A4.75 4.75 0 0 0 5.7 7.8a3.6 3.6 0 0 0 .5 7.4Z' } },
-      { tag: 'path', attrs: { d: 'M10 9.6v3.7' } },
-      { tag: 'path', attrs: { d: 'M8.4 11.9 10 13.5l1.6-1.6' } },
-    ])
-  }
   if (id === 'quark') {
     return createSvg(doc, '0 0 20 20', 18, [
       { tag: 'path', attrs: { d: 'M11.3 2.8 5.2 10.6h4.5l-1 6.6 6.1-7.8h-4.5l1-6.6Z' } },
@@ -234,11 +216,6 @@ export const UPDATE_CHANNELS_STYLES = `
     align-items: center;
     justify-content: center;
     border: 1px solid transparent;
-  }
-  .jdx-update-channel-icon[data-channel="baidu"] {
-    background: light-dark(#edf3fc, #1a2638);
-    border-color: light-dark(#d5e3f7, #283b57);
-    color: light-dark(#2563eb, #79b0f5);
   }
   .jdx-update-channel-icon[data-channel="quark"] {
     background: light-dark(#eef6f6, #182a2c);
@@ -404,7 +381,7 @@ export type DownloadChannelsPanelOptions = {
   onCopyPasscode?: (channel: UpdateChannel, copied: boolean) => void
 }
 
-/** 构造三渠道下载面板（含国内网盘推荐提示、一键复制提取码及外部打开动作），返回根节点与定时器清理函数。 */
+/** 构造多渠道下载面板（含国内网盘推荐提示、一键复制提取码及外部打开动作），返回根节点与定时器清理函数。 */
 export function createDownloadChannelsPanel(doc: Document, options: DownloadChannelsPanelOptions): { element: HTMLElement; cleanup: () => void } {
   const locale = options.locale ?? getUiLocale()
   const channels = getUpdateDownloadChannels(options.githubUrl, locale)

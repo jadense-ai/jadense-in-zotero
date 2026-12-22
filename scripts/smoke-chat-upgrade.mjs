@@ -318,7 +318,7 @@ helper.file(
       zotero: {
         id: helperID,
         strict_min_version: '8.0',
-        strict_max_version: '10.0.*',
+        strict_max_version: '11.*',
         update_url: 'https://example.invalid/test.json',
       },
     },

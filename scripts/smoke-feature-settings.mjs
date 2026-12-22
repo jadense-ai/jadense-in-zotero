@@ -256,9 +256,9 @@ export async function verifyFeatureSettings({ Zotero, assert, waitFor, screensho
   main.Services.prefs.savePrefFile(null)
 }
 
-export function verifyFeatureSettingsRestart({ Zotero, assert, report }) {
+export async function verifyFeatureSettingsRestart({ Zotero, assert, report }) {
   const get = key => fixtureAPI().settingsPrefs(Zotero).get('extensions.jadenseInZotero.' + key, true)
-  const logins = Zotero.getMainWindow().Services.logins.findLogins('chrome://jadense-in-zotero', null, 'glm:https://open.bigmodel.cn/api/paas/v4/layout_parsing')
+  const logins = await Zotero.getMainWindow().Services.logins.searchLoginsAsync({ origin: 'chrome://jadense-in-zotero', httpRealm: 'glm:https://open.bigmodel.cn/api/paas/v4/layout_parsing' })
   assert(logins.some(login => login.password === 'synthetic-persistent-ocr-key'), 'Restart lost OCR credential')
   report.checks.push('settings-ocr-key-cold-restart')
   assert(Zotero.__jadenseInZoteroUiLocale === 'ja-JP' && get('aiOutputLanguage') === 'ko' && get('translationTargetLanguage') === 'zh-TW', 'Restart lost language choices')

@@ -111,6 +111,7 @@ type SyncMappingState = {
 export type ZoteroLike = {
   launchURL?: (url: string) => void
   version?: string
+  platformMajorVersion?: number
   locale?: string
   __jadenseInZoteroUiLocale?: import("@/i18n/locale").UiLocale
   __jadenseFavoriteFoldersRefresh?: { baseUrl: string; token: string; request: Promise<FavoriteFoldersRefreshResult> }
@@ -603,7 +604,10 @@ function collectionName(collection: unknown) {
 
 /** Zotero 10 使用多选 getter；旧版回退单选 getter，且隔离已废弃 API 可能抛出的异常。 */
 export function selectedZoteroCollections(zotero: ZoteroLike) {
-  const pane = zotero.getActiveZoteroPane?.()
+  return paneCollections(zotero.getActiveZoteroPane?.())
+}
+
+export function paneCollections(pane?: ReturnType<NonNullable<ZoteroLike['getActiveZoteroPane']>>) {
   try {
     const selected = pane?.getSelectedCollections?.()
     if (Array.isArray(selected)) return selected

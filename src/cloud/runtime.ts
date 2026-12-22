@@ -146,7 +146,7 @@ export class CloudRuntime {
 
   private async ensure(interactive: boolean) {
     requireCloud(this.binding, 'local')
-    this.access ??= restoreAccess(this.host, this.binding.pointer, interactive)
+    this.access ??= await restoreAccess(this.host, this.binding.pointer, interactive)
     const access = this.access
     checkTarget(this.host, access)
     if (!this.local) {
@@ -212,7 +212,7 @@ export class CloudRuntime {
       const pointer = await saveAccess(this.host, access)
       try {
         await this.save({ pointer, device, paused: false, commands: input.commands, last: 0, domain: new URL(access.base).host })
-      } catch (error) { forgetAccess(this.host, pointer); throw error }
+      } catch (error) { await forgetAccess(this.host, pointer); throw error }
       await this.ensure(true)
     })
   }
@@ -286,7 +286,7 @@ export class CloudRuntime {
       this.unsubscribe?.()
       this.unsubscribe = undefined
       for (const fn of this.cleanup.splice(0)) fn()
-      forgetAccess(this.host, binding.pointer)
+      await forgetAccess(this.host, binding.pointer)
       await this.save(null)
       this.access = this.local = undefined
       this.pending = this.skipped = this.waitUntil = this.retryAfter = this.failures = this.lastCheck = 0

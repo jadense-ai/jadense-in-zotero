@@ -922,6 +922,15 @@ describe("native Reader figure overlay", () => {
     cleanup()
   })
 
+  it.each([['10.0', false], ['10.0.0', false], ['10.0.1', true], ['11.0', true], ['11.0.1', true]] as const)(
+    'registers figure capture only on supported Readers (%s)', (version, enabled) => {
+      const register = vi.fn()
+      const stop = registerReaderFigureTools({ version, Reader: { registerEventListener: register } }, 'test', vi.fn())
+      expect(register.mock.calls.length > 0).toBe(enabled)
+      stop()
+    },
+  )
+
   it("stays unavailable on Zotero 8/9 or when Reader hooks are missing", () => {
     const register = vi.fn()
     expect(() => registerReaderFigureTools({ version: "9.0.5", Reader: { registerEventListener: register } }, "test", vi.fn())()).not.toThrow()

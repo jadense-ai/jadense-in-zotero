@@ -5,6 +5,9 @@ const mock = vi.hoisted(() => ({ preferences: vi.fn(), panel: vi.fn(), menus: vi
 vi.mock('./native-preferences', () => ({ registerPreferencesPane: mock.preferences, unregisterPreferencesPane: vi.fn(), openPreferencesPane: vi.fn() }))
 vi.mock('./native-menus', () => ({ registerNativeMenus: mock.menus, unregisterNativeMenus: mock.unmenus }))
 vi.mock('./sync-panel', () => ({ registerSyncPanel: mock.panel, unregisterSyncPanel: vi.fn() }))
+vi.mock('@/mcp/store', () => ({
+  openStore: async () => ({ get: async () => undefined, close: async () => {} }),
+}))
 vi.mock('./reader-tools', () => ({ registerReaderTools: mock.tools }))
 vi.mock('./reader-figure-tools', () => ({ registerReaderFigureTools: mock.figures }))
 vi.mock('./document-jobs', () => ({ documentJobs: mock.jobs, stopDocumentJobs: mock.stopJobs }))

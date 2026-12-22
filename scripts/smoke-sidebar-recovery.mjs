@@ -1,3 +1,4 @@
+/* global independentReader */
 /* global smokeChatSnapshot */
 /* global ChromeUtils, Components */
 /** 隔离 XPI 的侧栏恢复验收；只在合成 profile 注入宿主/运行时故障，不派发生成。 */
@@ -23,7 +24,7 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
     const contextPane = doc.getElementById('zotero-context-pane')
     assert(contextPane, 'Reader context pane is missing')
     main.ZoteroContextPane.collapsed = true
-    await waitFor(() => contextPane.getAttribute('collapsed') === 'true'
+    await waitFor(() => main.ZoteroContextPane.collapsed && contextPane.hasAttribute('collapsed')
       && !currentDetail.hasAttribute('data-jdx-reading-active')
       && !visible(rootFor(reader)), 'plugin sidebar follows host collapse')
     assert(!rootFor(reader).classList.contains('jdx-reader-dock'), 'Host collapse opened the fallback dock')
@@ -41,9 +42,18 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
   const textNode = selectionProbe.firstElementChild
   report.sidebarSelection = { body: main.getComputedStyle(selectionProbe).userSelect, inline: main.getComputedStyle(textNode).userSelect }
   const rect = textNode.getBoundingClientRect(), mouse = main.windowUtils
-  mouse.sendMouseEvent('mousedown', rect.left + 1, rect.top + rect.height / 2, 0, 1, 0)
-  mouse.sendMouseEvent('mousemove', rect.right - 1, rect.top + rect.height / 2, 0, 0, 0)
-  mouse.sendMouseEvent('mouseup', rect.right - 1, rect.top + rect.height / 2, 0, 1, 0)
+  const drag = (type, x) => {
+    const y = rect.top + rect.height / 2, clickCount = type === 'mousemove' ? 0 : 1
+    if (main.synthesizeMouseEvent) {
+      main.synthesizeMouseEvent(type, x, y, {
+        identifier: mouse.DEFAULT_MOUSE_POINTER_ID, button: 0, buttons: type === 'mouseup' ? 0 : 1,
+        clickCount, modifiers: 0, inputSource: main.MouseEvent.MOZ_SOURCE_MOUSE,
+      }, { isDOMEventSynthesized: true })
+    } else mouse.sendMouseEvent(type, x, y, 0, clickCount, 0)
+  }
+  drag('mousedown', rect.left + 1)
+  drag('mousemove', rect.right - 1)
+  drag('mouseup', rect.right - 1)
   report.sidebarSelection.selected = main.getSelection().toString()
   selectionProbe.remove()
   assert(report.sidebarSelection.selected.includes('selectable body'), `Sidebar drag selection failed: ${JSON.stringify(report.sidebarSelection)}`)
@@ -106,7 +116,7 @@ export async function verifySidebarRecovery({ Zotero, reader, assert, waitFor, s
   report.checks.push('content-failure-inline-retry', 'retry-no-business-replay')
 
   await stage('sidebar-independent-window')
-  const standalone = await Zotero.Reader.open(reader.itemID, undefined, { openInWindow: true, allowDuplicate: true })
+  const standalone = await independentReader(Zotero, reader.itemID)
   try {
     await waitFor(() => buttonFor(standalone), 'independent toolbar'); buttonFor(standalone).click()
     const other = await waitFor(() => visible(rootFor(standalone)) && rootFor(standalone), 'independent sidebar')

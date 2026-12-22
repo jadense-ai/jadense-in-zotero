@@ -71,7 +71,12 @@ async function harness(config) {
       // 真实 Gecko 滚轮经过悬停介绍层，必须滚动来源列表，不能滚动档案正文。
       const sourceList=popup.querySelector('.lt-source-list'),profileBody=dialog.querySelector('.lt-profile-body')
       sourceList.scrollTop=0;const bodyBefore=profileBody.scrollTop,listBounds=sourceList.getBoundingClientRect()
-      manager.windowUtils.sendMouseEvent('mousemove',listBounds.x+60,listBounds.y+60,0,0,0)
+      if (manager.synthesizeMouseEvent) {
+        manager.synthesizeMouseEvent('mousemove', listBounds.x + 60, listBounds.y + 60, {
+          identifier: manager.windowUtils.DEFAULT_MOUSE_POINTER_ID, button: 0, buttons: 0,
+          clickCount: 0, modifiers: 0, inputSource: manager.MouseEvent.MOZ_SOURCE_MOUSE,
+        }, { isDOMEventSynthesized: true })
+      } else manager.windowUtils.sendMouseEvent('mousemove',listBounds.x+60,listBounds.y+60,0,0,0)
       await Zotero.Promise.delay(350)
       manager.windowUtils.sendWheelEvent(listBounds.x+60,listBounds.y+60,0,160,0,0,0,0,0,manager.windowUtils.WHEEL_EVENT_CAUSED_BY_NO_LINE_OR_PAGE_DELTA_DEVICE)
       await Zotero.Promise.delay(250)
@@ -182,7 +187,7 @@ async function harness(config) {
     report.state='passed';report.stage='complete';await persist()
   }catch(error){report.state='failed';report.error=`${String(error)}\n${error.stack||''}`;await persist()}
 }
-const zip=new JSZip();zip.file('manifest.json',JSON.stringify({manifest_version:2,name:'Private tracking smoke',version:'1.0',applications:{zotero:{id:'tracking-smoke@jadense.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'*'}}}))
+const zip=new JSZip();zip.file('manifest.json',JSON.stringify({manifest_version:2,name:'Private tracking smoke',version:'1.0',applications:{zotero:{id:'tracking-smoke@jadense.invalid',update_url:'https://example.invalid/updates.json',strict_min_version:'9.0',strict_max_version:'11.*'}}}))
 zip.file('bootstrap.js',`${helper.outputFiles[0].text}\n${seedBrowserAccountFixture.toString()}\n${harness.toString()}\nfunction startup(){void harness(${JSON.stringify({reportPath,pdfPath,temp,language})})}\nfunction shutdown(){}\nfunction install(){}\nfunction uninstall(){}`)
 await writeFile(path.join(extensions,'tracking-smoke@jadense.invalid.xpi'),await zip.generateAsync({type:'nodebuffer'}))
 const stdout=await open(path.join(temp,'stdout.log'),'w'),stderr=await open(path.join(temp,'stderr.log'),'w')

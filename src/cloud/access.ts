@@ -1,5 +1,5 @@
 import type { ZoteroLike } from '@/zotero/runtime'
-import { geckoModules } from '@/zotero/account-credential'
+import { loginPlatform, removeLogin, searchLogins, type Login } from '@/zotero/login-manager'
 import { CloudError, isID, requireCloud, uuid } from './vault'
 import { baseAddress } from './webdav'
 
@@ -53,30 +53,16 @@ export async function credential(host: Host, target: Target) {
 
 const origin = 'chrome://jadense-in-zotero'
 const realm = 'jadense-private-sync-v1'
-type Login = {
-  username: string; password: string
-  init(origin: string, form: null, realm: string, user: string, secret: string, u: string, p: string): void
-}
-type Platform = { Services?: { logins?: {
-  isLoggedIn?: boolean
-  findLogins(url: string, form: null, realm: string): Login[]
-  addLoginAsync(login: Login): Promise<unknown>
-  removeLogin(login: Login): void
-} } }
-
 function loginStore(host: Host, interactive: boolean) {
-  const gecko = geckoModules(host)
-  const services = (globalThis as Platform).Services ?? (host.getMainWindow?.() as Platform)?.Services
-    ?? gecko?.importESModule('resource://gre/modules/Services.sys.mjs').Services as Platform['Services']
-  const manager = services?.logins
+  const { chrome: gecko, manager } = loginPlatform(host)
   requireCloud(manager && gecko && (interactive || manager.isLoggedIn !== false), 'locked')
-  const find = (id: string) => manager.findLogins(origin, null, realm).find(x => x.username === id)
+  const find = async (id: string) => (await searchLogins(manager, realm)).find(x => x.username === id)
   return { gecko, manager, find }
 }
 
-export function restoreAccess(host: Host, id: string, interactive: boolean): Access {
+export async function restoreAccess(host: Host, id: string, interactive: boolean): Promise<Access> {
   try {
-    const saved = loginStore(host, interactive).find(id)
+    const saved = await loginStore(host, interactive).find(id)
     requireCloud(saved)
     const value: Access & { code?: string } = JSON.parse(saved.password)
     requireCloud(value && typeof value.owner === 'string' && typeof value.username === 'string'
@@ -102,14 +88,14 @@ export async function saveAccess(host: Host, target: Access) {
     const data = JSON.stringify(target)
     login.init(origin, null, realm, id, data, '', '')
     await manager.addLoginAsync(login)
-    requireCloud(find(id)?.password === data)
+    requireCloud((await find(id))?.password === data)
     return id
   } catch { throw new CloudError('locked') }
 }
-export function forgetAccess(host: Host, id: string) {
+export async function forgetAccess(host: Host, id: string) {
   try {
     const { find, manager } = loginStore(host, true)
-    const login = find(id)
-    if (login) manager.removeLogin(login)
+    const login = await find(id)
+    if (login) await removeLogin(manager, login)
   } catch { throw new CloudError('locked') }
 }

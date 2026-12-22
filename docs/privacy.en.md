@@ -2,6 +2,12 @@
 
 [中文](privacy.md) · [Service setup](usage-guide.en.md) · [Report a security problem](../SECURITY.en.md)
 
+## Local MCP
+
+MCP starts disabled. An authorized client can read the entire personal library and explicitly selected groups. Full access allows automatic reversible edits. Loopback limits the connection to this machine. A client can still forward returned documents to its own cloud model. Revocation prevents future access and cannot recall previously delivered content or charges.
+
+Protect the profile and backups like the library. MCP stores token digests, grants, limited activity logs, indexed material, evidence locations, task parameters, dispatched results and undo snapshots. See [local MCP privacy and recovery](local-mcp.en.md#privacy-and-recovery).
+
 An interface language change is local. It does not select a server, change your account region, translate old records or send your library for translation. Before working with an unpublished paper, check the service assigned to the feature you plan to use.
 
 | Action | Where the data goes |

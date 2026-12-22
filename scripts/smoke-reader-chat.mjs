@@ -1,3 +1,4 @@
+/* global independentReader */
 /* global smokeChatSnapshot, writeSmokeChatMessage, Services */
 /** 隔离 profile 的真实 Reader 对话验收；仅点击发行 UI，合成模型请求不访问真实账号。 */
 export async function verifyReaderChat({ Zotero, reader, manager, assert, waitFor, screenshot, report }) {
@@ -122,7 +123,7 @@ export async function verifyReaderChat({ Zotero, reader, manager, assert, waitFo
   assert(sendBounds.width > 0 && sendBounds.right <= bounds.right + 2 && sendBounds.bottom <= bounds.bottom + 2, 'Reader send control clipped')
   await screenshot('reader-chat', main)
   report.checks.push('reader-chat-analysis-page', 'reader-chat-send-reachable')
-  const standalone = await Zotero.Reader.open(reader.itemID, undefined, { openInWindow: true, allowDuplicate: true })
+  const standalone = await independentReader(Zotero, reader.itemID)
   await waitFor(() => standalone._iframeWindow?.document.querySelector('[data-jadense-action="attach"]'), 'standalone Reader tools')
   standalone._iframeWindow.document.querySelector('[data-jadense-action="attach"]').click()
   const second = await waitFor(() => standalone._window.document.querySelector('.jdx-reader-chat[data-chat-session=""]'), 'standalone draft')

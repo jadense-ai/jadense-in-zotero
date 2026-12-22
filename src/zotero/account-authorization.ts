@@ -180,7 +180,7 @@ async function disconnectAccount(host: Host): Promise<{ revocation: 'revoked' | 
   const pointer = credentialPointer(host)
   const mode = readJadenseAuthorizationState(host).mode
   await clearConnection(host)
-  try { forgetStoredCredential(host, pointer) } catch { /* 清除指针后无法再加载旧凭据。 */ }
+  try { await forgetStoredCredential(host, pointer) } catch { /* 清除指针后无法再加载旧凭据。 */ }
   if (mode !== 'browser') return { revocation: 'local-only' }
   if (connection.token && await revokeDevice(connection, network(host))) return { revocation: 'revoked' }
   return { revocation: 'unconfirmed' }

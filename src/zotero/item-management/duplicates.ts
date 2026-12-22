@@ -34,11 +34,14 @@ type DuplicateHost = ZoteroLike & {
   ItemTypes?: { getName(itemTypeID: number): string | false }
   CreatorTypes?: { getName(creatorTypeID: number): string | false }
 }
-type DuplicatePane = { setVirtual(libraryID: number, type: 'duplicates', visible: true, selected: true): Promise<unknown> | unknown }
+type DuplicatePane = {
+  waitForLibraryView?(tabID: string): Promise<{ collectionsView?: { toggleVirtualCollection: DuplicatePane['setVirtual'] } } | null>
+  setVirtual(libraryID: number, type: 'duplicates', visible: true, selected: true): Promise<unknown> | unknown
+}
 type DuplicateWindow = Window & {
   ZoteroPane_Local?: DuplicatePane
   ZoteroPane?: DuplicatePane
-  Zotero_Tabs?: { select(id: string): unknown }
+  Zotero_Tabs?: { select(id: string): unknown; selectLibraryTab?(): void; selectedID?: string }
   windowState?: number
   STATE_MINIMIZED?: number
   restore?(): void
@@ -213,7 +216,15 @@ export async function openNativeDuplicates(win: ItemManagementWindow | null | un
     throw new Error('item-management-duplicates-view-unavailable')
   }
   if (typeof window.STATE_MINIMIZED === 'number' && window.windowState === window.STATE_MINIMIZED) window.restore?.()
-  await window.Zotero_Tabs?.select('zotero-pane')
-  await pane.setVirtual(libraryID, 'duplicates', true, true)
+  const tabs = window.Zotero_Tabs
+  if (tabs?.selectLibraryTab) tabs.selectLibraryTab()
+  else await tabs?.select('zotero-pane')
+  if (pane.waitForLibraryView && tabs?.selectedID) {
+    const view = await pane.waitForLibraryView(tabs.selectedID)
+    if (!view?.collectionsView || window.closed) throw new Error('item-management-duplicates-view-unavailable')
+    await view.collectionsView.toggleVirtualCollection(libraryID, 'duplicates', true, true)
+  } else {
+    await pane.setVirtual(libraryID, 'duplicates', true, true)
+  }
   if (!window.closed) window.focus()
 }

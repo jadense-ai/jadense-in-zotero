@@ -1,5 +1,14 @@
 # 更新说明 / Changelog
 
+## 2.1.0 — 2026-12-22
+
+- 适配 Zotero 11 的文库标签页、独立阅读器和凭据存储。在多个文库标签页之间切换时，条目操作保留发起操作时的选区。
+- 新增本地 MCP。按客户端授权文库和操作权限，可检索文献、按页核对 PDF 引文、管理笔记，并可选用本机语义检索。
+- 更新提示和离线引擎安装帮助保留 GitHub、夸克网盘两个下载入口。
+- Added Zotero 11 support for library tabs, detached readers and credential storage. Item actions keep the selection from the originating tab.
+- Authorized local MCP clients can search libraries, check PDF citations by page and manage notes. On-device semantic search is optional.
+- Update and offline engine dialogs now offer GitHub and Quark Drive downloads.
+
 ## 2.0.0 — 2026-12-21
 
 - 界面新增繁體中文、日本語、한국어，补齐英语引导与帮助。显示语言、AI 输出语言和默认翻译目标语言可分别设置，保留单篇文献的翻译方向和既有历史。

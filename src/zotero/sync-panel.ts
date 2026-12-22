@@ -1,3 +1,4 @@
+import { panelSelection } from "./library-selection"
 import { settingsPrefs } from "./settings-store"
 /** 原生条目面板使用启动语言；主题只覆盖插件自有正文，不覆盖 Zotero 标题与侧栏。 */
 import { getUiLocale, observeTheme, uiText } from "./ui-preferences"
@@ -83,11 +84,11 @@ export function summarizeZoteroSelection(zotero: ZoteroLike, selection = readUpl
   }
 }
 
-export function buildSyncPanelState(zotero: ZoteroLike): SyncPanelState {
+export function buildSyncPanelState(zotero: ZoteroLike, scope = readUploadSelection(zotero)): SyncPanelState {
   const connection = readConnection(zotero)
   const connected = Boolean(connection.token)
   const hasDefaultFolder = Boolean(connection.defaultFolderId)
-  const selection = summarizeZoteroSelection(zotero)
+  const selection = summarizeZoteroSelection(zotero, scope)
   // 收藏夹名称属于可选展示。旧缓存缺少名称时仍可按已保存的 ID 上传。
   const folder = hasDefaultFolder && readFavoriteFoldersCache(zotero)?.folders.find(entry => entry.id === connection.defaultFolderId)
   const stage = !connected ? "connect" : !hasDefaultFolder ? "folder"
@@ -232,11 +233,12 @@ export function renderSyncPanel(input: {
 
   // 渲染和点击沿用同一份本地设置；跨窗口选择收藏夹/附件后立即更新原有控件与键盘焦点。
   const upload = async (scope: "items" | "collection") => {
-    const state = buildSyncPanelState(zotero)
+    const selection = panelSelection(body) ?? readUploadSelection(zotero)
+    const state = buildSyncPanelState(zotero, selection)
     const run = scope === "items" ? pushSelectedItemsToJadense : pushSelectedCollectionToJadense
     setStatus(status, uiText('sync-panel.uploading-to', { folderLabel: state.folderLabel }))
     try {
-      const result = await run(zotero, { includePdf: state.includePdfDefault })
+      const result = await run(zotero, { includePdf: state.includePdfDefault, selectedItems: selection.items, selectedCollections: selection.collections })
       setStatus(status, uiText('sync-panel.upload-to-finished', { folderLabel: state.folderLabel }) + formatJadenseSyncResult(result), "success")
     } catch (error) {
       setStatus(status, error instanceof Error ? error.message : uiText('bootstrap.upload-failed'), "error")
@@ -252,7 +254,7 @@ export function renderSyncPanel(input: {
   body.replaceChildren(root)
 
   const refresh = () => {
-    const state = buildSyncPanelState(zotero)
+    const state = buildSyncPanelState(zotero, panelSelection(body))
     root.dataset.state = state.stage
     const ready = state.stage === "ready"
     const count = state.selection.selectedItemCount

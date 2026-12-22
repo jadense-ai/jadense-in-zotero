@@ -112,7 +112,7 @@ await mkdir(data)
 await copyFile(xpi,path.join(extensions,'jadense-in-zotero@jadense.cn.xpi'))
 await writeFile(path.join(profile,'user.js'), 'user_pref("extensions.autoDisableScopes",0);\nuser_pref("extensions.enabledScopes",15);\nuser_pref("extensions.update.enabled",false);\n')
 const helper=new JSZip(), id='offline-radar-check@jadense.invalid'
-helper.file('manifest.json',JSON.stringify({manifest_version:2,name:'Offline radar check',version:'1.0',applications:{zotero:{id,strict_min_version:'8.0',strict_max_version:'10.0.*',update_url:'https://example.invalid/updates'}}}))
+helper.file('manifest.json',JSON.stringify({manifest_version:2,name:'Offline radar check',version:'1.0',applications:{zotero:{id,strict_min_version:'8.0',strict_max_version:'11.*',update_url:'https://example.invalid/updates'}}}))
 const configFile=path.join(root,'phase.json')
 helper.file('bootstrap.js',inspect.toString()+'\nfunction startup(){void IOUtils.readJSON('+JSON.stringify(configFile)+').then(inspect)} function shutdown(){} function install(){} function uninstall(){}')
 await writeFile(path.join(extensions,id+'.xpi'),await helper.generateAsync({type:'nodebuffer'}))

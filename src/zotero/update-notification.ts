@@ -89,7 +89,7 @@ function createCloseIcon(doc: Document): SVGSVGElement {
   return svg
 }
 
-/** 独立 HTML dialog，继承插件主题，原生管理焦点、Escape 和模态层，并提供三大下载渠道。 */
+/** 独立 HTML dialog，继承插件主题，原生管理焦点、Escape 和模态层，并提供下载渠道。 */
 export function showUpdateDialog(document: Document, host: UpdateHost, release: Release) {
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
     const node = document.createElementNS(HTML_NS, tag) as HTMLElementTagNameMap[K]
